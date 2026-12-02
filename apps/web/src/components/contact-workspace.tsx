@@ -91,25 +91,7 @@ function Place({ row, ar }: { row: ContactPlace; ar: boolean }) {
   );
 }
 
-function TermDates({
-  startsOn,
-  endsOn,
-  ar,
-}: {
-  startsOn: string | null | undefined;
-  endsOn: string | null | undefined;
-  ar: boolean;
-}) {
-  return (
-    <>
-      {ar ? 'البدء' : 'Start'} {formatDay(startsOn ?? null, ar)}
-      {' · '}
-      {ar ? 'الانتهاء' : 'End'} {formatDay(endsOn ?? null, ar)}
-    </>
-  );
-}
-
-function DuesNote({
+function DuesCell({
   arrearsMinor,
   claimsCount,
   claimMinor,
@@ -126,15 +108,15 @@ function DuesNote({
 }) {
   const hasArrears = arrearsMinor !== '0';
   const hasClaims = claimsCount > 0;
-  if (!hasArrears && !hasClaims) return null;
+  if (!hasArrears && !hasClaims) return <span className="muted">—</span>;
   return (
-    <span className="contact-rows__dues">
+    <span className="contact-dossier-table__dues">
       {hasArrears ? (
         <em>
           {ar ? 'متأخرات' : 'Arrears'} {formatMoney(arrearsMinor, currency || 'OMR', locale)}
         </em>
       ) : null}
-      {hasArrears && hasClaims ? ' · ' : null}
+      {hasArrears && hasClaims ? <br /> : null}
       {hasClaims ? (
         <em>
           {ar ? 'مطالبات' : 'Claims'} {claimsCount}
@@ -1268,101 +1250,151 @@ export function ContactWorkspace({
           title={ar ? 'ما يستأجره' : 'Rented units'}
           count={detail.leases.length}
         >
-          <ul className="contact-rows">
-            {detail.leases.map((row) => (
-              <li key={row.id}>
-                <div>
-                  <strong>
-                    <Place row={row} ar={ar} />
-                  </strong>
-                  <span>
-                    <TermDates startsOn={row.startsOn} endsOn={row.endsOn} ar={ar} />
-                    {' · '}
-                    {formatMoney(row.rentMinor, row.currency, locale)}
-                  </span>
-                  <DuesNote
-                    arrearsMinor={row.arrearsMinor}
-                    claimsCount={row.claimsCount}
-                    claimMinor={row.claimMinor}
-                    currency={row.currency}
-                    locale={locale}
-                    ar={ar}
-                  />
-                </div>
-                <span className={`contact-status contact-status--${row.status}`}>
-                  {statusLabel(row.status, ar)}
-                </span>
-                {row.contractId ? (
-                  <Link
-                    className="button button--secondary button--small"
-                    href={`/${portal}/contracts/${encodeURIComponent(row.contractId)}`}
-                  >
-                    {ar ? 'العقد' : 'Contract'}
-                  </Link>
-                ) : row.propertyId ? (
-                  <Link
-                    className="button button--secondary button--small"
-                    href={`/${portal}/properties/${encodeURIComponent(row.propertyId)}`}
-                  >
-                    {ar ? 'العقار' : 'Property'}
-                  </Link>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          <div className="data-table-wrap contact-dossier-table-wrap">
+            <table className="data-table ops-table contact-dossier-table">
+              <thead>
+                <tr>
+                  <th scope="col">{ar ? 'العقار' : 'Property'}</th>
+                  <th scope="col">{ar ? 'البدء' : 'Start'}</th>
+                  <th scope="col">{ar ? 'الانتهاء' : 'End'}</th>
+                  <th scope="col">{ar ? 'الإيجار' : 'Rent'}</th>
+                  <th scope="col">{ar ? 'المستحقات' : 'Dues'}</th>
+                  <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
+                  <th scope="col">
+                    <span className="sr-only">{ar ? 'فتح' : 'Open'}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.leases.map((row) => (
+                  <tr key={row.id}>
+                    <td data-label={ar ? 'العقار' : 'Property'}>
+                      <strong>
+                        <Place row={row} ar={ar} />
+                      </strong>
+                    </td>
+                    <td data-label={ar ? 'البدء' : 'Start'}>{formatDay(row.startsOn, ar)}</td>
+                    <td data-label={ar ? 'الانتهاء' : 'End'}>{formatDay(row.endsOn, ar)}</td>
+                    <td data-label={ar ? 'الإيجار' : 'Rent'}>
+                      {formatMoney(row.rentMinor, row.currency, locale)}
+                    </td>
+                    <td data-label={ar ? 'المستحقات' : 'Dues'}>
+                      <DuesCell
+                        arrearsMinor={row.arrearsMinor}
+                        claimsCount={row.claimsCount}
+                        claimMinor={row.claimMinor}
+                        currency={row.currency}
+                        locale={locale}
+                        ar={ar}
+                      />
+                    </td>
+                    <td data-label={ar ? 'الحالة' : 'Status'}>
+                      <span className={`contact-status contact-status--${row.status}`}>
+                        {statusLabel(row.status, ar)}
+                      </span>
+                    </td>
+                    <td className="contact-dossier-table__action">
+                      {row.contractId ? (
+                        <Link
+                          className="button button--secondary button--small"
+                          href={`/${portal}/contracts/${encodeURIComponent(row.contractId)}`}
+                        >
+                          {ar ? 'العقد' : 'Contract'}
+                        </Link>
+                      ) : row.propertyId ? (
+                        <Link
+                          className="button button--secondary button--small"
+                          href={`/${portal}/properties/${encodeURIComponent(row.propertyId)}`}
+                        >
+                          {ar ? 'العقار' : 'Property'}
+                        </Link>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
       ) : null}
 
       {detail.contracts.length ? (
         <Section id="contracts" title={ar ? 'العقود' : 'Contracts'} count={detail.contracts.length}>
-          <ul className="contact-rows">
-            {detail.contracts.map((row) => (
-              <li key={row.id}>
-                <div>
-                  <strong>
-                    <bdi className="contact-code">{row.reference || '—'}</bdi> ·{' '}
-                    {row.contractType === 'sale'
-                      ? ar
-                        ? 'عقد بيع'
-                        : 'Sale'
-                      : ar
-                        ? 'عقد إيجار'
-                        : 'Lease'}
-                  </strong>
-                  <span>
-                    <Place row={row} ar={ar} /> ·{' '}
-                    {row.side === 'owner'
-                      ? ar
-                        ? 'بصفته المالك'
-                        : 'as owner'
-                      : ar
-                        ? 'بصفته المستأجر / المشتري'
-                        : 'as tenant / buyer'}
-                  </span>
-                  <span>
-                    <TermDates startsOn={row.startsOn} endsOn={row.endsOn} ar={ar} />
-                  </span>
-                  <DuesNote
-                    arrearsMinor={row.arrearsMinor}
-                    claimsCount={row.claimsCount}
-                    claimMinor={row.claimMinor}
-                    currency={row.currency}
-                    locale={locale}
-                    ar={ar}
-                  />
-                </div>
-                <span className={`contact-status contact-status--${row.status}`}>
-                  {statusLabel(row.status, ar)}
-                </span>
-                <Link
-                  className="button button--secondary button--small"
-                  href={`/${portal}/contracts/${encodeURIComponent(row.id)}`}
-                >
-                  {ar ? 'فتح' : 'Open'}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="data-table-wrap contact-dossier-table-wrap">
+            <table className="data-table ops-table contact-dossier-table">
+              <thead>
+                <tr>
+                  <th scope="col">{ar ? 'المرجع' : 'Reference'}</th>
+                  <th scope="col">{ar ? 'النوع' : 'Type'}</th>
+                  <th scope="col">{ar ? 'العقار' : 'Property'}</th>
+                  <th scope="col">{ar ? 'البدء' : 'Start'}</th>
+                  <th scope="col">{ar ? 'الانتهاء' : 'End'}</th>
+                  <th scope="col">{ar ? 'المستحقات' : 'Dues'}</th>
+                  <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
+                  <th scope="col">
+                    <span className="sr-only">{ar ? 'فتح' : 'Open'}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.contracts.map((row) => (
+                  <tr key={row.id}>
+                    <td data-label={ar ? 'المرجع' : 'Reference'}>
+                      <strong>
+                        <bdi className="contact-code">{row.reference || '—'}</bdi>
+                      </strong>
+                      <span className="contact-dossier-table__sub">
+                        {row.side === 'owner'
+                          ? ar
+                            ? 'بصفته المالك'
+                            : 'as owner'
+                          : ar
+                            ? 'بصفته المستأجر / المشتري'
+                            : 'as tenant / buyer'}
+                      </span>
+                    </td>
+                    <td data-label={ar ? 'النوع' : 'Type'}>
+                      {row.contractType === 'sale'
+                        ? ar
+                          ? 'عقد بيع'
+                          : 'Sale'
+                        : ar
+                          ? 'عقد إيجار'
+                          : 'Lease'}
+                    </td>
+                    <td data-label={ar ? 'العقار' : 'Property'}>
+                      <Place row={row} ar={ar} />
+                    </td>
+                    <td data-label={ar ? 'البدء' : 'Start'}>{formatDay(row.startsOn, ar)}</td>
+                    <td data-label={ar ? 'الانتهاء' : 'End'}>{formatDay(row.endsOn, ar)}</td>
+                    <td data-label={ar ? 'المستحقات' : 'Dues'}>
+                      <DuesCell
+                        arrearsMinor={row.arrearsMinor}
+                        claimsCount={row.claimsCount}
+                        claimMinor={row.claimMinor}
+                        currency={row.currency}
+                        locale={locale}
+                        ar={ar}
+                      />
+                    </td>
+                    <td data-label={ar ? 'الحالة' : 'Status'}>
+                      <span className={`contact-status contact-status--${row.status}`}>
+                        {statusLabel(row.status, ar)}
+                      </span>
+                    </td>
+                    <td className="contact-dossier-table__action">
+                      <Link
+                        className="button button--secondary button--small"
+                        href={`/${portal}/contracts/${encodeURIComponent(row.id)}`}
+                      >
+                        {ar ? 'فتح' : 'Open'}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
       ) : null}
 
@@ -1372,39 +1404,65 @@ export function ContactWorkspace({
           title={ar ? 'حجوزات الإيجار والشراء' : 'Rent & purchase bookings'}
           count={detail.reservations.length}
         >
-          <ul className="contact-rows">
-            {detail.reservations.map((row) => (
-              <li key={row.id}>
-                <div>
-                  <strong>
-                    <bdi className="contact-code">{row.reference || '—'}</bdi> ·{' '}
-                    {row.mode === 'sale'
-                      ? ar
-                        ? 'حجز شراء'
-                        : 'Purchase'
-                      : ar
-                        ? 'حجز إيجار'
-                        : 'Rent'}
-                  </strong>
-                  <span>
-                    <Place row={row} ar={ar} />
-                    {row.depositMinor
-                      ? ` · ${ar ? 'العربون' : 'Deposit'} ${formatMoney(row.depositMinor, row.currency || 'OMR', locale)}${row.paidAt ? (ar ? ' (مدفوع)' : ' (paid)') : ''}`
-                      : ''}
-                  </span>
-                </div>
-                <span className={`contact-status contact-status--${row.status}`}>
-                  {statusLabel(row.status, ar)}
-                </span>
-                <Link
-                  className="button button--secondary button--small"
-                  href={`/${portal}/bookings/${encodeURIComponent(row.id)}`}
-                >
-                  {ar ? 'فتح' : 'Open'}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="data-table-wrap contact-dossier-table-wrap">
+            <table className="data-table ops-table contact-dossier-table">
+              <thead>
+                <tr>
+                  <th scope="col">{ar ? 'المرجع' : 'Reference'}</th>
+                  <th scope="col">{ar ? 'النوع' : 'Type'}</th>
+                  <th scope="col">{ar ? 'العقار' : 'Property'}</th>
+                  <th scope="col">{ar ? 'العربون' : 'Deposit'}</th>
+                  <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
+                  <th scope="col">
+                    <span className="sr-only">{ar ? 'فتح' : 'Open'}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {detail.reservations.map((row) => (
+                  <tr key={row.id}>
+                    <td data-label={ar ? 'المرجع' : 'Reference'}>
+                      <strong>
+                        <bdi className="contact-code">{row.reference || '—'}</bdi>
+                      </strong>
+                    </td>
+                    <td data-label={ar ? 'النوع' : 'Type'}>
+                      {row.mode === 'sale'
+                        ? ar
+                          ? 'حجز شراء'
+                          : 'Purchase'
+                        : ar
+                          ? 'حجز إيجار'
+                          : 'Rent'}
+                    </td>
+                    <td data-label={ar ? 'العقار' : 'Property'}>
+                      <Place row={row} ar={ar} />
+                    </td>
+                    <td data-label={ar ? 'العربون' : 'Deposit'}>
+                      {row.depositMinor
+                        ? `${formatMoney(row.depositMinor, row.currency || 'OMR', locale)}${
+                            row.paidAt ? (ar ? ' (مدفوع)' : ' (paid)') : ''
+                          }`
+                        : '—'}
+                    </td>
+                    <td data-label={ar ? 'الحالة' : 'Status'}>
+                      <span className={`contact-status contact-status--${row.status}`}>
+                        {statusLabel(row.status, ar)}
+                      </span>
+                    </td>
+                    <td className="contact-dossier-table__action">
+                      <Link
+                        className="button button--secondary button--small"
+                        href={`/${portal}/bookings/${encodeURIComponent(row.id)}`}
+                      >
+                        {ar ? 'فتح' : 'Open'}
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </Section>
       ) : null}
 

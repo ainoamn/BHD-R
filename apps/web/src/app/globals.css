@@ -38143,6 +38143,84 @@ button.handover-shots__item {
 .contact-rows__dues em {
   font-style: normal;
 }
+.contact-dossier-table-wrap {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.contact-dossier-table {
+  width: 100%;
+  font-size: 0.86rem;
+}
+.contact-dossier-table th {
+  white-space: nowrap;
+}
+.contact-dossier-table td {
+  vertical-align: middle;
+}
+.contact-dossier-table__sub {
+  display: block;
+  margin-top: 0.12rem;
+  color: #5b6b67;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.contact-dossier-table__dues {
+  color: #9b1c1c;
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1.35;
+}
+.contact-dossier-table__dues em {
+  font-style: normal;
+}
+.contact-dossier-table__action {
+  white-space: nowrap;
+  text-align: end;
+}
+@media (max-width: 860px) {
+  .contact-dossier-table thead {
+    display: none;
+  }
+  .contact-dossier-table,
+  .contact-dossier-table tbody,
+  .contact-dossier-table tr,
+  .contact-dossier-table td {
+    display: block;
+    width: 100%;
+  }
+  .contact-dossier-table tr {
+    display: grid;
+    gap: 0.35rem 0.75rem;
+    margin-bottom: 0.55rem;
+    padding: 0.65rem 0.7rem;
+    border: 1px solid #d5e5e1;
+    border-radius: 0.45rem;
+    background: #fff;
+  }
+  .contact-dossier-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0;
+    border: 0;
+  }
+  .contact-dossier-table td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: #5b6b67;
+    font-size: 0.74rem;
+    font-weight: 800;
+  }
+  .contact-dossier-table__action {
+    justify-content: flex-end;
+    text-align: end;
+  }
+  .contact-dossier-table__action::before {
+    content: none;
+  }
+}
 .contact-rows .button--small {
   min-height: 2rem;
   padding: 0.25rem 0.8rem;
