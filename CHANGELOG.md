@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.250 — 2026-12-02
+
+- **ملخص عقارات مضغوط ومقروء:** إزالة صفّي الإحصائيات المكررين في سجل العقارات واستبدالهما بسطر ملخص واحد + مراحل حالة مضغوطة بخط أوضح. التفاصيل: [`docs/implementation/RELEASE-0.8.136.250-AR.md`](./docs/implementation/RELEASE-0.8.136.250-AR.md).
+
 ## 0.8.136.249 — 2026-12-02
 
 - **عقارات للإيجار: حقول أصغر + حالة مركّبة:** تصغير الإحصائيات وبطاقات المؤشرات وخلايا الجدول في سجل العقارات، وعرض الحالة كـ «نشط - مؤجر / محجوز / منتهي العقد / شاغر…» حسب الإشغال الفعلي. التفاصيل: [`docs/implementation/RELEASE-0.8.136.249-AR.md`](./docs/implementation/RELEASE-0.8.136.249-AR.md).

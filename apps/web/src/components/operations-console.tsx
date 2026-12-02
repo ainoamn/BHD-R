@@ -3033,7 +3033,7 @@ export function OperationsConsole({
   }, [search, section]);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [hideApiBanner, setHideApiBanner] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(section !== 'bookings');
+  const [statsOpen, setStatsOpen] = useState(section !== 'bookings' && section !== 'properties');
   const [expandedProperties, setExpandedProperties] = useState<Set<string>>(() => new Set());
   const [accountingDetail, setAccountingDetail] = useState<DataRow | null>(null);
   const [accountingJournalLines, setAccountingJournalLines] = useState<DataRow[]>([]);
@@ -4556,7 +4556,7 @@ ${depositHtml}${
 
       {listOverride}
 
-      {execChrome && !isDailyBookings && !listOverride ? (
+      {execChrome && !isDailyBookings && !listOverride && section !== 'properties' ? (
         <section className="ops-kpi-strip" aria-label={ar ? 'مؤشرات سريعة' : 'Quick metrics'}>
           <article className="ops-kpi-strip__card">
             <span>{ar ? 'إجمالي السجلات' : 'Total records'}</span>
@@ -4597,7 +4597,42 @@ ${depositHtml}${
         </section>
       ) : null}
 
-      {isDailyBookings || listOverride ? null : (
+      {/* Properties: one compact pulse + lifecycle chips — no duplicated KPI/metrics stacks. */}
+      {section === 'properties' && !listOverride ? (
+        <section
+          className="ops-properties-pulse"
+          aria-label={ar ? 'ملخص المحفظة ومراحل الحالة' : 'Portfolio pulse and status stages'}
+        >
+          <p className="ops-properties-pulse__summary">
+            <strong>{records.length}</strong>
+            <span>{ar ? 'سجل' : 'records'}</span>
+            <i aria-hidden="true">·</i>
+            <strong>{openCount}</strong>
+            <span>{ar ? 'متابعة' : 'open'}</span>
+            <i aria-hidden="true">·</i>
+            <strong>{completedCount}</strong>
+            <span>{ar ? 'مغلق' : 'closed'}</span>
+          </p>
+          <div className="ops-flow ops-flow--compact" aria-label={ar ? 'مراحل الحالة' : 'Status stages'}>
+            {definition.flow.map((stage, index) => {
+              const count = records.filter((row) => safeString(row.status) === stage.value).length;
+              return (
+                <article key={stage.value} className={count ? 'is-active' : undefined}>
+                  <span>{String(index + 1).padStart(2, '0')}</span>
+                  <div>
+                    <strong>{ar ? stage.ar : stage.en}</strong>
+                    <small>
+                      {count} {ar ? 'سجل' : 'records'}
+                    </small>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {isDailyBookings || listOverride || section === 'properties' ? null : (
         <section
           className="ops-stats"
           aria-label={ar ? 'المؤشرات ومراحل العمل' : 'Metrics and stages'}
