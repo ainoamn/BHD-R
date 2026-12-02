@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.253 — 2026-12-02
+
+- **دفتر العناوين كسجل جدولي:** تحويل صفحة الأطراف من بطاقات كبيرة إلى جدول بنفس أسلوب العقارات (أعمدة الاسم/الأدوار/الهاتف/البريد/الحالة) مع صفوف مضغوطة على الجوال. التفاصيل: [`docs/implementation/RELEASE-0.8.136.253-AR.md`](./docs/implementation/RELEASE-0.8.136.253-AR.md).
+
 ## 0.8.136.252 — 2026-12-02
 
 - **إصلاح صفحة الإقامات اليومية الفارغة:** إلغاء التنقل الناعم لصفحات RSC (الإقامات/الضبط/الشروط/الرئيسية) لأنها كانت تغيّر الرابط دون تحميل المحتوى فتظهر صفحة بيضاء. التفاصيل: [`docs/implementation/RELEASE-0.8.136.252-AR.md`](./docs/implementation/RELEASE-0.8.136.252-AR.md).

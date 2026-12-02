@@ -49,7 +49,85 @@ function matches(contact: ContactSummary, filter: Filter): boolean {
   }
 }
 
-/** The address book: every party with their roles and links, each opening its own page. */
+function statusLabel(status: string, ar: boolean): string {
+  if (status === 'archived') return ar ? 'مؤرشف' : 'Archived';
+  if (status === 'inactive') return ar ? 'غير نشط' : 'Inactive';
+  return ar ? 'نشط' : 'Active';
+}
+
+function statusTone(status: string): string {
+  if (status === 'active') return 'positive';
+  if (status === 'archived') return 'neutral';
+  return 'warning';
+}
+
+function typeLabel(type: ContactSummary['type'], ar: boolean): string {
+  if (type === 'company') return ar ? 'شركة' : 'Company';
+  return ar ? 'فرد' : 'Person';
+}
+
+function summaryBits(contact: ContactSummary, ar: boolean): string[] {
+  const bits: string[] = [];
+  if (contact.properties) {
+    bits.push(
+      ar
+        ? `${contact.properties} ${arPlural(contact.properties, 'عقار', 'عقارات')}`
+        : `${contact.properties} propert${contact.properties === 1 ? 'y' : 'ies'}`,
+    );
+  }
+  if (contact.activeLeases) {
+    bits.push(
+      ar
+        ? `${contact.activeLeases} إيجار ساري`
+        : `${contact.activeLeases} active lease${contact.activeLeases === 1 ? '' : 's'}`,
+    );
+  }
+  if (contact.contracts) {
+    bits.push(
+      ar
+        ? `${contact.contracts} ${arPlural(contact.contracts, 'عقد', 'عقود')}`
+        : `${contact.contracts} contracts`,
+    );
+  }
+  if (contact.openLegal) {
+    bits.push(
+      ar
+        ? `${contact.openLegal} قضية مفتوحة`
+        : `${contact.openLegal} open case${contact.openLegal === 1 ? '' : 's'}`,
+    );
+  }
+  return bits;
+}
+
+function RolesCell({ contact, ar }: { contact: ContactSummary; ar: boolean }) {
+  const gaps = contact.ownerGaps ?? 0;
+  return (
+    <span className="contact-card__roles contact-card__roles--table">
+      {gaps ? (
+        <span className="contact-role contact-role--gaps">
+          {ar
+            ? `${gaps} ${gaps === 1 ? 'حقل ناقص' : 'حقول ناقصة'}`
+            : `${gaps} missing field${gaps === 1 ? '' : 's'}`}
+        </span>
+      ) : null}
+      {contact.properties > 0 && !contact.roles.includes('owner') ? (
+        <span className="contact-role contact-role--owner">{contactRoleLabel('owner', ar)}</span>
+      ) : null}
+      {contact.roles.map((role) => (
+        <span key={role} className={`contact-role contact-role--${role}`}>
+          {contactRoleLabel(role, ar)}
+        </span>
+      ))}
+      {contact.member ? (
+        <span className="contact-role contact-role--member">
+          {ar ? 'عضو بالفريق' : 'Team member'}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Address book as an ops-style register table (same density as properties). */
 export function ContactsBoard({
   portal,
   locale,
@@ -67,7 +145,7 @@ export function ContactsBoard({
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(gapsOwner ? 'owner' : 'all');
-  const focusRef = useRef<HTMLLIElement | null>(null);
+  const focusRef = useRef<HTMLTableRowElement | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -130,7 +208,7 @@ export function ContactsBoard({
   const incompleteOwners = (contacts ?? []).filter((contact) => (contact.ownerGaps ?? 0) > 0).length;
 
   return (
-    <section className="contacts-board" aria-label={ar ? 'دفتر العناوين' : 'Address book'}>
+    <section className="contacts-board contacts-board--register" aria-label={ar ? 'دفتر العناوين' : 'Address book'}>
       <div className="contacts-board__tools">
         <input
           type="search"
@@ -160,8 +238,8 @@ export function ContactsBoard({
       {incompleteOwners > 0 ? (
         <p className="contacts-board__gaps-banner" role="status">
           {ar
-            ? `${incompleteOwners} ${incompleteOwners === 1 ? 'طرف مالك' : 'أطراف ملاك'} ببيانات ناقصة — البطاقات المعلّمة تحتاج استكمالاً.`
-            : `${incompleteOwners} owner part${incompleteOwners === 1 ? 'y' : 'ies'} with incomplete details — marked cards need completion.`}
+            ? `${incompleteOwners} ${incompleteOwners === 1 ? 'طرف مالك' : 'أطراف ملاك'} ببيانات ناقصة — الصفوف المعلّمة تحتاج استكمالاً.`
+            : `${incompleteOwners} owner part${incompleteOwners === 1 ? 'y' : 'ies'} with incomplete details — marked rows need completion.`}
         </p>
       ) : null}
 
@@ -176,122 +254,137 @@ export function ContactsBoard({
               : 'Loading…'}
         </p>
       ) : shown.length ? (
-        <ul className="contacts-board__list">
-          {shown.map((contact) => {
-            const gaps = contact.ownerGaps ?? 0;
-            const focused = Boolean(focusId && contact.id === focusId);
-            return (
-              <li key={contact.id} ref={focused ? focusRef : undefined}>
-                <Link
-                  className={`contact-card${gaps ? ' contact-card--gaps' : ''}${
-                    focused ? ' is-focus' : ''
-                  }`}
-                  href={`/${portal}/contacts/${encodeURIComponent(contact.id)}${
+        <>
+          <div className="data-table-wrap ops-desktop-table contacts-board__table-wrap">
+            <table className="data-table ops-table contacts-board__table">
+              <thead>
+                <tr>
+                  <th scope="col">{ar ? 'الطرف' : 'Party'}</th>
+                  <th scope="col">{ar ? 'النوع' : 'Type'}</th>
+                  <th scope="col">{ar ? 'الأدوار' : 'Roles'}</th>
+                  <th scope="col">{ar ? 'الهاتف' : 'Phone'}</th>
+                  <th scope="col">{ar ? 'البريد' : 'Email'}</th>
+                  <th scope="col">{ar ? 'الارتباط' : 'Links'}</th>
+                  <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
+                  <th scope="col">
+                    <span className="sr-only">{ar ? 'فتح' : 'Open'}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((contact) => {
+                  const gaps = contact.ownerGaps ?? 0;
+                  const focused = Boolean(focusId && contact.id === focusId);
+                  const href = `/${portal}/contacts/${encodeURIComponent(contact.id)}${
                     gaps ? '?gaps=owner' : ''
-                  }`}
-                >
-                  {gaps ? (
-                    <span className="contact-card__watermark" aria-hidden="true">
-                      {ar ? 'نقص' : 'Gaps'}
+                  }`;
+                  const bits = summaryBits(contact, ar);
+                  return (
+                    <tr
+                      key={contact.id}
+                      ref={focused ? focusRef : undefined}
+                      className={[
+                        gaps ? 'contacts-board__row--gaps' : '',
+                        focused ? 'is-focus' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    >
+                      <td>
+                        <Link className="contacts-board__party" href={href}>
+                          {contact.mark?.avatarUrl ? (
+                            <IdentityAvatar
+                              name={contact.displayName}
+                              mark={contact.mark}
+                              locale={locale}
+                              size={32}
+                              className="contact-card__avatar contact-card__avatar--table"
+                            />
+                          ) : (
+                            <span className="contact-card__avatar contact-card__avatar--table" aria-hidden="true">
+                              {contact.displayName.trim().charAt(0).toUpperCase() || '؟'}
+                            </span>
+                          )}
+                          <span className="contacts-board__party-text">
+                            <strong className="name-with-mark">
+                              {contact.displayName}
+                              <VerifiedMark verified={contact.mark?.verified} locale={locale} />
+                              <BadgeChips
+                                badges={contact.badges}
+                                locale={locale}
+                                size={16}
+                                linked={false}
+                              />
+                            </strong>
+                          </span>
+                        </Link>
+                      </td>
+                      <td>{typeLabel(contact.type, ar)}</td>
+                      <td>
+                        <RolesCell contact={contact} ar={ar} />
+                      </td>
+                      <td>{contact.phone || '—'}</td>
+                      <td className="contacts-board__email">{contact.email || '—'}</td>
+                      <td>
+                        {bits.length ? (
+                          <span className="contacts-board__links">{bits.join(' · ')}</span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>
+                        <span className={`ops-status ops-status--${statusTone(contact.status)}`}>
+                          {statusLabel(contact.status, ar)}
+                        </span>
+                      </td>
+                      <td>
+                        <Link className="contacts-board__open" href={href}>
+                          {ar ? 'عرض' : 'Open'}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <ul className="contacts-board__mobile" aria-label={ar ? 'قائمة الأطراف' : 'Parties list'}>
+            {shown.map((contact) => {
+              const gaps = contact.ownerGaps ?? 0;
+              const focused = Boolean(focusId && contact.id === focusId);
+              const href = `/${portal}/contacts/${encodeURIComponent(contact.id)}${
+                gaps ? '?gaps=owner' : ''
+              }`;
+              const bits = summaryBits(contact, ar);
+              return (
+                <li key={contact.id}>
+                  <Link
+                    className={`contacts-board__mobile-row${gaps ? ' contacts-board__mobile-row--gaps' : ''}${
+                      focused ? ' is-focus' : ''
+                    }`}
+                    href={href}
+                  >
+                    <span className="contacts-board__mobile-main">
+                      <strong>{contact.displayName}</strong>
+                      <RolesCell contact={contact} ar={ar} />
+                      <span className="contacts-board__mobile-meta">
+                        {[contact.phone, contact.email].filter(Boolean).join(' · ') ||
+                          (ar ? 'لا توجد بيانات تواصل' : 'No contact details')}
+                      </span>
+                      {bits.length ? (
+                        <span className="contacts-board__links">{bits.join(' · ')}</span>
+                      ) : null}
                     </span>
-                  ) : null}
-                  {contact.mark?.avatarUrl ? (
-                    <IdentityAvatar
-                      name={contact.displayName}
-                      mark={contact.mark}
-                      locale={locale}
-                      size={44}
-                      className="contact-card__avatar"
-                    />
-                  ) : (
-                    <span className="contact-card__avatar" aria-hidden="true">
-                      {contact.displayName.trim().charAt(0).toUpperCase() || '؟'}
+                    <span className={`ops-status ops-status--${statusTone(contact.status)}`}>
+                      {statusLabel(contact.status, ar)}
                     </span>
-                  )}
-                  <span className="contact-card__body">
-                    <strong className="name-with-mark">
-                      {contact.displayName}
-                      <VerifiedMark verified={contact.mark?.verified} locale={locale} />
-                      <BadgeChips badges={contact.badges} locale={locale} size={18} linked={false} />
-                    </strong>
-                    <span className="contact-card__roles">
-                      {gaps ? (
-                        <span className="contact-role contact-role--gaps">
-                          {ar
-                            ? `${gaps} ${gaps === 1 ? 'حقل ناقص' : 'حقول ناقصة'}`
-                            : `${gaps} missing field${gaps === 1 ? '' : 's'}`}
-                        </span>
-                      ) : null}
-                      {contact.properties > 0 && !contact.roles.includes('owner') ? (
-                        <span className="contact-role contact-role--owner">
-                          {contactRoleLabel('owner', ar)}
-                        </span>
-                      ) : null}
-                      {contact.roles.map((role) => (
-                        <span key={role} className={`contact-role contact-role--${role}`}>
-                          {contactRoleLabel(role, ar)}
-                        </span>
-                      ))}
-                      {contact.member ? (
-                        <span className="contact-role contact-role--member">
-                          {ar ? 'عضو بالفريق' : 'Team member'}
-                        </span>
-                      ) : null}
-                      {contact.status !== 'active' ? (
-                        <span className="contact-role contact-role--muted">
-                          {contact.status === 'archived'
-                            ? ar
-                              ? 'مؤرشف'
-                              : 'Archived'
-                            : ar
-                              ? 'غير نشط'
-                              : 'Inactive'}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="contact-card__meta">
-                      {[contact.phone, contact.email].filter(Boolean).join(' · ') ||
-                        (ar ? 'لا توجد بيانات تواصل' : 'No contact details')}
-                    </span>
-                    <span className="contact-card__links">
-                      {contact.properties ? (
-                        <span>
-                          {ar
-                            ? `يملك ${contact.properties} ${arPlural(contact.properties, 'عقار', 'عقارات')}`
-                            : `Owns ${contact.properties} propert${contact.properties === 1 ? 'y' : 'ies'}`}
-                        </span>
-                      ) : null}
-                      {contact.activeLeases ? (
-                        <span>
-                          {ar
-                            ? `${contact.activeLeases} إيجار ساري`
-                            : `${contact.activeLeases} active lease${contact.activeLeases === 1 ? '' : 's'}`}
-                        </span>
-                      ) : null}
-                      {contact.contracts ? (
-                        <span>
-                          {ar
-                            ? `${contact.contracts} ${arPlural(contact.contracts, 'عقد', 'عقود')}`
-                            : `${contact.contracts} contracts`}
-                        </span>
-                      ) : null}
-                      {contact.openLegal ? (
-                        <span className="contact-card__alert">
-                          {ar
-                            ? `${contact.openLegal} قضية مفتوحة`
-                            : `${contact.openLegal} open case${contact.openLegal === 1 ? '' : 's'}`}
-                        </span>
-                      ) : null}
-                    </span>
-                  </span>
-                  <span className="contact-card__open" aria-hidden="true">
-                    {ar ? 'عرض وتعديل' : 'View & edit'}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       ) : (
         <p className="contacts-board__empty">
           {needle || filter !== 'all'
