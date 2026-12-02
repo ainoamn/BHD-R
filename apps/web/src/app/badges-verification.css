@@ -633,23 +633,17 @@ a.badge-chip:focus-visible {
   display: grid;
   gap: 0.65rem;
   margin-block: 0.75rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid #d7dde5;
-  border-radius: 0.45rem;
-  background: #f8fafc;
 }
 .subject-badges-panel__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid #e5e7eb;
 }
 .subject-badges-panel__head h2 {
   margin: 0;
-  color: #111827;
-  font-size: 1rem;
+  color: #0d7a6d;
+  font-size: 1.02rem;
   font-weight: 800;
 }
 .subject-badges {

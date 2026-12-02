@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.257 — 2026-12-02
+
+- **عناوين أقسام الطرف قابلة للطي وبالأخضر:** عناوين الأقسام (الشارات، الأوراق، العلاقات…) بلون الثيم الأخضر، أكورديون مطوي افتراضياً. التفاصيل: [`docs/implementation/RELEASE-0.8.136.257-AR.md`](./docs/implementation/RELEASE-0.8.136.257-AR.md).
+
 ## 0.8.136.256 — 2026-12-02
 
 - **رأس ملف الطرف كقالب مضغوط:** تحويل بطاقة الملف الداكنة الطويلة إلى قالب فاتح قصير: هوية + شارات صف واحد + قائمة حقائق (هاتف/بريد/عنوان/تاريخ) مرتّبة. التفاصيل: [`docs/implementation/RELEASE-0.8.136.256-AR.md`](./docs/implementation/RELEASE-0.8.136.256-AR.md).

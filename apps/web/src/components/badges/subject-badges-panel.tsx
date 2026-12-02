@@ -254,20 +254,22 @@ export function PartyBadgesPanel({
 
   if (!subjects || subjects.length === 0) return null;
   return (
-    <section className="contact-section subject-badges-panel">
-      <header className="subject-badges-panel__head">
+    <details className="contact-fold contact-section subject-badges-panel">
+      <summary className="contact-fold__summary subject-badges-panel__head">
         <h2>{ar ? 'الشارات والتميّز' : 'Badges & excellence'}</h2>
-      </header>
-      {subjects.map((subject) => (
-        <SubjectBadgesView
-          key={`${subject.subjectType}:${subject.subjectId}`}
-          data={subject}
-          locale={locale}
-          portal={portal}
-          showSubject={subjects.length > 1}
-        />
-      ))}
-    </section>
+      </summary>
+      <div className="contact-fold__body">
+        {subjects.map((subject) => (
+          <SubjectBadgesView
+            key={`${subject.subjectType}:${subject.subjectId}`}
+            data={subject}
+            locale={locale}
+            portal={portal}
+            showSubject={subjects.length > 1}
+          />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -302,11 +304,13 @@ export function PropertyBadgesPanel({
 
   if (!data) return null;
   return (
-    <section className="subject-badges-panel">
-      <header className="subject-badges-panel__head">
+    <details className="contact-fold subject-badges-panel">
+      <summary className="contact-fold__summary subject-badges-panel__head">
         <h2>{ar ? 'شارات العقار' : 'Property badges'}</h2>
-      </header>
-      <SubjectBadgesView data={data} locale={locale} portal={portal} />
-    </section>
+      </summary>
+      <div className="contact-fold__body">
+        <SubjectBadgesView data={data} locale={locale} portal={portal} />
+      </div>
+    </details>
   );
 }

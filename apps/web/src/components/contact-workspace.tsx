@@ -102,12 +102,14 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="contact-section">
-      <h2>
-        {title} <span>{count}</span>
-      </h2>
-      {children}
-    </section>
+    <details id={id} className="contact-fold contact-section">
+      <summary className="contact-fold__summary">
+        <h2>
+          {title} <span>{count}</span>
+        </h2>
+      </summary>
+      <div className="contact-fold__body">{children}</div>
+    </details>
   );
 }
 
@@ -161,13 +163,15 @@ function Sheet({
   tone?: 'plain' | 'identity';
 }) {
   return (
-    <section className={`contact-sheet contact-sheet--${tone}`}>
-      <header className="contact-sheet__head">
-        {eyebrow ? <p className="contact-sheet__eyebrow">{eyebrow}</p> : null}
-        <h2>{title}</h2>
-      </header>
-      {children}
-    </section>
+    <details className={`contact-fold contact-sheet contact-sheet--${tone}`}>
+      <summary className="contact-fold__summary">
+        <div className="contact-sheet__head">
+          {eyebrow ? <p className="contact-sheet__eyebrow">{eyebrow}</p> : null}
+          <h2>{title}</h2>
+        </div>
+      </summary>
+      <div className="contact-fold__body">{children}</div>
+    </details>
   );
 }
 
