@@ -430,15 +430,14 @@ export function ContactWorkspace({
         {ar ? '→ الأطراف ودفتر العناوين' : '← Parties & address book'}
       </Link>
 
-      <header className="contact-hero">
-        <div className="contact-hero__glow" aria-hidden="true" />
+      <header className="contact-hero contact-hero--dossier">
         <div className="contact-hero__top">
           {party.mark?.avatarUrl ? (
             <IdentityAvatar
               name={party.displayName}
               mark={party.mark}
               locale={locale}
-              size={88}
+              size={44}
               className="contact-hero__avatar"
             />
           ) : (
@@ -452,28 +451,28 @@ export function ContactWorkspace({
             </p>
             <h1 className="name-with-mark">
               {party.displayName}
-              <VerifiedMark verified={party.mark?.verified} locale={locale} size={22} />
+              <VerifiedMark verified={party.mark?.verified} locale={locale} size={18} />
             </h1>
             {englishName ? <p className="contact-hero__en">{englishName}</p> : null}
-            {gaps.length ? (
-              <p className="contact-hero__gaps" role="status">
-                {ar
-                  ? `${gaps.length} ${gaps.length === 1 ? 'نقص' : 'نواقص'} في الملف`
-                  : `${gaps.length} missing ${gaps.length === 1 ? 'field' : 'fields'}`}
-              </p>
-            ) : null}
-            {party.mark ? (
-              <p className={`contact-hero__verify${party.mark.verified ? ' is-verified' : ''}`}>
-                {party.mark.verified
-                  ? ar
-                    ? 'موثّق لدى بن حمود'
-                    : 'Verified by Bin Hamood'
-                  : ar
-                    ? 'غير موثّق'
-                    : 'Not verified'}
-              </p>
-            ) : null}
-            <div className="contact-card__roles">
+            <div className="contact-hero__tags">
+              {gaps.length ? (
+                <span className="contact-hero__gaps" role="status">
+                  {ar
+                    ? `${gaps.length} ${gaps.length === 1 ? 'نقص' : 'نواقص'} في الملف`
+                    : `${gaps.length} missing ${gaps.length === 1 ? 'field' : 'fields'}`}
+                </span>
+              ) : null}
+              {party.mark ? (
+                <span className={`contact-hero__verify${party.mark.verified ? ' is-verified' : ''}`}>
+                  {party.mark.verified
+                    ? ar
+                      ? 'موثّق لدى بن حمود'
+                      : 'Verified by Bin Hamood'
+                    : ar
+                      ? 'غير موثّق'
+                      : 'Not verified'}
+                </span>
+              ) : null}
               <span className="contact-role contact-role--muted">
                 {party.type === 'company' ? (ar ? 'شركة' : 'Company') : ar ? 'فرد' : 'Person'}
               </span>
@@ -502,8 +501,8 @@ export function ContactWorkspace({
                   {statusLabel(party.status, ar)}
                 </span>
               ) : null}
+              <BadgeChips badges={party.badges} locale={locale} labelled size={16} max={4} />
             </div>
-            <BadgeChips badges={party.badges} locale={locale} labelled size={22} max={5} />
           </div>
           <div className="contact-hero__actions">
             {whatsapp ? (
@@ -538,28 +537,33 @@ export function ContactWorkspace({
             ) : null}
           </div>
         </div>
-        <ul className="contact-channels">
-          <li className={blank(party.phone) ? 'is-missing' : undefined}>
-            <span>{ar ? 'الهاتف' : 'Phone'}</span>
-            {party.phone ? (
-              <bdi>
-                <a href={`tel:${party.phone}`}>{party.phone}</a>
-              </bdi>
-            ) : (
-              <em className="contact-channels__gap">{missingText}</em>
-            )}
-          </li>
-          <li className={blank(party.email) ? 'is-missing' : undefined}>
-            <span>{ar ? 'البريد' : 'Email'}</span>
-            {party.email ? (
-              <bdi>
-                <a href={`mailto:${party.email}`}>{party.email}</a>
-              </bdi>
-            ) : (
-              <em className="contact-channels__gap">{missingText}</em>
-            )}
-          </li>
-          <li
+
+        <dl className="contact-hero__facts" aria-label={ar ? 'بيانات التواصل' : 'Contact details'}>
+          <div className={blank(party.phone) ? 'is-missing' : undefined}>
+            <dt>{ar ? 'الهاتف' : 'Phone'}</dt>
+            <dd>
+              {party.phone ? (
+                <bdi>
+                  <a href={`tel:${party.phone}`}>{party.phone}</a>
+                </bdi>
+              ) : (
+                <em className="contact-channels__gap">{missingText}</em>
+              )}
+            </dd>
+          </div>
+          <div className={blank(party.email) ? 'is-missing' : undefined}>
+            <dt>{ar ? 'البريد' : 'Email'}</dt>
+            <dd>
+              {party.email ? (
+                <bdi>
+                  <a href={`mailto:${party.email}`}>{party.email}</a>
+                </bdi>
+              ) : (
+                <em className="contact-channels__gap">{missingText}</em>
+              )}
+            </dd>
+          </div>
+          <div
             className={
               blank(party.address?.governorate) ||
               blank(party.address?.wilayat) ||
@@ -568,16 +572,20 @@ export function ContactWorkspace({
                 : undefined
             }
           >
-            <span>{ar ? 'العنوان' : 'Address'}</span>
-            <em className={!addressLine ? 'contact-channels__gap' : undefined}>
-              {addressLine || missingText}
-            </em>
-          </li>
-          <li>
-            <span>{ar ? 'أُضيف في' : 'Added'}</span>
-            <em>{formatDay(party.createdAt, ar)}</em>
-          </li>
-        </ul>
+            <dt>{ar ? 'العنوان' : 'Address'}</dt>
+            <dd>
+              <em className={!addressLine ? 'contact-channels__gap' : undefined}>
+                {addressLine || missingText}
+              </em>
+            </dd>
+          </div>
+          <div>
+            <dt>{ar ? 'أُضيف في' : 'Added'}</dt>
+            <dd>
+              <em>{formatDay(party.createdAt, ar)}</em>
+            </dd>
+          </div>
+        </dl>
       </header>
 
       <PartyBadgesPanel partyId={party.id} locale={locale} portal={portal} />

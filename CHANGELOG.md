@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.256 — 2026-12-02
+
+- **رأس ملف الطرف كقالب مضغوط:** تحويل بطاقة الملف الداكنة الطويلة إلى قالب فاتح قصير: هوية + شارات صف واحد + قائمة حقائق (هاتف/بريد/عنوان/تاريخ) مرتّبة. التفاصيل: [`docs/implementation/RELEASE-0.8.136.256-AR.md`](./docs/implementation/RELEASE-0.8.136.256-AR.md).
+
 ## 0.8.136.255 — 2026-12-02
 
 - **شارات الطرف كقوالب مرتّبة:** إعادة تصميم قسم «الشارات والتميّز» في صفحة الطرف إلى قوالب قائمة (شارات حالية + مسار بنسبة وجدول شروط: الحالة/الشرط/الحالي) أوضح وأكثف. التفاصيل: [`docs/implementation/RELEASE-0.8.136.255-AR.md`](./docs/implementation/RELEASE-0.8.136.255-AR.md).
