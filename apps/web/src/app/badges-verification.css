@@ -628,39 +628,69 @@ a.badge-chip:focus-visible {
   white-space: nowrap;
 }
 
-/* ── Subject badges (contact / property pages) ── */
+/* ── Subject badges (contact / property pages) — compact templates ── */
 .subject-badges-panel {
   display: grid;
-  gap: 0.8rem;
-  margin-block: 1rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, #fffdf7, var(--surface));
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #d7dde5;
+  border-radius: 0.45rem;
+  background: #f8fafc;
 }
 .subject-badges-panel__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #e5e7eb;
 }
 .subject-badges-panel__head h2 {
   margin: 0;
-  font-size: 1.1rem;
+  color: #111827;
+  font-size: 1rem;
+  font-weight: 800;
 }
 .subject-badges {
   display: grid;
-  gap: 0.7rem;
+  gap: 0.65rem;
 }
 .subject-badges__as {
-  margin: 0.3rem 0 0;
-  font-size: 0.95rem;
-  color: var(--muted);
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+.badge-template {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.45rem;
+}
+.badge-template__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.badge-template__head h4 {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.badge-template__count {
+  color: #64748b;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 .subject-badges__held {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
+  gap: 0.4rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -668,57 +698,164 @@ a.badge-chip:focus-visible {
 .subject-badges__award {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.5rem 0.75rem 0.5rem 0.55rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #fff;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.35rem 0.55rem 0.35rem 0.4rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.4rem;
+  background: #f8fafc;
   color: inherit;
   text-decoration: none;
 }
 .subject-badges__award > span {
   display: grid;
-  font-size: 0.8rem;
+  gap: 0.05rem;
+  min-width: 0;
+  font-size: 0.78rem;
 }
 .subject-badges__award strong {
-  font-size: 0.92rem;
+  color: #111827;
+  font-size: 0.86rem;
+  font-weight: 750;
 }
 .subject-badges__pending {
   margin: 0;
-  font-size: 0.86rem;
-  color: var(--warning);
+  color: #b45309;
+  font-size: 0.82rem;
+  font-weight: 700;
 }
-.subject-badges__next h4 {
-  margin: 0 0 0.4rem;
-  font-size: 0.92rem;
-}
-.subject-badges__next > ul {
+.badge-track-list {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.5rem;
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: none;
 }
-.subject-badges__next > ul > li {
-  display: flex;
-  gap: 0.6rem;
-  align-items: flex-start;
+.badge-track {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.5rem 0.55rem;
+  border: 1px solid #e8edf2;
+  border-radius: 0.4rem;
+  background: #fcfdfe;
 }
-.subject-badges__next p {
-  margin: 0 0 0.25rem;
+.badge-track__head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem;
+}
+.badge-track__index {
+  color: #94a3b8;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.badge-track__title {
+  display: grid;
+  gap: 0.05rem;
+  min-width: 0;
+}
+.badge-track__title strong {
+  color: #0f172a;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.badge-track__title span {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+.badge-track__pct {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.6rem;
+  padding: 0.2rem 0.4rem;
+  color: #0d7a6d;
+  background: rgb(13 122 109 / 0.1);
+  border-radius: 0.35rem;
+  font-style: normal;
+  font-size: 0.84rem;
+  font-weight: 850;
+}
+.badge-track__bar {
+  height: 0.35rem;
+  border-radius: 999px;
+  background: #e8edf2;
+  overflow: hidden;
+}
+.badge-track__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0d7a6d, #16a34a);
+}
+.badge-track__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.badge-track__table th,
+.badge-track__table td {
+  padding: 0.35rem 0.4rem;
+  text-align: start;
+  border-bottom: 1px solid #eef2f6;
+  vertical-align: top;
+}
+.badge-track__table th {
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  background: #f3f6f9;
+}
+.badge-track__table td:first-child {
+  width: 4.5rem;
+  white-space: nowrap;
+}
+.badge-track__table td:last-child {
+  width: 30%;
+  color: #334155;
+  font-weight: 650;
+}
+.badge-track__state {
+  display: inline-flex;
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.badge-track tr.is-met .badge-track__state {
+  color: #166534;
+  background: #dcfce7;
+}
+.badge-track tr.is-open .badge-track__state {
+  color: #9a3412;
+  background: #ffedd5;
+}
+.badge-track tr.is-met td:nth-child(2) {
+  color: #166534;
+}
+.badge-track__note {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.78rem;
+  line-height: 1.35;
 }
 .progress-bar {
   display: block;
-  height: 0.4rem;
+  height: 0.35rem;
   border-radius: 999px;
-  background: #e7ecea;
+  background: #e8edf2;
   overflow: hidden;
 }
 .progress-bar > span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--bhd-teal), var(--higher-gold));
+  background: linear-gradient(90deg, #0d7a6d, #16a34a);
 }
 .subject-badges__criteria {
   margin: 0.35rem 0 0;
@@ -727,20 +864,35 @@ a.badge-chip:focus-visible {
   font-size: 0.82rem;
 }
 .subject-badges__criteria li.is-met {
-  color: var(--success);
+  color: #166534;
 }
 .subject-badges__coach {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.35rem;
   justify-items: start;
 }
 .subject-badges__tips {
   margin: 0;
-  padding: 0.7rem 0.9rem 0.7rem 0.9rem;
-  padding-inline-start: 1.6rem;
-  border-radius: var(--radius-sm);
-  background: #f2f7ff;
-  font-size: 0.88rem;
+  padding: 0.55rem 0.7rem;
+  padding-inline-start: 1.35rem;
+  border-radius: 0.4rem;
+  background: #eef6ff;
+  color: #1e3a5f;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 720px) {
+  .badge-track__head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .badge-track__index {
+    display: none;
+  }
+  .badge-track__table th:last-child,
+  .badge-track__table td:last-child {
+    display: none;
+  }
 }
 
 /* ── Certificate ── */

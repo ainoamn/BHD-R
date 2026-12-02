@@ -60,85 +60,142 @@ export function SubjectBadgesView({
             : `As ${SUBJECT_LABELS[data.subjectType].en}`}
         </h3>
       ) : null}
-      {held.length ? (
-        <ul className="subject-badges__held">
-          {held.map((award) => (
-            <li key={award.id}>
-              <Link href={`/${portal}/badges/awards/${award.id}`} className="subject-badges__award">
-                <BadgeEmblem
-                  tier={award.tier}
-                  level={award.level}
-                  icon={award.icon}
-                  size={52}
-                  title={ar ? award.badgeNameAr : award.badgeNameEn}
-                />
-                <span>
-                  <strong>{ar ? award.badgeNameAr : award.badgeNameEn}</strong>
-                  <span className="muted">
-                    {ar ? TIER_LABELS[award.tier].ar : TIER_LABELS[award.tier].en} ·{' '}
-                    {ar ? LEVEL_LABELS[award.level].ar : LEVEL_LABELS[award.level].en}
-                  </span>
-                  <span className="muted" dir="ltr">
-                    {award.serial}
-                  </span>
-                  {award.expiresAt ? (
+
+      <div className="badge-template badge-template--held">
+        <header className="badge-template__head">
+          <h4>{ar ? 'الشارات الحالية' : 'Held badges'}</h4>
+          <span className="badge-template__count">
+            {held.length
+              ? ar
+                ? `${held.length} شارة`
+                : `${held.length} badge${held.length === 1 ? '' : 's'}`
+              : ar
+                ? 'لا يحمل شارات حالياً'
+                : 'None held yet'}
+          </span>
+        </header>
+        {held.length ? (
+          <ul className="subject-badges__held">
+            {held.map((award) => (
+              <li key={award.id}>
+                <Link
+                  href={`/${portal}/badges/awards/${award.id}`}
+                  className="subject-badges__award"
+                >
+                  <BadgeEmblem
+                    tier={award.tier}
+                    level={award.level}
+                    icon={award.icon}
+                    size={36}
+                    title={ar ? award.badgeNameAr : award.badgeNameEn}
+                  />
+                  <span>
+                    <strong>{ar ? award.badgeNameAr : award.badgeNameEn}</strong>
                     <span className="muted">
-                      {ar ? 'حتى' : 'until'} {dateText(award.expiresAt, ar)}
+                      {ar ? TIER_LABELS[award.tier].ar : TIER_LABELS[award.tier].en} ·{' '}
+                      {ar ? LEVEL_LABELS[award.level].ar : LEVEL_LABELS[award.level].en}
+                      {award.expiresAt
+                        ? ` · ${ar ? 'حتى' : 'until'} ${dateText(award.expiresAt, ar)}`
+                        : ''}
                     </span>
-                  ) : null}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">{ar ? 'لا يحمل شارات حالياً.' : 'No badges held yet.'}</p>
-      )}
-      {pending.length ? (
-        <p className="subject-badges__pending">
-          {ar
-            ? `بانتظار اعتماد المالك: ${pending.map((award) => award.badgeNameAr).join('، ')}`
-            : `Awaiting approval: ${pending.map((award) => award.badgeNameEn).join(', ')}`}
-        </p>
-      ) : null}
-      {next.length ? (
-        <div className="subject-badges__next">
-          <h4>{ar ? 'الأقرب للحصول عليها' : 'Closest to earning'}</h4>
-          <ul>
-            {next.map((item) => (
-              <li key={item.badgeId}>
-                <BadgeEmblem tier={item.tier} level={item.level} icon={item.icon} size={34} muted />
-                <div>
-                  <p>
-                    <strong>{ar ? item.nameAr : item.nameEn}</strong>{' '}
-                    <span className="muted">{Math.round(item.progress * 100)}%</span>
-                  </p>
-                  <span className="progress-bar" aria-hidden="true">
-                    <span style={{ width: `${Math.round(item.progress * 100)}%` }} />
                   </span>
-                  <ul className="subject-badges__criteria">
-                    {item.criteria.map((criterion) => (
-                      <li key={criterion.text} className={criterion.met ? 'is-met' : undefined}>
-                        {criterion.met ? '✓' : '○'} {criterion.text}{' '}
-                        <span className="muted">
-                          ({ar ? 'الحالي' : 'now'}: {criterion.actual})
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {item.qualifiedSince ? (
-                    <p className="muted">
-                      {ar
-                        ? `الشروط متحققة منذ ${dateText(item.qualifiedSince, ar)}؛ تُمنح بعد ${item.sustainDays} يوماً متصلة.`
-                        : `Qualifying since ${dateText(item.qualifiedSince, ar)}; awarded after ${item.sustainDays} days.`}
-                    </p>
-                  ) : null}
-                </div>
+                </Link>
               </li>
             ))}
           </ul>
+        ) : null}
+        {pending.length ? (
+          <p className="subject-badges__pending">
+            {ar
+              ? `بانتظار الاعتماد: ${pending.map((award) => award.badgeNameAr).join('، ')}`
+              : `Awaiting approval: ${pending.map((award) => award.badgeNameEn).join(', ')}`}
+          </p>
+        ) : null}
+      </div>
+
+      {next.length ? (
+        <div className="badge-template badge-template--track">
+          <header className="badge-template__head">
+            <h4>{ar ? 'مسار الحصول على الشارات' : 'Path to next badges'}</h4>
+            <span className="badge-template__count">
+              {ar ? `${next.length} أقرب` : `${next.length} closest`}
+            </span>
+          </header>
+          <ol className="badge-track-list">
+            {next.map((item, index) => {
+              const pct = Math.round(item.progress * 100);
+              const metCount = item.criteria.filter((criterion) => criterion.met).length;
+              return (
+                <li key={item.badgeId} className="badge-track">
+                  <header className="badge-track__head">
+                    <span className="badge-track__index" aria-hidden="true">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <BadgeEmblem
+                      tier={item.tier}
+                      level={item.level}
+                      icon={item.icon}
+                      size={28}
+                      muted
+                    />
+                    <div className="badge-track__title">
+                      <strong>{ar ? item.nameAr : item.nameEn}</strong>
+                      <span>
+                        {metCount}/{item.criteria.length}{' '}
+                        {ar ? 'شروط مكتملة' : 'criteria met'}
+                      </span>
+                    </div>
+                    <em className="badge-track__pct">{pct}%</em>
+                  </header>
+                  <div
+                    className="badge-track__bar"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={pct}
+                    aria-label={ar ? item.nameAr : item.nameEn}
+                  >
+                    <span style={{ width: `${pct}%` }} />
+                  </div>
+                  <table className="badge-track__table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
+                        <th scope="col">{ar ? 'الشرط' : 'Criterion'}</th>
+                        <th scope="col">{ar ? 'الحالي' : 'Current'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {item.criteria.map((criterion) => (
+                        <tr
+                          key={criterion.text}
+                          className={criterion.met ? 'is-met' : 'is-open'}
+                        >
+                          <td>
+                            <span className="badge-track__state">
+                              {criterion.met ? (ar ? 'مكتمل' : 'Met') : ar ? 'متبقٍ' : 'Open'}
+                            </span>
+                          </td>
+                          <td>{criterion.text}</td>
+                          <td>{criterion.actual}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {item.qualifiedSince ? (
+                    <p className="badge-track__note">
+                      {ar
+                        ? `الشروط متحققة منذ ${dateText(item.qualifiedSince, ar)} — تُمنح بعد ${item.sustainDays} يوماً متصلة.`
+                        : `Qualifying since ${dateText(item.qualifiedSince, ar)} — awarded after ${item.sustainDays} days.`}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
         </div>
       ) : null}
+
       <div className="subject-badges__coach">
         {tips ? (
           <ul className="subject-badges__tips">
@@ -158,8 +215,8 @@ export function SubjectBadgesView({
               ? 'يحلّل الذكاء الاصطناعي…'
               : 'Analysing…'
             : ar
-              ? '✦ نصائح الذكاء الاصطناعي لرفع المستوى'
-              : '✦ AI tips to level up'}
+              ? '+ نصائح الذكاء الاصطناعي لرفع المستوى'
+              : '+ AI tips to level up'}
         </button>
         {error ? <p className="form-error">{error}</p> : null}
       </div>

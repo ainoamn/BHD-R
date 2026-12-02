@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.255 — 2026-12-02
+
+- **شارات الطرف كقوالب مرتّبة:** إعادة تصميم قسم «الشارات والتميّز» في صفحة الطرف إلى قوالب قائمة (شارات حالية + مسار بنسبة وجدول شروط: الحالة/الشرط/الحالي) أوضح وأكثف. التفاصيل: [`docs/implementation/RELEASE-0.8.136.255-AR.md`](./docs/implementation/RELEASE-0.8.136.255-AR.md).
+
 ## 0.8.136.254 — 2026-12-02
 
 - **تصغير شريط عنوان الصفحة في كل البوابة:** ضغط رأس الصفحة (المسار + العنوان + الوصف + الأزرار) على أقسام العمليات والمحاسبة والإقامات مع الإبقاء على نص مقروء. التفاصيل: [`docs/implementation/RELEASE-0.8.136.254-AR.md`](./docs/implementation/RELEASE-0.8.136.254-AR.md).
