@@ -229,13 +229,20 @@ export function PartyBadgesPanel({
   partyId,
   locale,
   portal,
+  initialSubjects = null,
 }: {
   partyId: string;
   locale: Locale;
   portal: string;
+  /** SSR payload — avoids a late client fetch pop-in on refresh. */
+  initialSubjects?: SubjectBadges[] | null;
 }) {
   const ar = locale === 'ar';
-  const [subjects, setSubjects] = useState<SubjectBadges[] | null>(null);
+  const [subjects, setSubjects] = useState<SubjectBadges[] | null>(initialSubjects);
+
+  useEffect(() => {
+    setSubjects(initialSubjects);
+  }, [initialSubjects]);
 
   const load = useCallback(async () => {
     try {
@@ -244,13 +251,15 @@ export function PartyBadgesPanel({
       );
       setSubjects(result.subjects);
     } catch {
-      setSubjects([]);
+      setSubjects((current) => current ?? []);
     }
   }, [locale, partyId]);
 
+  // Only client-fetch when the page did not already SSR the badges.
   useEffect(() => {
+    if (initialSubjects != null) return;
     void load();
-  }, [load]);
+  }, [initialSubjects, load]);
 
   if (!subjects || subjects.length === 0) return null;
   return (

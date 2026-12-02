@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { ContactWorkspace } from '@/components/contact-workspace';
+import { loadPartyBadges } from '@/lib/badges-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { readContact } from '@/lib/contacts-neon';
 import { persistentPortalPage } from '@/lib/persistent-portal-page';
@@ -12,9 +13,20 @@ async function Page({ params }: { params: Promise<{ locale: string; partyId: str
   await requirePortal(locale, 'owner');
   if (!hasDatabaseUrl() || !/^[0-9a-f-]{36}$/i.test(partyId)) notFound();
   const claims = await readClaims();
-  const detail = claims ? await readContact(claims, partyId).catch(() => null) : null;
+  if (!claims) notFound();
+  const [detail, badgeSubjects] = await Promise.all([
+    readContact(claims, partyId).catch(() => null),
+    loadPartyBadges(claims, partyId, locale).catch(() => []),
+  ]);
   if (!detail) notFound();
-  return <ContactWorkspace initial={detail} locale={locale} portal="owner" />;
+  return (
+    <ContactWorkspace
+      initial={detail}
+      initialBadges={badgeSubjects}
+      locale={locale}
+      portal="owner"
+    />
+  );
 }
 
 export default persistentPortalPage('/owner/contacts/[partyId]', Page);

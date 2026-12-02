@@ -7,6 +7,7 @@ import { BilingualNameField } from '@/components/bilingual-name-field';
 import { IdentityAvatar, VerifiedMark } from '@/components/identity/verified-mark';
 import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import type { SubjectBadges } from '@/lib/badges-shared';
 import {
   CLOSED_LEGAL,
   CONTACT_ROLE_KEYS,
@@ -288,10 +289,13 @@ const ERRORS: Record<string, { ar: string; en: string }> = {
 /** One party: details and edit form, the buildings they own or rent, their money and files. */
 export function ContactWorkspace({
   initial,
+  initialBadges = null,
   locale,
   portal,
 }: {
   initial: ContactDetail;
+  /** Party badge subjects from SSR — paint with the page, no late pop-in. */
+  initialBadges?: SubjectBadges[] | null;
   locale: 'ar' | 'en';
   portal: PortalRole;
 }) {
@@ -692,7 +696,12 @@ export function ContactWorkspace({
         </aside>
       ) : null}
 
-      <PartyBadgesPanel partyId={party.id} locale={locale} portal={portal} />
+      <PartyBadgesPanel
+        partyId={party.id}
+        locale={locale}
+        portal={portal}
+        initialSubjects={initialBadges}
+      />
 
       {message ? (
         <p
