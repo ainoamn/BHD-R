@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.258 — 2026-12-02
+
+- **ملف الطرف أوضح وأكثر تماسكاً:** الأقسام مفتوحة افتراضياً، عرض النواقص كمجموعات مضغوطة بدل قائمة طويلة، وضبط الخطوط والمسافات في الصفحة. التفاصيل: [`docs/implementation/RELEASE-0.8.136.258-AR.md`](./docs/implementation/RELEASE-0.8.136.258-AR.md).
+
 ## 0.8.136.257 — 2026-12-02
 
 - **عناوين أقسام الطرف قابلة للطي وبالأخضر:** عناوين الأقسام (الشارات، الأوراق، العلاقات…) بلون الثيم الأخضر، أكورديون مطوي افتراضياً. التفاصيل: [`docs/implementation/RELEASE-0.8.136.257-AR.md`](./docs/implementation/RELEASE-0.8.136.257-AR.md).

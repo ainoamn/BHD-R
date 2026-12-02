@@ -254,7 +254,7 @@ export function PartyBadgesPanel({
 
   if (!subjects || subjects.length === 0) return null;
   return (
-    <details className="contact-fold contact-section subject-badges-panel">
+    <details className="contact-fold contact-section subject-badges-panel" open>
       <summary className="contact-fold__summary subject-badges-panel__head">
         <h2>{ar ? 'الشارات والتميّز' : 'Badges & excellence'}</h2>
       </summary>
@@ -304,7 +304,7 @@ export function PropertyBadgesPanel({
 
   if (!data) return null;
   return (
-    <details className="contact-fold subject-badges-panel">
+    <details className="contact-fold subject-badges-panel" open>
       <summary className="contact-fold__summary subject-badges-panel__head">
         <h2>{ar ? 'شارات العقار' : 'Property badges'}</h2>
       </summary>

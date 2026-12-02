@@ -102,7 +102,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <details id={id} className="contact-fold contact-section">
+    <details id={id} className="contact-fold contact-section" open>
       <summary className="contact-fold__summary">
         <h2>
           {title} <span>{count}</span>
@@ -163,7 +163,7 @@ function Sheet({
   tone?: 'plain' | 'identity';
 }) {
   return (
-    <details className={`contact-fold contact-sheet contact-sheet--${tone}`}>
+    <details className={`contact-fold contact-sheet contact-sheet--${tone}`} open>
       <summary className="contact-fold__summary">
         <div className="contact-sheet__head">
           {eyebrow ? <p className="contact-sheet__eyebrow">{eyebrow}</p> : null}
@@ -604,23 +604,43 @@ export function ContactWorkspace({
       ) : null}
 
       {gaps.length ? (
-        <div className="contact-gaps" role="alert">
-          <strong>
-            {ar
-              ? `${gaps.length} نواقص في ملف الطرف — الحقول المعلّمة بالأحمر تحتاج تعبئة:`
-              : `${gaps.length} gaps in this profile — red fields need completing:`}
-          </strong>
-          <ul>
-            {gaps.map((item) => (
-              <li key={item.key}>
-                <span className={`contact-gaps__tag contact-gaps__tag--${item.group}`}>
-                  {item.group === 'identity' ? 'Identity' : ar ? 'دفتر العناوين' : 'Address book'}
-                </span>
-                {item.label}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <aside className="contact-gaps" role="alert">
+          <header className="contact-gaps__head">
+            <span className="contact-gaps__count" aria-hidden="true">
+              {gaps.length}
+            </span>
+            <div className="contact-gaps__intro">
+              <strong>{ar ? 'نواقص ملف الطرف' : 'Profile gaps'}</strong>
+              <p>
+                {ar
+                  ? 'أكمل الحقول المعلّمة بالأحمر لإكمال الملف.'
+                  : 'Complete the red-marked fields to finish this profile.'}
+              </p>
+            </div>
+          </header>
+          <div className="contact-gaps__groups">
+            {(
+              [
+                ['party', ar ? 'دفتر العناوين' : 'Address book', gaps.filter((item) => item.group === 'party')],
+                ['identity', ar ? 'الهوية' : 'Identity', gaps.filter((item) => item.group === 'identity')],
+              ] as const
+            ).map(([group, label, items]) =>
+              items.length ? (
+                <section key={group} className={`contact-gaps__group contact-gaps__group--${group}`}>
+                  <h3>
+                    {label}
+                    <span>{items.length}</span>
+                  </h3>
+                  <ul>
+                    {items.map((item) => (
+                      <li key={item.key}>{item.label}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null,
+            )}
+          </div>
+        </aside>
       ) : null}
 
       {editing ? (
