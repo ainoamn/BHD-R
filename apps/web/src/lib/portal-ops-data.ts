@@ -5,6 +5,7 @@ import { verifySessionToken, type SessionClaims } from '@bhd-r/authz';
 import {
   addresses,
   approvalRequests,
+  contracts,
   createDatabase,
   expenses,
   holds,
@@ -15,6 +16,7 @@ import {
   partyRoles,
   properties,
   reservations,
+  salesDeals,
   stayBookings,
   stayPaymentIntents,
   stayProfiles,
@@ -25,7 +27,14 @@ import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { applySessionSettings, viewerTenantSettings } from '@/lib/db-session-settings';
 import { scopedOwnerParty } from '@/lib/portal-access';
 import { loadOpsContextExtras } from '@/lib/portal-ops-context-extras';
-import { aggregateOfferingChannels, unitOfferingChannels } from '@/lib/property-offering-channels';
+import {
+  aggregateOfferingChannels,
+  unitOfferingChannels,
+} from '@/lib/property-offering-channels';
+import {
+  aggregatePropertyOccupancy,
+  type PropertyOpsOccupancy,
+} from '@/lib/property-ops-status';
 import { unpaidPublicDepositCheckoutSql } from '@/lib/public-booking-neon';
 import { requireSessionSecret } from '@/lib/runtime-env';
 import type { PortalRole } from '@/lib/types';
@@ -242,6 +251,135 @@ async function listProperties(claims: SessionClaims): Promise<Record<string, unk
             )
             .orderBy(asc(units.code));
 
+    // Occupancy facts for «نشط - مؤجر / محجوز / منتهي العقد».
+    const unitIdsForOcc = purposeRows.map((row) => row.unitId);
+    const soldUnitIds = new Set<string>();
+    const rentedUnitIds = new Set<string>();
+    const reservedUnitIds = new Set<string>();
+    const endedUnitIds = new Set<string>();
+    if (unitIdsForOcc.length) {
+      const soldRows = await transaction
+        .select({ unitId: salesDeals.unitId })
+        .from(salesDeals)
+        .where(
+          and(
+            eq(salesDeals.organizationId, orgId),
+            eq(salesDeals.status, 'closed_won'),
+            inArray(salesDeals.unitId, unitIdsForOcc),
+          ),
+        );
+      for (const row of soldRows) {
+        if (row.unitId) soldUnitIds.add(row.unitId);
+      }
+
+      const omanToday = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+      const leaseRows = await transaction
+        .select({
+          unitId: leases.unitId,
+          status: leases.status,
+          endsOn: leases.endsOn,
+        })
+        .from(leases)
+        .where(
+          and(
+            eq(leases.organizationId, orgId),
+            inArray(leases.unitId, unitIdsForOcc),
+            inArray(leases.status, [
+              'draft',
+              'active',
+              'cancel_requested',
+              'clearance_pending',
+              'ended',
+            ]),
+          ),
+        );
+      for (const row of leaseRows) {
+        if (!row.unitId) continue;
+        const endedByDate = typeof row.endsOn === 'string' && row.endsOn < omanToday;
+        if (
+          row.status === 'ended' ||
+          (endedByDate &&
+            (row.status === 'active' ||
+              row.status === 'cancel_requested' ||
+              row.status === 'clearance_pending'))
+        ) {
+          endedUnitIds.add(row.unitId);
+          continue;
+        }
+        if (
+          row.status === 'draft' ||
+          row.status === 'active' ||
+          row.status === 'cancel_requested' ||
+          row.status === 'clearance_pending'
+        ) {
+          rentedUnitIds.add(row.unitId);
+        }
+      }
+
+      const signedContractRows = await transaction
+        .select({ unitId: contracts.unitId })
+        .from(contracts)
+        .where(
+          and(
+            eq(contracts.organizationId, orgId),
+            eq(contracts.status, 'signed'),
+            inArray(contracts.kind, ['initial', 'renewal']),
+            inArray(contracts.unitId, unitIdsForOcc),
+          ),
+        );
+      for (const row of signedContractRows) {
+        if (row.unitId) rentedUnitIds.add(row.unitId);
+      }
+
+      const holdRows = await transaction
+        .select({ unitId: holds.unitId })
+        .from(holds)
+        .where(
+          and(
+            eq(holds.organizationId, orgId),
+            eq(holds.status, 'active'),
+            sql`${holds.expiresAt} > now()`,
+            inArray(holds.unitId, unitIdsForOcc),
+          ),
+        );
+      for (const row of holdRows) {
+        if (row.unitId) reservedUnitIds.add(row.unitId);
+      }
+
+      const reservationRows = await transaction
+        .select({ unitId: reservations.unitId })
+        .from(reservations)
+        .where(
+          and(
+            eq(reservations.organizationId, orgId),
+            inArray(reservations.status, ['pending', 'confirmed']),
+            sql`${reservations.expiresAt} > now()`,
+            sql`not ${unpaidPublicDepositCheckoutSql()}`,
+            inArray(reservations.unitId, unitIdsForOcc),
+          ),
+        );
+      for (const row of reservationRows) {
+        if (row.unitId) reservedUnitIds.add(row.unitId);
+      }
+    }
+
+    const occupancyOfUnit = (unitId: string): PropertyOpsOccupancy => {
+      if (soldUnitIds.has(unitId)) return 'sold';
+      if (rentedUnitIds.has(unitId)) return 'rented';
+      if (reservedUnitIds.has(unitId)) return 'reserved';
+      if (endedUnitIds.has(unitId)) return 'contract_ended';
+      return 'vacant';
+    };
+
+    const occupancyByProperty = new Map<string, PropertyOpsOccupancy>();
+    for (const id of propertyIds) {
+      const facts = unitFactsByProperty.get(id) ?? [];
+      occupancyByProperty.set(
+        id,
+        aggregatePropertyOccupancy(facts.map((fact) => occupancyOfUnit(fact.unitId))),
+      );
+    }
+
     // Skip per-unit cover fan-out on the critical path — property cover is enough for the grid.
     const childUnitsByProperty = new Map<string, Array<Record<string, unknown>>>();
     for (const unit of childUnitRows) {
@@ -259,6 +397,7 @@ async function listProperties(claims: SessionClaims): Promise<Record<string, unk
         nameAr: unit.nameAr,
         nameEn: unit.nameEn,
         status: unit.status,
+        occupancy: occupancyOfUnit(unit.id),
         bedrooms: unit.bedrooms,
         bathrooms: unit.bathrooms,
         rowKind: 'unit',
@@ -282,6 +421,7 @@ async function listProperties(claims: SessionClaims): Promise<Record<string, unk
       coverImageUrl: coverByProperty.get(row.id) ?? null,
       channels: channelsByProperty.get(row.id) ?? [],
       channelCounts: channelCountsByProperty.get(row.id) ?? {},
+      occupancy: occupancyByProperty.get(row.id) ?? 'vacant',
       childUnits: row.kind === 'multi_unit' ? (childUnitsByProperty.get(row.id) ?? []) : [],
     }));
   });

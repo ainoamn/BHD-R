@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.249 — 2026-12-02
+
+- **عقارات للإيجار: حقول أصغر + حالة مركّبة:** تصغير الإحصائيات وبطاقات المؤشرات وخلايا الجدول في سجل العقارات، وعرض الحالة كـ «نشط - مؤجر / محجوز / منتهي العقد / شاغر…» حسب الإشغال الفعلي. التفاصيل: [`docs/implementation/RELEASE-0.8.136.249-AR.md`](./docs/implementation/RELEASE-0.8.136.249-AR.md).
+
 ## 0.8.136.248 — 2026-11-18
 
 - **تنقل فوري في بوابة المالك:** إلغاء وميض/تأخير التنقل بين الأقسام عبر premount خامل لكل لوحات العمليات، تسخين مجمّع أسرع للكاش، إبقاء صفوف الحجوزات ظاهرة أثناء التحديث، وتنقل ناعم للوحة التحكم. التفاصيل: [`docs/implementation/RELEASE-0.8.136.248-AR.md`](./docs/implementation/RELEASE-0.8.136.248-AR.md).

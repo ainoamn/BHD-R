@@ -54,6 +54,10 @@ import {
   type LeaseExpiryBand,
 } from '@/lib/lease-renewal-window';
 import { replaceSoftPortalUrl, useSoftPortalPathname } from '@/lib/soft-portal-nav';
+import {
+  formatPropertyOpsStatus,
+  propertyOccupancyTone,
+} from '@/lib/property-ops-status';
 import { domainStatusLabel } from '@/lib/ui-labels';
 import type { PortalRole } from '@/lib/types';
 import type { OperationsSection } from './operations-workspace';
@@ -1146,6 +1150,14 @@ function displayCellValue(
   if (column.format === 'status') {
     const status = safeString(value);
     const labeled = flow?.find((item) => item.value === status);
+    const lifecycleLabel = labeled
+      ? locale === 'ar'
+        ? labeled.ar
+        : labeled.en
+      : domainStatusLabel(status, locale);
+    const occupancy = safeString(row.occupancy) || null;
+    const label = formatPropertyOpsStatus(status, occupancy, locale, lifecycleLabel);
+    const occTone = propertyOccupancyTone(occupancy);
     const expiryClass =
       status === 'active' || status === 'signed'
         ? expiryStatusClass(leasingRowExpiryBand(row))
@@ -1153,10 +1165,10 @@ function displayCellValue(
     return (
       <span
         className={`ops-status ops-status--${
-          expiryClass ?? statusTone(status, safeString(row.recordKind))
+          expiryClass ?? occTone ?? statusTone(status, safeString(row.recordKind))
         }`}
       >
-        {labeled ? (locale === 'ar' ? labeled.ar : labeled.en) : domainStatusLabel(status, locale)}
+        {label}
       </span>
     );
   }
@@ -5675,11 +5687,20 @@ ${depositHtml}${
                     '—';
                   const statusLabeled =
                     definition.flow.find((item) => item.value === statusRaw) ?? null;
-                  const status = statusLabeled
+                  const lifecycleLabel = statusLabeled
                     ? ar
                       ? statusLabeled.ar
                       : statusLabeled.en
                     : statusRaw;
+                  const status =
+                    section === 'properties'
+                      ? formatPropertyOpsStatus(
+                          statusRaw,
+                          safeString(row.occupancy) || null,
+                          ar ? 'ar' : 'en',
+                          lifecycleLabel,
+                        )
+                      : lifecycleLabel;
                   const cover = typeof row.coverImageUrl === 'string' ? row.coverImageUrl : null;
                   const contractTone =
                     section === 'contracts'
