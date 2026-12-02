@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.261 — 2026-12-02
+
+- **تواريخ ومتأخرات العقود في ملف الطرف:** إظهار تاريخ البدء والانتهاء في صفوف العقود والإيجارات، مع المتأخرات والمطالبات المرتبطة إن وُجدت. التفاصيل: [`docs/implementation/RELEASE-0.8.136.261-AR.md`](./docs/implementation/RELEASE-0.8.136.261-AR.md).
+
 ## 0.8.136.260 — 2026-12-02
 
 - **النواقص تحت ملف الطرف مباشرة:** نقل قسم «نواقص ملف الطرف» ليظهر دائماً مباشرة تحت رأس الملف، قبل الشارات وبقية الأقسام.

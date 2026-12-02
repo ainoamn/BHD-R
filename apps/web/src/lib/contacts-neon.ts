@@ -14,6 +14,7 @@ import {
 import { partyBadgeChips, partyChipsOf } from '@/lib/badge-chips-neon';
 import { marksForParties, NO_MARK } from '@/lib/identity-marks-neon';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
+import { leaseStatementsInTx } from '@/lib/tenancy-neon';
 
 type Tx = Parameters<Parameters<typeof withinViewerTenant>[1]>[0];
 
@@ -639,15 +640,44 @@ async function readContactRows(
         side: 'owner' | 'tenant';
         contract_type: string | null;
         created_at: Date | string;
+        starts_on: Date | string | null;
+        ends_on: Date | string | null;
+        lease_id: string | null;
+        currency: string | null;
       }
     >(
       await tx.execute(sql`
         select c.id, c.reference, c.status,
           case when c.tenant_party_id = ${partyId} then 'tenant' else 'owner' end as side,
           c.payload_snapshot->'contract'->>'type' as contract_type, c.created_at,
+          coalesce(
+            nullif(c.payload_snapshot->>'startsOn', ''),
+            nullif(c.payload_snapshot->'leaseTerms'->>'startsOn', ''),
+            l.starts_on::text
+          ) as starts_on,
+          coalesce(
+            nullif(c.payload_snapshot->>'endsOn', ''),
+            nullif(c.payload_snapshot->'leaseTerms'->>'endsOn', ''),
+            l.ends_on::text
+          ) as ends_on,
+          l.id as lease_id,
+          coalesce(
+            nullif(l.currency, ''),
+            nullif(c.payload_snapshot->'amount'->>'currency', ''),
+            'OMR'
+          ) as currency,
           pr.id as property_id, pr.name_ar as property_name_ar, pr.name_en as property_name_en,
           u.code as unit_code
-        from contracts c join units u on u.id = c.unit_id join properties pr on pr.id = u.property_id
+        from contracts c
+          join units u on u.id = c.unit_id
+          join properties pr on pr.id = u.property_id
+          left join lateral (
+            select id, starts_on, ends_on, currency
+            from leases
+            where contract_id = c.id
+            order by starts_on desc nulls last
+            limit 1
+          ) l on true
         where c.organization_id = ${orgId} and c.status <> 'void'
           and (c.tenant_party_id = ${partyId} or c.owner_party_id = ${partyId})
           ${propertyScope(claims, 'pr')}
@@ -782,6 +812,65 @@ async function readContactRows(
 
     const money = await loadMoney(tx, orgId, partyId, ownedIds, claims);
 
+    const statementLeaseIds = [
+      ...new Set(
+        [
+          ...leases.map((row) => row.id),
+          ...contracts.map((row) => row.lease_id).filter((id): id is string => Boolean(id)),
+        ].filter(Boolean),
+      ),
+    ];
+    const statements = await leaseStatementsInTx(tx, orgId, statementLeaseIds);
+
+    const claimLeaseIds = statementLeaseIds;
+    const claimRows = claimLeaseIds.length
+      ? rows<{
+          lease_id: string;
+          claims: string;
+          claim_minor: string;
+          currency: string;
+        }>(
+          await tx.execute(sql`
+            select lc.lease_id::text as lease_id,
+              count(*)::text as claims,
+              coalesce(sum(lc.claim_amount_minor), 0)::text as claim_minor,
+              min(lc.currency) as currency
+            from legal_cases lc
+            where lc.organization_id = ${orgId}
+              and lc.lease_id in (${sql.join(
+                claimLeaseIds.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})
+              and lc.status not in ('settled', 'closed', 'cancelled')
+            group by lc.lease_id
+          `),
+        )
+      : [];
+    const claimsByLease = new Map(
+      claimRows.map((row) => [
+        row.lease_id,
+        {
+          count: Number(row.claims) || 0,
+          claimMinor: row.claim_minor || '0',
+          currency: row.currency || 'OMR',
+        },
+      ]),
+    );
+
+    const moneyOf = (leaseId: string | null | undefined) => {
+      if (!leaseId) {
+        return { arrearsMinor: '0', claimsCount: 0, claimMinor: '0', currency: 'OMR' as string };
+      }
+      const statement = statements.get(leaseId)?.statement;
+      const claims = claimsByLease.get(leaseId);
+      return {
+        arrearsMinor: statement?.arrears.totalMinor || '0',
+        claimsCount: claims?.count ?? 0,
+        claimMinor: claims?.claimMinor || '0',
+        currency: statements.get(leaseId)?.currency || claims?.currency || 'OMR',
+      };
+    };
+
     const identity =
       parseContactIdentity(party.identity_json) ??
       parseBookingPartyIdentity(party.booking_party_json);
@@ -823,25 +912,43 @@ async function readContactRows(
         leased: Number(row.leased),
         shareBasisPoints: row.share === null ? null : Number(row.share),
       })),
-      leases: leases.map((row) => ({
-        ...place(row),
-        id: row.id,
-        status: row.status,
-        startsOn: day(row.starts_on),
-        endsOn: day(row.ends_on),
-        rentMinor: row.rent_minor,
-        currency: row.currency,
-        contractId: row.contract_id,
-      })),
-      contracts: contracts.map((row) => ({
-        ...place(row),
-        id: row.id,
-        reference: row.reference,
-        status: row.status,
-        side: row.side,
-        contractType: row.contract_type === 'sale' ? 'sale' : 'lease',
-        createdAt: iso(row.created_at) ?? '',
-      })),
+      leases: leases.map((row) => {
+        const dues = moneyOf(row.id);
+        return {
+          ...place(row),
+          id: row.id,
+          status: row.status,
+          startsOn: day(row.starts_on),
+          endsOn: day(row.ends_on),
+          rentMinor: row.rent_minor,
+          currency: row.currency || dues.currency,
+          contractId: row.contract_id,
+          arrearsMinor: dues.arrearsMinor,
+          claimsCount: dues.claimsCount,
+          claimMinor: dues.claimMinor,
+        };
+      }),
+      contracts: contracts.map((row) => {
+        const dues = moneyOf(row.lease_id);
+        const startsOn = day(row.starts_on) || null;
+        const endsOn = day(row.ends_on) || null;
+        return {
+          ...place(row),
+          id: row.id,
+          reference: row.reference,
+          status: row.status,
+          side: row.side,
+          contractType: row.contract_type === 'sale' ? 'sale' : 'lease',
+          createdAt: iso(row.created_at) ?? '',
+          startsOn,
+          endsOn,
+          leaseId: row.lease_id,
+          currency: row.currency || dues.currency,
+          arrearsMinor: dues.arrearsMinor,
+          claimsCount: dues.claimsCount,
+          claimMinor: dues.claimMinor,
+        };
+      }),
       reservations: reservations.map((row) => ({
         ...place(row),
         id: row.id,

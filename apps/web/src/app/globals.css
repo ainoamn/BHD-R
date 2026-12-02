@@ -38133,6 +38133,16 @@ button.handover-shots__item {
   color: var(--muted);
   font-size: 0.8rem;
 }
+.contact-rows__dues {
+  display: block;
+  margin-top: 0.15rem;
+  color: #9b1c1c;
+  font-size: 0.78rem;
+  font-weight: 750;
+}
+.contact-rows__dues em {
+  font-style: normal;
+}
 .contact-rows .button--small {
   min-height: 2rem;
   padding: 0.25rem 0.8rem;

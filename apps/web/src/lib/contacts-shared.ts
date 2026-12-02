@@ -176,6 +176,11 @@ export type ContactDetail = {
     rentMinor: string;
     currency: string;
     contractId: string | null;
+    /** Overdue rent/VAT/cheques/bills still owed on this lease. */
+    arrearsMinor: string;
+    /** Open legal claims linked to this lease. */
+    claimsCount: number;
+    claimMinor: string;
   })[];
   contracts: (ContactPlace & {
     id: string;
@@ -184,6 +189,15 @@ export type ContactDetail = {
     side: 'owner' | 'tenant';
     contractType: 'lease' | 'sale';
     createdAt: string;
+    startsOn: string | null;
+    endsOn: string | null;
+    leaseId: string | null;
+    currency: string;
+    /** Overdue amounts on the linked lease, if any. */
+    arrearsMinor: string;
+    /** Open legal claims linked via the lease. */
+    claimsCount: number;
+    claimMinor: string;
   })[];
   reservations: (ContactPlace & {
     id: string;

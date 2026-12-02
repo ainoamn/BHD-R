@@ -90,6 +90,60 @@ function Place({ row, ar }: { row: ContactPlace; ar: boolean }) {
   );
 }
 
+function TermDates({
+  startsOn,
+  endsOn,
+  ar,
+}: {
+  startsOn: string | null | undefined;
+  endsOn: string | null | undefined;
+  ar: boolean;
+}) {
+  return (
+    <>
+      {ar ? 'البدء' : 'Start'} {formatDay(startsOn ?? null, ar)}
+      {' · '}
+      {ar ? 'الانتهاء' : 'End'} {formatDay(endsOn ?? null, ar)}
+    </>
+  );
+}
+
+function DuesNote({
+  arrearsMinor,
+  claimsCount,
+  claimMinor,
+  currency,
+  locale,
+  ar,
+}: {
+  arrearsMinor: string;
+  claimsCount: number;
+  claimMinor: string;
+  currency: string;
+  locale: 'ar' | 'en';
+  ar: boolean;
+}) {
+  const hasArrears = arrearsMinor !== '0';
+  const hasClaims = claimsCount > 0;
+  if (!hasArrears && !hasClaims) return null;
+  return (
+    <span className="contact-rows__dues">
+      {hasArrears ? (
+        <em>
+          {ar ? 'متأخرات' : 'Arrears'} {formatMoney(arrearsMinor, currency || 'OMR', locale)}
+        </em>
+      ) : null}
+      {hasArrears && hasClaims ? ' · ' : null}
+      {hasClaims ? (
+        <em>
+          {ar ? 'مطالبات' : 'Claims'} {claimsCount}
+          {claimMinor !== '0' ? ` · ${formatMoney(claimMinor, currency || 'OMR', locale)}` : ''}
+        </em>
+      ) : null}
+    </span>
+  );
+}
+
 function Section({
   id,
   title,
@@ -1207,9 +1261,18 @@ export function ContactWorkspace({
                     <Place row={row} ar={ar} />
                   </strong>
                   <span>
-                    {formatDay(row.startsOn, ar)} — {formatDay(row.endsOn, ar)} ·{' '}
+                    <TermDates startsOn={row.startsOn} endsOn={row.endsOn} ar={ar} />
+                    {' · '}
                     {formatMoney(row.rentMinor, row.currency, locale)}
                   </span>
+                  <DuesNote
+                    arrearsMinor={row.arrearsMinor}
+                    claimsCount={row.claimsCount}
+                    claimMinor={row.claimMinor}
+                    currency={row.currency}
+                    locale={locale}
+                    ar={ar}
+                  />
                 </div>
                 <span className={`contact-status contact-status--${row.status}`}>
                   {statusLabel(row.status, ar)}
@@ -1261,6 +1324,17 @@ export function ContactWorkspace({
                         ? 'بصفته المستأجر / المشتري'
                         : 'as tenant / buyer'}
                   </span>
+                  <span>
+                    <TermDates startsOn={row.startsOn} endsOn={row.endsOn} ar={ar} />
+                  </span>
+                  <DuesNote
+                    arrearsMinor={row.arrearsMinor}
+                    claimsCount={row.claimsCount}
+                    claimMinor={row.claimMinor}
+                    currency={row.currency}
+                    locale={locale}
+                    ar={ar}
+                  />
                 </div>
                 <span className={`contact-status contact-status--${row.status}`}>
                   {statusLabel(row.status, ar)}
