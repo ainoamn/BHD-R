@@ -3950,3 +3950,125 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   PART 10 — compact page headers on every portal page
+════════════════════════════════════════════════════════════════ */
+.portal-layout[data-portal='owner'] .ops-header,
+.portal-layout[data-portal='tenant'] .ops-header,
+.portal-layout[data-portal='owner'] .portal-topbar,
+.portal-layout[data-portal='tenant'] .portal-topbar,
+.portal-layout[data-portal='owner'] .accounting-hub__head,
+.portal-layout[data-portal='owner'] .obd-head,
+.portal-layout[data-portal='owner'] .dash-hero,
+.portal-layout[data-portal='owner'] .pmh-hero,
+.portal-layout[data-portal='owner'] .stays-portal__header {
+  align-items: center !important;
+  gap: 0.65rem !important;
+  padding: 0.45rem 0.75rem !important;
+  border-radius: 0.45rem !important;
+  min-height: 0 !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-header > div:first-child,
+.portal-layout[data-portal='tenant'] .ops-header > div:first-child,
+.portal-layout[data-portal='owner'] .portal-topbar > div:first-child,
+.portal-layout[data-portal='tenant'] .portal-topbar > div:first-child {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.portal-layout[data-portal='owner'] .ops-header h1,
+.portal-layout[data-portal='tenant'] .ops-header h1,
+.portal-layout[data-portal='owner'] .portal-topbar h1,
+.portal-layout[data-portal='tenant'] .portal-topbar h1,
+.portal-layout[data-portal='owner'] .accounting-hub__head h1,
+.portal-layout[data-portal='owner'] .obd-head h1,
+.portal-layout[data-portal='owner'] .dash-hero h1,
+.portal-layout[data-portal='owner'] .pmh-hero__body h1,
+.portal-layout[data-portal='owner'] .stays-portal__header h1 {
+  margin: 0 !important;
+  font-size: 1.08rem !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  letter-spacing: -0.01em !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-header p,
+.portal-layout[data-portal='tenant'] .ops-header p,
+.portal-layout[data-portal='owner'] .portal-topbar p,
+.portal-layout[data-portal='tenant'] .portal-topbar p,
+.portal-layout[data-portal='owner'] .accounting-hub__head p,
+.portal-layout[data-portal='owner'] .obd-head__meta,
+.portal-layout[data-portal='owner'] .dash-hero__lede,
+.portal-layout[data-portal='owner'] .pmh-hero__body p,
+.portal-layout[data-portal='owner'] .stays-portal__header p {
+  margin: 0 !important;
+  max-width: 52rem !important;
+  color: #4b5563 !important;
+  font-size: 0.86rem !important;
+  font-weight: 550 !important;
+  line-height: 1.35 !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-kicker,
+.portal-layout[data-portal='tenant'] .ops-kicker,
+.portal-layout[data-portal='owner'] .ops-workspace--exec .ops-kicker,
+.portal-layout[data-portal='owner'] .ops-header .ops-kicker,
+.portal-layout[data-portal='tenant'] .ops-header .ops-kicker,
+.portal-layout[data-portal='owner'] .obd-head__kicker,
+.portal-layout[data-portal='owner'] .accounting-hub__eyebrow,
+.portal-layout[data-portal='owner'] .dash-hero__kicker {
+  display: inline-block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  color: #1d4e89 !important;
+  font-size: 0.78rem !important;
+  font-weight: 750 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  line-height: 1.2 !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-header__actions,
+.portal-layout[data-portal='tenant'] .ops-header__actions {
+  gap: 0.4rem !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-header__actions .button,
+.portal-layout[data-portal='tenant'] .ops-header__actions .button {
+  min-height: 2.15rem !important;
+  padding: 0.35rem 0.75rem !important;
+  border-radius: 0.4rem !important;
+  font-size: 0.86rem !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-expiry-legend,
+.portal-layout[data-portal='tenant'] .ops-expiry-legend {
+  margin-top: 0.25rem !important;
+  gap: 0.35rem !important;
+}
+
+.portal-layout[data-portal='owner'] .ops-workspace--exec {
+  gap: 0.65rem !important;
+}
+
+@media (max-width: 720px) {
+  .portal-layout[data-portal='owner'] .ops-header,
+  .portal-layout[data-portal='tenant'] .ops-header,
+  .portal-layout[data-portal='owner'] .portal-topbar,
+  .portal-layout[data-portal='tenant'] .portal-topbar,
+  .portal-layout[data-portal='owner'] .accounting-hub__head {
+    align-items: stretch !important;
+    flex-direction: column !important;
+    padding: 0.5rem 0.65rem !important;
+  }
+
+  .portal-layout[data-portal='owner'] .ops-header__actions,
+  .portal-layout[data-portal='tenant'] .ops-header__actions {
+    width: 100%;
+  }
+}
