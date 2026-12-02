@@ -3033,7 +3033,6 @@ export function OperationsConsole({
   }, [search, section]);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [hideApiBanner, setHideApiBanner] = useState(false);
-  const [statsOpen, setStatsOpen] = useState(section !== 'bookings' && section !== 'properties');
   const [expandedProperties, setExpandedProperties] = useState<Set<string>>(() => new Set());
   const [accountingDetail, setAccountingDetail] = useState<DataRow | null>(null);
   const [accountingJournalLines, setAccountingJournalLines] = useState<DataRow[]>([]);
@@ -3069,19 +3068,6 @@ export function OperationsConsole({
       cancelled = true;
     };
   }, [active, section]);
-
-  useEffect(() => {
-    try {
-      const stored = window.sessionStorage.getItem(`ops-stats-open:${section}`);
-      if (stored === '0') setStatsOpen(false);
-      else if (stored === '1') setStatsOpen(true);
-      else if (section === 'bookings' || window.matchMedia('(max-width: 960px)').matches)
-        setStatsOpen(false);
-      else setStatsOpen(true);
-    } catch {
-      /* ignore */
-    }
-  }, [section]);
 
   useEffect(() => {
     if (!active) return;
@@ -4554,57 +4540,14 @@ ${depositHtml}${
 
       {beforeList}
 
-      {listOverride}
-
-      {execChrome && !isDailyBookings && !listOverride && section !== 'properties' ? (
-        <section className="ops-kpi-strip" aria-label={ar ? 'مؤشرات سريعة' : 'Quick metrics'}>
-          <article className="ops-kpi-strip__card">
-            <span>{ar ? 'إجمالي السجلات' : 'Total records'}</span>
-            <strong>{records.length}</strong>
-          </article>
-          <article className="ops-kpi-strip__card ops-kpi-strip__card--warn">
-            <span>{ar ? 'قيد المتابعة' : 'In progress'}</span>
-            <strong>{openCount}</strong>
-          </article>
-          <article className="ops-kpi-strip__card ops-kpi-strip__card--ok">
-            <span>{ar ? 'مكتمل/مغلق' : 'Completed/closed'}</span>
-            <strong>{completedCount}</strong>
-          </article>
-          <article className="ops-kpi-strip__card ops-kpi-strip__card--accent">
-            <span>
-              {definition.moneyKey
-                ? ar
-                  ? 'القيمة المسجلة'
-                  : 'Recorded value'
-                : ar
-                  ? 'مؤشر إضافي'
-                  : 'Extra signal'}
-            </span>
-            <strong>
-              {definition.moneyKey
-                ? amountTotals.size === 1
-                  ? [...amountTotals].map(([currency, amount]) =>
-                      formatMoney(amount.toString(), currency, locale),
-                    )[0]
-                  : amountTotals.size > 1
-                    ? `${amountTotals.size} ${ar ? 'عملات' : 'currencies'}`
-                    : '—'
-                : safeString(
-                    summary.pendingApprovals ?? summary.draftJournals ?? secondary.length,
-                  )}
-            </strong>
-          </article>
-        </section>
-      ) : null}
-
-      {/* Properties: one compact pulse + lifecycle chips — no duplicated KPI/metrics stacks. */}
-      {section === 'properties' && !listOverride ? (
+      {/* One compact pulse for every ops section — no duplicated KPI/metrics stacks. */}
+      {!isDailyBookings ? (
         <section
-          className="ops-properties-pulse"
-          aria-label={ar ? 'ملخص المحفظة ومراحل الحالة' : 'Portfolio pulse and status stages'}
+          className="ops-section-pulse"
+          aria-label={ar ? 'ملخص القسم ومراحل الحالة' : 'Section pulse and status stages'}
         >
-          <p className="ops-properties-pulse__summary">
-            <strong>{records.length}</strong>
+          <p className="ops-section-pulse__summary">
+            <strong>{filtered.length}</strong>
             <span>{ar ? 'سجل' : 'records'}</span>
             <i aria-hidden="true">·</i>
             <strong>{openCount}</strong>
@@ -4612,148 +4555,49 @@ ${depositHtml}${
             <i aria-hidden="true">·</i>
             <strong>{completedCount}</strong>
             <span>{ar ? 'مغلق' : 'closed'}</span>
+            {definition.moneyKey ? (
+              <>
+                <i aria-hidden="true">·</i>
+                <strong>
+                  {amountTotals.size === 1
+                    ? [...amountTotals].map(([currency, amount]) =>
+                        formatMoney(amount.toString(), currency, locale),
+                      )[0]
+                    : amountTotals.size > 1
+                      ? `${amountTotals.size} ${ar ? 'عملات' : 'currencies'}`
+                      : '—'}
+                </strong>
+                <span>{ar ? 'قيمة' : 'value'}</span>
+              </>
+            ) : null}
           </p>
-          <div className="ops-flow ops-flow--compact" aria-label={ar ? 'مراحل الحالة' : 'Status stages'}>
-            {definition.flow.map((stage, index) => {
-              const count = records.filter((row) => safeString(row.status) === stage.value).length;
-              return (
-                <article key={stage.value} className={count ? 'is-active' : undefined}>
-                  <span>{String(index + 1).padStart(2, '0')}</span>
-                  <div>
-                    <strong>{ar ? stage.ar : stage.en}</strong>
-                    <small>
-                      {count} {ar ? 'سجل' : 'records'}
-                    </small>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {isDailyBookings || listOverride || section === 'properties' ? null : (
-        <section
-          className="ops-stats"
-          aria-label={ar ? 'المؤشرات ومراحل العمل' : 'Metrics and stages'}
-        >
-          <button
-            type="button"
-            className="ops-stats__toggle"
-            aria-expanded={statsOpen}
-            aria-controls={`ops-stats-body-${section}`}
-            onClick={() => {
-              setStatsOpen((open) => {
-                const next = !open;
-                try {
-                  window.sessionStorage.setItem(`ops-stats-open:${section}`, next ? '1' : '0');
-                } catch {
-                  /* ignore */
-                }
-                return next;
-              });
-            }}
-          >
-            <span>
-              {ar ? 'المؤشرات ومراحل العمل' : 'Metrics & stages'}
-              <small>
-                {records.length} {ar ? 'سجل' : 'records'} · {openCount} {ar ? 'متابعة' : 'open'}
-              </small>
-            </span>
-            <em aria-hidden="true">
-              {statsOpen ? (ar ? 'طي' : 'Hide') : ar ? 'عرض' : 'Show'}
-              <i className="ops-stats__chevron" />
-            </em>
-          </button>
-
-          {statsOpen ? (
-            <div className="ops-stats__body" id={`ops-stats-body-${section}`}>
-              <section className="ops-metrics" aria-label={ar ? 'المؤشرات' : 'Metrics'}>
-                <article>
-                  <span>{ar ? 'إجمالي السجلات' : 'Total records'}</span>
-                  <strong>{records.length}</strong>
-                  <small>{ar ? 'ضمن المؤسسة الحالية' : 'Current organization'}</small>
-                </article>
-                <article>
-                  <span>{ar ? 'قيد المتابعة' : 'In progress'}</span>
-                  <strong>{openCount}</strong>
-                  <small>{ar ? 'تحتاج إجراء أو متابعة' : 'Needs action or follow-up'}</small>
-                </article>
-                <article>
-                  <span>{ar ? 'مكتمل/مغلق' : 'Completed/closed'}</span>
-                  <strong>{completedCount}</strong>
-                  <small>{ar ? 'محفوظة في سجل العمل' : 'Retained in workflow history'}</small>
-                </article>
-                <article className="ops-metric--accent">
-                  <span>
-                    {definition.moneyKey
-                      ? ar
-                        ? 'القيمة المسجلة'
-                        : 'Recorded value'
-                      : ar
-                        ? 'مؤشر إضافي'
-                        : 'Additional indicator'}
-                  </span>
-                  <strong>
-                    {definition.moneyKey
-                      ? amountTotals.size === 1
-                        ? [...amountTotals].map(([currency, amount]) =>
-                            formatMoney(amount.toString(), currency, locale),
-                          )[0]
-                        : amountTotals.size > 1
-                          ? `${amountTotals.size} ${ar ? 'عملات' : 'currencies'}`
-                          : '—'
-                      : safeString(
-                          summary.pendingApprovals ?? summary.draftJournals ?? secondary.length,
-                        )}
-                  </strong>
-                  <small>
-                    {ar ? 'محدث من البيانات التشغيلية' : 'Updated from operational data'}
-                  </small>
-                </article>
-              </section>
-
-              {definition.moneyKey && amountTotals.size > 1 ? (
-                <section
-                  className="ops-currency-totals"
-                  aria-label={ar ? 'الإجماليات حسب العملة' : 'Totals by currency'}
-                >
-                  {[...amountTotals]
-                    .sort(([left], [right]) => left.localeCompare(right))
-                    .map(([currency, amount]) => (
-                      <article key={currency}>
-                        <span>{currency}</span>
-                        <strong>{formatMoney(amount.toString(), currency, locale)}</strong>
-                      </article>
-                    ))}
-                </section>
-              ) : null}
-
-              <section className="ops-flow" aria-label={ar ? 'مراحل العمل' : 'Workflow stages'}>
-                {definition.flow.map((stage, index) => {
-                  const count = records.filter(
-                    (row) =>
-                      safeString(
-                        section === 'contracts' || section === 'leasing' ? row.state : row.status,
-                      ) === stage.value,
-                  ).length;
-                  return (
-                    <article key={stage.value} className={count ? 'is-active' : undefined}>
-                      <span>{String(index + 1).padStart(2, '0')}</span>
-                      <div>
-                        <strong>{ar ? stage.ar : stage.en}</strong>
-                        <small>
-                          {count} {ar ? 'سجل' : 'records'}
-                        </small>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
+          {definition.flow.length ? (
+            <div className="ops-flow ops-flow--compact" aria-label={ar ? 'مراحل الحالة' : 'Status stages'}>
+              {definition.flow.map((stage, index) => {
+                const count = filtered.filter(
+                  (row) =>
+                    safeString(
+                      section === 'contracts' || section === 'leasing' ? row.state : row.status,
+                    ) === stage.value,
+                ).length;
+                return (
+                  <article key={stage.value} className={count ? 'is-active' : undefined}>
+                    <span>{String(index + 1).padStart(2, '0')}</span>
+                    <div>
+                      <strong>{ar ? stage.ar : stage.en}</strong>
+                      <small>
+                        {count} {ar ? 'سجل' : 'records'}
+                      </small>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : null}
         </section>
-      )}
+      ) : null}
+
+      {listOverride}
 
       {vacancyFollowUpTotal > 0 &&
       !isDailyBookings &&
