@@ -592,17 +592,6 @@ export function ContactWorkspace({
         </dl>
       </header>
 
-      <PartyBadgesPanel partyId={party.id} locale={locale} portal={portal} />
-
-      {message ? (
-        <p
-          className={`contact-message contact-message--${message.tone}`}
-          role={message.tone === 'error' ? 'alert' : 'status'}
-        >
-          {message.text}
-        </p>
-      ) : null}
-
       {gaps.length ? (
         <aside className="contact-gaps" role="alert">
           <header className="contact-gaps__head">
@@ -641,6 +630,17 @@ export function ContactWorkspace({
             )}
           </div>
         </aside>
+      ) : null}
+
+      <PartyBadgesPanel partyId={party.id} locale={locale} portal={portal} />
+
+      {message ? (
+        <p
+          className={`contact-message contact-message--${message.tone}`}
+          role={message.tone === 'error' ? 'alert' : 'status'}
+        >
+          {message.text}
+        </p>
       ) : null}
 
       {editing ? (
