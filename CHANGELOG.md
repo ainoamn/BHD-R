@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.259 — 2026-12-02
+
+- **تعميق أخضر عناوين القوائم:** تغميق لون العناوين في أقسام ملف الطرف قليلاً ليظهر أوضح على الخلفية الفاتحة.
+
 ## 0.8.136.258 — 2026-12-02
 
 - **ملف الطرف أوضح وأكثر تماسكاً:** الأقسام مفتوحة افتراضياً، عرض النواقص كمجموعات مضغوطة بدل قائمة طويلة، وضبط الخطوط والمسافات في الصفحة. التفاصيل: [`docs/implementation/RELEASE-0.8.136.258-AR.md`](./docs/implementation/RELEASE-0.8.136.258-AR.md).

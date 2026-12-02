@@ -37675,17 +37675,17 @@ button.handover-shots__item {
 }
 .contact-sheet__eyebrow {
   margin: 0;
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.02em;
 }
 .contact-sheet--identity .contact-sheet__eyebrow {
-  color: #0d7a6d;
+  color: #08574e;
 }
 .contact-sheet__head h2 {
   margin: 0;
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -37738,7 +37738,7 @@ button.handover-shots__item {
 .contact-sheet__block h3,
 .contact-sheet__notes h3 {
   margin: 0;
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.82rem;
 }
 .contact-sheet__notes {
@@ -37981,7 +37981,7 @@ button.handover-shots__item {
   font-weight: 750;
 }
 .contact-nav a b {
-  color: #0d7a6d;
+  color: #08574e;
 }
 .contact-section {
   display: grid;
@@ -37993,24 +37993,24 @@ button.handover-shots__item {
   align-items: center;
   gap: 0.45rem;
   margin: 0;
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: -0.01em;
 }
 .contact-section h2 span {
   padding: 0.1rem 0.45rem;
-  color: #0d7a6d;
-  background: rgb(13 122 109 / 0.12);
+  color: #08574e;
+  background: rgb(8 87 78 / 0.12);
   border-radius: 999px;
   font-size: 0.74rem;
   font-weight: 800;
 }
 
-/* Collapsible section titles — green theme, open by default */
+/* Collapsible section titles — deeper green for list headers */
 .contact-fold {
   margin: 0;
-  border: 1px solid #d5e5e1;
+  border: 1px solid #c9ddd8;
   border-radius: 0.5rem;
   background: #fff;
   overflow: clip;
@@ -38024,9 +38024,9 @@ button.handover-shots__item {
   cursor: pointer;
   user-select: none;
   padding: 0.55rem 0.75rem;
-  background: #f0faf7;
+  background: #e6f3ef;
   border-bottom: 1px solid transparent;
-  color: #0d7a6d;
+  color: #08574e;
 }
 .contact-fold__summary::-webkit-details-marker {
   display: none;
@@ -38034,14 +38034,14 @@ button.handover-shots__item {
 .contact-fold__summary::after {
   content: '▾';
   flex: 0 0 auto;
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.85rem;
   font-weight: 800;
   transition: transform 0.15s ease;
 }
 .contact-fold[open] > .contact-fold__summary {
-  border-bottom-color: #d5e5e1;
-  background: #e7f6f2;
+  border-bottom-color: #c9ddd8;
+  background: #d9eee8;
 }
 .contact-fold[open] > .contact-fold__summary::after {
   transform: rotate(-180deg);
@@ -38079,7 +38079,7 @@ button.handover-shots__item {
   border-bottom: 0;
 }
 .contact-fold.subject-badges-panel .subject-badges-panel__head h2 {
-  color: #0d7a6d;
+  color: #08574e;
   font-size: 0.98rem;
 }
 .contact-grid {
