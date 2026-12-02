@@ -11,6 +11,7 @@ import {
   rememberProductCookieOwner,
   scrubCacheBustFromUrl,
   signalPrivacyVeilReady,
+  signalPrivacyVeilReadyAfterRefresh,
   SILENT_SSO_GUARD_MS,
   tabMayClaimProductCookie,
   watchProductCookieOwner,
@@ -47,7 +48,8 @@ async function productMe(): Promise<{ authenticated?: boolean; currentSub?: stri
  * Stable multi-window SSO:
  * - Never splash on normal browsing.
  * - Focus only reclaims the shared cookie quietly (no refresh).
- * - Boot may soft-refresh once if cookie ≠ ?au= (no branded veil).
+ * - Boot soft-refreshes once if cookie ≠ ?au=, keeping the privacy cover until
+ *   the refreshed RSC tree has time to paint (avoids a wrong-data flash).
  */
 export function BhdSilentSso() {
   const router = useRouter();
@@ -181,6 +183,8 @@ export function BhdSilentSso() {
           await reclaimQuiet(au!, cachedToken);
           bootDoneRef.current = true;
           // First boot in this JS context: one soft refresh so SSR matches ?au=.
+          // Keep the cover up until refresh has had time to paint — lifting immediately
+          // flashed the wrong account's HTML for a beat before the correct tree landed.
           if (!quiet && !bootRefreshDoneRef.current) {
             bootRefreshDoneRef.current = true;
             startTransition(() => {
@@ -189,7 +193,7 @@ export function BhdSilentSso() {
               } catch {
                 /* no-op */
               }
-              signalPrivacyVeilReady();
+              signalPrivacyVeilReadyAfterRefresh();
             });
           } else {
             signalPrivacyVeilReady();
@@ -261,8 +265,13 @@ export function BhdSilentSso() {
               } catch {
                 /* no-op */
               }
+              signalPrivacyVeilReadyAfterRefresh();
             });
+          } else {
+            signalPrivacyVeilReady();
           }
+        } else {
+          signalPrivacyVeilReady();
         }
         bootDoneRef.current = true;
       } catch {

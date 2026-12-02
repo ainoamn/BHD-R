@@ -323,9 +323,12 @@ export async function productSessionMatchesTab(): Promise<boolean> {
 
 const VEIL_MARK_SRC = '/brand/bhd-official-symbol.svg';
 /** Explicit account-switch splash only (not used on normal page loads). */
-export const VEIL_MIN_MS = 400;
-export const VEIL_MAX_MS = 900;
+export const VEIL_MIN_MS = 450;
+/** Long enough for cookie reclaim + soft refresh to land before the cover lifts. */
+export const VEIL_MAX_MS = 2_200;
 const VEIL_FADE_MS = 320;
+/** Extra hold after scheduling router.refresh() so the new RSC tree can paint under the cover. */
+export const VEIL_REFRESH_SETTLE_MS = 480;
 
 let veilShownAt = 0;
 let veilReady = false;
@@ -376,7 +379,7 @@ function startVeilBudget() {
   }, VEIL_MAX_MS);
 }
 
-/** Branded cover while cookie/?au= reconcile — fixed ~0.7–1.8s budget. */
+/** Branded cover while cookie/?au= reconcile — hold until ready (capped by VEIL_MAX_MS). */
 export function paintPrivacyVeil(_message?: string) {
   if (typeof document === 'undefined') return;
   try {
@@ -392,6 +395,8 @@ export function paintPrivacyVeil(_message?: string) {
       document.body.appendChild(veil);
     } else {
       veil.classList.remove('is-exiting');
+      // Bootstrap veil is adopted here — cancel its safety timer ownership.
+      veil.removeAttribute('data-bhd-bootstrap-veil');
       if (!veil.querySelector('.bhd-account-veil__panel')) {
         veil.className = 'bhd-account-veil';
         veil.innerHTML = veilMarkup();
@@ -401,6 +406,11 @@ export function paintPrivacyVeil(_message?: string) {
   } catch {
     /* ignore */
   }
+}
+
+/** Lift the cover after a soft refresh has had time to replace the wrong SSR tree. */
+export function signalPrivacyVeilReadyAfterRefresh(settleMs = VEIL_REFRESH_SETTLE_MS) {
+  window.setTimeout(() => signalPrivacyVeilReady(), Math.max(0, settleMs));
 }
 
 /** Session aligned (or refresh done) — lift after the minimum splash, or immediately if past it. */

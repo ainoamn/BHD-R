@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { PartyBadgesPanel } from '@/components/badges/subject-badges-panel';
 import { BadgeChips } from '@/components/badges/badge-chips';
 import { BilingualNameField } from '@/components/bilingual-name-field';
@@ -301,6 +301,12 @@ export function ContactWorkspace({
   const [form, setForm] = useState<FormState>(() => formFrom(initial));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  // Soft refresh after ?au= rebind replaces `initial` — keep client state in sync
+  // so the wrong SSR payload does not stick for a beat after the cover lifts.
+  useEffect(() => {
+    setDetail(initial);
+    if (!editing) setForm(formFrom(initial));
+  }, [initial, editing]);
   const { party, money: totals } = detail;
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
