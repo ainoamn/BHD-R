@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.252 — 2026-12-02
+
+- **إصلاح صفحة الإقامات اليومية الفارغة:** إلغاء التنقل الناعم لصفحات RSC (الإقامات/الضبط/الشروط/الرئيسية) لأنها كانت تغيّر الرابط دون تحميل المحتوى فتظهر صفحة بيضاء. التفاصيل: [`docs/implementation/RELEASE-0.8.136.252-AR.md`](./docs/implementation/RELEASE-0.8.136.252-AR.md).
+
 ## 0.8.136.251 — 2026-12-02
 
 - **ملخص مضغوط لكل صفحات البوابة:** تعميم سطر الملخص + مراحل الحالة المضغوطة على كل أقسام العمليات (طلبات، حجوزات، تأجير، مالية، تشغيل…)، مع تصغير مؤشرات المحاسبة ولوحة الإقامات بنفس الأسلوب. التفاصيل: [`docs/implementation/RELEASE-0.8.136.251-AR.md`](./docs/implementation/RELEASE-0.8.136.251-AR.md).
