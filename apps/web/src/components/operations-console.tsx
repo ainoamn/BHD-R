@@ -1250,13 +1250,16 @@ function closeOpsActionMenu(_from?: EventTarget | null) {
   });
 }
 
-/** Compact ops notice queue — table list like address book / buildings, not big cards. */
+type OpsNoticeTone = 'urgent' | 'warning' | 'attention' | 'draft';
+
+/** Compact ops notice queue — attention-colored alert strip, not brand-green chrome. */
 function OpsNoticeList({
   title,
   lead,
   label,
   count,
   ar,
+  tone = 'attention',
   columns,
   rows,
 }: {
@@ -1265,6 +1268,7 @@ function OpsNoticeList({
   label: string;
   count: number;
   ar: boolean;
+  tone?: OpsNoticeTone;
   columns: { key: string; ar: string; en: string }[];
   rows: Array<{
     id: string;
@@ -1274,16 +1278,17 @@ function OpsNoticeList({
 }) {
   if (!rows.length) return null;
   return (
-    <section className="ops-notice-list" aria-label={label}>
+    <section className={`ops-notice-list ops-notice-list--${tone}`} aria-label={label} role="status">
       <header className="ops-notice-list__head">
         <h2>
+          <i className="ops-notice-list__icon" aria-hidden="true" />
           {title}
           <span>{count}</span>
         </h2>
         <p>{lead}</p>
       </header>
-      <div className="data-table-wrap ops-notice-list__wrap">
-        <table className="data-table ops-table ops-notice-list__table">
+      <div className="ops-notice-list__wrap">
+        <table className="ops-notice-list__table">
           <thead>
             <tr>
               {columns.map((column) => (
@@ -4372,6 +4377,7 @@ ${depositHtml}${
       {section === 'bookings' && !isDailyBookings && pendingDeposits.length ? (
         <OpsNoticeList
           ar={ar}
+          tone="warning"
           label={ar ? 'طابور تأكيد العربون' : 'Deposit confirmation queue'}
           title={ar ? 'بانتظار تأكيد المحاسب للعربون' : 'Awaiting accountant deposit confirmation'}
           lead={
@@ -4388,7 +4394,7 @@ ${depositHtml}${
             id: row.id,
             cells: [
               <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status">
+              <span key="status" className="ops-notice-pill ops-notice-pill--warning">
                 {ar ? 'بانتظار العربون' : 'Awaiting deposit'}
               </span>,
             ],
@@ -4422,183 +4428,196 @@ ${depositHtml}${
         />
       ) : null}
 
-      {section === 'leasing' && cancelRequestedLeases.length ? (
-        <OpsNoticeList
-          ar={ar}
-          label={ar ? 'طلبات إلغاء بانتظار الإدارة' : 'Cancel requests awaiting admin'}
-          title={ar ? 'طلبات إلغاء — اعتماد الإدارة' : 'Cancel requests — admin approval'}
-          lead={
-            ar
-              ? 'ثبّت تاريخ الإلغاء ثم يمر للعقد إلى بوابة المحاسب.'
-              : 'Set the cancellation date, then the lease moves to accountant clearance.'
-          }
-          count={cancelRequestedLeases.length}
-          columns={[
-            { key: 'item', ar: 'العقد', en: 'Lease' },
-            { key: 'status', ar: 'الحالة', en: 'Status' },
-          ]}
-          rows={cancelRequestedLeases.slice(0, 12).map((row) => ({
-            id: safeString(row.id),
-            cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status contact-status--cancel_requested">
-                {ar ? 'طلب إلغاء' : 'Cancel requested'}
-              </span>,
-            ],
-            actions: (
-              <button
-                className="ops-action ops-action--primary"
-                type="button"
-                disabled={busy}
-                onClick={() => void leaseLifecycle({ ...row }, 'approve_cancellation')}
-              >
-                {ar ? 'اعتماد + تاريخ' : 'Approve + date'}
-              </button>
-            ),
-          }))}
-        />
-      ) : null}
+      {section === 'leasing' &&
+      (cancelRequestedLeases.length ||
+        clearancePendingLeases.length ||
+        renewalPendingLeases.length ||
+        leasingDrafts.length) ? (
+        <div className="ops-alerts" aria-label={ar ? 'تنبيهات التأجير' : 'Leasing alerts'}>
+          {cancelRequestedLeases.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="urgent"
+              label={ar ? 'طلبات إلغاء بانتظار الإدارة' : 'Cancel requests awaiting admin'}
+              title={ar ? 'طلبات إلغاء — اعتماد الإدارة' : 'Cancel requests — admin approval'}
+              lead={
+                ar
+                  ? 'ثبّت تاريخ الإلغاء ثم يمر للعقد إلى بوابة المحاسب.'
+                  : 'Set the cancellation date, then the lease moves to accountant clearance.'
+              }
+              count={cancelRequestedLeases.length}
+              columns={[
+                { key: 'item', ar: 'العقد', en: 'Lease' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={cancelRequestedLeases.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--urgent">
+                    {ar ? 'طلب إلغاء' : 'Cancel requested'}
+                  </span>,
+                ],
+                actions: (
+                  <button
+                    className="ops-action ops-action--primary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void leaseLifecycle({ ...row }, 'approve_cancellation')}
+                  >
+                    {ar ? 'اعتماد + تاريخ' : 'Approve + date'}
+                  </button>
+                ),
+              }))}
+            />
+          ) : null}
 
-      {section === 'leasing' && clearancePendingLeases.length ? (
-        <OpsNoticeList
-          ar={ar}
-          label={ar ? 'بانتظار تصفية المحاسب' : 'Awaiting accountant clearance'}
-          title={ar ? 'تصفية محاسب قبل الإلغاء/الإنهاء' : 'Accountant clearance before exit'}
-          lead={
-            ar
-              ? 'لا متأخرات ولا فواتير مفتوحة؛ ملاحظة التأمين إلزامية إن وُجد ضمان.'
-              : 'No open invoices; deposit note required when a security deposit exists.'
-          }
-          count={clearancePendingLeases.length}
-          columns={[
-            { key: 'item', ar: 'العقد', en: 'Lease' },
-            { key: 'status', ar: 'الحالة', en: 'Status' },
-          ]}
-          rows={clearancePendingLeases.slice(0, 12).map((row) => ({
-            id: safeString(row.id),
-            cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status contact-status--clearance_pending">
-                {ar ? 'بانتظار التصفية' : 'Clearance pending'}
-              </span>,
-            ],
-            actions: (
-              <button
-                className="ops-action ops-action--primary"
-                type="button"
-                disabled={busy}
-                onClick={() => void leaseLifecycle({ ...row }, 'clear_cancellation')}
-              >
-                {ar ? 'تصفية محاسب' : 'Clear'}
-              </button>
-            ),
-          }))}
-        />
-      ) : null}
+          {clearancePendingLeases.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="warning"
+              label={ar ? 'بانتظار تصفية المحاسب' : 'Awaiting accountant clearance'}
+              title={ar ? 'تصفية محاسب قبل الإلغاء/الإنهاء' : 'Accountant clearance before exit'}
+              lead={
+                ar
+                  ? 'لا متأخرات ولا فواتير مفتوحة؛ ملاحظة التأمين إلزامية إن وُجد ضمان.'
+                  : 'No open invoices; deposit note required when a security deposit exists.'
+              }
+              count={clearancePendingLeases.length}
+              columns={[
+                { key: 'item', ar: 'العقد', en: 'Lease' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={clearancePendingLeases.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--warning">
+                    {ar ? 'بانتظار التصفية' : 'Clearance pending'}
+                  </span>,
+                ],
+                actions: (
+                  <button
+                    className="ops-action ops-action--primary"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void leaseLifecycle({ ...row }, 'clear_cancellation')}
+                  >
+                    {ar ? 'تصفية محاسب' : 'Clear'}
+                  </button>
+                ),
+              }))}
+            />
+          ) : null}
 
-      {section === 'leasing' && renewalPendingLeases.length ? (
-        <OpsNoticeList
-          ar={ar}
-          label={ar ? 'تجديد بانتظار الاعتماد' : 'Renewals awaiting confirmation'}
-          title={ar ? 'تجديد موقّع — بوابة المحاسب' : 'Signed renewal — accountant gate'}
-          lead={
-            ar
-              ? 'أكد الشيكات/الفواتير أو استخدم استثناء المدير.'
-              : 'Confirm cheques/invoices or use the manager waive.'
-          }
-          count={renewalPendingLeases.length}
-          columns={[
-            { key: 'item', ar: 'العقد', en: 'Lease' },
-            { key: 'status', ar: 'الحالة', en: 'Status' },
-          ]}
-          rows={renewalPendingLeases.slice(0, 12).map((row) => ({
-            id: safeString(row.id),
-            cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status contact-status--clearance_pending">
-                {ar ? 'بانتظار اعتماد المحاسب' : 'Awaiting accountant'}
-              </span>,
-            ],
-            actions: (
-              <div className="ops-notice-list__action-group">
-                <button
-                  className="ops-action ops-action--primary"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void leaseLifecycle({ ...row }, 'confirm_renewal')}
-                >
-                  {ar ? 'اعتماد محاسب' : 'Confirm'}
-                </button>
-                <button
-                  className="ops-action"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void leaseLifecycle({ ...row }, 'waive_renewal_gate')}
-                >
-                  {ar ? 'استثناء مدير' : 'Waive'}
-                </button>
-              </div>
-            ),
-          }))}
-        />
-      ) : null}
+          {renewalPendingLeases.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="attention"
+              label={ar ? 'تجديد بانتظار الاعتماد' : 'Renewals awaiting confirmation'}
+              title={ar ? 'تجديد موقّع — بوابة المحاسب' : 'Signed renewal — accountant gate'}
+              lead={
+                ar
+                  ? 'أكد الشيكات/الفواتير أو استخدم استثناء المدير.'
+                  : 'Confirm cheques/invoices or use the manager waive.'
+              }
+              count={renewalPendingLeases.length}
+              columns={[
+                { key: 'item', ar: 'العقد', en: 'Lease' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={renewalPendingLeases.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--attention">
+                    {ar ? 'بانتظار اعتماد المحاسب' : 'Awaiting accountant'}
+                  </span>,
+                ],
+                actions: (
+                  <div className="ops-notice-list__action-group">
+                    <button
+                      className="ops-action ops-action--primary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void leaseLifecycle({ ...row }, 'confirm_renewal')}
+                    >
+                      {ar ? 'اعتماد محاسب' : 'Confirm'}
+                    </button>
+                    <button
+                      className="ops-action"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void leaseLifecycle({ ...row }, 'waive_renewal_gate')}
+                    >
+                      {ar ? 'استثناء مدير' : 'Waive'}
+                    </button>
+                  </div>
+                ),
+              }))}
+            />
+          ) : null}
 
-      {section === 'leasing' && leasingDrafts.length ? (
-        <OpsNoticeList
-          ar={ar}
-          label={ar ? 'مسودات المعاملات' : 'Transaction drafts'}
-          title={ar ? 'المسودات' : 'Drafts'}
-          lead={
-            ar
-              ? 'معاملات غير مكتملة يمكنك متابعتها أو إلغاءها والبدء من جديد.'
-              : 'Incomplete transactions you can resume or abandon and start again.'
-          }
-          count={leasingDrafts.length}
-          columns={[
-            { key: 'item', ar: 'المعاملة', en: 'Transaction' },
-            { key: 'status', ar: 'الحالة', en: 'Status' },
-          ]}
-          rows={leasingDrafts.slice(0, 12).map((row) => ({
-            id: safeString(row.id),
-            cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status">
-                {row.status === 'draft'
-                  ? ar
-                    ? 'مسودة'
-                    : 'Draft'
-                  : row.status === 'sent'
-                    ? ar
-                      ? 'مُرسل'
-                      : 'Sent'
-                    : row.status === 'partially_signed'
+          {leasingDrafts.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="draft"
+              label={ar ? 'مسودات المعاملات' : 'Transaction drafts'}
+              title={ar ? 'المسودات' : 'Drafts'}
+              lead={
+                ar
+                  ? 'معاملات غير مكتملة يمكنك متابعتها أو إلغاءها والبدء من جديد.'
+                  : 'Incomplete transactions you can resume or abandon and start again.'
+              }
+              count={leasingDrafts.length}
+              columns={[
+                { key: 'item', ar: 'المعاملة', en: 'Transaction' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={leasingDrafts.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--draft">
+                    {row.status === 'draft'
                       ? ar
-                        ? 'توقيع جزئي'
-                        : 'Partial'
-                      : row.status || '—'}
-              </span>,
-            ],
-            actions: (
-              <div className="ops-notice-list__action-group">
-                {row.resumeHref ? (
-                  <Link className="ops-action ops-action--primary" href={row.resumeHref}>
-                    {ar ? 'تعديل الحقول' : 'Edit fields'}
-                  </Link>
-                ) : null}
-                {row.href ? (
-                  <Link className="ops-action" href={row.href}>
-                    {ar ? 'عرض المستند' : 'View document'}
-                  </Link>
-                ) : null}
-              </div>
-            ),
-          }))}
-        />
+                        ? 'مسودة'
+                        : 'Draft'
+                      : row.status === 'sent'
+                        ? ar
+                          ? 'مُرسل'
+                          : 'Sent'
+                        : row.status === 'partially_signed'
+                          ? ar
+                            ? 'توقيع جزئي'
+                            : 'Partial'
+                          : row.status || '—'}
+                  </span>,
+                ],
+                actions: (
+                  <div className="ops-notice-list__action-group">
+                    {row.resumeHref ? (
+                      <Link className="ops-action ops-action--primary" href={row.resumeHref}>
+                        {ar ? 'تعديل الحقول' : 'Edit fields'}
+                      </Link>
+                    ) : null}
+                    {row.href ? (
+                      <Link className="ops-action" href={row.href}>
+                        {ar ? 'عرض المستند' : 'View document'}
+                      </Link>
+                    ) : null}
+                  </div>
+                ),
+              }))}
+            />
+          ) : null}
+        </div>
       ) : null}
 
       {section === 'bookings' && bookingDrafts.length ? (
         <OpsNoticeList
           ar={ar}
+          tone="draft"
           label={ar ? 'مسودات الحجوزات' : 'Booking drafts'}
           title={ar ? 'مسودات الحجوزات' : 'Booking drafts'}
           lead={
@@ -4615,7 +4634,7 @@ ${depositHtml}${
             id: safeString(row.id),
             cells: [
               <strong key="item">{labelForOption(row, locale)}</strong>,
-              <span key="status" className="contact-status">
+              <span key="status" className="ops-notice-pill ops-notice-pill--draft">
                 {ar ? 'مسودة' : 'Draft'}
               </span>,
             ],

@@ -4056,6 +4056,36 @@
   gap: 0.65rem !important;
 }
 
+/* Keep leasing/booking alert queues vivid — never inherit navy table-head chrome */
+.portal-layout[data-portal='owner'] .ops-notice-list__table th,
+.portal-layout[data-portal='tenant'] .ops-notice-list__table th {
+  position: static !important;
+  z-index: auto !important;
+  padding: 0.28rem 0.65rem !important;
+  color: var(--notice-muted) !important;
+  background: transparent !important;
+  border-bottom: 1px solid var(--notice-line) !important;
+  font-size: 0.68rem !important;
+  font-weight: 800 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+}
+.portal-layout[data-portal='owner'] .ops-notice-list__table td,
+.portal-layout[data-portal='tenant'] .ops-notice-list__table td {
+  padding: 0.4rem 0.65rem !important;
+}
+.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-toolbar,
+.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-toolbar {
+  padding: 0.55rem 0.75rem !important;
+}
+.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-search input,
+.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-search input,
+.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-toolbar select,
+.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-toolbar select {
+  min-height: 2.15rem !important;
+  font-size: 0.8rem !important;
+}
+
 @media (max-width: 720px) {
   .portal-layout[data-portal='owner'] .ops-header,
   .portal-layout[data-portal='tenant'] .ops-header,
