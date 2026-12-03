@@ -29,6 +29,10 @@ import {
   users,
   workflowEvents,
 } from '@bhd-r/db';
+import {
+  activateLeaseBillingSchedule,
+  insertLeaseBillingSchedule,
+} from '@/lib/lease-billing-neon';
 import { assertStayBookingTransition } from '@bhd-r/domain';
 import { delegateClaims, resolveApprovalPolicy } from '@/lib/approval-policy-neon';
 import {
@@ -444,6 +448,7 @@ async function issueContract(
 
   let leaseId: string | null = null;
   if (input.type === 'lease' && input.endsOn) {
+    const billingDay = Math.min(input.billingDay ?? Number(input.startsOn.slice(8, 10)), 28);
     const [lease] = await tx
       .insert(leases)
       .values({
@@ -459,10 +464,18 @@ async function issueContract(
         depositMinor: input.depositMinor,
         currency: input.currency,
         minorUnit: minorUnitsFor(input.currency),
-        billingDay: Math.min(input.billingDay ?? Number(input.startsOn.slice(8, 10)), 28),
+        billingDay,
       })
       .returning({ id: leases.id });
     leaseId = lease!.id;
+    await insertLeaseBillingSchedule(tx, {
+      organizationId: orgId,
+      leaseId: lease!.id,
+      billingDay,
+      startsOn: input.startsOn,
+      unitCode: unit.code,
+      active: fullySigned,
+    });
   }
 
   if (!canSign) {
@@ -1314,7 +1327,7 @@ export async function approveContractOnNeon(
       .update(contracts)
       .set({ status: 'signed', completedAt: now, updatedAt: now })
       .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
-    await tx
+    const activatedLeases = await tx
       .update(leases)
       .set({ status: 'active', updatedAt: now })
       .where(
@@ -1323,7 +1336,11 @@ export async function approveContractOnNeon(
           eq(leases.contractId, contract.id),
           eq(leases.status, 'draft'),
         ),
-      );
+      )
+      .returning({ id: leases.id });
+    for (const row of activatedLeases) {
+      await activateLeaseBillingSchedule(tx, row.id);
+    }
     if (contract.type === 'sale' && contract.saleDealId) {
       await tx
         .update(salesDeals)
@@ -1832,7 +1849,7 @@ export async function completeCounterpartySignatureInTx(
     .set({ status: 'signed', completedAt: now, updatedAt: now })
     .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, input.orgId)));
   if (lease) {
-    await tx
+    const activated = await tx
       .update(leases)
       .set({ status: 'active', updatedAt: now })
       .where(
@@ -1841,7 +1858,11 @@ export async function completeCounterpartySignatureInTx(
           eq(leases.organizationId, input.orgId),
           eq(leases.status, 'draft'),
         ),
-      );
+      )
+      .returning({ id: leases.id });
+    if (activated[0]) {
+      await activateLeaseBillingSchedule(tx, activated[0].id);
+    }
   }
   if (contract.type === 'sale' && contract.saleDealId) {
     await tx

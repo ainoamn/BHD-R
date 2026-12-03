@@ -163,15 +163,29 @@ async function loadFromNest(portal: PortalRole, section: OperationsSection): Pro
     case 'invoices':
       return { source: 'nest', records: await safeRows('/v1/finance/invoices') };
     case 'payments': {
-      const [payments, receipts] = await Promise.all([
+      const [payments, receipts, chequeRows] = await Promise.all([
         safeRows('/v1/finance/payments'),
         safeRows('/v1/finance/receipts'),
+        safeRows('/v1/finance/cheques'),
       ]);
       return {
         source: 'nest',
         records: [
           ...payments.map((row) => ({ ...row, recordKind: 'payment' })),
-          ...receipts.map((row) => ({ ...row, recordKind: 'receipt', status: 'issued' })),
+          ...receipts.map((row) => ({
+            ...row,
+            recordKind: 'receipt',
+            status: 'issued',
+            receivedAt: row.issuedAt ?? row.receivedAt,
+          })),
+          ...chequeRows.map((row) => ({
+            ...row,
+            recordKind: 'cheque',
+            status: row.reviewStatus ?? row.status,
+            method: 'cheque',
+            providerReference: row.chequeNumber ?? row.providerReference,
+            receivedAt: row.receivedOn ?? row.dueOn ?? row.receivedAt,
+          })),
         ],
       };
     }

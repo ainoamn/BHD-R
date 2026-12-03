@@ -499,15 +499,17 @@ const definitions: Record<OperationsSection, SectionDefinition> = {
   payments: {
     titleAr: 'المدفوعات والإيصالات',
     titleEn: 'Payments & receipts',
-    introAr: 'تسجيل المدفوعات ومنع التكرار ومطابقتها مع الفواتير ومراجع البنوك والبوابات.',
-    introEn: 'Record idempotent payments and reconcile them to invoices and provider references.',
+    introAr:
+      'مدفوعات الفواتير والإيصالات وشيكات الإيجار في قائمة واحدة — مع مطابقة المراجع ومنع التكرار.',
+    introEn:
+      'Invoice payments, receipts, and rent cheques in one list — with reference matching and duplicate protection.',
     createAr: 'تسجيل دفعة',
     createEn: 'Record payment',
     columns: [
       { key: 'recordKind', ar: 'السجل', en: 'Record', format: 'kind' },
       {
         key: 'providerReference',
-        fallbackKeys: ['receiptNumber'],
+        fallbackKeys: ['receiptNumber', 'chequeNumber'],
         ar: 'المرجع',
         en: 'Reference',
       },
@@ -518,7 +520,10 @@ const definitions: Record<OperationsSection, SectionDefinition> = {
     ],
     flow: [
       { value: 'pending', ar: 'معلقة', en: 'Pending' },
+      { value: 'in_hand', ar: 'باليد', en: 'In hand' },
+      { value: 'under_collection', ar: 'قيد التحصيل', en: 'Under collection' },
       { value: 'succeeded', ar: 'ناجحة', en: 'Succeeded' },
+      { value: 'cleared', ar: 'محصّل', en: 'Cleared' },
       { value: 'refunded', ar: 'مستردة', en: 'Refunded' },
       { value: 'failed', ar: 'فاشلة', en: 'Failed' },
     ],
@@ -1228,6 +1233,9 @@ function displayCellValue(
     if (kind === 'monthly') return locale === 'ar' ? 'شهري' : 'Monthly';
     if (kind === 'yearly') return locale === 'ar' ? 'سنوي' : 'Yearly';
     if (kind === 'sale') return locale === 'ar' ? 'بيع' : 'Sale';
+    if (kind === 'payment') return locale === 'ar' ? 'دفعة' : 'Payment';
+    if (kind === 'receipt') return locale === 'ar' ? 'إيصال' : 'Receipt';
+    if (kind === 'cheque') return locale === 'ar' ? 'شيك' : 'Cheque';
   }
   if (typeof value === 'boolean')
     return value ? (locale === 'ar' ? 'نعم' : 'Yes') : locale === 'ar' ? 'لا' : 'No';

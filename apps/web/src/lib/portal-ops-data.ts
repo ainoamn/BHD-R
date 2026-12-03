@@ -478,6 +478,13 @@ async function listApprovals(claims: SessionClaims): Promise<Record<string, unkn
 async function listInvoices(claims: SessionClaims): Promise<Record<string, unknown>[]> {
   return withinViewerTenant(claims, async (transaction) => {
     const orgId = claims.organizationId!;
+    // Neon lease creates used to skip billing_schedules — backfill + issue due rent first.
+    try {
+      const { ensureDueLeaseInvoices } = await import('@/lib/lease-billing-neon');
+      await ensureDueLeaseInvoices(transaction, claims);
+    } catch {
+      // Still list whatever invoices already exist.
+    }
     const rows = await transaction
       .select({
         id: invoices.id,

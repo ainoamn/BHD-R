@@ -399,7 +399,7 @@ async function loadPayments(
   orgId: string,
   can: (permission: Permission) => boolean,
 ): Promise<NeonSectionLoad> {
-  const [paymentRows, receiptRows] = await Promise.all([
+  const [paymentRows, receiptRows, chequeRows] = await Promise.all([
     can('payment.read')
       ? tx
           .select()
@@ -434,6 +434,36 @@ async function loadPayments(
           renderedPdfObjectKey: string | null;
           renderedPdfHash: string | null;
         }>(),
+    can('cheque.read') || can('payment.read')
+      ? tx
+          .select({
+            id: cheques.id,
+            chequeNumber: cheques.chequeNumber,
+            bankName: cheques.bankName,
+            amountMinor: cheques.amountMinor,
+            currency: cheques.currency,
+            dueOn: cheques.dueOn,
+            receivedOn: cheques.receivedOn,
+            reviewStatus: cheques.reviewStatus,
+            leaseId: cheques.leaseId,
+            createdAt: cheques.createdAt,
+          })
+          .from(cheques)
+          .where(eq(cheques.organizationId, orgId))
+          .orderBy(desc(cheques.dueOn), desc(cheques.createdAt))
+          .limit(LIST_LIMIT)
+      : none<{
+          id: string;
+          chequeNumber: string;
+          bankName: string;
+          amountMinor: bigint;
+          currency: string;
+          dueOn: string;
+          receivedOn: string | null;
+          reviewStatus: string;
+          leaseId: string | null;
+          createdAt: Date;
+        }>(),
   ]);
   return {
     records: [
@@ -445,10 +475,27 @@ async function loadPayments(
         amountMinor: row.amountMinor.toString(),
         currency: row.currency,
         issuedAt: row.issuedAt.toISOString(),
+        receivedAt: row.issuedAt.toISOString(),
         documentReady: Boolean(row.renderedPdfObjectKey && row.renderedPdfHash),
         documentHash: row.renderedPdfHash,
         recordKind: 'receipt',
         status: 'issued',
+      })),
+      ...chequeRows.map((row) => ({
+        id: row.id,
+        providerReference: row.chequeNumber,
+        receiptNumber: row.chequeNumber,
+        chequeNumber: row.chequeNumber,
+        bankName: row.bankName,
+        amountMinor: row.amountMinor.toString(),
+        currency: row.currency,
+        status: row.reviewStatus,
+        method: 'cheque',
+        receivedAt: row.receivedOn ?? row.dueOn,
+        dueOn: row.dueOn,
+        leaseId: row.leaseId,
+        createdAt: row.createdAt.toISOString(),
+        recordKind: 'cheque',
       })),
     ],
   };
