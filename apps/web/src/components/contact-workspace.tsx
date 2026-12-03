@@ -32,6 +32,13 @@ import type { PortalRole } from '@/lib/types';
 
 const LIVE_LEASE_STATUS = new Set(['active', 'cancel_requested', 'clearance_pending']);
 const LIVE_CONTRACT_STATUS = new Set(['active', 'signed', 'partially_signed']);
+type UrgentExpiryBand = Exclude<LeaseExpiryBand, 'ok'>;
+type ExpiryNoticeItem = {
+  id: string;
+  label: string;
+  endsOn: string;
+  band: UrgentExpiryBand;
+};
 
 const STATUS_LABELS: Record<string, { ar: string; en: string }> = {
   draft: { ar: 'مسودة', en: 'Draft' },
@@ -165,20 +172,13 @@ function expiryRowClass(endsOn: string | null | undefined, live: boolean): strin
   return band ? `ops-table__row--expiry-${band}` : undefined;
 }
 
-function ExpiryNotice({
-  items,
-  ar,
-}: {
-  items: Array<{ id: string; label: string; endsOn: string; band: LeaseExpiryBand }>;
-  ar: boolean;
-}) {
+function ExpiryNotice({ items, ar }: { items: ExpiryNoticeItem[]; ar: boolean }) {
   if (!items.length) return null;
-  const worst = items.reduce<LeaseExpiryBand>((current, item) => {
+  const worst = items.reduce<UrgentExpiryBand>((current, item) => {
     if (item.band === 'd30' || current === 'd30') return 'd30';
     if (item.band === 'd60' || current === 'd60') return 'd60';
-    if (item.band === 'd90' || current === 'd90') return 'd90';
-    return current;
-  }, 'ok');
+    return 'd90';
+  }, 'd90');
   return (
     <aside className={`contact-expiry-notice contact-expiry-notice--${worst}`} role="status">
       <strong>
@@ -461,36 +461,31 @@ export function ContactWorkspace({
   const openLegal = detail.legal.filter((row) => !CLOSED_LEGAL.has(row.status));
   const liveLeases = detail.leases.filter((row) => LIVE_LEASE_STATUS.has(row.status));
   const today = muscatToday();
-  const expiryItems = [
-    ...detail.leases
-      .filter((row) => LIVE_LEASE_STATUS.has(row.status) && row.endsOn)
-      .map((row) => {
-        const band = leaseExpiryBand(row.endsOn, today);
-        if (!band || band === 'ok') return null;
-        return {
-          id: `lease:${row.id}`,
-          label: ar
-            ? row.propertyNameAr || row.unitCode || row.id.slice(0, 8)
-            : row.propertyNameEn || row.propertyNameAr || row.unitCode || row.id.slice(0, 8),
-          endsOn: row.endsOn,
-          band,
-        };
-      }),
-    ...detail.contracts
-      .filter((row) => LIVE_CONTRACT_STATUS.has(row.status) && row.endsOn)
-      .map((row) => {
-        const band = leaseExpiryBand(row.endsOn, today);
-        if (!band || band === 'ok') return null;
-        return {
-          id: `contract:${row.id}`,
-          label: row.reference || row.id.slice(0, 8),
-          endsOn: row.endsOn!,
-          band,
-        };
-      }),
-  ].filter((item): item is { id: string; label: string; endsOn: string; band: LeaseExpiryBand } =>
-    Boolean(item),
-  );
+  const expiryItems: ExpiryNoticeItem[] = [];
+  for (const row of detail.leases) {
+    if (!LIVE_LEASE_STATUS.has(row.status) || !row.endsOn) continue;
+    const band = leaseExpiryBand(row.endsOn, today);
+    if (!band || band === 'ok') continue;
+    expiryItems.push({
+      id: `lease:${row.id}`,
+      label: ar
+        ? row.propertyNameAr || row.unitCode || row.id.slice(0, 8)
+        : row.propertyNameEn || row.propertyNameAr || row.unitCode || row.id.slice(0, 8),
+      endsOn: row.endsOn,
+      band,
+    });
+  }
+  for (const row of detail.contracts) {
+    if (!LIVE_CONTRACT_STATUS.has(row.status) || !row.endsOn) continue;
+    const band = leaseExpiryBand(row.endsOn, today);
+    if (!band || band === 'ok') continue;
+    expiryItems.push({
+      id: `contract:${row.id}`,
+      label: row.reference || row.id.slice(0, 8),
+      endsOn: row.endsOn,
+      band,
+    });
+  }
   const isOwner = detail.owned.length > 0;
   const addressLine = party.address
     ? [
