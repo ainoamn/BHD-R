@@ -62,7 +62,7 @@ export class PortalsService {
   platformOverview() {
     return this.database.asSystem(async (transaction) => {
       const today = new Date().toISOString().slice(0, 10);
-      const expiryCutoff = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+      const expiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
       const [organizationCount, propertyCount, unitCount, activeLeaseCount, openTickets, expiring] =
         await Promise.all([
           transaction.select({ value: count() }).from(organizations),
@@ -124,7 +124,7 @@ export class PortalsService {
   organizationOverview(claims: SessionClaims) {
     return this.database.withinTenant(claims, async (transaction) => {
       const today = new Date().toISOString().slice(0, 10);
-      const expiryCutoff = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+      const expiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
       const ownerPartyId = ownerPartyScope(claims);
       const orgId = claims.organizationId!;
 
@@ -547,7 +547,7 @@ export class PortalsService {
   tenantOverview(claims: SessionClaims) {
     return this.database.withinTenant(claims, async (transaction) => {
       const today = new Date().toISOString().slice(0, 10);
-      const expiryCutoff = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+      const expiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
       const tenantPartyId = tenantPartyScope(claims);
       const orgId = claims.organizationId!;
 
