@@ -38179,6 +38179,48 @@ button.handover-shots__item {
   white-space: nowrap;
   text-align: end;
 }
+.contact-expiry-notice {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #f0d48a;
+  border-inline-start: 3px solid #eab308;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  color: #7a4e00;
+}
+.contact-expiry-notice--d60 {
+  border-color: #fdba74;
+  border-inline-start-color: #f97316;
+  background: #fff7ed;
+  color: #9a3412;
+}
+.contact-expiry-notice--d30 {
+  border-color: #f0b4ad;
+  border-inline-start-color: #ef4444;
+  background: #fef2f2;
+  color: #9b1c1c;
+}
+.contact-expiry-notice strong {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.contact-expiry-notice p {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.9;
+}
+.contact-expiry-notice ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 @media (max-width: 860px) {
   .contact-dossier-table thead {
     display: none;

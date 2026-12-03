@@ -20,9 +20,18 @@ import {
   type ContactUpdate,
   type MoneyTotals,
 } from '@/lib/contacts-shared';
+import { muscatToday } from '@/lib/contract-list-facets';
 import { formatMoney } from '@/lib/format';
 import { LEGAL_STAGE_LABELS, type LegalStage } from '@/lib/legal-case-shared';
+import {
+  leaseExpiryBand,
+  leaseExpiryBandLabel,
+  type LeaseExpiryBand,
+} from '@/lib/lease-renewal-window';
 import type { PortalRole } from '@/lib/types';
+
+const LIVE_LEASE_STATUS = new Set(['active', 'cancel_requested', 'clearance_pending']);
+const LIVE_CONTRACT_STATUS = new Set(['active', 'signed', 'partially_signed']);
 
 const STATUS_LABELS: Record<string, { ar: string; en: string }> = {
   draft: { ar: 'مسودة', en: 'Draft' },
@@ -124,6 +133,77 @@ function DuesCell({
         </em>
       ) : null}
     </span>
+  );
+}
+
+function EndsOnCell({
+  endsOn,
+  live,
+  ar,
+  locale,
+}: {
+  endsOn: string | null | undefined;
+  live: boolean;
+  ar: boolean;
+  locale: 'ar' | 'en';
+}) {
+  const formatted = formatDay(endsOn ?? null, ar);
+  if (!endsOn || !live) return <>{formatted}</>;
+  const band = leaseExpiryBand(endsOn, muscatToday());
+  if (!band) return <>{formatted}</>;
+  return (
+    <span className={`ops-expiry ops-expiry--${band}`} title={leaseExpiryBandLabel(band, locale)}>
+      <span className="ops-expiry__date">{formatted}</span>
+      <span className="ops-expiry__mark">{leaseExpiryBandLabel(band, locale)}</span>
+    </span>
+  );
+}
+
+function expiryRowClass(endsOn: string | null | undefined, live: boolean): string | undefined {
+  if (!endsOn || !live) return undefined;
+  const band = leaseExpiryBand(endsOn, muscatToday());
+  return band ? `ops-table__row--expiry-${band}` : undefined;
+}
+
+function ExpiryNotice({
+  items,
+  ar,
+}: {
+  items: Array<{ id: string; label: string; endsOn: string; band: LeaseExpiryBand }>;
+  ar: boolean;
+}) {
+  if (!items.length) return null;
+  const worst = items.reduce<LeaseExpiryBand>((current, item) => {
+    if (item.band === 'd30' || current === 'd30') return 'd30';
+    if (item.band === 'd60' || current === 'd60') return 'd60';
+    if (item.band === 'd90' || current === 'd90') return 'd90';
+    return current;
+  }, 'ok');
+  return (
+    <aside className={`contact-expiry-notice contact-expiry-notice--${worst}`} role="status">
+      <strong>
+        {ar
+          ? `${items.length} ${items.length === 1 ? 'عقد يقترب من الانتهاء' : 'عقود تقترب من الانتهاء'}`
+          : `${items.length} lease${items.length === 1 ? '' : 's'} ending soon`}
+      </strong>
+      <p>
+        {ar
+          ? 'يُنبَّه المستأجر والمؤجر عند دخول مدد 90 و60 و30 يوماً قبل الانتهاء.'
+          : 'Tenant and landlord are notified when the 90-, 60-, and 30-day windows open.'}
+      </p>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <span className={`ops-expiry ops-expiry--${item.band}`}>
+              <span className="ops-expiry__date">{item.label}</span>
+              <span className="ops-expiry__mark">
+                {formatDay(item.endsOn, ar)} · {leaseExpiryBandLabel(item.band, ar ? 'ar' : 'en')}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </aside>
   );
 }
 
@@ -379,8 +459,37 @@ export function ContactWorkspace({
 
   const openMaintenance = detail.maintenance.filter((row) => OPEN_MAINTENANCE.has(row.status));
   const openLegal = detail.legal.filter((row) => !CLOSED_LEGAL.has(row.status));
-  const liveLeases = detail.leases.filter((row) =>
-    ['active', 'cancel_requested', 'clearance_pending'].includes(row.status),
+  const liveLeases = detail.leases.filter((row) => LIVE_LEASE_STATUS.has(row.status));
+  const today = muscatToday();
+  const expiryItems = [
+    ...detail.leases
+      .filter((row) => LIVE_LEASE_STATUS.has(row.status) && row.endsOn)
+      .map((row) => {
+        const band = leaseExpiryBand(row.endsOn, today);
+        if (!band || band === 'ok') return null;
+        return {
+          id: `lease:${row.id}`,
+          label: ar
+            ? row.propertyNameAr || row.unitCode || row.id.slice(0, 8)
+            : row.propertyNameEn || row.propertyNameAr || row.unitCode || row.id.slice(0, 8),
+          endsOn: row.endsOn,
+          band,
+        };
+      }),
+    ...detail.contracts
+      .filter((row) => LIVE_CONTRACT_STATUS.has(row.status) && row.endsOn)
+      .map((row) => {
+        const band = leaseExpiryBand(row.endsOn, today);
+        if (!band || band === 'ok') return null;
+        return {
+          id: `contract:${row.id}`,
+          label: row.reference || row.id.slice(0, 8),
+          endsOn: row.endsOn!,
+          band,
+        };
+      }),
+  ].filter((item): item is { id: string; label: string; endsOn: string; band: LeaseExpiryBand } =>
+    Boolean(item),
   );
   const isOwner = detail.owned.length > 0;
   const addressLine = party.address
@@ -1244,6 +1353,8 @@ export function ContactWorkspace({
         </Section>
       ) : null}
 
+      {expiryItems.length ? <ExpiryNotice items={expiryItems} ar={ar} /> : null}
+
       {detail.leases.length ? (
         <Section
           id="leases"
@@ -1266,52 +1377,57 @@ export function ContactWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {detail.leases.map((row) => (
-                  <tr key={row.id}>
-                    <td data-label={ar ? 'العقار' : 'Property'}>
-                      <strong>
-                        <Place row={row} ar={ar} />
-                      </strong>
-                    </td>
-                    <td data-label={ar ? 'البدء' : 'Start'}>{formatDay(row.startsOn, ar)}</td>
-                    <td data-label={ar ? 'الانتهاء' : 'End'}>{formatDay(row.endsOn, ar)}</td>
-                    <td data-label={ar ? 'الإيجار' : 'Rent'}>
-                      {formatMoney(row.rentMinor, row.currency, locale)}
-                    </td>
-                    <td data-label={ar ? 'المستحقات' : 'Dues'}>
-                      <DuesCell
-                        arrearsMinor={row.arrearsMinor}
-                        claimsCount={row.claimsCount}
-                        claimMinor={row.claimMinor}
-                        currency={row.currency}
-                        locale={locale}
-                        ar={ar}
-                      />
-                    </td>
-                    <td data-label={ar ? 'الحالة' : 'Status'}>
-                      <span className={`contact-status contact-status--${row.status}`}>
-                        {statusLabel(row.status, ar)}
-                      </span>
-                    </td>
-                    <td className="contact-dossier-table__action">
-                      {row.contractId ? (
-                        <Link
-                          className="button button--secondary button--small"
-                          href={`/${portal}/contracts/${encodeURIComponent(row.contractId)}`}
-                        >
-                          {ar ? 'العقد' : 'Contract'}
-                        </Link>
-                      ) : row.propertyId ? (
-                        <Link
-                          className="button button--secondary button--small"
-                          href={`/${portal}/properties/${encodeURIComponent(row.propertyId)}`}
-                        >
-                          {ar ? 'العقار' : 'Property'}
-                        </Link>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
+                {detail.leases.map((row) => {
+                  const live = LIVE_LEASE_STATUS.has(row.status);
+                  return (
+                    <tr key={row.id} className={expiryRowClass(row.endsOn, live)}>
+                      <td data-label={ar ? 'العقار' : 'Property'}>
+                        <strong>
+                          <Place row={row} ar={ar} />
+                        </strong>
+                      </td>
+                      <td data-label={ar ? 'البدء' : 'Start'}>{formatDay(row.startsOn, ar)}</td>
+                      <td data-label={ar ? 'الانتهاء' : 'End'}>
+                        <EndsOnCell endsOn={row.endsOn} live={live} ar={ar} locale={locale} />
+                      </td>
+                      <td data-label={ar ? 'الإيجار' : 'Rent'}>
+                        {formatMoney(row.rentMinor, row.currency, locale)}
+                      </td>
+                      <td data-label={ar ? 'المستحقات' : 'Dues'}>
+                        <DuesCell
+                          arrearsMinor={row.arrearsMinor}
+                          claimsCount={row.claimsCount}
+                          claimMinor={row.claimMinor}
+                          currency={row.currency}
+                          locale={locale}
+                          ar={ar}
+                        />
+                      </td>
+                      <td data-label={ar ? 'الحالة' : 'Status'}>
+                        <span className={`contact-status contact-status--${row.status}`}>
+                          {statusLabel(row.status, ar)}
+                        </span>
+                      </td>
+                      <td className="contact-dossier-table__action">
+                        {row.contractId ? (
+                          <Link
+                            className="button button--secondary button--small"
+                            href={`/${portal}/contracts/${encodeURIComponent(row.contractId)}`}
+                          >
+                            {ar ? 'العقد' : 'Contract'}
+                          </Link>
+                        ) : row.propertyId ? (
+                          <Link
+                            className="button button--secondary button--small"
+                            href={`/${portal}/properties/${encodeURIComponent(row.propertyId)}`}
+                          >
+                            {ar ? 'العقار' : 'Property'}
+                          </Link>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1337,8 +1453,10 @@ export function ContactWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {detail.contracts.map((row) => (
-                  <tr key={row.id}>
+                {detail.contracts.map((row) => {
+                  const live = LIVE_CONTRACT_STATUS.has(row.status);
+                  return (
+                  <tr key={row.id} className={expiryRowClass(row.endsOn, live)}>
                     <td data-label={ar ? 'المرجع' : 'Reference'}>
                       <strong>
                         <bdi className="contact-code">{row.reference || '—'}</bdi>
@@ -1366,7 +1484,9 @@ export function ContactWorkspace({
                       <Place row={row} ar={ar} />
                     </td>
                     <td data-label={ar ? 'البدء' : 'Start'}>{formatDay(row.startsOn, ar)}</td>
-                    <td data-label={ar ? 'الانتهاء' : 'End'}>{formatDay(row.endsOn, ar)}</td>
+                    <td data-label={ar ? 'الانتهاء' : 'End'}>
+                      <EndsOnCell endsOn={row.endsOn} live={live} ar={ar} locale={locale} />
+                    </td>
                     <td data-label={ar ? 'المستحقات' : 'Dues'}>
                       <DuesCell
                         arrearsMinor={row.arrearsMinor}
@@ -1391,7 +1511,8 @@ export function ContactWorkspace({
                       </Link>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

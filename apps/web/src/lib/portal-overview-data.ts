@@ -98,7 +98,7 @@ function leaseStillLiveForExpiryAlert(orgId: string) {
 async function organizationOverviewFromDb(claims: SessionClaims): Promise<PortalOverview> {
   return withinViewerTenant(claims, async (transaction) => {
     const today = new Date().toISOString().slice(0, 10);
-    const expiryCutoff = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+    const expiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
     const ownerPartyId = ownerPartyScope(claims);
     const orgId = claims.organizationId!;
 
@@ -448,7 +448,7 @@ async function withProfileCompletenessAlerts(
 async function tenantOverviewFromDb(claims: SessionClaims): Promise<PortalOverview> {
   return withinViewerTenant(claims, async (transaction) => {
     const today = new Date().toISOString().slice(0, 10);
-    const expiryCutoff = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+    const expiryCutoff = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
     const tenantPartyId = tenantPartyScope(claims);
     const orgId = claims.organizationId!;
 

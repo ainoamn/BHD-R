@@ -289,7 +289,8 @@ export function viewingHref(viewing: Pick<TenancyViewing, 'passHref'>): string |
 }
 
 const INVOICE_DUE_SOON_DAYS = 14;
-const LEASE_EXPIRY_DAYS = 60;
+/** Match visual bands (90/60/30) so tenant in-app alerts fire when the yellow window opens. */
+const LEASE_EXPIRY_DAYS = 90;
 const OPEN_INVOICE = new Set(['issued', 'partially_paid', 'overdue']);
 const SIGNABLE_CONTRACT = new Set(['sent', 'partially_signed']);
 const LIVE_LEASE = new Set(['active', 'cancel_requested', 'clearance_pending']);

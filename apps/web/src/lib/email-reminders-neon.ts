@@ -17,7 +17,8 @@ import { notifyPartyWhatsApp } from '@/lib/whatsapp-notify';
 const ARREARS_DAYS = [1, 3, 7, 14, 30, 60, 90];
 const DUE_SOON_DAYS = 3;
 /** Legacy owner+tenant notices at these remaining-day marks (kept alongside renewal cadence). */
-const LEASE_NOTICE_DAYS = [60, 30];
+/** One-shot email to tenant + landlord/managers when each urgency window opens. */
+const LEASE_NOTICE_DAYS = [90, 60, 30];
 /** Sunday in Muscat: the start of the working week. */
 const DIGEST_WEEKDAY = 0;
 const LEASES_MAX = 3000;
