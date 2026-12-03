@@ -96,7 +96,12 @@ export function PortalMainSlot({
   const tenantSoft = portal === 'tenant' ? tenantSoftViewFromPath(pathname) : null;
   const termsSoft =
     (portal === 'owner' || portal === 'developer') && isPortalTermsPath(pathname, portal);
-  const softPane = Boolean(section || tenantSoft || termsSoft);
+  // Premount for owner/developer so soft-nav to /terms never paints a blank frame.
+  const [termsHostMounted, setTermsHostMounted] = useState(
+    () => Boolean(termsSoft) || portal === 'owner' || portal === 'developer',
+  );
+  // Keep soft pane for terms only once the host is mounted — otherwise the main area blanks.
+  const softPane = Boolean(section || tenantSoft || (termsSoft && termsHostMounted));
   const allowedKey = useMemo(() => sections.join(','), [sections]);
   const allowed = useMemo(
     () => allowedKey.split(',').filter(Boolean) as OperationsSection[],
@@ -106,7 +111,6 @@ export function PortalMainSlot({
     section && allowed.includes(section) ? [section] : [],
   );
   const [tenantHostMounted, setTenantHostMounted] = useState(() => Boolean(tenantSoft));
-  const [termsHostMounted, setTermsHostMounted] = useState(() => Boolean(termsSoft));
   const [termsPayload, setTermsPayload] = useState<TermsWorkspacePayload | null>(
     () => initialTerms,
   );
@@ -118,6 +122,10 @@ export function PortalMainSlot({
       setPages((current) => ({ ...current, [path]: content }));
     });
   }, []);
+
+  if (termsSoft && !termsHostMounted) {
+    setTermsHostMounted(true);
+  }
 
   useEffect(() => {
     if (!section || !allowed.includes(section)) return;

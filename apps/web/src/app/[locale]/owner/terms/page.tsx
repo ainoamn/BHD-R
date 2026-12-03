@@ -1,7 +1,15 @@
+import { BookingTermsOverview } from '@/components/booking-terms-overview';
+import { persistentPortalPage } from '@/lib/persistent-portal-page';
+import { requirePortalPath } from '@/lib/viewer';
+
 /**
- * Terms UI is hosted by PortalMainSlot (soft pane) with SSR seed from PortalShell.
- * This page is a URL anchor only — same pattern as /owner/leasing.
+ * Fallback RSC for hard refresh / non-soft clients. Soft-nav paints TermsWorkspaceClient
+ * in PortalMainSlot (seeded from PortalShell) and hides this children tree.
  */
-export default function Page() {
-  return null;
+async function Page({ params }: { params: Promise<{ locale: string }> }) {
+  await requirePortalPath('owner', '/terms');
+  const { locale: rawLocale } = await params;
+  return <BookingTermsOverview locale={rawLocale === 'en' ? 'en' : 'ar'} portal="owner" />;
 }
+
+export default persistentPortalPage('/owner/terms', Page);

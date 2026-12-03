@@ -11,7 +11,7 @@ import {
   type ChangeEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import { BrandMark } from '@bhd-r/ui';
 import { Link } from '@/i18n/navigation';
@@ -53,7 +53,11 @@ import {
   leaseExpiryBandTone,
   type LeaseExpiryBand,
 } from '@/lib/lease-renewal-window';
-import { replaceSoftPortalUrl, useSoftPortalPathname } from '@/lib/soft-portal-nav';
+import {
+  replaceSoftPortalUrl,
+  useSoftPortalPathname,
+  useSoftPortalSearch,
+} from '@/lib/soft-portal-nav';
 import {
   formatPropertyOpsStatus,
   propertyOccupancyTone,
@@ -2966,24 +2970,31 @@ export function OperationsConsole({
   allowCreate?: boolean;
 }) {
   const router = useRouter();
-  const search = useSearchParams().toString();
+  const softSearch = useSoftPortalSearch();
   const ar = locale === 'ar';
   const today = useMemo(() => muscatToday(), []);
   const softPathname = useSoftPortalPathname();
   const onContractsList = section === 'contracts' && softPathname === `/${portal}/contracts`;
   const contractKind: ContractCategory | null = useMemo(() => {
     if (!onContractsList) return null;
-    const kind = new URLSearchParams(search).get('kind');
+    const kind = new URLSearchParams(softSearch).get('kind');
     return isContractCategory(kind) ? kind : null;
-  }, [search, onContractsList]);
+  }, [softSearch, onContractsList]);
   // Merged nav: only while this contracts list is visible — never when a keep-alive
   // contracts pane is hidden after soft-nav to leasing/sales/etc.
+  // Wait until we know the kind from the live query string so we do not bounce
+  // ?kind=purchase away before soft-search has synced.
   useEffect(() => {
     if (!active || !onContractsList) return;
     if (contractKind === 'purchase') return;
+    // Soft search still catching up after pushState — do not redirect yet.
+    if (!softSearch && typeof window !== 'undefined') {
+      const liveKind = new URLSearchParams(window.location.search).get('kind');
+      if (liveKind === 'purchase') return;
+    }
     const hub = opsHubPathForContractCategory(contractKind);
     replaceSoftPortalUrl(`/${portal}${hub}`);
-  }, [active, onContractsList, contractKind, portal]);
+  }, [active, onContractsList, contractKind, portal, softSearch]);
   const definition = useMemo(
     () =>
       contractsDefinition(
@@ -3026,7 +3037,7 @@ export function OperationsConsole({
       .filter((row) => !contractKind || row.category === contractKind);
   }, [loadedRecords, section, contractKind, today, ar]);
   const manageMode =
-    section === 'properties' && new URLSearchParams(search).get('mode') === 'manage';
+    section === 'properties' && new URLSearchParams(softSearch).get('mode') === 'manage';
   const showActionColumn = section !== 'properties' || manageMode;
   const refreshWorkspace = () => {
     invalidateOpsCache(portal, section);
@@ -3091,18 +3102,18 @@ export function OperationsConsole({
   const [bookingPurposeTab, setBookingPurposeTab] = useState<BookingPurposeTab>('all');
   const [propertyOfferingFilter, setPropertyOfferingFilter] = useState<PropertyOfferingFilter>(
     () => {
-      const offering = new URLSearchParams(search).get('offering');
+      const offering = new URLSearchParams(softSearch).get('offering');
       return offering === 'rent' || offering === 'sale' || offering === 'stay' ? offering : 'all';
     },
   );
 
   useEffect(() => {
     if (section !== 'properties') return;
-    const offering = new URLSearchParams(search).get('offering');
+    const offering = new URLSearchParams(softSearch).get('offering');
     const next: PropertyOfferingFilter =
       offering === 'rent' || offering === 'sale' || offering === 'stay' ? offering : 'all';
     setPropertyOfferingFilter(next);
-  }, [search, section]);
+  }, [softSearch, section]);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [hideApiBanner, setHideApiBanner] = useState(false);
   const [expandedProperties, setExpandedProperties] = useState<Set<string>>(() => new Set());
@@ -3143,7 +3154,7 @@ export function OperationsConsole({
 
   useEffect(() => {
     if (!active) return;
-    const params = new URLSearchParams(search);
+    const params = new URLSearchParams(softSearch);
     const unitId = params.get('unitId') ?? '';
     const reservationId = params.get('reservationId') ?? '';
     const tenantId = params.get('tenantId') ?? '';
@@ -3179,7 +3190,7 @@ export function OperationsConsole({
     if (params.get('create') === '1') setShowCreate(true);
   }, [
     active,
-    search,
+    softSearch,
     section,
     portal,
     router,
@@ -3303,7 +3314,7 @@ export function OperationsConsole({
       setQuery('');
       setStatusFilter('');
     }
-    const params = new URLSearchParams(search);
+    const params = new URLSearchParams(softSearch);
     if (tab === 'all') params.delete('tab');
     else params.set('tab', tab);
     const qs = params.toString();

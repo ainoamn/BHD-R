@@ -86,7 +86,20 @@ export function OperationsWorkspaceClient({
       // SSR fast-first-paint omits badges/Nest enrichment — reconcile quietly.
       if (!isOpsCacheFresh(portal, section) || initialPayload) {
         void fetchOpsPayload(portal, section).then((fresh) => {
-          if (!cancelled && fresh && !fresh.loadError) setPayload(fresh);
+          if (cancelled || !fresh || fresh.loadError) return;
+          // Never wipe SSR/warm rows with an empty "success" payload (scoped/timeout races).
+          setPayload((current) => {
+            if (fresh.records.length === 0 && current.records.length > 0) {
+              return {
+                ...fresh,
+                records: current.records,
+                recordsEmpty: false,
+                summary: Object.keys(fresh.summary || {}).length ? fresh.summary : current.summary,
+                context: { ...current.context, ...fresh.context },
+              };
+            }
+            return fresh;
+          });
         });
       }
     } else {
