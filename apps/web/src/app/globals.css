@@ -14829,6 +14829,33 @@ button.ops-row-key {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+.finance-detail-print {
+  margin-top: 0.25rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid color-mix(in srgb, var(--oman-deep, #0b3d2e) 12%, transparent);
+}
+button.ops-ref-link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: var(--oman-green, #1f6b4a);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+  text-align: inherit;
+}
+button.ops-ref-link:hover,
+button.ops-ref-link:focus-visible {
+  color: var(--oman-deep, #0b3d2e);
+}
+button.ops-ref-link:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 .ops-modal__card > header {
   display: flex;
   align-items: center;

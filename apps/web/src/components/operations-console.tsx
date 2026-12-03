@@ -835,6 +835,47 @@ function scalar(row: DataRow, column: Column): unknown {
   return null;
 }
 
+type FinanceDetailSection = 'invoices' | 'payments' | 'accounting' | 'expenses';
+
+function isFinanceDetailSection(section: string): section is FinanceDetailSection {
+  return (
+    section === 'invoices' ||
+    section === 'payments' ||
+    section === 'accounting' ||
+    section === 'expenses'
+  );
+}
+
+function isFinanceRefColumn(section: string, columnKey: string): boolean {
+  if (section === 'invoices') return columnKey === 'invoiceNumber' || columnKey === 'reference';
+  if (section === 'payments') return columnKey === 'providerReference';
+  if (section === 'accounting' || section === 'expenses') return columnKey === 'reference';
+  return false;
+}
+
+function financeSlipReference(row: DataRow, section: FinanceDetailSection): string {
+  if (section === 'invoices') {
+    return safeString(row.invoiceNumber) || safeString(row.reference) || safeString(row.id).slice(0, 8);
+  }
+  if (section === 'payments') {
+    return (
+      safeString(row.providerReference) ||
+      safeString(row.receiptNumber) ||
+      safeString(row.chequeNumber) ||
+      safeString(row.reference) ||
+      safeString(row.id).slice(0, 8)
+    );
+  }
+  return safeString(row.reference) || safeString(row.id).slice(0, 8);
+}
+
+function financeDetailTitle(section: FinanceDetailSection, ar: boolean): string {
+  if (section === 'invoices') return ar ? 'تفاصيل الفاتورة' : 'Invoice details';
+  if (section === 'payments') return ar ? 'تفاصيل المدفوعة / الإيصال' : 'Payment / receipt details';
+  if (section === 'expenses') return ar ? 'تفاصيل المصروف' : 'Expense details';
+  return ar ? 'تفاصيل الحركة المحاسبية' : 'Accounting entry details';
+}
+
 /**
  * Kind of an accounting list line: stay payment, rent or purchase booking deposit, deposit
  * deduction kept as income, or journal.
@@ -3126,6 +3167,8 @@ export function OperationsConsole({
   const [hideApiBanner, setHideApiBanner] = useState(false);
   const [expandedProperties, setExpandedProperties] = useState<Set<string>>(() => new Set());
   const [accountingDetail, setAccountingDetail] = useState<DataRow | null>(null);
+  const [financeDetailSection, setFinanceDetailSection] =
+    useState<FinanceDetailSection>('accounting');
   const [accountingJournalLines, setAccountingJournalLines] = useState<DataRow[]>([]);
   const [accountingDetailBusy, setAccountingDetailBusy] = useState(false);
   const showOpsDiagnostics = portal === 'platform';
@@ -3691,10 +3734,18 @@ export function OperationsConsole({
     return (ar ? hit.nameAr : hit.nameEn) ?? hit.name ?? hit.code ?? accountId;
   }
 
-  async function openAccountingDetail(row: DataRow) {
+  function closeFinanceDetail() {
+    setAccountingDetail(null);
+    setAccountingJournalLines([]);
+    setFinanceDetailSection('accounting');
+  }
+
+  async function openFinanceDetail(targetSection: FinanceDetailSection, row: DataRow) {
     setError(null);
+    setFinanceDetailSection(targetSection);
     setAccountingDetail(row);
     setAccountingJournalLines([]);
+    if (targetSection !== 'accounting') return;
     const kind = safeString(row.recordKind);
     if (kind === 'stay_payment' || kind === 'deposit_retained' || kind === 'reservation_deposit') {
       return;
@@ -3724,56 +3775,91 @@ export function OperationsConsole({
     }
   }
 
-  function printAccountingDetail() {
+  function printFinanceDetail() {
     if (!accountingDetail) return;
     const row = accountingDetail;
-    const recordKind = safeString(row.recordKind);
-    const kind =
-      recordKind === 'stay_payment'
-        ? 'stay'
-        : recordKind === 'deposit_retained'
-          ? 'deposit'
-          : recordKind === 'reservation_deposit'
-            ? 'reservation'
-            : 'journal';
+    const section = financeDetailSection;
+    const reference = financeSlipReference(row, section);
     const currency = safeString(row.currency) || 'OMR';
-    const depositHtml =
-      kind === 'deposit'
-        ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
+    const recordKind = safeString(row.recordKind);
+
+    let bodyHtml = '';
+    if (section === 'invoices') {
+      bodyHtml = `
+<p class="meta"><strong>${ar ? 'رقم الفاتورة' : 'Invoice'}:</strong> <span dir="ltr">${reference || '—'}</span></p>
+<p class="meta"><strong>${ar ? 'الحالة' : 'Status'}:</strong> ${safeString(row.status) || '—'}</p>
+<p class="meta"><strong>${ar ? 'الإجمالي' : 'Total'}:</strong> <span dir="ltr">${formatMoney(safeString(row.totalMinor) || '0', currency, locale)}</span></p>
+<p class="meta"><strong>${ar ? 'المدفوع' : 'Paid'}:</strong> <span dir="ltr">${formatMoney(safeString(row.paidMinor) || '0', currency, locale)}</span></p>
+<p class="meta"><strong>${ar ? 'الإصدار' : 'Issued'}:</strong> ${safeString(row.issuedOn) || '—'}</p>
+<p class="meta"><strong>${ar ? 'الاستحقاق' : 'Due'}:</strong> ${safeString(row.dueOn) || '—'}</p>`;
+    } else if (section === 'payments') {
+      bodyHtml = `
+<p class="meta"><strong>${ar ? 'المرجع / رقم الوصل' : 'Reference / receipt'}:</strong> <span dir="ltr">${reference || '—'}</span></p>
+<p class="meta"><strong>${ar ? 'النوع' : 'Kind'}:</strong> ${safeString(row.recordKind) || '—'}</p>
+<p class="meta"><strong>${ar ? 'الحالة' : 'Status'}:</strong> ${safeString(row.status) || '—'}</p>
+<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
+<p class="meta"><strong>${ar ? 'الطريقة' : 'Method'}:</strong> ${safeString(row.method) || '—'}</p>
+<p class="meta"><strong>${ar ? 'الاستلام' : 'Received'}:</strong> ${safeString(row.receivedAt) || safeString(row.dueOn) || safeString(row.issuedAt) || '—'}</p>
+${safeString(row.bankName) ? `<p class="meta"><strong>${ar ? 'البنك' : 'Bank'}:</strong> ${safeString(row.bankName)}</p>` : ''}`;
+    } else if (section === 'expenses') {
+      bodyHtml = `
+<p class="meta"><strong>${ar ? 'المرجع' : 'Reference'}:</strong> <span dir="ltr">${reference || '—'}</span></p>
+<p class="meta"><strong>${ar ? 'البيان' : 'Description'}:</strong> ${safeString(row.description) || '—'}</p>
+<p class="meta"><strong>${ar ? 'الفئة' : 'Category'}:</strong> ${safeString(row.category) || '—'}</p>
+<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
+<p class="meta"><strong>${ar ? 'الحالة' : 'Status'}:</strong> ${safeString(row.status) || '—'}</p>
+<p class="meta"><strong>${ar ? 'التاريخ' : 'Date'}:</strong> ${safeString(row.issuedOn) || safeString(row.createdAt) || '—'}</p>`;
+    } else {
+      const kind =
+        recordKind === 'stay_payment'
+          ? 'stay'
+          : recordKind === 'deposit_retained'
+            ? 'deposit'
+            : recordKind === 'reservation_deposit'
+              ? 'reservation'
+              : 'journal';
+      const depositHtml =
+        kind === 'deposit'
+          ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
 <p class="meta"><strong>${ar ? 'من تأمين مستلم' : 'Out of a deposit of'}:</strong> <span dir="ltr">${formatMoney(safeString(row.depositMinor) || '0', currency, locale)}</span>${safeString(row.refundedMinor) ? ` · ${ar ? 'مُسترد للضيف' : 'refunded'} <span dir="ltr">${formatMoney(safeString(row.refundedMinor), currency, locale)}</span>` : ''}</p>
 <p class="meta"><strong>${ar ? 'إيصال الاسترداد المرتبط' : 'Linked refund receipt'}:</strong> <span dir="ltr">${safeString(row.refundReceiptNo) || '—'}</span></p>`
-        : '';
-    const linesHtml =
-      kind === 'journal' && accountingJournalLines.length
-        ? `<table><thead><tr><th>${ar ? 'الحساب' : 'Account'}</th><th>${ar ? 'مدين' : 'Debit'}</th><th>${ar ? 'دائن' : 'Credit'}</th><th>${ar ? 'بيان' : 'Memo'}</th></tr></thead><tbody>${accountingJournalLines
-            .map((line) => {
-              const accountId = safeString(line.accountId);
-              return `<tr><td>${ledgerAccountLabel(accountId)}</td><td dir="ltr">${formatMoney(safeString(line.debitMinor) || '0', safeString(line.currency) || currency, locale)}</td><td dir="ltr">${formatMoney(safeString(line.creditMinor) || '0', safeString(line.currency) || currency, locale)}</td><td>${safeString(line.memo) || '—'}</td></tr>`;
-            })
-            .join('')}</tbody></table>`
-        : '';
-    const html = `<!DOCTYPE html><html lang="${locale}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"/><title>${safeString(row.reference) || 'accounting'}</title>
-<style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#1a1a1a}h1{font-size:1.25rem;margin:0 0 .5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{border:1px solid #ccc;padding:.4rem .55rem;text-align:start;font-size:.9rem}th{background:#f4f4f4}.meta{margin:.25rem 0;font-size:.95rem}.muted{color:#555}</style></head><body>
-<h1>BHD R · ${ar ? 'تفاصيل حركة محاسبية' : 'Accounting entry'}</h1>
-<p class="meta"><strong>${ar ? 'المرجع' : 'Reference'}:</strong> ${safeString(row.reference) || '—'}</p>
+          : '';
+      const linesHtml =
+        kind === 'journal' && accountingJournalLines.length
+          ? `<table><thead><tr><th>${ar ? 'الحساب' : 'Account'}</th><th>${ar ? 'مدين' : 'Debit'}</th><th>${ar ? 'دائن' : 'Credit'}</th><th>${ar ? 'بيان' : 'Memo'}</th></tr></thead><tbody>${accountingJournalLines
+              .map((line) => {
+                const accountId = safeString(line.accountId);
+                return `<tr><td>${ledgerAccountLabel(accountId)}</td><td dir="ltr">${formatMoney(safeString(line.debitMinor) || '0', safeString(line.currency) || currency, locale)}</td><td dir="ltr">${formatMoney(safeString(line.creditMinor) || '0', safeString(line.currency) || currency, locale)}</td><td>${safeString(line.memo) || '—'}</td></tr>`;
+              })
+              .join('')}</tbody></table>`
+          : '';
+      bodyHtml = `
+<p class="meta"><strong>${ar ? 'المرجع' : 'Reference'}:</strong> ${reference || '—'}</p>
 <p class="meta"><strong>${ar ? 'التاريخ' : 'Date'}:</strong> ${safeString(row.occurredOn) || safeString(row.createdAt) || '—'}</p>
 <p class="meta"><strong>${ar ? 'البيان' : 'Description'}:</strong> ${safeString(row.description) || safeString(row.memo) || '—'}</p>
 <p class="meta"><strong>${ar ? 'الحالة' : 'Status'}:</strong> ${safeString(row.status) || '—'}</p>
 <p class="meta"><strong>${ar ? 'النوع' : 'Kind'}:</strong> ${accountingKindLabel(recordKind, ar, true)}</p>
 ${depositHtml}${
-      kind === 'stay'
-        ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || safeString(row.debitMinor) || '0', currency, locale)}</span></p>
+        kind === 'stay'
+          ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || safeString(row.debitMinor) || '0', currency, locale)}</span></p>
 <p class="meta"><strong>${ar ? 'المزود' : 'Provider'}:</strong> ${safeString(row.provider) || '—'}</p>
 <p class="meta"><strong>${ar ? 'الوصول / المغادرة' : 'Check-in / out'}:</strong> ${safeString(row.checkInOn) || '—'} → ${safeString(row.checkOutOn) || '—'}</p>`
-        : kind === 'reservation'
-          ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
+          : kind === 'reservation'
+            ? `<p class="meta"><strong>${ar ? 'المبلغ' : 'Amount'}:</strong> <span dir="ltr">${formatMoney(safeString(row.amountMinor) || '0', currency, locale)}</span></p>
 <p class="meta"><strong>${ar ? 'العميل' : 'Client'}:</strong> ${safeString(row.party) || '—'}</p>
 <p class="meta"><strong>${ar ? 'المزود' : 'Provider'}:</strong> ${safeString(row.provider) || '—'}</p>`
-          : kind === 'journal'
-            ? linesHtml
-            : ''
+            : kind === 'journal'
+              ? linesHtml
+              : ''
+      }`;
     }
-<p class="muted">${ar ? 'كشف تشغيلي من BHD R — الأستاذ المفصّل في Hisaby.' : 'Operational slip from BHD R — detailed GL in Hisaby.'}</p>
+
+    const html = `<!DOCTYPE html><html lang="${locale}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"/><title>${reference || section}</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;color:#1a1a1a}h1{font-size:1.25rem;margin:0 0 .5rem}table{width:100%;border-collapse:collapse;margin-top:1rem}th,td{border:1px solid #ccc;padding:.4rem .55rem;text-align:start;font-size:.9rem}th{background:#f4f4f4}.meta{margin:.25rem 0;font-size:.95rem}.muted{color:#555}.print-actions{margin-top:1.5rem;padding-top:1rem;border-top:1px solid #ddd}</style></head><body>
+<h1>BHD R · ${financeDetailTitle(section, ar)}</h1>
+${bodyHtml}
+<div class="print-actions muted">${ar ? 'مكان الطباعة — استخدم مربع حوار الطباعة في المتصفح.' : 'Print area — use the browser print dialog.'}</div>
+<p class="muted">${ar ? 'كشف تشغيلي من BHD R.' : 'Operational slip from BHD R.'}</p>
 <script>window.onload=()=>{window.print();}</script></body></html>`;
     const popup = window.open('', '_blank', 'noopener,noreferrer,width=900,height=700');
     if (!popup) {
@@ -5215,14 +5301,6 @@ ${depositHtml}${
                       const reportReady = Boolean(
                         reportId && safeString(row.status) === 'completed',
                       );
-                      const documentKind =
-                        section === 'invoices' && row.documentReady
-                          ? 'invoice'
-                          : section === 'payments' &&
-                              safeString(row.recordKind) === 'receipt' &&
-                              row.documentReady
-                            ? 'receipt'
-                            : null;
                       const bookingTone = section === 'bookings' ? bookingTypeTone(row) : '';
                       const bookingApproval =
                         section === 'bookings' &&
@@ -5368,6 +5446,18 @@ ${depositHtml}${
                                     );
                                   })()}
                                 </div>
+                              ) : isFinanceDetailSection(section) &&
+                                isFinanceRefColumn(section, column.key) ? (
+                                <button
+                                  type="button"
+                                  className="ops-ref-link"
+                                  disabled={busy || accountingDetailBusy}
+                                  onClick={() => void openFinanceDetail(section, row)}
+                                >
+                                  <bdi>
+                                    {displayCell(row, column, locale, context, definition.flow)}
+                                  </bdi>
+                                </button>
                               ) : (
                                 displayCell(row, column, locale, context, definition.flow)
                               )}
@@ -5527,17 +5617,17 @@ ${depositHtml}${
                                 >
                                   {ar ? 'عرض العقد' : 'View contract'}
                                 </Link>
-                              ) : section === 'accounting' ? (
+                              ) : isFinanceDetailSection(section) ? (
                                 <span className="ops-inline-actions">
                                   <button
                                     className="ops-action ops-action--primary"
                                     type="button"
                                     disabled={busy || accountingDetailBusy}
-                                    onClick={() => void openAccountingDetail(row)}
+                                    onClick={() => void openFinanceDetail(section, row)}
                                   >
                                     {ar ? 'التفاصيل' : 'Details'}
                                   </button>
-                                  {action ? (
+                                  {section === 'accounting' && action ? (
                                     <button
                                       className="ops-action"
                                       type="button"
@@ -5547,7 +5637,8 @@ ${depositHtml}${
                                       {ar ? 'ترحيل' : 'Post'}
                                     </button>
                                   ) : null}
-                                  {safeString(row.recordKind) === 'stay_payment' &&
+                                  {section === 'accounting' &&
+                                  safeString(row.recordKind) === 'stay_payment' &&
                                   safeString(row.bookingId) ? (
                                     <Link
                                       className="ops-action"
@@ -5557,7 +5648,8 @@ ${depositHtml}${
                                       {ar ? 'الحجز' : 'Booking'}
                                     </Link>
                                   ) : null}
-                                  {safeString(row.recordKind) === 'deposit_retained' &&
+                                  {section === 'accounting' &&
+                                  safeString(row.recordKind) === 'deposit_retained' &&
                                   safeString(row.bookingId) ? (
                                     <Link
                                       className="ops-action"
@@ -5567,7 +5659,8 @@ ${depositHtml}${
                                       {ar ? 'التأمين' : 'Deposit'}
                                     </Link>
                                   ) : null}
-                                  {safeString(row.recordKind) === 'reservation_deposit' &&
+                                  {section === 'accounting' &&
+                                  safeString(row.recordKind) === 'reservation_deposit' &&
                                   safeString(row.propertyId) &&
                                   safeString(row.reservationId) ? (
                                     <Link
@@ -5579,17 +5672,6 @@ ${depositHtml}${
                                     </Link>
                                   ) : null}
                                 </span>
-                              ) : documentKind ? (
-                                <button
-                                  className="ops-action"
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() =>
-                                    void downloadFinanceDocument(documentKind, safeString(row.id))
-                                  }
-                                >
-                                  {ar ? 'عرض PDF آمن' : 'View secure PDF'}
-                                </button>
                               ) : reportReady ? (
                                 <button
                                   className="ops-action"
@@ -5669,6 +5751,9 @@ ${depositHtml}${
                   const name =
                     (section === 'contracts' || section === 'leasing'
                       ? safeString(row.reference)
+                      : '') ||
+                    (isFinanceDetailSection(section)
+                      ? financeSlipReference(row, section)
                       : '') ||
                     safeString(row.nameAr) ||
                     safeString(row.nameEn) ||
@@ -5755,7 +5840,18 @@ ${depositHtml}${
                             {section === 'contracts' ? (
                               <ContractKindChip kind={safeString(row.kind) || 'initial'} ar={ar} />
                             ) : null}{' '}
-                            {name}
+                            {isFinanceDetailSection(section) ? (
+                              <button
+                                type="button"
+                                className="ops-ref-link"
+                                disabled={busy || accountingDetailBusy}
+                                onClick={() => void openFinanceDetail(section, row)}
+                              >
+                                <bdi>{name}</bdi>
+                              </button>
+                            ) : (
+                              name
+                            )}
                             <BadgeChips badges={badgesOf(row.badges)} locale={locale} size={18} />
                           </h3>
                           {contractAttachments.length ? (
@@ -5870,13 +5966,13 @@ ${depositHtml}${
                             </Link>
                           </div>
                         ) : null
-                      ) : section === 'accounting' ? (
+                      ) : isFinanceDetailSection(section) ? (
                         <div className="ops-action-group">
                           <button
                             type="button"
                             className="ops-action button button--quiet ops-action--primary"
                             disabled={busy || accountingDetailBusy}
-                            onClick={() => void openAccountingDetail(row)}
+                            onClick={() => void openFinanceDetail(section, row)}
                           >
                             {ar ? 'التفاصيل والطباعة' : 'Details & print'}
                           </button>
@@ -5960,10 +6056,7 @@ ${depositHtml}${
             className="ops-modal"
             role="presentation"
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) {
-                setAccountingDetail(null);
-                setAccountingJournalLines([]);
-              }
+              if (event.target === event.currentTarget) closeFinanceDetail();
             }}
           >
             <section
@@ -5974,16 +6067,9 @@ ${depositHtml}${
             >
               <header>
                 <h2 id="ops-accounting-detail-title">
-                  {ar ? 'تفاصيل الحركة المحاسبية' : 'Accounting entry details'}
+                  {financeDetailTitle(financeDetailSection, ar)}
                 </h2>
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() => {
-                    setAccountingDetail(null);
-                    setAccountingJournalLines([]);
-                  }}
-                >
+                <button type="button" className="button button--quiet" onClick={closeFinanceDetail}>
                   {ar ? 'إغلاق' : 'Close'}
                 </button>
               </header>
@@ -5993,37 +6079,69 @@ ${depositHtml}${
                 <div className="accounting-detail-body">
                   <dl className="ops-mobile-card__meta">
                     <div>
-                      <dt>{ar ? 'المرجع' : 'Reference'}</dt>
-                      <dd>{safeString(accountingDetail.reference) || '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'التاريخ' : 'Date'}</dt>
-                      <dd>
-                        {safeString(accountingDetail.occurredOn) ||
-                          safeString(accountingDetail.createdAt).slice(0, 10) ||
-                          '—'}
+                      <dt>
+                        {financeDetailSection === 'invoices'
+                          ? ar
+                            ? 'رقم الفاتورة'
+                            : 'Invoice'
+                          : financeDetailSection === 'payments'
+                            ? ar
+                              ? 'رقم الوصل / المرجع'
+                              : 'Receipt / reference'
+                            : ar
+                              ? 'المرجع'
+                              : 'Reference'}
+                      </dt>
+                      <dd dir="ltr">
+                        {financeSlipReference(accountingDetail, financeDetailSection) || '—'}
                       </dd>
                     </div>
-                    <div>
-                      <dt>{ar ? 'البيان' : 'Description'}</dt>
-                      <dd>
-                        {safeString(accountingDetail.description) ||
-                          safeString(accountingDetail.memo) ||
-                          '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'الحالة' : 'Status'}</dt>
-                      <dd>{safeString(accountingDetail.status) || '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'النوع' : 'Kind'}</dt>
-                      <dd>
-                        {accountingKindLabel(safeString(accountingDetail.recordKind), ar, true)}
-                      </dd>
-                    </div>
-                    {safeString(accountingDetail.recordKind) === 'deposit_retained' ? (
+                    {financeDetailSection === 'invoices' ? (
                       <>
+                        <div>
+                          <dt>{ar ? 'الحالة' : 'Status'}</dt>
+                          <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الإجمالي' : 'Total'}</dt>
+                          <dd dir="ltr">
+                            {formatMoney(
+                              safeString(accountingDetail.totalMinor) || '0',
+                              safeString(accountingDetail.currency) || 'OMR',
+                              locale,
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'المدفوع' : 'Paid'}</dt>
+                          <dd dir="ltr">
+                            {formatMoney(
+                              safeString(accountingDetail.paidMinor) || '0',
+                              safeString(accountingDetail.currency) || 'OMR',
+                              locale,
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الإصدار' : 'Issued'}</dt>
+                          <dd>{safeString(accountingDetail.issuedOn) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الاستحقاق' : 'Due'}</dt>
+                          <dd>{safeString(accountingDetail.dueOn) || '—'}</dd>
+                        </div>
+                      </>
+                    ) : null}
+                    {financeDetailSection === 'payments' ? (
+                      <>
+                        <div>
+                          <dt>{ar ? 'النوع' : 'Kind'}</dt>
+                          <dd>{safeString(accountingDetail.recordKind) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الحالة' : 'Status'}</dt>
+                          <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                        </div>
                         <div>
                           <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
                           <dd dir="ltr">
@@ -6035,72 +6153,171 @@ ${depositHtml}${
                           </dd>
                         </div>
                         <div>
-                          <dt>{ar ? 'من تأمين مستلم' : 'Out of a deposit of'}</dt>
-                          <dd dir="ltr">
-                            {formatMoney(
-                              safeString(accountingDetail.depositMinor) || '0',
-                              safeString(accountingDetail.currency) || 'OMR',
-                              locale,
-                            )}
-                          </dd>
+                          <dt>{ar ? 'الطريقة' : 'Method'}</dt>
+                          <dd>{safeString(accountingDetail.method) || '—'}</dd>
                         </div>
                         <div>
-                          <dt>{ar ? 'إيصال الاسترداد المرتبط' : 'Linked refund receipt'}</dt>
-                          <dd dir="ltr">{safeString(accountingDetail.refundReceiptNo) || '—'}</dd>
-                        </div>
-                      </>
-                    ) : null}
-                    {safeString(accountingDetail.recordKind) === 'reservation_deposit' ? (
-                      <>
-                        <div>
-                          <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
-                          <dd dir="ltr">
-                            {formatMoney(
-                              safeString(accountingDetail.amountMinor) || '0',
-                              safeString(accountingDetail.currency) || 'OMR',
-                              locale,
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>{ar ? 'العميل' : 'Client'}</dt>
-                          <dd>{safeString(accountingDetail.party) || '—'}</dd>
-                        </div>
-                        <div>
-                          <dt>{ar ? 'المزود' : 'Provider'}</dt>
-                          <dd>{safeString(accountingDetail.provider) || '—'}</dd>
-                        </div>
-                      </>
-                    ) : null}
-                    {safeString(accountingDetail.recordKind) === 'stay_payment' ? (
-                      <>
-                        <div>
-                          <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
-                          <dd dir="ltr">
-                            {formatMoney(
-                              safeString(accountingDetail.amountMinor) ||
-                                safeString(accountingDetail.debitMinor) ||
-                                '0',
-                              safeString(accountingDetail.currency) || 'OMR',
-                              locale,
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>{ar ? 'المزود' : 'Provider'}</dt>
-                          <dd>{safeString(accountingDetail.provider) || '—'}</dd>
-                        </div>
-                        <div>
-                          <dt>{ar ? 'الوصول / المغادرة' : 'Check-in / out'}</dt>
+                          <dt>{ar ? 'الاستلام' : 'Received'}</dt>
                           <dd>
-                            {safeString(accountingDetail.checkInOn) || '—'} →{' '}
-                            {safeString(accountingDetail.checkOutOn) || '—'}
+                            {safeString(accountingDetail.receivedAt) ||
+                              safeString(accountingDetail.dueOn) ||
+                              safeString(accountingDetail.issuedAt) ||
+                              '—'}
                           </dd>
                         </div>
+                        {safeString(accountingDetail.bankName) ? (
+                          <div>
+                            <dt>{ar ? 'البنك' : 'Bank'}</dt>
+                            <dd>{safeString(accountingDetail.bankName)}</dd>
+                          </div>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {financeDetailSection === 'expenses' ? (
+                      <>
+                        <div>
+                          <dt>{ar ? 'البيان' : 'Description'}</dt>
+                          <dd>{safeString(accountingDetail.description) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الفئة' : 'Category'}</dt>
+                          <dd>{safeString(accountingDetail.category) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
+                          <dd dir="ltr">
+                            {formatMoney(
+                              safeString(accountingDetail.amountMinor) || '0',
+                              safeString(accountingDetail.currency) || 'OMR',
+                              locale,
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الحالة' : 'Status'}</dt>
+                          <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'التاريخ' : 'Date'}</dt>
+                          <dd>
+                            {safeString(accountingDetail.issuedOn) ||
+                              safeString(accountingDetail.createdAt).slice(0, 10) ||
+                              '—'}
+                          </dd>
+                        </div>
+                      </>
+                    ) : null}
+                    {financeDetailSection === 'accounting' ? (
+                      <>
+                        <div>
+                          <dt>{ar ? 'التاريخ' : 'Date'}</dt>
+                          <dd>
+                            {safeString(accountingDetail.occurredOn) ||
+                              safeString(accountingDetail.createdAt).slice(0, 10) ||
+                              '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'البيان' : 'Description'}</dt>
+                          <dd>
+                            {safeString(accountingDetail.description) ||
+                              safeString(accountingDetail.memo) ||
+                              '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'الحالة' : 'Status'}</dt>
+                          <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>{ar ? 'النوع' : 'Kind'}</dt>
+                          <dd>
+                            {accountingKindLabel(safeString(accountingDetail.recordKind), ar, true)}
+                          </dd>
+                        </div>
+                        {safeString(accountingDetail.recordKind) === 'deposit_retained' ? (
+                          <>
+                            <div>
+                              <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
+                              <dd dir="ltr">
+                                {formatMoney(
+                                  safeString(accountingDetail.amountMinor) || '0',
+                                  safeString(accountingDetail.currency) || 'OMR',
+                                  locale,
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'من تأمين مستلم' : 'Out of a deposit of'}</dt>
+                              <dd dir="ltr">
+                                {formatMoney(
+                                  safeString(accountingDetail.depositMinor) || '0',
+                                  safeString(accountingDetail.currency) || 'OMR',
+                                  locale,
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'إيصال الاسترداد المرتبط' : 'Linked refund receipt'}</dt>
+                              <dd dir="ltr">
+                                {safeString(accountingDetail.refundReceiptNo) || '—'}
+                              </dd>
+                            </div>
+                          </>
+                        ) : null}
+                        {safeString(accountingDetail.recordKind) === 'reservation_deposit' ? (
+                          <>
+                            <div>
+                              <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
+                              <dd dir="ltr">
+                                {formatMoney(
+                                  safeString(accountingDetail.amountMinor) || '0',
+                                  safeString(accountingDetail.currency) || 'OMR',
+                                  locale,
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'العميل' : 'Client'}</dt>
+                              <dd>{safeString(accountingDetail.party) || '—'}</dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'المزود' : 'Provider'}</dt>
+                              <dd>{safeString(accountingDetail.provider) || '—'}</dd>
+                            </div>
+                          </>
+                        ) : null}
+                        {safeString(accountingDetail.recordKind) === 'stay_payment' ? (
+                          <>
+                            <div>
+                              <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
+                              <dd dir="ltr">
+                                {formatMoney(
+                                  safeString(accountingDetail.amountMinor) ||
+                                    safeString(accountingDetail.debitMinor) ||
+                                    '0',
+                                  safeString(accountingDetail.currency) || 'OMR',
+                                  locale,
+                                )}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'المزود' : 'Provider'}</dt>
+                              <dd>{safeString(accountingDetail.provider) || '—'}</dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'الوصول / المغادرة' : 'Check-in / out'}</dt>
+                              <dd>
+                                {safeString(accountingDetail.checkInOn) || '—'} →{' '}
+                                {safeString(accountingDetail.checkOutOn) || '—'}
+                              </dd>
+                            </div>
+                          </>
+                        ) : null}
                       </>
                     ) : null}
                   </dl>
-                  {accountingJournalLines.length ? (
+                  {financeDetailSection === 'accounting' && accountingJournalLines.length ? (
                     <div className="data-table-wrap">
                       <table className="data-table">
                         <thead>
@@ -6140,23 +6357,44 @@ ${depositHtml}${
                       </table>
                     </div>
                   ) : null}
-                  <p className="notice notice--info">
-                    {ar
-                      ? 'للميزان والأستاذ والكشوفات الضريبية استخدم Hisaby. هذا العرض تشغيلي من برنامج العقارات.'
-                      : 'Use Hisaby for trial balance, full GL and tax statements. This view is operational from the property app.'}{' '}
-                    <a href="https://hisaby.bhd-om.com" target="_blank" rel="noreferrer">
-                      hisaby.bhd-om.com
-                    </a>
-                  </p>
-                  <div className="form-actions">
+                  {financeDetailSection === 'accounting' ? (
+                    <p className="notice notice--info">
+                      {ar
+                        ? 'للميزان والأستاذ والكشوفات الضريبية استخدم Hisaby. هذا العرض تشغيلي من برنامج العقارات.'
+                        : 'Use Hisaby for trial balance, full GL and tax statements. This view is operational from the property app.'}{' '}
+                      <a href="https://hisaby.bhd-om.com" target="_blank" rel="noreferrer">
+                        hisaby.bhd-om.com
+                      </a>
+                    </p>
+                  ) : null}
+                  <div className="form-actions finance-detail-print">
                     <button
                       type="button"
                       className="button button--primary"
-                      onClick={printAccountingDetail}
+                      onClick={printFinanceDetail}
                     >
-                      {ar ? 'طباعة التفاصيل' : 'Print details'}
+                      {ar ? 'طباعة' : 'Print'}
                     </button>
-                    {safeString(accountingDetail.recordKind) === 'stay_payment' &&
+                    {(financeDetailSection === 'invoices' ||
+                      (financeDetailSection === 'payments' &&
+                        safeString(accountingDetail.recordKind) === 'receipt')) &&
+                    accountingDetail.documentReady ? (
+                      <button
+                        type="button"
+                        className="button button--quiet"
+                        disabled={busy}
+                        onClick={() =>
+                          void downloadFinanceDocument(
+                            financeDetailSection === 'invoices' ? 'invoice' : 'receipt',
+                            safeString(accountingDetail.id),
+                          )
+                        }
+                      >
+                        {ar ? 'عرض PDF آمن' : 'View secure PDF'}
+                      </button>
+                    ) : null}
+                    {financeDetailSection === 'accounting' &&
+                    safeString(accountingDetail.recordKind) === 'stay_payment' &&
                     safeString(accountingDetail.bookingId) ? (
                       <Link
                         className="button button--quiet"
@@ -6166,13 +6404,14 @@ ${depositHtml}${
                         {ar ? 'فتح الحجز' : 'Open booking'}
                       </Link>
                     ) : null}
-                    {safeString(accountingDetail.recordKind) === 'deposit_retained' &&
+                    {financeDetailSection === 'accounting' &&
+                    safeString(accountingDetail.recordKind) === 'deposit_retained' &&
                     safeString(accountingDetail.bookingId) ? (
                       <Link
                         className="button button--quiet"
                         href={`/${portal}/accounting?focus=${encodeURIComponent(safeString(accountingDetail.bookingId))}#deposits`}
                         prefetch={false}
-                        onClick={() => setAccountingDetail(null)}
+                        onClick={closeFinanceDetail}
                       >
                         {ar ? 'تسوية التأمين والإيصالات' : 'Deposit settlement & receipts'}
                       </Link>
