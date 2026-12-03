@@ -110,6 +110,50 @@ export async function fetchIdentityAccountProfile(
   }
 }
 
+/** Best-effort write of missing profile fields onto the linked Identity account. */
+export async function patchIdentityAccountProfile(
+  identitySubject: string,
+  patch: {
+    civilId?: string | undefined;
+    passportNumber?: string | undefined;
+    nationality?: string | undefined;
+    phone?: string | undefined;
+    email?: string | undefined;
+    nameEn?: string | undefined;
+  },
+): Promise<boolean> {
+  const sub = identitySubject.trim();
+  if (!sub) return false;
+  const body: Record<string, string> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    if (trimmed) body[key] = trimmed;
+  }
+  if (!Object.keys(body).length) return false;
+
+  const { issuer, clientId, clientSecret } = identitySettings('https://r.bhd-om.com');
+  if (!clientSecret) return false;
+
+  const url = new URL('/api/product/account', issuer);
+  url.searchParams.set('sub', sub);
+
+  try {
+    const response = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        ...productAuthHeaders(clientId, clientSecret),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12_000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Stream an Identity account attachment for site-admin inspection. */
 export async function fetchIdentityAccountFile(
   identitySubject: string,

@@ -95,6 +95,15 @@ const EMPTY_TENANT: LeaseTenantDraft = {
   email: '',
 };
 
+/** Directory/renewal: only lock values already on file — empty gaps stay editable. */
+function tenantValueLocked(
+  value: string,
+  opts: { tenantFromDirectory: boolean; renewalMode: boolean },
+): boolean {
+  if (!(opts.tenantFromDirectory || opts.renewalMode)) return false;
+  return value.trim().length > 0;
+}
+
 /** Fields the tenant may still be asked to complete on the slim renewal wizard. */
 const TENANT_RENEWAL_SLIM_GAP_CODES = new Set([
   'phone',
@@ -1073,7 +1082,58 @@ export function LeaseContractForm({
     return missingFields.filter((field) => codes.includes(field.code));
   }, [missingFields, wizardStep, slim]);
 
-  function goNext() {
+  async function persistTenantProfileGaps() {
+    const partyId = tenant.partyId.trim();
+    if (!partyId || slim) return;
+    const civilId = tenant.civilId.trim();
+    const passport = tenant.passport.trim();
+    const nationality = tenant.nationality.trim();
+    const phone = tenant.phone.trim();
+    const email = tenant.email.trim();
+    const nameEn = tenant.nameEn.trim();
+    const crNumber = tenant.crNumber.trim();
+    const crExpiry = tenant.crExpiry.trim();
+    const signatoryName = tenant.signatoryName.trim();
+    const signatoryCivilId = tenant.signatoryCivilId.trim();
+    const signatoryNationality = tenant.signatoryNationality.trim();
+    if (
+      !civilId &&
+      !passport &&
+      !nationality &&
+      !phone &&
+      !email &&
+      !nameEn &&
+      !crNumber &&
+      !crExpiry &&
+      !signatoryName &&
+      !signatoryCivilId &&
+      !signatoryNationality
+    ) {
+      return;
+    }
+    try {
+      await browserNextMutation(`/api/portal/contacts/${encodeURIComponent(partyId)}/profile-gaps`, {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(civilId ? { civilId } : {}),
+          ...(passport ? { passport } : {}),
+          ...(nationality ? { nationality } : {}),
+          ...(phone ? { phone } : {}),
+          ...(email ? { email } : {}),
+          ...(nameEn ? { nameEn } : {}),
+          ...(crNumber ? { crNumber } : {}),
+          ...(crExpiry ? { crExpiry } : {}),
+          ...(signatoryName ? { signatoryName } : {}),
+          ...(signatoryCivilId ? { signatoryCivilId } : {}),
+          ...(signatoryNationality ? { signatoryNationality } : {}),
+        }),
+      });
+    } catch {
+      /* Form can continue; address-book sync retries on final submit. */
+    }
+  }
+
+  async function goNext() {
     if (currentStepGaps.length) {
       setLocalError(
         t(
@@ -1082,6 +1142,9 @@ export function LeaseContractForm({
         ),
       );
       return;
+    }
+    if (wizardStep === 'tenant') {
+      await persistTenantProfileGaps();
     }
     setLocalError(null);
     const next = wizardSteps[stepIndex + 1];
@@ -1932,18 +1995,23 @@ export function LeaseContractForm({
             required
             missing={gap('tenant_name')}
             hint={
-              renewalMode
-                ? t('ثابت من العقد السابق.', 'Fixed from the previous contract.')
-                : tenantFromDirectory || lockTenantName
-                  ? t(
+              tenantValueLocked(tenant.nameAr, { tenantFromDirectory, renewalMode }) ||
+              lockTenantName
+                ? renewalMode
+                  ? t('ثابت من العقد السابق.', 'Fixed from the previous contract.')
+                  : t(
                       'يُجلب من بيانات الحجز أو جهة الاتصال المختارة. للتغيير اختر من دفتر العناوين أو أضف جهة جديدة.',
                       'Taken from the booking or the chosen contact. To change, pick from the address book or add a contact.',
                     )
-                  : undefined
+                : t(
+                    'يُحفظ في دفتر العناوين وصفحة المستخدم عند الإكمال.',
+                    'Saved to the address book and user profile when completed.',
+                  )
             }
           >
             <div className="lcf-name-with-nationality">
-              {tenantFromDirectory || lockTenantName || renewalMode ? (
+              {tenantValueLocked(tenant.nameAr, { tenantFromDirectory, renewalMode }) ||
+              lockTenantName ? (
                 <output id="lcf-name-ar" className="input lcf-output" aria-live="polite">
                   {tenant.nameAr || '—'}
                 </output>
@@ -1971,7 +2039,12 @@ export function LeaseContractForm({
               ) : null}
             </div>
           </Field>
-          {showExtra || !(lockTenantName || tenantFromDirectory || renewalMode) ? (
+          {showExtra ||
+          !(
+            lockTenantName ||
+            tenantValueLocked(tenant.nameEn, { tenantFromDirectory, renewalMode })
+          ) ||
+          gap('tenant_name') ? (
             <Field id="lcf-name-en" label={t('اسم المستأجر بالإنجليزية', 'Tenant name (English)')}>
               <input
                 id="lcf-name-en"
@@ -1979,7 +2052,10 @@ export function LeaseContractForm({
                 dir="ltr"
                 maxLength={200}
                 value={tenant.nameEn}
-                readOnly={lockTenantName || tenantFromDirectory || renewalMode}
+                readOnly={
+                  lockTenantName ||
+                  tenantValueLocked(tenant.nameEn, { tenantFromDirectory, renewalMode })
+                }
                 onChange={(event) => setTenantField('nameEn', event.target.value)}
               />
             </Field>
@@ -1991,6 +2067,14 @@ export function LeaseContractForm({
                 label={t('الرقم المدني', 'Civil ID no.')}
                 required
                 missing={gap('civil_id')}
+                hint={
+                  tenantValueLocked(tenant.civilId, { tenantFromDirectory, renewalMode })
+                    ? undefined
+                    : t(
+                        'ناقص — اكتبه هنا ليُحفظ في دفتر العناوين وصفحة المستخدم.',
+                        'Missing — enter it here to save to the address book and user profile.',
+                      )
+                }
               >
                 <input
                   id="lcf-civil"
@@ -1998,8 +2082,14 @@ export function LeaseContractForm({
                   dir="ltr"
                   maxLength={40}
                   value={tenant.civilId}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.civilId, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('civilId', event.target.value)}
+                  onBlur={() => {
+                    if (tenant.civilId.trim()) void persistTenantProfileGaps();
+                  }}
                 />
               </Field>
               <Field id="lcf-passport" label={t('رقم الجواز', 'Passport no.')}>
@@ -2009,19 +2099,25 @@ export function LeaseContractForm({
                   dir="ltr"
                   maxLength={40}
                   value={tenant.passport}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.passport, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('passport', event.target.value)}
+                  onBlur={() => {
+                    if (tenant.passport.trim()) void persistTenantProfileGaps();
+                  }}
                 />
               </Field>
               <Field
                 id="lcf-nationality"
                 label={t('الجنسية', 'Nationality')}
                 hint={
-                  tenantFromDirectory
+                  tenantValueLocked(tenant.nationality, { tenantFromDirectory, renewalMode })
                     ? undefined
                     : t(
-                        'مواطن: البطاقة الشخصية. وافد: البطاقة والجواز.',
-                        'Citizen: civil ID. Resident: ID and passport.',
+                        'مواطن: البطاقة الشخصية. وافد: البطاقة والجواز. يُحفظ في دفتر العناوين.',
+                        'Citizen: civil ID. Resident: ID and passport. Saved to the address book.',
                       )
                 }
               >
@@ -2029,12 +2125,22 @@ export function LeaseContractForm({
                   id="lcf-nationality"
                   className="input"
                   maxLength={80}
-                  list={tenantFromDirectory ? undefined : 'lcf-nationalities'}
+                  list={
+                    tenantValueLocked(tenant.nationality, { tenantFromDirectory, renewalMode })
+                      ? undefined
+                      : 'lcf-nationalities'
+                  }
                   value={tenant.nationality}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.nationality, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('nationality', event.target.value)}
+                  onBlur={() => {
+                    if (tenant.nationality.trim()) void persistTenantProfileGaps();
+                  }}
                 />
-                {tenantFromDirectory ? null : (
+                {tenantValueLocked(tenant.nationality, { tenantFromDirectory, renewalMode }) ? null : (
                   <datalist id="lcf-nationalities">
                     <option value={t('عماني', 'Omani')} />
                     <option value={t('هندي', 'Indian')} />
@@ -2060,8 +2166,14 @@ export function LeaseContractForm({
                   dir="ltr"
                   maxLength={40}
                   value={tenant.crNumber}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.crNumber, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('crNumber', event.target.value)}
+                  onBlur={() => {
+                    if (tenant.crNumber.trim()) void persistTenantProfileGaps();
+                  }}
                 />
               </Field>
               <Field
@@ -2075,7 +2187,10 @@ export function LeaseContractForm({
                   className="input"
                   type="date"
                   value={tenant.crExpiry}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.crExpiry, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('crExpiry', event.target.value)}
                 />
               </Field>
@@ -2090,7 +2205,10 @@ export function LeaseContractForm({
                   className="input"
                   maxLength={200}
                   value={tenant.signatoryName}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.signatoryName, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('signatoryName', event.target.value)}
                 />
               </Field>
@@ -2101,7 +2219,10 @@ export function LeaseContractForm({
                   dir="ltr"
                   maxLength={40}
                   value={tenant.signatoryCivilId}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.signatoryCivilId, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('signatoryCivilId', event.target.value)}
                 />
               </Field>
@@ -2109,7 +2230,10 @@ export function LeaseContractForm({
                 id="lcf-sign-nationality"
                 label={t('جنسية المفوض', 'Signatory nationality')}
                 hint={
-                  tenantFromDirectory
+                  tenantValueLocked(tenant.signatoryNationality, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })
                     ? undefined
                     : t(
                         'تحدد مستندات المفوض: عماني (بطاقة) أو وافد (جواز وإقامة).',
@@ -2121,12 +2245,25 @@ export function LeaseContractForm({
                   id="lcf-sign-nationality"
                   className="input"
                   maxLength={80}
-                  list={tenantFromDirectory ? undefined : 'lcf-sign-nationalities'}
+                  list={
+                    tenantValueLocked(tenant.signatoryNationality, {
+                      tenantFromDirectory,
+                      renewalMode,
+                    })
+                      ? undefined
+                      : 'lcf-sign-nationalities'
+                  }
                   value={tenant.signatoryNationality}
-                  readOnly={tenantFromDirectory || renewalMode}
+                  readOnly={tenantValueLocked(tenant.signatoryNationality, {
+                    tenantFromDirectory,
+                    renewalMode,
+                  })}
                   onChange={(event) => setTenantField('signatoryNationality', event.target.value)}
                 />
-                {tenantFromDirectory ? null : (
+                {tenantValueLocked(tenant.signatoryNationality, {
+                  tenantFromDirectory,
+                  renewalMode,
+                }) ? null : (
                   <datalist id="lcf-sign-nationalities">
                     <option value={t('عماني', 'Omani')} />
                     <option value={t('هندي', 'Indian')} />
@@ -2147,7 +2284,7 @@ export function LeaseContractForm({
               dir="ltr"
               maxLength={40}
               value={tenant.phone}
-              readOnly={tenantFromDirectory || renewalMode}
+              readOnly={tenantValueLocked(tenant.phone, { tenantFromDirectory, renewalMode })}
               onChange={(event) => setTenantField('phone', event.target.value)}
             />
           </Field>
@@ -2159,7 +2296,7 @@ export function LeaseContractForm({
               dir="ltr"
               maxLength={320}
               value={tenant.email}
-              readOnly={tenantFromDirectory || renewalMode}
+              readOnly={tenantValueLocked(tenant.email, { tenantFromDirectory, renewalMode })}
               onChange={(event) => setTenantField('email', event.target.value)}
             />
           </Field>

@@ -594,6 +594,10 @@ export async function loadLeaseRenewalContext(
       tenant.metadata && typeof tenant.metadata === 'object'
         ? (tenant.metadata as Record<string, unknown>)
         : {};
+    const identityAccount =
+      tenantMeta.identityAccount && typeof tenantMeta.identityAccount === 'object'
+        ? (tenantMeta.identityAccount as Record<string, unknown>)
+        : null;
     const bookingPerson =
       tenantMeta.bookingParty &&
       typeof tenantMeta.bookingParty === 'object' &&
@@ -607,24 +611,67 @@ export async function loadLeaseRenewalContext(
       nameAr:
         snapshotText(tenantDetails.nameAr) ??
         snapshotText(tenantDetails.displayName) ??
+        snapshotText(identityAccount?.nameAr) ??
         tenant.displayName,
-      nameEn: snapshotText(tenantDetails.nameEn) ?? '',
-      civilId: snapshotText(tenantDetails.civilId) ?? '',
-      passport: snapshotText(tenantDetails.passport) ?? '',
-      nationality: snapshotText(tenantDetails.nationality) ?? '',
-      crNumber: snapshotText(tenantDetails.crNumber) ?? '',
-      crExpiry: snapshotText(tenantDetails.crExpiry) ?? '',
-      signatoryName: snapshotText(tenantDetails.signatoryName) ?? '',
-      signatoryCivilId: snapshotText(tenantDetails.signatoryCivilId) ?? '',
-      signatoryNationality: snapshotText(tenantDetails.signatoryNationality) ?? '',
-      phone: snapshotText(tenantDetails.phone) ?? tenant.phone ?? '',
+      nameEn:
+        snapshotText(tenantDetails.nameEn) ??
+        snapshotText(tenantMeta.nameEn) ??
+        snapshotText(identityAccount?.nameEn) ??
+        '',
+      civilId:
+        snapshotText(tenantDetails.civilId) ??
+        snapshotText(identityAccount?.civilId) ??
+        snapshotText(bookingPerson?.civilId) ??
+        '',
+      passport:
+        snapshotText(tenantDetails.passport) ??
+        snapshotText(identityAccount?.passportNumber) ??
+        snapshotText(bookingPerson?.passport) ??
+        '',
+      nationality:
+        snapshotText(tenantDetails.nationality) ??
+        snapshotText(identityAccount?.nationality) ??
+        snapshotText(bookingPerson?.nationality) ??
+        '',
+      crNumber:
+        snapshotText(tenantDetails.crNumber) ??
+        snapshotText(identityAccount?.crNumber) ??
+        snapshotText(bookingPerson?.crNumber) ??
+        '',
+      crExpiry:
+        snapshotText(tenantDetails.crExpiry) ??
+        snapshotText(identityAccount?.crExpires) ??
+        snapshotText(bookingPerson?.crExpiry) ??
+        '',
+      signatoryName:
+        snapshotText(tenantDetails.signatoryName) ??
+        snapshotText(bookingPerson?.signatoryName) ??
+        '',
+      signatoryCivilId:
+        snapshotText(tenantDetails.signatoryCivilId) ??
+        snapshotText(bookingPerson?.signatoryCivilId) ??
+        '',
+      signatoryNationality:
+        snapshotText(tenantDetails.signatoryNationality) ??
+        snapshotText(bookingPerson?.signatoryNationality) ??
+        '',
+      phone:
+        snapshotText(tenantDetails.phone) ??
+        snapshotText(identityAccount?.phone) ??
+        tenant.phone ??
+        '',
       altPhone:
         snapshotText(tenantDetails.altPhone) ??
         snapshotText(tenantMeta.altPhone) ??
         snapshotText(tenantMeta.phone2) ??
+        snapshotText(identityAccount?.phone2) ??
         snapshotText(bookingPerson?.altPhone) ??
         '',
-      email: snapshotText(tenantDetails.email) ?? tenant.email ?? '',
+      email:
+        snapshotText(tenantDetails.email) ??
+        snapshotText(identityAccount?.email) ??
+        tenant.email ??
+        '',
     };
 
     const leaseTermsNested =

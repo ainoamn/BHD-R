@@ -400,6 +400,50 @@ export function LeaseRenewalForm({
         });
       }
 
+      // Persist any newly completed tenant identity gaps into the address book / user profile.
+      const partyId = payload.tenant.partyId?.trim() || context.tenant?.id;
+      if (partyId && !isTenant) {
+        try {
+          await browserNextMutation(
+            `/api/portal/contacts/${encodeURIComponent(partyId)}/profile-gaps`,
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                ...(payload.tenant.civilId?.trim()
+                  ? { civilId: payload.tenant.civilId.trim() }
+                  : {}),
+                ...(payload.tenant.passport?.trim()
+                  ? { passport: payload.tenant.passport.trim() }
+                  : {}),
+                ...(payload.tenant.nationality?.trim()
+                  ? { nationality: payload.tenant.nationality.trim() }
+                  : {}),
+                ...(payload.tenant.phone?.trim() ? { phone: payload.tenant.phone.trim() } : {}),
+                ...(payload.tenant.email?.trim() ? { email: payload.tenant.email.trim() } : {}),
+                ...(payload.tenant.nameEn?.trim() ? { nameEn: payload.tenant.nameEn.trim() } : {}),
+                ...(payload.tenant.crNumber?.trim()
+                  ? { crNumber: payload.tenant.crNumber.trim() }
+                  : {}),
+                ...(payload.tenant.crExpiry?.trim()
+                  ? { crExpiry: payload.tenant.crExpiry.trim() }
+                  : {}),
+                ...(payload.tenant.signatoryName?.trim()
+                  ? { signatoryName: payload.tenant.signatoryName.trim() }
+                  : {}),
+                ...(payload.tenant.signatoryCivilId?.trim()
+                  ? { signatoryCivilId: payload.tenant.signatoryCivilId.trim() }
+                  : {}),
+                ...(payload.tenant.signatoryNationality?.trim()
+                  ? { signatoryNationality: payload.tenant.signatoryNationality.trim() }
+                  : {}),
+              }),
+            },
+          );
+        } catch {
+          /* Renewal create still proceeds; gaps can be completed later on the contact page. */
+        }
+      }
+
       // Save on Vercel → Neon (no Nest/Render). Same-origin Next CSRF.
       // Owner with sign permission delivers the addendum to the tenant immediately.
       // Tenant create stays as draft awaiting landlord review.
