@@ -14,10 +14,10 @@ import { TeamManager } from '@/components/team-manager';
 import { TenantMaintenanceBoard } from '@/components/tenant-maintenance-board';
 import { TenantSpaceHost } from '@/components/tenant-space-host';
 import {
-  isOperationsSection,
-  opsSectionsForPortal,
   type OperationsSection,
+  type OperationsWorkspacePayload,
 } from '@/lib/portal-ops-types';
+import { opsSectionFromPortalPath } from '@/lib/portal-ops-path';
 import { useSoftPortalPathname } from '@/lib/soft-portal-nav';
 import { tenantSoftViewFromPath } from '@/lib/tenant-soft-nav';
 import type { PortalRole } from '@/lib/types';
@@ -26,15 +26,7 @@ export function opsSectionFromPathname(
   pathname: string,
   portal: PortalRole,
 ): OperationsSection | null {
-  const root = `/${portal}`;
-  if (pathname !== root && !pathname.startsWith(`${root}/`)) return null;
-  const rest = pathname.slice(root.length).replace(/^\//, '');
-  if (!rest) return null;
-  const parts = rest.split('/').filter(Boolean);
-  if (parts.length !== 1) return null;
-  const candidate = parts[0]!;
-  if (!isOperationsSection(candidate)) return null;
-  return opsSectionsForPortal(portal).includes(candidate) ? candidate : null;
+  return opsSectionFromPortalPath(pathname, portal);
 }
 
 /**
@@ -76,6 +68,7 @@ export function PortalMainSlot({
   sections,
   legalManage = false,
   lawyer = false,
+  initialOps = null,
   children,
 }: {
   portal: PortalRole;
@@ -86,6 +79,11 @@ export function PortalMainSlot({
   legalManage?: boolean;
   /** An external lawyer limited to their own cases. */
   lawyer?: boolean;
+  /** Hard-refresh SSR seed for the active ops section (avoids empty→fetch flash). */
+  initialOps?: {
+    section: OperationsSection;
+    payload: OperationsWorkspacePayload;
+  } | null;
   children: ReactNode;
 }) {
   const pathname = useSoftPortalPathname();
@@ -197,6 +195,7 @@ export function PortalMainSlot({
               section={panel}
               locale={locale}
               active={panel === section}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               beforeList={<TenantMaintenanceBoard locale={locale} active={panel === section} />}
             />
           ) : panel === 'tasks' && (portal === 'owner' || portal === 'developer') ? (
@@ -206,6 +205,7 @@ export function PortalMainSlot({
               locale={locale}
               active={panel === section}
               allowCreate={false}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               listOverride={
                 <WorkTasksBoard portal={portal} locale={locale} active={panel === section} />
               }
@@ -217,6 +217,7 @@ export function PortalMainSlot({
               locale={locale}
               active={panel === section}
               allowCreate={legalManage}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               listOverride={
                 <LegalCasesBoard
                   portal={portal}
@@ -232,6 +233,7 @@ export function PortalMainSlot({
               section={panel}
               locale={locale}
               active={panel === section}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               listOverride={
                 <ContactsBoard portal={portal} locale={locale} active={panel === section} />
               }
@@ -243,6 +245,7 @@ export function PortalMainSlot({
               locale={locale}
               active={panel === section}
               allowCreate={false}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               listOverride={
                 <ApprovalsHub portal={portal} locale={locale} active={panel === section} />
               }
@@ -253,6 +256,7 @@ export function PortalMainSlot({
               section={panel}
               locale={locale}
               active={panel === section}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
               listOverride={
                 <PropertySectionRecords
                   portal={portal}
@@ -269,6 +273,7 @@ export function PortalMainSlot({
               section={panel}
               locale={locale}
               active={panel === section}
+              initialPayload={initialOps?.section === panel ? initialOps.payload : null}
             />
           )}
         </div>

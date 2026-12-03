@@ -8,6 +8,7 @@ import {
   fetchOpsPayload,
   getOpsCache,
   isOpsCacheFresh,
+  setOpsCache,
 } from '@/lib/portal-ops-client-cache';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { OperationsConsole } from './operations-console';
@@ -32,6 +33,7 @@ export function OperationsWorkspaceClient({
   beforeList = null,
   listOverride = null,
   allowCreate = true,
+  initialPayload = null,
 }: {
   portal: PortalRole;
   section: OperationsSection;
@@ -40,15 +42,26 @@ export function OperationsWorkspaceClient({
   beforeList?: ReactNode;
   listOverride?: ReactNode;
   allowCreate?: boolean;
+  /** Server-seeded payload for hard refresh — paints rows with the first HTML. */
+  initialPayload?: OperationsWorkspacePayload | null;
 }) {
-  const cached = getOpsCache(portal, section);
-  const [payload, setPayload] = useState<OperationsWorkspacePayload>(() =>
-    resolvePayload(portal, section, locale),
-  );
+  const [payload, setPayload] = useState<OperationsWorkspacePayload>(() => {
+    const cached = getOpsCache(portal, section);
+    if (cached) return cached;
+    if (initialPayload) {
+      setOpsCache(portal, section, initialPayload);
+      return initialPayload;
+    }
+    return resolvePayload(portal, section, locale);
+  });
   const [shownSection, setShownSection] = useState(section);
   // Suppress Nest/auth banners until the first real response for this section.
-  const [statusReady, setStatusReady] = useState(() => Boolean(cached));
-  const [hydrating, setHydrating] = useState(() => !cached);
+  const [statusReady, setStatusReady] = useState(
+    () => Boolean(getOpsCache(portal, section) || initialPayload),
+  );
+  const [hydrating, setHydrating] = useState(
+    () => !(getOpsCache(portal, section) || initialPayload),
+  );
 
   if (section !== shownSection) {
     const next = resolvePayload(portal, section, locale);
@@ -70,7 +83,8 @@ export function OperationsWorkspaceClient({
       setPayload(hit);
       setStatusReady(true);
       setHydrating(false);
-      if (!isOpsCacheFresh(portal, section)) {
+      // SSR fast-first-paint omits badges/Nest enrichment — reconcile quietly.
+      if (!isOpsCacheFresh(portal, section) || initialPayload) {
         void fetchOpsPayload(portal, section).then((fresh) => {
           if (!cancelled && fresh && !fresh.loadError) setPayload(fresh);
         });
@@ -102,7 +116,7 @@ export function OperationsWorkspaceClient({
       cancelled = true;
       window.removeEventListener('bhd-r-ops-refresh', onRefresh);
     };
-  }, [portal, section, locale, active]);
+  }, [portal, section, locale, active, initialPayload]);
 
   // Keep visited panes warm even while hidden so switching back shows fresh rows.
   useEffect(() => {

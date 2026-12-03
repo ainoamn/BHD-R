@@ -140,6 +140,8 @@ export default function proxy(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
+  // Hard-refresh SSR (PortalShell) needs the active path; soft-nav keeps the layout mounted.
+  requestHeaders.set('x-pathname', pathname);
   requestHeaders.set('Content-Security-Policy', csp(nonce));
   const response = intlMiddleware(new NextRequest(request.url, { headers: requestHeaders }));
   response.headers.set('Content-Security-Policy', csp(nonce));

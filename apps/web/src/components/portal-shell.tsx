@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { LiveSync } from './live-sync';
 import { PortalNav } from './portal-nav';
 import { NestKeepAlive } from './nest-keep-alive';
@@ -6,7 +6,9 @@ import { NavigationProgress } from './navigation-progress';
 import { PortalRoutePrefetch } from './portal-route-prefetch';
 import { PortalMainSlot } from './portal-main-slot';
 import { canOpenSection, lawyerParty } from '@/lib/portal-access';
-import { opsSectionsForPortal } from '@/lib/portal-ops-types';
+import { OPS_SSR_SEED_SECTIONS, opsSectionFromPortalPath } from '@/lib/portal-ops-path';
+import { opsSectionsForPortal, type OperationsWorkspacePayload } from '@/lib/portal-ops-types';
+import { loadOperationsWorkspacePayload } from '@/lib/portal-ops-workspace';
 import { PORTAL_NAV_COOKIE } from '@/lib/portal-nav-state';
 import { isStaysPlatformEnabled } from '@/lib/stays-flags';
 import { requirePortalShell } from '@/lib/viewer';
@@ -28,6 +30,31 @@ export async function PortalShell({
   const sections = opsSectionsForPortal(portal).filter((section) =>
     canOpenSection(viewer, portal, section),
   );
+  const pathname = (await headers()).get('x-pathname') ?? '';
+  const activeSection = opsSectionFromPortalPath(pathname, portal);
+  let initialOps: { section: NonNullable<typeof activeSection>; payload: OperationsWorkspacePayload } | null =
+    null;
+  if (
+    activeSection &&
+    sections.includes(activeSection) &&
+    OPS_SSR_SEED_SECTIONS.has(activeSection)
+  ) {
+    try {
+      const payload = await loadOperationsWorkspacePayload(
+        portal,
+        activeSection,
+        viewer,
+        loc,
+        undefined,
+        { fastFirstPaint: true },
+      );
+      if (!payload.loadError) {
+        initialOps = { section: activeSection, payload };
+      }
+    } catch (error) {
+      console.error('[portal-shell] ops SSR seed failed', portal, activeSection, error);
+    }
+  }
   return (
     <div className="portal-layout" data-portal={portal}>
       <NavigationProgress />
@@ -48,6 +75,7 @@ export async function PortalShell({
           sections={sections}
           legalManage={viewer.permissions.includes('legal.manage')}
           lawyer={Boolean(lawyerParty(viewer))}
+          initialOps={initialOps}
         >
           {children}
         </PortalMainSlot>

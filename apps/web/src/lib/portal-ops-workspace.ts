@@ -483,15 +483,25 @@ async function withSectionBadges(
   });
 }
 
+export type LoadOpsPayloadOptions = {
+  /**
+   * Prefer rows on the first HTML paint (hard refresh). Shortens the Neon context
+   * budget and skips section badges so the contracts table does not flash empty.
+   */
+  fastFirstPaint?: boolean;
+};
+
 export async function loadOperationsWorkspacePayload(
   portal: PortalRole,
   section: OperationsSection,
   access: PortalAccess,
   localeHint?: 'ar' | 'en',
   contextHint?: OperationsContextResult,
+  options?: LoadOpsPayloadOptions,
 ): Promise<OperationsWorkspacePayload> {
   const locale = localeHint ?? ((await getLocale()) === 'en' ? 'en' : 'ar');
   const nestConfigured = isNestApiConfiguredForRuntime();
+  const fastFirstPaint = Boolean(options?.fastFirstPaint);
   // Playwright: never take the scoped-owner empty short-circuit — use Nest fixtures.
   // Must not throw: a warm/section race returning loadError poisons the UI pane.
   if (preferNestFixtures()) {
@@ -600,8 +610,11 @@ export async function loadOperationsWorkspacePayload(
     section !== 'approvals' &&
     section !== 'team' &&
     section !== 'api-keys';
-  const contextBudgetMs =
-    section === 'bookings' || section === 'leasing' ? 4_500 : 1_800;
+  const contextBudgetMs = fastFirstPaint
+    ? 900
+    : section === 'bookings' || section === 'leasing'
+      ? 4_500
+      : 1_800;
   const neonContextPromise: Promise<Record<string, unknown> | null> = needsOpsContext
     ? Promise.race([
         loadOpsContextFromDb(portal).catch(() => null),
@@ -625,7 +638,8 @@ export async function loadOperationsWorkspacePayload(
     context: {},
   };
   // Skip Nest side-channels when Neon already answered — this was adding ~3.5s per click.
-  if (!dataFromDb && !offline && nestConfigured && portal !== 'tenant') {
+  // Fast first paint stays on Neon context only so hard refresh is not blocked by Nest.
+  if (!fastFirstPaint && !dataFromDb && !offline && nestConfigured && portal !== 'tenant') {
     contextResult = contextHint ?? (await loadOperationsContext());
   }
 
@@ -677,7 +691,9 @@ export async function loadOperationsWorkspacePayload(
   const apiUnauthorized = Boolean(contextResult.unauthorized) && !(dataFromDb && !recordsEmpty);
 
   return {
-    records: await withSectionBadges(section, loaded.records),
+    records: fastFirstPaint
+      ? loaded.records
+      : await withSectionBadges(section, loaded.records),
     summary: loaded.summary ?? {},
     secondary: loaded.secondary ?? [],
     context,
