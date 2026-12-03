@@ -34,12 +34,25 @@ export function opsSectionFromPortalPath(
 /** Sections that flash empty on hard refresh without SSR seeding. */
 export const OPS_SSR_SEED_SECTIONS = new Set<OperationsSection>([
   'leasing',
+  'sales',
   'contracts',
   'properties',
   'bookings',
   'invoices',
   'payments',
-  'sales',
   'expenses',
   'maintenance',
 ]);
+
+/** Pipeline soft panes that share dense chrome with leasing. */
+export const OPS_PIPELINE_COMPACT_SECTIONS = new Set<OperationsSection>([
+  'leasing',
+  'sales',
+  'contracts',
+]);
+
+/** True when the request path is the portal terms soft pane. */
+export function isPortalTermsPath(pathname: string, portal: PortalRole): boolean {
+  const path = stripLocalePrefix(pathname);
+  return path === `/${portal}/terms`;
+}

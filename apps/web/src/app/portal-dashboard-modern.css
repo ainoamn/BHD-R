@@ -4074,14 +4074,14 @@
 .portal-layout[data-portal='tenant'] .ops-notice-list__table td {
   padding: 0.4rem 0.65rem !important;
 }
-.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-toolbar,
-.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-toolbar {
+.portal-layout[data-portal='owner'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar,
+.portal-layout[data-portal='tenant'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar {
   padding: 0.55rem 0.75rem !important;
 }
-.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-search input,
-.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-search input,
-.portal-layout[data-portal='owner'] .ops-workspace--leasing .ops-toolbar select,
-.portal-layout[data-portal='tenant'] .ops-workspace--leasing .ops-toolbar select {
+.portal-layout[data-portal='owner'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-search input,
+.portal-layout[data-portal='tenant'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-search input,
+.portal-layout[data-portal='owner'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar select,
+.portal-layout[data-portal='tenant'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar select {
   min-height: 2.15rem !important;
   font-size: 0.8rem !important;
 }

@@ -1,9 +1,7 @@
-import { persistentPortalPage } from '@/lib/persistent-portal-page';
-import { BookingTermsOverview } from '@/components/booking-terms-overview';
-
-async function Page({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale: rawLocale } = await params;
-  return <BookingTermsOverview locale={rawLocale === 'en' ? 'en' : 'ar'} portal="developer" />;
+/**
+ * Terms UI is hosted by PortalMainSlot (soft pane) with SSR seed from PortalShell.
+ * This page is a URL anchor only — same pattern as /owner/leasing.
+ */
+export default function Page() {
+  return null;
 }
-
-export default persistentPortalPage('/developer/terms', Page);

@@ -13,11 +13,13 @@ import { PropertySectionRecords } from '@/components/property-section-records';
 import { TeamManager } from '@/components/team-manager';
 import { TenantMaintenanceBoard } from '@/components/tenant-maintenance-board';
 import { TenantSpaceHost } from '@/components/tenant-space-host';
+import { TermsWorkspaceClient } from '@/components/terms-workspace-client';
+import type { TermsWorkspacePayload } from '@/components/booking-terms-workspace-view';
 import {
   type OperationsSection,
   type OperationsWorkspacePayload,
 } from '@/lib/portal-ops-types';
-import { opsSectionFromPortalPath } from '@/lib/portal-ops-path';
+import { isPortalTermsPath, opsSectionFromPortalPath } from '@/lib/portal-ops-path';
 import { useSoftPortalPathname } from '@/lib/soft-portal-nav';
 import { tenantSoftViewFromPath } from '@/lib/tenant-soft-nav';
 import type { PortalRole } from '@/lib/types';
@@ -69,6 +71,7 @@ export function PortalMainSlot({
   legalManage = false,
   lawyer = false,
   initialOps = null,
+  initialTerms = null,
   children,
 }: {
   portal: PortalRole;
@@ -84,12 +87,16 @@ export function PortalMainSlot({
     section: OperationsSection;
     payload: OperationsWorkspacePayload;
   } | null;
+  /** Hard-refresh SSR seed for /owner/terms and /developer/terms. */
+  initialTerms?: TermsWorkspacePayload | null;
   children: ReactNode;
 }) {
   const pathname = useSoftPortalPathname();
   const section = opsSectionFromPathname(pathname, portal);
   const tenantSoft = portal === 'tenant' ? tenantSoftViewFromPath(pathname) : null;
-  const softPane = Boolean(section || tenantSoft);
+  const termsSoft =
+    (portal === 'owner' || portal === 'developer') && isPortalTermsPath(pathname, portal);
+  const softPane = Boolean(section || tenantSoft || termsSoft);
   const allowedKey = useMemo(() => sections.join(','), [sections]);
   const allowed = useMemo(
     () => allowedKey.split(',').filter(Boolean) as OperationsSection[],
@@ -99,6 +106,10 @@ export function PortalMainSlot({
     section && allowed.includes(section) ? [section] : [],
   );
   const [tenantHostMounted, setTenantHostMounted] = useState(() => Boolean(tenantSoft));
+  const [termsHostMounted, setTermsHostMounted] = useState(() => Boolean(termsSoft));
+  const [termsPayload, setTermsPayload] = useState<TermsWorkspacePayload | null>(
+    () => initialTerms,
+  );
   const [pages, setPages] = useState<Record<string, ReactNode>>({});
   const register = useCallback((path: string, content: ReactNode) => {
     // Keep-alive copy for soft-nav back. Active route paints from live `children`
@@ -145,6 +156,15 @@ export function PortalMainSlot({
     setTenantHostMounted(true);
   }, [tenantSoft]);
 
+  useEffect(() => {
+    if (!termsSoft) return;
+    setTermsHostMounted(true);
+  }, [termsSoft]);
+
+  useEffect(() => {
+    if (initialTerms) setTermsPayload(initialTerms);
+  }, [initialTerms]);
+
   const panels = visited.filter((id) => allowed.includes(id));
   return (
     <PortalPageContext.Provider value={register}>
@@ -173,6 +193,21 @@ export function PortalMainSlot({
           aria-hidden={!tenantSoft || undefined}
         >
           <TenantSpaceHost locale={locale} active={Boolean(tenantSoft)} />
+        </div>
+      ) : null}
+      {termsHostMounted && (portal === 'owner' || portal === 'developer') ? (
+        <div
+          className="portal-persisted-panel"
+          hidden={!termsSoft}
+          inert={!termsSoft}
+          aria-hidden={!termsSoft || undefined}
+        >
+          <TermsWorkspaceClient
+            locale={locale}
+            portal={portal}
+            active={Boolean(termsSoft)}
+            initialPayload={termsPayload}
+          />
         </div>
       ) : null}
       {panels.map((panel) => (

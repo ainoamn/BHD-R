@@ -595,6 +595,7 @@ export async function loadOperationsWorkspacePayload(
   if (
     section === 'bookings' ||
     section === 'leasing' ||
+    section === 'sales' ||
     section === 'contracts' ||
     section === 'payments'
   ) {
@@ -612,7 +613,10 @@ export async function loadOperationsWorkspacePayload(
     section !== 'api-keys';
   const contextBudgetMs = fastFirstPaint
     ? 900
-    : section === 'bookings' || section === 'leasing'
+    : section === 'bookings' ||
+        section === 'leasing' ||
+        section === 'sales' ||
+        section === 'contracts'
       ? 4_500
       : 1_800;
   const neonContextPromise: Promise<Record<string, unknown> | null> = needsOpsContext

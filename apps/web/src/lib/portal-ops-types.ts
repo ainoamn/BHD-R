@@ -46,17 +46,17 @@ export const OPERATIONS_SECTIONS = [
 
 /** Prefer high-traffic sections first when warming the client cache. */
 export const OPS_WARM_ORDER: OperationsSection[] = [
+  'leasing',
+  'sales',
+  'contracts',
   'bookings',
   'properties',
   'accounting',
   'invoices',
   'payments',
-  'contracts',
-  'leasing',
   'maintenance',
   'contacts',
   'requests',
-  'sales',
   'expenses',
   'work-orders',
   'tasks',

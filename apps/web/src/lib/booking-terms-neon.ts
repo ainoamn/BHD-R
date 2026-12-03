@@ -16,6 +16,9 @@ import {
   termsBodiesFromBlocks,
   type BookingTermsForCheckout,
   type BookingTermsMode,
+  type BookingTermsModeMap,
+  type BookingTermsOverview,
+  type BookingTermsOverviewRow,
   type BookingTermsSource,
   type OwnerBookingTerms,
   type TermsBlock,
@@ -29,6 +32,8 @@ import {
   type Tx,
 } from '@/lib/public-booking-neon';
 
+export type { BookingTermsOverview, BookingTermsOverviewRow } from '@/lib/booking-terms';
+
 const POLICY_KIND = 'other';
 const ORGANIZATION_SCOPE = 'org';
 
@@ -37,7 +42,7 @@ function termsCode(mode: BookingTermsMode, propertyId: string | null) {
   return `booking_terms:${mode}:${propertyId ?? ORGANIZATION_SCOPE}`;
 }
 
-type TermsMap = Record<BookingTermsMode, OwnerBookingTerms | null>;
+type TermsMap = BookingTermsModeMap;
 
 /** Latest active terms for one scope — caller must already be scoped to `organizationId`. */
 export async function readActiveBookingTerms(
@@ -228,24 +233,6 @@ export async function loadOwnerBookingTerms(
     };
   });
 }
-
-export type BookingTermsOverviewRow = {
-  id: string;
-  nameAr: string;
-  nameEn: string;
-  serialNumber: string | null;
-  ownerName: string | null;
-  governorate: string | null;
-  wilayat: string | null;
-  location: string;
-  versions: Partial<Record<BookingTermsMode, { version: number; updatedAt: string }>>;
-};
-
-export type BookingTermsOverview = {
-  organizationTerms: TermsMap;
-  letterhead: TermsLetterhead;
-  properties: BookingTermsOverviewRow[];
-};
 
 /** Organization template plus every property and which booking types it overrides. */
 export async function loadBookingTermsOverview(scope: OwnerScope): Promise<BookingTermsOverview> {

@@ -221,11 +221,11 @@ function insertStaysGroup(groups: NavGroup[]): NavGroup[] {
 }
 
 /**
- * Soft-switch only for panes hosted inside PortalMainSlot (ops sections + tenant space).
- * RSC pages (stays, settings, terms, dashboard) must use a real navigation — soft pushState
+ * Soft-switch only for panes hosted inside PortalMainSlot (ops sections + tenant space + terms).
+ * Other RSC pages (stays, settings, dashboard) must use a real navigation — soft pushState
  * leaves `children` as the previous route (often null under /ops) and paints a blank main.
  */
-const SOFT_PORTAL_PATHS = new Set<string>([]);
+const SOFT_PORTAL_PATHS = new Set<string>(['/terms']);
 
 function PortalIntentLink({
   portal,

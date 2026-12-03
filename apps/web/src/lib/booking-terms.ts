@@ -41,6 +41,26 @@ export type TermsLetterhead = {
   registrationNumber: string;
 };
 
+export type BookingTermsModeMap = Record<BookingTermsMode, OwnerBookingTerms | null>;
+
+export type BookingTermsOverviewRow = {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  serialNumber: string | null;
+  ownerName: string | null;
+  governorate: string | null;
+  wilayat: string | null;
+  location: string;
+  versions: Partial<Record<BookingTermsMode, { version: number; updatedAt: string }>>;
+};
+
+export type BookingTermsOverview = {
+  organizationTerms: BookingTermsModeMap;
+  letterhead: TermsLetterhead;
+  properties: BookingTermsOverviewRow[];
+};
+
 export const TERMS_LOGO_MAX_CHARS = 150_000;
 export const TERMS_LOGO_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
