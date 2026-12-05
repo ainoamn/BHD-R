@@ -24,7 +24,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           fail-on-severity: high
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: pnpm/action-setup@v4
