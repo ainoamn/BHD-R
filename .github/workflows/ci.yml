@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.14.0
       - uses: actions/setup-node@v4
@@ -65,7 +65,7 @@ jobs:
       APPLY_PRIVILEGED_ROLES: 'true'
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.14.0
       - uses: actions/setup-node@v4
@@ -141,7 +141,7 @@ jobs:
       S3_SECRET_KEY: ci-only-secret-key
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 10.14.0
       - uses: actions/setup-node@v4
