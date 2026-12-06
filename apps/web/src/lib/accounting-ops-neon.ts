@@ -52,6 +52,12 @@ import {
   scheduleChequeNumber,
   withAlignedScheduleCheques,
 } from '@/lib/tenant-ledger';
+import {
+  draftChequesFromLeaseTerms,
+  draftChequesFromRenewalList,
+  type ChequeSeedDraft,
+  type ChequeSeedPurpose,
+} from '@bhd-r/domain';
 
 export type { ChequeImportRow };
 
@@ -389,6 +395,12 @@ export type AccountingChequesSummary = {
   };
 };
 
+export type AccountingChequeLeaseOption = {
+  id: string;
+  label: string;
+  currency: string;
+};
+
 export type AccountingChequesPayload = {
   cheques: AccountingChequeRow[];
   /** Schedule rows awaiting accountant receipt confirmation — not yet on the live register. */
@@ -396,6 +408,8 @@ export type AccountingChequesPayload = {
   summary: AccountingChequesSummary;
   bounceReasons?: ChequeBounceReasonRow[];
   alerts?: ChequeCmsAlert[];
+  /** Active leases for manual cheque entry. */
+  leaseOptions?: AccountingChequeLeaseOption[];
 };
 
 const REGISTER_STATUSES = [
@@ -479,17 +493,188 @@ function postponeNotes(prevDue: string, userNotes?: string): string {
  * Rows without a physical cheque number get a stable `SCH-…` placeholder so the
  * register matches tenant invoices.
  */
+function internalRefForCheque(purpose: ChequeSeedPurpose, dueOn: string, idHint: string): string {
+  const year = dueOn.slice(0, 4) || '0000';
+  const tag =
+    purpose === 'vat'
+      ? 'VAT'
+      : purpose === 'deposit'
+        ? 'DEP'
+        : purpose === 'maintenance'
+          ? 'MNT'
+          : purpose === 'renewal'
+            ? 'RNW'
+            : purpose === 'manual'
+              ? 'MAN'
+              : 'CHQ';
+  return `${tag}-${year}-${idHint.replace(/-/g, '').slice(0, 6).toUpperCase()}`.slice(0, 40);
+}
+
+async function insertChequeSeedDrafts(
+  tx: GlTx,
+  input: {
+    organizationId: string;
+    leaseId: string;
+    tenantPartyId: string;
+    currency: string;
+    drafts: ChequeSeedDraft[];
+  },
+): Promise<number> {
+  if (!input.drafts.length) return 0;
+  const values = input.drafts.map((row) => ({
+    organizationId: input.organizationId,
+    leaseId: input.leaseId,
+    ownerPartyId: input.tenantPartyId,
+    bankName: row.bankName.slice(0, 160) || '—',
+    chequeNumber: row.chequeNumber.slice(0, 80),
+    amountMinor: BigInt(row.amountMinor),
+    currency: input.currency || 'OMR',
+    dueOn: row.dueOn,
+    reviewStatus: 'pending' as const,
+    receivedOn: null,
+    purpose: row.purpose,
+    internalRef: internalRefForCheque(row.purpose, row.dueOn, input.leaseId),
+    custodyLocation: 'vault',
+  }));
+  await tx.insert(cheques).values(values).onConflictDoNothing();
+  return values.length;
+}
+
+/** Seed / backfill register rows from a lease's active contract terms. */
+export async function syncLeaseChequesFromTermsInTx(
+  tx: GlTx,
+  input: {
+    organizationId: string;
+    leaseId: string;
+    tenantPartyId: string;
+    currency: string;
+    leaseTerms: unknown;
+    taken?: Set<string>;
+    uniquifyTag?: string;
+    defaultBank?: string | null;
+  },
+): Promise<number> {
+  const taken =
+    input.taken ??
+    new Set(
+      (
+        await tx
+          .select({ chequeNumber: cheques.chequeNumber })
+          .from(cheques)
+          .where(eq(cheques.organizationId, input.organizationId))
+      ).map((row) => row.chequeNumber.toLowerCase()),
+    );
+  const drafts = draftChequesFromLeaseTerms({
+    leaseId: input.leaseId,
+    leaseTerms: input.leaseTerms,
+    ...(input.defaultBank !== undefined ? { defaultBank: input.defaultBank } : {}),
+    ...(input.uniquifyTag !== undefined ? { uniquifyTag: input.uniquifyTag } : {}),
+    onCollision: 'skip',
+    taken,
+  });
+  return insertChequeSeedDrafts(tx, {
+    organizationId: input.organizationId,
+    leaseId: input.leaseId,
+    tenantPartyId: input.tenantPartyId,
+    currency: input.currency,
+    drafts,
+  });
+}
+
+/** Seed register rows from a renewal addendum snapshot (`cheques[]` and/or leaseTerms). */
+export async function syncLeaseChequesFromRenewalSnapshotInTx(
+  tx: GlTx,
+  input: {
+    organizationId: string;
+    leaseId: string;
+    tenantPartyId: string;
+    currency: string;
+    snapshot: Record<string, unknown>;
+    taken?: Set<string>;
+  },
+): Promise<number> {
+  const taken =
+    input.taken ??
+    new Set(
+      (
+        await tx
+          .select({ chequeNumber: cheques.chequeNumber })
+          .from(cheques)
+          .where(eq(cheques.organizationId, input.organizationId))
+      ).map((row) => row.chequeNumber.toLowerCase()),
+    );
+  const leaseExisting = await tx
+    .select({
+      dueOn: cheques.dueOn,
+      amountMinor: cheques.amountMinor,
+      purpose: cheques.purpose,
+    })
+    .from(cheques)
+    .where(
+      and(eq(cheques.organizationId, input.organizationId), eq(cheques.leaseId, input.leaseId)),
+    );
+  const fingerprints = new Set(
+    leaseExisting
+      .filter((row) => row.purpose === 'renewal' || !row.purpose)
+      .map((row) => `${String(row.dueOn)}|${row.amountMinor.toString()}`),
+  );
+  const defaultBank =
+    (typeof input.snapshot.chequeBankName === 'string' && input.snapshot.chequeBankName) ||
+    null;
+  const list = Array.isArray(input.snapshot.cheques)
+    ? (input.snapshot.cheques as Array<{
+        chequeNumber?: string | null;
+        bankName?: string | null;
+        dueOn?: string | null;
+        amount?: { amountMinor?: string | null } | null;
+        amountMinor?: string | number | null;
+      }>)
+    : [];
+  let drafts = draftChequesFromRenewalList({
+    leaseId: input.leaseId,
+    cheques: list,
+    defaultBank,
+    taken,
+    existingFingerprints: fingerprints,
+  });
+  if (!drafts.length && input.snapshot.leaseTerms) {
+    drafts = draftChequesFromLeaseTerms({
+      leaseId: input.leaseId,
+      leaseTerms: input.snapshot.leaseTerms,
+      defaultBank,
+      uniquifyTag: 'RNW',
+      onCollision: 'uniquify',
+      taken,
+    })
+      .filter((row) => {
+        const key = `${row.dueOn}|${row.amountMinor}`;
+        if (fingerprints.has(key)) return false;
+        fingerprints.add(key);
+        return true;
+      })
+      .map((row) => ({ ...row, purpose: 'renewal' as const }));
+  }
+  return insertChequeSeedDrafts(tx, {
+    organizationId: input.organizationId,
+    leaseId: input.leaseId,
+    tenantPartyId: input.tenantPartyId,
+    currency: input.currency,
+    drafts,
+  });
+}
+
 async function ensureChequesFromApprovedLeases(
   tx: GlTx,
   orgId: string,
   ownerPartyId: string | null,
-): Promise<void> {
+): Promise<number> {
   const leaseRows = await tx
     .select({
       leaseId: leases.id,
       tenantPartyId: leases.tenantPartyId,
       currency: leases.currency,
       leaseTerms: sql<unknown>`${contracts.payloadSnapshot}->'leaseTerms'`,
+      renewalPendingContractId: leases.renewalPendingContractId,
     })
     .from(leases)
     .innerJoin(contracts, eq(contracts.id, leases.contractId))
@@ -507,76 +692,73 @@ async function ensureChequesFromApprovedLeases(
     )
     .limit(500);
 
-  if (!leaseRows.length) return;
+  if (!leaseRows.length) return 0;
 
   const existing = await tx
     .select({ chequeNumber: cheques.chequeNumber })
     .from(cheques)
     .where(eq(cheques.organizationId, orgId));
   const seen = new Set(existing.map((row) => row.chequeNumber.toLowerCase()));
-  const toInsert: Array<{
-    organizationId: string;
-    leaseId: string;
-    ownerPartyId: string;
-    bankName: string;
-    chequeNumber: string;
-    amountMinor: bigint;
-    currency: string;
-    dueOn: string;
-    reviewStatus: 'pending';
-    receivedOn: string | null;
-  }> = [];
+  let inserted = 0;
+
+  const pendingIds = [
+    ...new Set(
+      leaseRows
+        .map((row) => row.renewalPendingContractId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const renewalById = new Map<string, Record<string, unknown>>();
+  if (pendingIds.length) {
+    const renewalRows = await tx
+      .select({
+        id: contracts.id,
+        payloadSnapshot: contracts.payloadSnapshot,
+        status: contracts.status,
+      })
+      .from(contracts)
+      .where(
+        and(
+          eq(contracts.organizationId, orgId),
+          inArray(contracts.id, pendingIds),
+          eq(contracts.kind, 'renewal'),
+          eq(contracts.status, 'signed'),
+        ),
+      );
+    for (const row of renewalRows) {
+      renewalById.set(
+        row.id,
+        row.payloadSnapshot && typeof row.payloadSnapshot === 'object'
+          ? (row.payloadSnapshot as Record<string, unknown>)
+          : {},
+      );
+    }
+  }
 
   for (const lease of leaseRows) {
-    const terms = ledgerTermsOf({ leaseTerms: lease.leaseTerms });
-    if (!terms) continue;
-    const scheduleRows = [
-      ...terms.schedule.map((row) => ({
-        number: scheduleChequeNumber(lease.leaseId, 'RENT', row.index, row.chequeNumber),
-        bank: row.bankName,
-        dueOn: row.dueOn,
-        amountMinor: Math.round(Number(row.totalMinor) || 0),
-      })),
-      ...terms.vatCheques.map((row) => ({
-        number: scheduleChequeNumber(lease.leaseId, 'VAT', row.index, row.chequeNumber),
-        bank: null as string | null,
-        dueOn: row.dueOn,
-        amountMinor: Math.round(Number(row.amountMinor) || 0),
-      })),
-      ...terms.depositItems
-        .map((item, at) => ({ item, at }))
-        .filter(({ item }) => item.method === 'cheque')
-        .map(({ item, at }) => ({
-          number: scheduleChequeNumber(lease.leaseId, 'DEP', at + 1, item.reference),
-          bank: item.bankName,
-          dueOn: item.dueOn ?? terms.startsOn,
-          amountMinor: Math.round(Number(item.amountMinor) || 0),
-        })),
-    ];
-    for (const row of scheduleRows) {
-      if (!ISO_DATE.test(row.dueOn) || row.amountMinor <= 0) continue;
-      const key = row.number.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      toInsert.push({
+    inserted += await syncLeaseChequesFromTermsInTx(tx, {
+      organizationId: orgId,
+      leaseId: lease.leaseId,
+      tenantPartyId: lease.tenantPartyId,
+      currency: lease.currency || 'OMR',
+      leaseTerms: lease.leaseTerms,
+      taken: seen,
+      uniquifyTag: 'L',
+    });
+    const pendingId = lease.renewalPendingContractId;
+    if (pendingId && renewalById.has(pendingId)) {
+      inserted += await syncLeaseChequesFromRenewalSnapshotInTx(tx, {
         organizationId: orgId,
         leaseId: lease.leaseId,
-        ownerPartyId: lease.tenantPartyId,
-        bankName: (row.bank ?? '—').slice(0, 160) || '—',
-        chequeNumber: row.number,
-        amountMinor: BigInt(row.amountMinor),
+        tenantPartyId: lease.tenantPartyId,
         currency: lease.currency || 'OMR',
-        dueOn: row.dueOn,
-        // Stay hidden from the live register until the accountant confirms receipt.
-        reviewStatus: 'pending',
-        receivedOn: null,
+        snapshot: renewalById.get(pendingId)!,
+        taken: seen,
       });
     }
   }
 
-  if (toInsert.length) {
-    await tx.insert(cheques).values(toInsert).onConflictDoNothing();
-  }
+  return inserted;
 }
 
 /**
@@ -1018,6 +1200,13 @@ export async function listAccountingCheques(
     }
 
     const alerts = buildChequeCmsAlerts(live, today);
+    const leaseOptions: AccountingChequeLeaseOption[] = leaseRows.map((row) => ({
+      id: row.leaseId,
+      label: [row.tenantName, row.propertyNameAr || row.propertyNameEn, row.unitCode]
+        .filter(Boolean)
+        .join(' · '),
+      currency: row.currency || 'OMR',
+    }));
 
     return {
       cheques: live,
@@ -1028,6 +1217,7 @@ export async function listAccountingCheques(
         labelEn: row.labelEn,
       })),
       alerts,
+      leaseOptions,
       summary: {
         arrearsMinor: arrears.toString(),
         expectedMinor: expected.toString(),
@@ -2001,6 +2191,109 @@ export async function depositChequeBatch(
   });
 }
 
+/** Force re-import of schedule / renewal cheques into the register. */
+export async function syncAccountingChequesFromContracts(
+  claims: SessionClaims,
+): Promise<{ inserted: number }> {
+  if (!canManageAccounting(claims)) fail('forbidden');
+  const orgId = claims.organizationId!;
+  const ownerPartyId = ownerPartyScope(claims);
+  return withinViewerTenant(claims, async (tx) => {
+    const inserted = await ensureChequesFromApprovedLeases(tx, orgId, ownerPartyId);
+    return { inserted };
+  });
+}
+
+export type ManualChequeInput = {
+  chequeNumber: string;
+  bankName: string;
+  amountMinor: string;
+  dueOn: string;
+  leaseId: string;
+  currency?: string;
+  purpose?: ChequeSeedPurpose;
+  notes?: string;
+  received?: boolean;
+};
+
+/** Add a single register cheque by hand (linked to an active lease). */
+export async function createManualAccountingCheque(
+  claims: SessionClaims,
+  input: ManualChequeInput,
+): Promise<{ id: string; chequeNumber: string; status: string }> {
+  if (!canManageAccounting(claims)) fail('forbidden');
+  const orgId = claims.organizationId!;
+  const number = input.chequeNumber.trim().slice(0, 80);
+  const bank = (input.bankName.trim() || '—').slice(0, 160);
+  const dueOn = input.dueOn.trim();
+  const amount = input.amountMinor.trim();
+  if (!number || !ISO_DATE.test(dueOn) || !/^[1-9]\d*$/.test(amount) || !UUID.test(input.leaseId)) {
+    fail('invalid_input');
+  }
+  const purpose: ChequeSeedPurpose =
+    input.purpose === 'vat' ||
+    input.purpose === 'deposit' ||
+    input.purpose === 'maintenance' ||
+    input.purpose === 'rent' ||
+    input.purpose === 'renewal'
+      ? input.purpose
+      : 'manual';
+  const received = Boolean(input.received);
+
+  return withinViewerTenant(claims, async (tx) => {
+    const ownerPartyId = ownerPartyScope(claims);
+    const [lease] = await tx
+      .select({
+        id: leases.id,
+        tenantPartyId: leases.tenantPartyId,
+        currency: leases.currency,
+        propertyOwnerPartyId: properties.ownerPartyId,
+      })
+      .from(leases)
+      .innerJoin(units, eq(units.id, leases.unitId))
+      .innerJoin(properties, eq(properties.id, units.propertyId))
+      .where(and(eq(leases.id, input.leaseId), eq(leases.organizationId, orgId)))
+      .limit(1);
+    if (!lease?.tenantPartyId) fail('not_found');
+    if (ownerPartyId && lease.propertyOwnerPartyId !== ownerPartyId) fail('forbidden');
+
+    const existing = await tx
+      .select({ id: cheques.id })
+      .from(cheques)
+      .where(and(eq(cheques.organizationId, orgId), eq(cheques.chequeNumber, number)))
+      .limit(1);
+    if (existing[0]) fail('cheque_number_taken');
+
+    const currency = ((input.currency || lease.currency || 'OMR').toUpperCase().slice(0, 3) ||
+      'OMR') as CurrencyCode;
+    const id = randomUUID();
+    await tx.insert(cheques).values({
+      id,
+      organizationId: orgId,
+      leaseId: lease.id,
+      ownerPartyId: lease.tenantPartyId,
+      bankName: bank,
+      chequeNumber: number,
+      amountMinor: BigInt(amount),
+      currency,
+      dueOn,
+      reviewStatus: received ? 'in_hand' : 'pending',
+      receivedOn: received ? dueOn : null,
+      purpose,
+      internalRef: internalRefForCheque(purpose, dueOn, id),
+      custodyLocation: 'vault',
+      reviewNotes: input.notes?.trim().slice(0, 2000) ?? null,
+      reviewedByUserId: received ? claims.sub : null,
+      reviewedAt: received ? new Date() : null,
+    });
+    return {
+      id,
+      chequeNumber: number,
+      status: received ? 'in_hand' : 'pending',
+    };
+  });
+}
+
 /**
  * Import tenant cheques (CSV-parsed rows). Skips duplicate cheque numbers in the org.
  * Requires leaseId or tenantPartyId so the cheque is linked to a tenant party.
@@ -2090,6 +2383,9 @@ export async function importAccountingCheques(
         dueOn: row.dueOn,
         reviewStatus: 'in_hand',
         receivedOn: row.dueOn,
+        purpose: 'manual',
+        custodyLocation: 'vault',
+        internalRef: internalRefForCheque('manual', row.dueOn, number),
       });
       seen.add(number.toLowerCase());
       imported += 1;

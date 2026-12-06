@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import { currencyMinorUnits, type CurrencyCode } from '@bhd-r/contracts';
 import {
+  cheques,
   invoiceLines,
   invoices,
   leases,
@@ -16,6 +17,7 @@ import {
 } from '@bhd-r/db';
 import { ensureAccountCodeMap, postSourceDocumentInTx } from '@/lib/accounting-gl-neon';
 import { channelFromMethod, postingChargeReceipt } from '@/lib/accounting-posting';
+import { claimChequeNumber, placeholderChequeNumber } from '@bhd-r/domain';
 import { appLink, notifyByEmail } from '@/lib/email-notify';
 import { formatMoney } from '@/lib/format';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
@@ -436,7 +438,18 @@ function arDate(iso: string): string {
 export async function payTenantCharge(
   claims: SessionClaims,
   invoiceId: string,
-  input: { amountMinor?: string | undefined; method: ChargePaymentMethod },
+  input: {
+    amountMinor?: string | undefined;
+    method: ChargePaymentMethod;
+    /** When paying a maintenance/other charge by cheque — also seed the PDC register. */
+    cheque?:
+      | {
+          chequeNumber?: string | undefined;
+          bankName?: string | undefined;
+          dueOn?: string | undefined;
+        }
+      | undefined;
+  },
 ) {
   if (!canRecordTenantPayments(claims)) fail('forbidden');
   const orgId = claims.organizationId!;
@@ -503,6 +516,46 @@ export async function payTenantCharge(
         .where(eq(payments.id, paid.paymentId))
         .limit(1);
       const minor = paymentRow?.amountMinor?.toString() ?? '';
+      if (
+        input.method === 'cheque' &&
+        lease &&
+        /^[1-9]\d*$/.test(minor) &&
+        chargeCategoryOf(invoice.number)
+      ) {
+        const dueOn =
+          input.cheque?.dueOn && ISO_DATE.test(input.cheque.dueOn)
+            ? input.cheque.dueOn
+            : muscatToday();
+        const taken = new Set(
+          (
+            await tx
+              .select({ chequeNumber: cheques.chequeNumber })
+              .from(cheques)
+              .where(eq(cheques.organizationId, orgId))
+          ).map((row) => row.chequeNumber.toLowerCase()),
+        );
+        const desired =
+          input.cheque?.chequeNumber?.trim() ||
+          placeholderChequeNumber(invoice.leaseId, 'MNT', Date.now() % 10000);
+        const chequeNumber = claimChequeNumber(desired, taken, { dueOn, tag: 'MNT' });
+        await tx.insert(cheques).values({
+          organizationId: orgId,
+          leaseId: invoice.leaseId,
+          ownerPartyId: lease.tenantPartyId,
+          bankName: (input.cheque?.bankName?.trim() || '—').slice(0, 160),
+          chequeNumber,
+          amountMinor: BigInt(minor),
+          currency: lease.currency,
+          dueOn,
+          reviewStatus: 'in_hand',
+          receivedOn: dueOn,
+          purpose: 'maintenance',
+          custodyLocation: 'vault',
+          reviewNotes: `مطالبة ${invoice.number}`,
+          reviewedByUserId: claims.sub,
+          reviewedAt: new Date(),
+        });
+      }
       if (lease && /^[1-9]\d*$/.test(minor)) {
         const map = await ensureAccountCodeMap(tx, orgId);
         await postSourceDocumentInTx(tx, {

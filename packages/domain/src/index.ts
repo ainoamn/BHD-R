@@ -1,4 +1,5 @@
 export * from './availability.js';
+export * from './cheque-seed.js';
 export * from './contract-reference.js';
 export * from './entitlements.js';
 export * from './invoice.js';

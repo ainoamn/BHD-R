@@ -45,6 +45,7 @@ import {
   resolveRentBankAccount,
 } from '@/lib/accounting-integrity';
 import { resolveApprovalPolicy } from '@/lib/approval-policy-neon';
+import { syncLeaseChequesFromRenewalSnapshotInTx } from '@/lib/accounting-ops-neon';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { muscatToday } from '@/lib/tenant-charges-neon';
 
@@ -1956,6 +1957,13 @@ export async function completeTenantRenewalPackageOnNeon(
             updatedAt: now,
           })
           .where(eq(leases.id, currentLease.id));
+        await syncLeaseChequesFromRenewalSnapshotInTx(tx, {
+          organizationId: orgId,
+          leaseId: currentLease.id,
+          tenantPartyId: currentLease.tenantPartyId,
+          currency: currentLease.currency,
+          snapshot,
+        });
         await tx.insert(workflowEvents).values({
           organizationId: orgId,
           actorUserId: claims.sub,

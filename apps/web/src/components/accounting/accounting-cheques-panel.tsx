@@ -225,6 +225,16 @@ export function AccountingChequesPanel({
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [csv, setCsv] = useState('');
+  const [leaseOptions, setLeaseOptions] = useState<
+    Array<{ id: string; label: string; currency: string }>
+  >([]);
+  const [manualLeaseId, setManualLeaseId] = useState('');
+  const [manualNumber, setManualNumber] = useState('');
+  const [manualBank, setManualBank] = useState('');
+  const [manualAmount, setManualAmount] = useState('');
+  const [manualDueOn, setManualDueOn] = useState('');
+  const [manualPurpose, setManualPurpose] = useState('manual');
+  const [manualReceived, setManualReceived] = useState(true);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -254,6 +264,7 @@ export function AccountingChequesPanel({
       summary?: Summary;
       bounceReasons?: BounceReason[];
       alerts?: CmsAlert[];
+      leaseOptions?: Array<{ id: string; label: string; currency: string }>;
     }>('/api/owner/accounting/cheques');
     if (cached && rows === null) {
       setRows(cached.cheques ?? []);
@@ -261,6 +272,7 @@ export function AccountingChequesPanel({
       setSummary(cached.summary ?? null);
       if (cached.bounceReasons?.length) setBounceReasons(cached.bounceReasons);
       setAlerts(cached.alerts ?? []);
+      if (cached.leaseOptions?.length) setLeaseOptions(cached.leaseOptions);
     }
     const controller = new AbortController();
     void (async () => {
@@ -271,6 +283,7 @@ export function AccountingChequesPanel({
           summary?: Summary;
           bounceReasons?: BounceReason[];
           alerts?: CmsAlert[];
+          leaseOptions?: Array<{ id: string; label: string; currency: string }>;
         }>('/api/owner/accounting/cheques', {
           preferCache: rows !== null,
           signal: controller.signal,
@@ -280,6 +293,7 @@ export function AccountingChequesPanel({
         setSummary(payload.summary ?? null);
         if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
         setAlerts(payload.alerts ?? []);
+        if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -617,8 +631,8 @@ export function AccountingChequesPanel({
         title={ar ? 'نظام إدارة الشيكات' : 'Cheque management system'}
         hint={
           ar
-            ? 'من الاستلام حتى التحصيل: تأجيل، إيقاف مؤقت، إيداع دفعة، ارتجاع بأسباب، استبدال كلي، وتنبيهات الاستحقاق — مع قيد محاسبي لكل خطوة.'
-            : 'From receipt to clearance: postpone, hold, batch deposit, bounce reasons, full replacement, and due alerts — with a journal on each step.'
+            ? 'يستورد الشيكات من العقود الجديدة والتجديد والصيانة، مع إضافة يدوية واستيراد CSV — من الاستلام حتى التحصيل.'
+            : 'Imports cheques from new contracts, renewals, and maintenance, plus manual add and CSV — from receipt to clearance.'
         }
         {...(summary
           ? {
@@ -740,83 +754,300 @@ export function AccountingChequesPanel({
         {...(canManage
           ? {
               afterSection: (
-                <AccountingWorkspaceSection
-                  title={ar ? 'استيراد شيكات (CSV)' : 'Import cheques (CSV)'}
-                  hint={
-                    ar
-                      ? 'الأعمدة: رقم الشيك، البنك، المبلغ، تاريخ الاستحقاق (YYYY-MM-DD)، معرّف العقد (اختياري).'
-                      : 'Columns: cheque number, bank, amount, due date (YYYY-MM-DD), lease id (optional).'
-                  }
-                >
-                  <form
-                    className="accounting-hub__form"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (!csv.trim()) return;
-                      void (async () => {
-                        const ok = await trust.ask({
-                          title: ar ? 'استيراد شيكات CSV' : 'Import cheques CSV',
-                          subtitle: ar
-                            ? 'راجع أن الملف يحتوي أرقام شيكات وتواريخ صحيحة قبل الترحيل'
-                            : 'Confirm the file has valid cheque numbers and dates before posting',
-                          rows: [
-                            {
-                              label: ar ? 'عدد الأسطر التقريبي' : 'Approx. lines',
-                              value: String(csv.trim().split(/\r?\n/).filter(Boolean).length),
-                            },
-                          ],
-                          impact: ar
-                            ? 'ستُضاف الشيكات الجديدة بحالة «في اليد» دون تحصيل نقدي.'
-                            : 'New cheques will be added as in-hand with no cash collection.',
-                          confirmLabel: ar ? 'تأكيد الاستيراد' : 'Confirm import',
-                        });
-                        if (!ok) return;
-                        setBusy(true);
-                        setNotice(null);
-                        try {
-                          const result = await browserNextMutation<{
-                            imported?: number;
-                            skipped?: number;
-                          }>('/api/owner/accounting/cheques', {
-                            method: 'POST',
-                            body: JSON.stringify({ csv }),
-                          });
-                          setCsv('');
-                          setNotice(
-                            ar
-                              ? `تم استيراد ${result.imported ?? 0} شيك، وتخطّي ${result.skipped ?? 0}.`
-                              : `Imported ${result.imported ?? 0}, skipped ${result.skipped ?? 0}.`,
-                          );
-                          invalidateAccountingCache();
-                          setReloadKey((key) => key + 1);
-                          setRows(null);
-                        } catch {
-                          setNotice(
-                            ar
-                              ? 'فشل الاستيراد — تحقق من الأعمدة ومعرّف العقد.'
-                              : 'Import failed.',
-                          );
-                        } finally {
-                          setBusy(false);
-                        }
-                      })();
-                    }}
+                <>
+                  <AccountingWorkspaceSection
+                    title={ar ? 'مزامنة من العقود' : 'Sync from contracts'}
+                    hint={
+                      ar
+                        ? 'يجلب شيكات العقود النشطة وملحقات التجديد الموقّعة والجداول الناقصة إلى السجل.'
+                        : 'Pulls cheques from active leases, signed renewals, and missing schedule rows into the register.'
+                    }
                   >
-                    <textarea
-                      rows={5}
-                      value={csv}
-                      onChange={(event) => setCsv(event.target.value)}
-                      placeholder="chequeNumber,bankName,amount,dueOn,leaseId"
-                    />
                     <button
+                      type="button"
                       className="button button--primary"
-                      type="submit"
-                      disabled={busy || !csv.trim()}
+                      disabled={busy}
+                      onClick={() => {
+                        void (async () => {
+                          const ok = await trust.ask({
+                            title: ar ? 'مزامنة الشيكات من العقود' : 'Sync cheques from contracts',
+                            subtitle: ar
+                              ? 'ستُضاف الشيكات الناقصة فقط دون تعديل الموجود'
+                              : 'Only missing cheques are added; existing rows stay untouched',
+                            rows: [],
+                            impact: ar
+                              ? 'يشمل العقود الجديدة والتجديد المعلّق للصيانة المحاسبية.'
+                              : 'Includes new leases and pending renewals for accounting follow-up.',
+                            confirmLabel: ar ? 'مزامنة الآن' : 'Sync now',
+                          });
+                          if (!ok) return;
+                          setBusy(true);
+                          setNotice(null);
+                          try {
+                            const result = await browserNextMutation<{ inserted?: number }>(
+                              '/api/owner/accounting/cheques',
+                              {
+                                method: 'POST',
+                                body: JSON.stringify({ syncFromContracts: true }),
+                              },
+                            );
+                            setNotice(
+                              ar
+                                ? `تمت المزامنة — أُضيف ${result.inserted ?? 0} شيكاً.`
+                                : `Synced — added ${result.inserted ?? 0} cheque(s).`,
+                            );
+                            invalidateAccountingCache();
+                            setReloadKey((key) => key + 1);
+                            setRows(null);
+                          } catch {
+                            setNotice(ar ? 'تعذّرت المزامنة' : 'Sync failed');
+                          } finally {
+                            setBusy(false);
+                          }
+                        })();
+                      }}
                     >
-                      {ar ? 'استيراد' : 'Import'}
+                      {ar ? 'مزامنة من العقود والتجديد' : 'Sync from contracts & renewals'}
                     </button>
-                  </form>
-                </AccountingWorkspaceSection>
+                  </AccountingWorkspaceSection>
+                  <AccountingWorkspaceSection
+                    title={ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
+                    hint={
+                      ar
+                        ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
+                        : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'
+                    }
+                  >
+                    <form
+                      className="accounting-hub__form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (
+                          !manualLeaseId ||
+                          !manualNumber.trim() ||
+                          !/^[1-9]\d*$/.test(manualAmount.trim()) ||
+                          !/^\d{4}-\d{2}-\d{2}$/.test(manualDueOn)
+                        ) {
+                          return;
+                        }
+                        void (async () => {
+                          const lease = leaseOptions.find((row) => row.id === manualLeaseId);
+                          const ok = await trust.ask({
+                            title: ar ? 'إضافة شيك يدوي' : 'Add manual cheque',
+                            subtitle: lease?.label || manualLeaseId,
+                            rows: [
+                              {
+                                label: ar ? 'رقم الشيك' : 'Cheque #',
+                                value: manualNumber.trim(),
+                              },
+                              {
+                                label: ar ? 'المبلغ' : 'Amount',
+                                value: formatMoney(
+                                  manualAmount.trim(),
+                                  lease?.currency || 'OMR',
+                                  locale,
+                                ),
+                              },
+                              { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn },
+                            ],
+                            impact: ar
+                              ? 'يُضاف إلى سجل الشيكات ويرتبط بالعقد المختار.'
+                              : 'Added to the cheque register and linked to the selected lease.',
+                            confirmLabel: ar ? 'تأكيد الإضافة' : 'Confirm add',
+                          });
+                          if (!ok) return;
+                          setBusy(true);
+                          setNotice(null);
+                          try {
+                            await browserNextMutation('/api/owner/accounting/cheques', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                manual: {
+                                  leaseId: manualLeaseId,
+                                  chequeNumber: manualNumber.trim(),
+                                  bankName: manualBank.trim() || '—',
+                                  amountMinor: manualAmount.trim(),
+                                  dueOn: manualDueOn,
+                                  purpose: manualPurpose,
+                                  received: manualReceived,
+                                },
+                              }),
+                            });
+                            setManualNumber('');
+                            setManualBank('');
+                            setManualAmount('');
+                            setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
+                            invalidateAccountingCache();
+                            setReloadKey((key) => key + 1);
+                            setRows(null);
+                          } catch {
+                            setNotice(
+                              ar
+                                ? 'تعذّرت الإضافة — ربما رقم الشيك مستخدم.'
+                                : 'Could not add — cheque number may already exist.',
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
+                        })();
+                      }}
+                    >
+                      <label>
+                        {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
+                        <select
+                          value={manualLeaseId}
+                          onChange={(event) => setManualLeaseId(event.target.value)}
+                          required
+                        >
+                          <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
+                          {leaseOptions.map((row) => (
+                            <option key={row.id} value={row.id}>
+                              {row.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {ar ? 'الغرض' : 'Purpose'}
+                        <select
+                          value={manualPurpose}
+                          onChange={(event) => setManualPurpose(event.target.value)}
+                        >
+                          <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
+                          <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
+                          <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
+                          <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
+                          <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
+                          <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
+                        </select>
+                      </label>
+                      <label>
+                        {ar ? 'رقم الشيك' : 'Cheque number'}
+                        <input
+                          type="text"
+                          value={manualNumber}
+                          onChange={(event) => setManualNumber(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        {ar ? 'البنك' : 'Bank'}
+                        <input
+                          type="text"
+                          value={manualBank}
+                          onChange={(event) => setManualBank(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {ar ? 'المبلغ (بيسة)' : 'Amount (minor)'}
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={manualAmount}
+                          onChange={(event) => setManualAmount(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        {ar ? 'تاريخ الاستحقاق' : 'Due date'}
+                        <input
+                          type="date"
+                          value={manualDueOn}
+                          onChange={(event) => setManualDueOn(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <label className="accounting-hub__check">
+                        <input
+                          type="checkbox"
+                          checked={manualReceived}
+                          onChange={(event) => setManualReceived(event.target.checked)}
+                        />
+                        {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
+                      </label>
+                      <button className="button button--primary" type="submit" disabled={busy}>
+                        {ar ? 'إضافة الشيك' : 'Add cheque'}
+                      </button>
+                    </form>
+                  </AccountingWorkspaceSection>
+                  <AccountingWorkspaceSection
+                    title={ar ? 'استيراد شيكات (CSV)' : 'Import cheques (CSV)'}
+                    hint={
+                      ar
+                        ? 'الأعمدة: رقم الشيك، البنك، المبلغ، تاريخ الاستحقاق (YYYY-MM-DD)، معرّف العقد (اختياري).'
+                        : 'Columns: cheque number, bank, amount, due date (YYYY-MM-DD), lease id (optional).'
+                    }
+                  >
+                    <form
+                      className="accounting-hub__form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (!csv.trim()) return;
+                        void (async () => {
+                          const ok = await trust.ask({
+                            title: ar ? 'استيراد شيكات CSV' : 'Import cheques CSV',
+                            subtitle: ar
+                              ? 'راجع أن الملف يحتوي أرقام شيكات وتواريخ صحيحة قبل الترحيل'
+                              : 'Confirm the file has valid cheque numbers and dates before posting',
+                            rows: [
+                              {
+                                label: ar ? 'عدد الأسطر التقريبي' : 'Approx. lines',
+                                value: String(csv.trim().split(/\r?\n/).filter(Boolean).length),
+                              },
+                            ],
+                            impact: ar
+                              ? 'ستُضاف الشيكات الجديدة بحالة «في اليد» دون تحصيل نقدي.'
+                              : 'New cheques will be added as in-hand with no cash collection.',
+                            confirmLabel: ar ? 'تأكيد الاستيراد' : 'Confirm import',
+                          });
+                          if (!ok) return;
+                          setBusy(true);
+                          setNotice(null);
+                          try {
+                            const result = await browserNextMutation<{
+                              imported?: number;
+                              skipped?: number;
+                            }>('/api/owner/accounting/cheques', {
+                              method: 'POST',
+                              body: JSON.stringify({ csv }),
+                            });
+                            setCsv('');
+                            setNotice(
+                              ar
+                                ? `تم استيراد ${result.imported ?? 0} شيك، وتخطّي ${result.skipped ?? 0}.`
+                                : `Imported ${result.imported ?? 0}, skipped ${result.skipped ?? 0}.`,
+                            );
+                            invalidateAccountingCache();
+                            setReloadKey((key) => key + 1);
+                            setRows(null);
+                          } catch {
+                            setNotice(
+                              ar
+                                ? 'فشل الاستيراد — تحقق من الأعمدة ومعرّف العقد.'
+                                : 'Import failed.',
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
+                        })();
+                      }}
+                    >
+                      <textarea
+                        rows={5}
+                        value={csv}
+                        onChange={(event) => setCsv(event.target.value)}
+                        placeholder="chequeNumber,bankName,amount,dueOn,leaseId"
+                      />
+                      <button
+                        className="button button--primary"
+                        type="submit"
+                        disabled={busy || !csv.trim()}
+                      >
+                        {ar ? 'استيراد' : 'Import'}
+                      </button>
+                    </form>
+                  </AccountingWorkspaceSection>
+                </>
               ),
             }
           : {})}

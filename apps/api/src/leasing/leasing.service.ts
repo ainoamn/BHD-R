@@ -40,7 +40,12 @@ import type { SessionClaims } from '@bhd-r/authz';
 import { hasPermission, type Permission } from '@bhd-r/authz';
 import type { CreateHoldInput, CreateLeaseInput, CurrencyCode } from '@bhd-r/contracts';
 import { currencyMinorUnits, signatureEvidenceSchema } from '@bhd-r/contracts';
-import { formatChildContractReference, nextChildContractSequence } from '@bhd-r/domain';
+import {
+  draftChequesFromLeaseTerms,
+  draftChequesFromRenewalList,
+  formatChildContractReference,
+  nextChildContractSequence,
+} from '@bhd-r/domain';
 import { sanitizeDocumentTemplate, sanitizeRichText } from '@bhd-r/security';
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService, type DatabaseTransaction } from '../database/database.service.js';
@@ -2050,22 +2055,24 @@ export class LeasingService {
             .where(
               and(eq(cheques.organizationId, claims.organizationId!), eq(cheques.leaseId, id)),
             );
-          const blocked = leaseCheques.filter(
-            (row) => !['accepted', 'deposited', 'cleared'].includes(row.reviewStatus),
+          // Block only open bounces — future PDCs may still be in hand / pending receipt.
+          const blocked = leaseCheques.filter((row) =>
+            ['bounced', 'insufficient_funds'].includes(row.reviewStatus),
           );
           if (blocked.length) {
             throw new ConflictException(
-              'Lease cheques must be accepted by accounting before renewal confirmation',
+              'Resolve bounced cheques before confirming the renewal',
             );
           }
         }
+        const renewalContractId = current.renewalPendingContractId!;
         const nextRent = current.renewalPendingRentMinor ?? current.rentMinor;
         const rows = await transaction
           .update(leases)
           .set({
             endsOn: current.renewalPendingEndsOn,
             rentMinor: nextRent,
-            contractId: current.renewalPendingContractId,
+            contractId: renewalContractId,
             renewalPendingContractId: null,
             renewalPendingEndsOn: null,
             renewalPendingRentMinor: null,
@@ -2075,6 +2082,13 @@ export class LeasingService {
           })
           .where(eq(leases.id, id))
           .returning();
+        await this.seedRenewalCheques(transaction, {
+          organizationId: claims.organizationId!,
+          leaseId: id,
+          tenantPartyId: current.tenantPartyId,
+          currency: current.currency,
+          renewalContractId,
+        });
         await this.writeLeaseLifecycleEvent(transaction, claims, {
           id,
           fromStatus: current.status,
@@ -2083,7 +2097,7 @@ export class LeasingService {
           note: input.note,
           endsOn: current.renewalPendingEndsOn,
           metadata: {
-            renewalContractId: current.renewalPendingContractId,
+            renewalContractId,
             nextRentMinor: nextRent.toString(),
             waived: input.action === 'waive_renewal_gate',
           },
@@ -2108,6 +2122,104 @@ export class LeasingService {
       depositMinor: row.depositMinor?.toString() ?? null,
       renewalPendingRentMinor: row.renewalPendingRentMinor?.toString() ?? null,
     };
+  }
+
+  /** Import renewal PDCs into the cheque register (unique numbers if prior-term collide). */
+  private async seedRenewalCheques(
+    transaction: DatabaseTransaction,
+    input: {
+      organizationId: string;
+      leaseId: string;
+      tenantPartyId: string;
+      currency: string;
+      renewalContractId: string;
+    },
+  ) {
+    const renewal = await transaction.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, input.renewalContractId),
+        eq(contracts.organizationId, input.organizationId),
+      ),
+    });
+    if (!renewal) return;
+    const snapshot =
+      renewal.payloadSnapshot && typeof renewal.payloadSnapshot === 'object'
+        ? (renewal.payloadSnapshot as Record<string, unknown>)
+        : {};
+    const taken = new Set(
+      (
+        await transaction
+          .select({ chequeNumber: cheques.chequeNumber })
+          .from(cheques)
+          .where(eq(cheques.organizationId, input.organizationId))
+      ).map((row) => row.chequeNumber.toLowerCase()),
+    );
+    const leaseExisting = await transaction
+      .select({
+        dueOn: cheques.dueOn,
+        amountMinor: cheques.amountMinor,
+        purpose: cheques.purpose,
+      })
+      .from(cheques)
+      .where(
+        and(
+          eq(cheques.organizationId, input.organizationId),
+          eq(cheques.leaseId, input.leaseId),
+        ),
+      );
+    const fingerprints = new Set(
+      leaseExisting.map((row) => `${String(row.dueOn)}|${row.amountMinor.toString()}`),
+    );
+    const defaultBank =
+      typeof snapshot.chequeBankName === 'string' ? snapshot.chequeBankName : null;
+    const list = Array.isArray(snapshot.cheques)
+      ? (snapshot.cheques as Array<{
+          chequeNumber?: string | null;
+          bankName?: string | null;
+          dueOn?: string | null;
+          amount?: { amountMinor?: string | null } | null;
+        }>)
+      : [];
+    let drafts = draftChequesFromRenewalList({
+      leaseId: input.leaseId,
+      cheques: list,
+      defaultBank,
+      taken,
+      existingFingerprints: fingerprints,
+    });
+    if (!drafts.length && snapshot.leaseTerms) {
+      drafts = draftChequesFromLeaseTerms({
+        leaseId: input.leaseId,
+        leaseTerms: snapshot.leaseTerms,
+        defaultBank,
+        uniquifyTag: 'RNW',
+        onCollision: 'uniquify',
+        taken,
+      })
+        .filter((row) => {
+          const key = `${row.dueOn}|${row.amountMinor}`;
+          if (fingerprints.has(key)) return false;
+          fingerprints.add(key);
+          return true;
+        })
+        .map((row) => ({ ...row, purpose: 'renewal' as const }));
+    }
+    if (!drafts.length) return;
+    await transaction.insert(cheques).values(
+      drafts.map((row) => ({
+        organizationId: input.organizationId,
+        leaseId: input.leaseId,
+        ownerPartyId: input.tenantPartyId,
+        bankName: row.bankName,
+        chequeNumber: row.chequeNumber,
+        amountMinor: BigInt(row.amountMinor),
+        currency: input.currency,
+        dueOn: row.dueOn,
+        reviewStatus: 'pending' as const,
+        purpose: row.purpose,
+        custodyLocation: 'vault',
+      })),
+    );
   }
 
   private async writeLeaseLifecycleEvent(

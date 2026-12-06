@@ -5,9 +5,11 @@ import { parseChequeImportCsv } from '@/lib/accounting-ops';
 import {
   applyChequeOperation,
   confirmChequeCollected,
+  createManualAccountingCheque,
   depositChequeBatch,
   importAccountingCheques,
   listAccountingCheques,
+  syncAccountingChequesFromContracts,
 } from '@/lib/accounting-ops-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
@@ -83,6 +85,56 @@ export async function POST(request: Request) {
         tenantPartyId?: string;
       }>;
     } | null;
+    if (body && 'syncFromContracts' in body && body.syncFromContracts) {
+      return NextResponse.json(await syncAccountingChequesFromContracts(claims));
+    }
+    const manual = (
+      body as {
+        manual?: {
+          chequeNumber?: string;
+          bankName?: string;
+          amountMinor?: string;
+          dueOn?: string;
+          leaseId?: string;
+          currency?: string;
+          purpose?: string;
+          notes?: string;
+          received?: boolean;
+        };
+      } | null
+    )?.manual;
+    if (
+      manual?.chequeNumber &&
+      manual.bankName !== undefined &&
+      manual.amountMinor &&
+      manual.dueOn &&
+      manual.leaseId
+    ) {
+      return NextResponse.json(
+        await createManualAccountingCheque(claims, {
+          chequeNumber: manual.chequeNumber,
+          bankName: manual.bankName,
+          amountMinor: manual.amountMinor,
+          dueOn: manual.dueOn,
+          leaseId: manual.leaseId,
+          ...(manual.currency !== undefined ? { currency: manual.currency } : {}),
+          ...(manual.purpose
+            ? {
+                purpose: manual.purpose as
+                  | 'rent'
+                  | 'vat'
+                  | 'deposit'
+                  | 'maintenance'
+                  | 'manual'
+                  | 'renewal',
+              }
+            : {}),
+          ...(manual.notes !== undefined ? { notes: manual.notes } : {}),
+          ...(manual.received !== undefined ? { received: manual.received } : {}),
+        }),
+        { status: 201 },
+      );
+    }
     if (body?.depositBatch?.chequeIds?.length) {
       return NextResponse.json(
         await depositChequeBatch(claims, {

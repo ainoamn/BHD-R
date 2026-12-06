@@ -34,6 +34,7 @@ import {
   insertLeaseBillingSchedule,
 } from '@/lib/lease-billing-neon';
 import { assertStayBookingTransition } from '@bhd-r/domain';
+import { syncLeaseChequesFromTermsInTx } from '@/lib/accounting-ops-neon';
 import { delegateClaims, resolveApprovalPolicy } from '@/lib/approval-policy-neon';
 import {
   DEFAULT_CONTRACT_TEMPLATES,
@@ -1611,19 +1612,41 @@ export async function issueManualLeaseInTx(
     },
   });
 
-  if (outcome.leaseId && chequeRows.length) {
-    await tx.insert(cheques).values(
-      chequeRows.map((row) => ({
-        organizationId: orgId,
-        leaseId: outcome.leaseId,
-        ownerPartyId: tenant.id,
-        bankName: row.bank ?? '—',
-        chequeNumber: row.number,
-        amountMinor: BigInt(row.amountMinor),
-        currency: unit.currency,
-        dueOn: row.dueOn,
-      })),
-    );
+  if (outcome.leaseId) {
+    // Prefer explicit numbered PDCs from the form; always backfill placeholders for the rest.
+    if (chequeRows.length) {
+      await tx.insert(cheques).values(
+        chequeRows.map((row) => ({
+          organizationId: orgId,
+          leaseId: outcome.leaseId!,
+          ownerPartyId: tenant.id,
+          bankName: row.bank ?? '—',
+          chequeNumber: row.number,
+          amountMinor: BigInt(row.amountMinor),
+          currency: unit.currency,
+          dueOn: row.dueOn,
+          purpose:
+            terms.vatCheques.some((item) => item.chequeNumber === row.number)
+              ? 'vat'
+              : terms.depositItems.some(
+                    (item) => item.method === 'cheque' && item.reference === row.number,
+                  )
+                ? 'deposit'
+                : 'rent',
+          reviewStatus: 'pending' as const,
+          custodyLocation: 'vault',
+        })),
+      );
+    }
+    await syncLeaseChequesFromTermsInTx(tx, {
+      organizationId: orgId,
+      leaseId: outcome.leaseId,
+      tenantPartyId: tenant.id,
+      currency: unit.currency,
+      leaseTerms: terms,
+      defaultBank: terms.chequeBankName,
+      uniquifyTag: 'L',
+    });
   }
   return outcome;
 }
