@@ -493,7 +493,11 @@ function postponeNotes(prevDue: string, userNotes?: string): string {
  * Rows without a physical cheque number get a stable `SCH-…` placeholder so the
  * register matches tenant invoices.
  */
-function internalRefForCheque(purpose: ChequeSeedPurpose, dueOn: string, idHint: string): string {
+function internalRefForCheque(
+  purpose: ChequeSeedPurpose,
+  dueOn: string,
+  chequeNumber: string,
+): string {
   const year = dueOn.slice(0, 4) || '0000';
   const tag =
     purpose === 'vat'
@@ -507,7 +511,8 @@ function internalRefForCheque(purpose: ChequeSeedPurpose, dueOn: string, idHint:
             : purpose === 'manual'
               ? 'MAN'
               : 'CHQ';
-  return `${tag}-${year}-${idHint.replace(/-/g, '').slice(0, 6).toUpperCase()}`.slice(0, 40);
+  const num = chequeNumber.replace(/[^a-zA-Z0-9]/g, '').slice(-10).toUpperCase() || 'X';
+  return `${tag}-${year}-${num}`.slice(0, 40);
 }
 
 async function insertChequeSeedDrafts(
@@ -533,7 +538,8 @@ async function insertChequeSeedDrafts(
     reviewStatus: 'pending' as const,
     receivedOn: null,
     purpose: row.purpose,
-    internalRef: internalRefForCheque(row.purpose, row.dueOn, input.leaseId),
+    // Unique per org: include cheque number so bulk seed never collides.
+    internalRef: internalRefForCheque(row.purpose, row.dueOn, row.chequeNumber),
     custodyLocation: 'vault',
   }));
   await tx.insert(cheques).values(values).onConflictDoNothing();
@@ -772,7 +778,14 @@ export async function listAccountingCheques(
   const orgId = claims.organizationId!;
   const ownerPartyId = ownerPartyScope(claims);
   return withinViewerTenant(claims, async (tx) => {
-    await ensureChequesFromApprovedLeases(tx, orgId, ownerPartyId);
+    // Isolate seed failures so a unique/constraint error cannot abort the whole register GET.
+    await tx.execute(sql`SAVEPOINT cheque_cms_seed`);
+    try {
+      await ensureChequesFromApprovedLeases(tx, orgId, ownerPartyId);
+      await tx.execute(sql`RELEASE SAVEPOINT cheque_cms_seed`);
+    } catch {
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT cheque_cms_seed`);
+    }
 
     const leaseRows = await tx
       .select({
