@@ -14834,6 +14834,28 @@ button.ops-row-key {
   padding-top: 0.85rem;
   border-top: 1px solid color-mix(in srgb, var(--oman-deep, #0b3d2e) 12%, transparent);
 }
+.finance-official-slip__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+.finance-official-slip__head img {
+  flex: 0 0 auto;
+  object-fit: contain;
+  max-height: 48px;
+  width: auto;
+}
+.finance-official-slip__head strong {
+  display: block;
+  font-size: 1.05rem;
+  margin-bottom: 0.25rem;
+}
+.finance-official-slip__head p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
 button.ops-ref-link {
   appearance: none;
   background: none;

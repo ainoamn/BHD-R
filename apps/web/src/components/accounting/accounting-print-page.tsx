@@ -17,9 +17,16 @@ export function AccountingPrintPage({
   backHref: string;
 }) {
   const ar = locale === 'ar';
+  const backLabel = backHref.includes('/owner/accounting')
+    ? ar
+      ? 'العودة للمحاسبة'
+      : 'Back to accounting'
+    : ar
+      ? 'العودة للعمليات'
+      : 'Back to operations';
   const back = (
     <Link className="button button--quiet" href={backHref}>
-      {ar ? 'العودة للمحاسبة' : 'Back to accounting'}
+      {backLabel}
     </Link>
   );
   if (!doc) {
