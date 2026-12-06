@@ -361,6 +361,20 @@ export function postingChequeBounce(
   return lines;
 }
 
+/** Partial recovery after bounce: Dr 1100 bank / Cr 1200 AR. */
+export function postingChequePartialCollect(
+  map: AccountCodeMap,
+  amountMinor: string,
+  dims: PostingDimensions,
+  memo: string,
+): JournalLineInput[] {
+  if (!/^[1-9]\d*$/.test(amountMinor)) throw new Error('invalid_amount');
+  return [
+    line(requireCode(map, '1100'), 'debit', amountMinor, dims, memo),
+    line(requireCode(map, '1200'), 'credit', amountMinor, dims, memo),
+  ];
+}
+
 /** Redeposit after bounce: Dr 1150 / Cr 1200. */
 export function postingChequeRedeposit(
   map: AccountCodeMap,

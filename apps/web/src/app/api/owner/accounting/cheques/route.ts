@@ -58,7 +58,9 @@ export async function POST(request: Request) {
       bounceReason?: string;
       notes?: string;
       bankChargeMinor?: string;
+      collectAmountMinor?: string;
       holdUntil?: string;
+      nextFollowUpOn?: string;
       replacementChequeNumber?: string;
       replacementBankName?: string;
       replacementAmountMinor?: string;
@@ -109,7 +111,13 @@ export async function POST(request: Request) {
           ...(body.bankChargeMinor !== undefined
             ? { bankChargeMinor: body.bankChargeMinor }
             : {}),
+          ...(body.collectAmountMinor !== undefined
+            ? { collectAmountMinor: body.collectAmountMinor }
+            : {}),
           ...(body.holdUntil !== undefined ? { holdUntil: body.holdUntil } : {}),
+          ...(body.nextFollowUpOn !== undefined
+            ? { nextFollowUpOn: body.nextFollowUpOn }
+            : {}),
           ...(body.replacementChequeNumber !== undefined
             ? { replacementChequeNumber: body.replacementChequeNumber }
             : {}),

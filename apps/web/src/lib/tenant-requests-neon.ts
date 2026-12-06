@@ -34,6 +34,7 @@ import {
   leaseStatementsInTx,
   withinTenancyLink,
 } from '@/lib/tenancy-neon';
+import { applyChequeOperationInTx } from '@/lib/accounting-ops-neon';
 import {
   canRecordTenantPayments,
   insertChargeInvoice,
@@ -301,7 +302,10 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           ),
         )
         .limit(1);
-      if (!row || !['pending', 'accepted'].includes(row.reviewStatus)) {
+      if (
+        !row ||
+        !['pending', 'accepted', 'in_hand', 'on_hold', 'postponed'].includes(row.reviewStatus)
+      ) {
         fail('tenant_request_invalid');
       }
       cheque = { ...row, dueOn: String(row.dueOn) };
@@ -866,48 +870,38 @@ export async function decideTenantRequest(
     if (input.action === 'approve' && requestNeedsCheque(request.type) && request.chequeId) {
       const leaseId = request.leaseId;
       if (!leaseId) fail('tenant_request_invalid');
+      const [chequeRow] = await tx
+        .select({ id: cheques.id, leaseId: cheques.leaseId })
+        .from(cheques)
+        .where(
+          and(
+            eq(cheques.id, request.chequeId),
+            eq(cheques.organizationId, orgId),
+            eq(cheques.leaseId, leaseId),
+            inArray(cheques.reviewStatus, [
+              'pending',
+              'accepted',
+              'in_hand',
+              'on_hold',
+              'postponed',
+            ]),
+          ),
+        )
+        .limit(1);
+      if (!chequeRow) fail('tenant_request_closed');
       if (request.type === 'cheque_postpone') {
         const date = input.date ?? request.proposedDate;
         if (!date || !ISO_DATE.test(date)) fail('tenant_request_invalid');
-        const moved = await tx
-          .update(cheques)
-          .set({
-            dueOn: date,
-            reviewNotes: `أُجّل بطلب المستأجر ${row.reference}`,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(cheques.id, request.chequeId),
-              eq(cheques.organizationId, orgId),
-              eq(cheques.leaseId, leaseId),
-              inArray(cheques.reviewStatus, ['pending', 'accepted']),
-            ),
-          )
-          .returning({ id: cheques.id });
-        if (!moved.length) fail('tenant_request_closed');
+        await applyChequeOperationInTx(tx, claims, request.chequeId, 'postpone', {
+          dueOn: date,
+          notes: `أُجّل بطلب المستأجر ${row.reference}`,
+        });
         effect = `أُجّل الشيك رقم ${request.chequeNumber ?? ''} إلى ${date.split('-').reverse().join('/')}.`;
         data.approvedDate = date;
       } else {
-        const stopped = await tx
-          .update(cheques)
-          .set({
-            reviewStatus: 'cancelled',
-            reviewedByUserId: claims.sub,
-            reviewedAt: now,
-            reviewNotes: `أُوقف بطلب المستأجر ${row.reference}`,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(cheques.id, request.chequeId),
-              eq(cheques.organizationId, orgId),
-              eq(cheques.leaseId, leaseId),
-              inArray(cheques.reviewStatus, ['pending', 'accepted']),
-            ),
-          )
-          .returning({ id: cheques.id });
-        if (!stopped.length) fail('tenant_request_closed');
+        await applyChequeOperationInTx(tx, claims, request.chequeId, 'cancel', {
+          notes: `أُوقف بطلب المستأجر ${row.reference}`,
+        });
         effect = `أُوقف الشيك رقم ${request.chequeNumber ?? ''}، وتبقى قيمته مستحقة عليك بطريقة سداد أخرى.`;
       }
       status = 'completed';

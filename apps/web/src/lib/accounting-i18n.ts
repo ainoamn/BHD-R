@@ -335,6 +335,8 @@ const CHEQUE_OPERATION: Record<string, { ar: string; en: string }> = {
   hold: { ar: 'إيقاف مؤقت', en: 'Hold' },
   release_hold: { ar: 'رفع الإيقاف', en: 'Release hold' },
   replace: { ar: 'استبدال', en: 'Replace' },
+  partial_collect: { ar: 'تحصيل جزئي', en: 'Partial collect' },
+  follow_up: { ar: 'متابعة مرتجع', en: 'Bounce follow-up' },
 };
 
 export function accountingChequeOperationLabel(

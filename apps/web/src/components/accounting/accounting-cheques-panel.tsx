@@ -34,6 +34,7 @@ type ChequeRow = {
   chequeNumber: string;
   bankName: string;
   amountMinor: string;
+  collectedMinor?: string | null;
   paidMinor?: string;
   currency: string;
   dueOn: string;
@@ -92,7 +93,7 @@ type ActionDef = {
   operation: string;
   ar: string;
   en: string;
-  needs?: 'dueOn' | 'bounce' | 'hold' | 'replace';
+  needs?: 'dueOn' | 'bounce' | 'hold' | 'replace' | 'partial' | 'follow_up';
   primary?: boolean;
 };
 
@@ -100,6 +101,7 @@ type BounceReason = { code: string; labelAr: string; labelEn: string };
 type CmsAlert = {
   id: string;
   severity: 'urgent' | 'warn' | 'info';
+  code: string;
   labelAr: string;
   labelEn: string;
   count: number;
@@ -189,7 +191,9 @@ function actionsFor(status: string): ActionDef[] {
   }
   if (s === 'bounced') {
     return [
-      { operation: 'redeposit', ar: 'إعادة إيداع', en: 'Redeposit', primary: true },
+      { operation: 'partial_collect', ar: 'تحصيل جزئي', en: 'Partial collect', needs: 'partial', primary: true },
+      { operation: 'follow_up', ar: 'تسجيل متابعة', en: 'Log follow-up', needs: 'follow_up' },
+      { operation: 'redeposit', ar: 'إعادة إيداع', en: 'Redeposit' },
       { operation: 'replace', ar: 'استبدال', en: 'Replace', needs: 'replace' },
       { operation: 'undo', ar: 'تراجع عن آخر خطوة', en: 'Undo last step' },
     ];
@@ -237,6 +241,9 @@ export function AccountingChequesPanel({
   const [dialogReplaceBank, setDialogReplaceBank] = useState('');
   const [dialogReplaceDueOn, setDialogReplaceDueOn] = useState('');
   const [dialogReplaceAmount, setDialogReplaceAmount] = useState('');
+  const [dialogCollectAmount, setDialogCollectAmount] = useState('');
+  const [dialogBankCharge, setDialogBankCharge] = useState('');
+  const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -337,6 +344,9 @@ export function AccountingChequesPanel({
       notes?: string;
       holdUntil?: string;
       replacementChequeNumber?: string;
+      collectAmountMinor?: string;
+      bankChargeMinor?: string;
+      nextFollowUpOn?: string;
     },
   ) {
     const bounceLabel = bounceLabelOf(extra?.bounceReason);
@@ -361,6 +371,25 @@ export function AccountingChequesPanel({
       },
       ...(bounceLabel
         ? [{ label: ar ? 'سبب الارتجاع' : 'Bounce reason', value: bounceLabel }]
+        : []),
+      ...(extra?.collectAmountMinor
+        ? [
+            {
+              label: ar ? 'المبلغ المحصّل' : 'Collected amount',
+              value: formatMoney(extra.collectAmountMinor, row.currency || 'OMR', locale),
+            },
+          ]
+        : []),
+      ...(extra?.bankChargeMinor
+        ? [
+            {
+              label: ar ? 'رسوم البنك' : 'Bank fee',
+              value: formatMoney(extra.bankChargeMinor, row.currency || 'OMR', locale),
+            },
+          ]
+        : []),
+      ...(extra?.nextFollowUpOn
+        ? [{ label: ar ? 'متابعة في' : 'Follow up on', value: extra.nextFollowUpOn }]
         : []),
       ...(extra?.holdUntil
         ? [{ label: ar ? 'إيقاف حتى' : 'Hold until', value: extra.holdUntil }]
@@ -391,6 +420,9 @@ export function AccountingChequesPanel({
       replacementBankName?: string;
       replacementDueOn?: string;
       replacementAmountMinor?: string;
+      collectAmountMinor?: string;
+      bankChargeMinor?: string;
+      nextFollowUpOn?: string;
     },
   ) {
     if (!isUuid(row.id)) {
@@ -412,16 +444,16 @@ export function AccountingChequesPanel({
           ? ar
             ? 'سيُعكس آخر قيد مسجّل لهذا الشيك وتُعاد الحالة السابقة فقط.'
             : 'Only the last journal for this cheque will be reversed and the previous status restored.'
-          : action.operation === 'postpone'
+          : action.operation === 'postpone' || action.operation === 'follow_up'
             ? ar
-              ? 'يُحدَّث تاريخ الاستحقاق فقط؛ الشيك يبقى في اليد بدون قيد نقدي.'
-              : 'Only the due date changes; the cheque stays in hand with no cash journal.'
+              ? 'يُحدَّث السجل والمتابعة فقط؛ بدون قيد نقدي جديد إن لم يُحصّل مبلغ.'
+              : 'Only the register / follow-up is updated; no cash journal unless an amount is collected.'
             : ar
               ? 'ستُنشأ عملية في سجل الشيكات مع قيد يومية متوازن عبر الحسابات الوسيطة.'
               : 'A cheque-register operation will be logged with a balanced journal through control accounts.',
       tone: action.operation === 'bounce' || action.operation === 'cancel' || action.operation === 'undo'
         ? 'danger'
-        : action.operation === 'collect'
+        : action.operation === 'collect' || action.operation === 'partial_collect'
           ? 'success'
           : 'default',
       confirmLabel: ar ? 'تأكيد العملية' : 'Confirm operation',
@@ -451,6 +483,11 @@ export function AccountingChequesPanel({
           ...(extra?.replacementAmountMinor
             ? { replacementAmountMinor: extra.replacementAmountMinor }
             : {}),
+          ...(extra?.collectAmountMinor
+            ? { collectAmountMinor: extra.collectAmountMinor }
+            : {}),
+          ...(extra?.bankChargeMinor ? { bankChargeMinor: extra.bankChargeMinor } : {}),
+          ...(extra?.nextFollowUpOn ? { nextFollowUpOn: extra.nextFollowUpOn } : {}),
         }),
       });
       invalidateAccountingCache();
@@ -482,6 +519,8 @@ export function AccountingChequesPanel({
     }
     if (action.needs === 'bounce') {
       setDialogBounce('insufficient_funds');
+      setDialogBankCharge('');
+      setDialogFollowUpOn('');
       setDialogNotes('');
       setDialog({ row, action });
       return;
@@ -501,6 +540,21 @@ export function AccountingChequesPanel({
       setDialog({ row, action });
       return;
     }
+    if (action.needs === 'partial') {
+      const collected = BigInt(row.collectedMinor || '0');
+      const remaining = BigInt(row.amountMinor) - collected;
+      setDialogCollectAmount(remaining > 0n ? remaining.toString() : '');
+      setDialogFollowUpOn('');
+      setDialogNotes('');
+      setDialog({ row, action });
+      return;
+    }
+    if (action.needs === 'follow_up') {
+      setDialogFollowUpOn('');
+      setDialogNotes('');
+      setDialog({ row, action });
+      return;
+    }
     void runOperation(row, action);
   }
 
@@ -516,18 +570,18 @@ export function AccountingChequesPanel({
   async function depositSelectedBatch() {
     const ids = [...selectedIds];
     if (!ids.length) return;
-    const ok = await trust.confirm({
+    const ok = await trust.ask({
       title: ar ? 'إيداع دفعة شيكات' : 'Deposit cheque batch',
+      subtitle: ar ? 'راجع عدد الشيكات قبل ترحيل الإيداع' : 'Confirm the cheque count before posting',
       rows: [
         {
           label: ar ? 'عدد الشيكات' : 'Cheques',
           value: String(ids.length),
         },
       ],
-      detail: ar
+      impact: ar
         ? 'ستُنشأ عملية إيداع واحدة وتربط الشيكات المختارة بقيد إيداع لكل شيك.'
         : 'One deposit batch will be created and each selected cheque will be deposited.',
-      tone: 'default',
       confirmLabel: ar ? 'تأكيد الإيداع' : 'Confirm deposit',
     });
     if (!ok) return;
@@ -997,18 +1051,68 @@ export function AccountingChequesPanel({
               </label>
             ) : null}
             {dialog.action.needs === 'bounce' ? (
+              <>
+                <label>
+                  {ar ? 'سبب الارتجاع' : 'Bounce reason'}
+                  <select
+                    value={dialogBounce}
+                    onChange={(event) => setDialogBounce(event.target.value)}
+                  >
+                    {bounceReasons.map((reason) => (
+                      <option key={reason.code} value={reason.code}>
+                        {ar ? reason.labelAr : reason.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {ar ? 'رسوم البنك (بيسة، اختياري)' : 'Bank fee (minor, optional)'}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dialogBankCharge}
+                    onChange={(event) => setDialogBankCharge(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'موعد المتابعة (اختياري)' : 'Follow-up date (optional)'}
+                  <input
+                    type="date"
+                    value={dialogFollowUpOn}
+                    onChange={(event) => setDialogFollowUpOn(event.target.value)}
+                  />
+                </label>
+              </>
+            ) : null}
+            {dialog.action.needs === 'partial' ? (
+              <>
+                <label>
+                  {ar ? 'المبلغ المحصّل (بيسة)' : 'Collected amount (minor)'}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dialogCollectAmount}
+                    onChange={(event) => setDialogCollectAmount(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'موعد المتابعة التالية (اختياري)' : 'Next follow-up (optional)'}
+                  <input
+                    type="date"
+                    value={dialogFollowUpOn}
+                    onChange={(event) => setDialogFollowUpOn(event.target.value)}
+                  />
+                </label>
+              </>
+            ) : null}
+            {dialog.action.needs === 'follow_up' ? (
               <label>
-                {ar ? 'سبب الارتجاع' : 'Bounce reason'}
-                <select
-                  value={dialogBounce}
-                  onChange={(event) => setDialogBounce(event.target.value)}
-                >
-                  {bounceReasons.map((reason) => (
-                    <option key={reason.code} value={reason.code}>
-                      {ar ? reason.labelAr : reason.labelEn}
-                    </option>
-                  ))}
-                </select>
+                {ar ? 'موعد المتابعة التالية' : 'Next follow-up date'}
+                <input
+                  type="date"
+                  value={dialogFollowUpOn}
+                  onChange={(event) => setDialogFollowUpOn(event.target.value)}
+                />
               </label>
             ) : null}
             {dialog.action.needs === 'hold' ? (
@@ -1092,6 +1196,34 @@ export function AccountingChequesPanel({
                     setDialog(null);
                     void runOperation(dialog.row, dialog.action, {
                       bounceReason: dialogBounce,
+                      ...(dialogBankCharge.trim()
+                        ? { bankChargeMinor: dialogBankCharge.trim() }
+                        : {}),
+                      ...(dialogFollowUpOn
+                        ? { nextFollowUpOn: dialogFollowUpOn }
+                        : {}),
+                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                    });
+                    return;
+                  }
+                  if (dialog.action.needs === 'partial') {
+                    if (!/^[1-9]\d*$/.test(dialogCollectAmount.trim())) return;
+                    setDialog(null);
+                    void runOperation(dialog.row, dialog.action, {
+                      collectAmountMinor: dialogCollectAmount.trim(),
+                      ...(dialogFollowUpOn
+                        ? { nextFollowUpOn: dialogFollowUpOn }
+                        : {}),
+                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                    });
+                    return;
+                  }
+                  if (dialog.action.needs === 'follow_up') {
+                    setDialog(null);
+                    void runOperation(dialog.row, dialog.action, {
+                      ...(dialogFollowUpOn
+                        ? { nextFollowUpOn: dialogFollowUpOn }
+                        : {}),
                       ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
                     });
                     return;

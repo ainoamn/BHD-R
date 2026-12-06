@@ -2381,6 +2381,8 @@ export const chequeOperationType = pgEnum('cheque_operation_type', [
   'hold',
   'release_hold',
   'replace',
+  'partial_collect',
+  'follow_up',
 ]);
 
 export const cheques = pgTable(
@@ -2488,6 +2490,39 @@ export const chequeDepositBatchItems = pgTable(
   (table) => [
     uniqueIndex('cheque_deposit_batch_items_cheque_unique').on(table.chequeId),
     index('cheque_deposit_batch_items_batch_idx').on(table.batchId),
+  ],
+);
+
+/** Open follow-up file after a bounce: fees, partial collections, next contact date. */
+export const chequeReturnCases = pgTable(
+  'cheque_return_cases',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    chequeId: uuid('cheque_id')
+      .notNull()
+      .references(() => cheques.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 24 }).notNull().default('open'),
+    bounceReason: varchar('bounce_reason', { length: 80 }),
+    bankFeeMinor: bigint('bank_fee_minor', { mode: 'bigint' }).notNull().default(sql`0`),
+    penaltyMinor: bigint('penalty_minor', { mode: 'bigint' }).notNull().default(sql`0`),
+    collectedMinor: bigint('collected_minor', { mode: 'bigint' }).notNull().default(sql`0`),
+    currency: varchar('currency', { length: 3 }).notNull().default('OMR'),
+    nextFollowUpOn: date('next_follow_up_on'),
+    assigneeUserId: uuid('assignee_user_id').references(() => users.id),
+    lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
+    lastContactNote: text('last_contact_note'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    notes: text('notes'),
+  },
+  (table) => [
+    index('cheque_return_cases_org_status_idx').on(
+      table.organizationId,
+      table.status,
+      table.nextFollowUpOn,
+    ),
   ],
 );
 

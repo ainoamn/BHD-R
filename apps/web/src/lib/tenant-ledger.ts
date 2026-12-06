@@ -18,7 +18,8 @@ export type LedgerChequeStatus =
   | 'insufficient_funds'
   | 'partially_cleared'
   | 'in_hand'
-  | 'under_collection';
+  | 'under_collection'
+  | 'on_hold';
 
 export type LedgerCheque = {
   id: string;
@@ -229,12 +230,19 @@ function lineStatus(
     cheque?.reviewStatus === 'insufficient_funds'
   )
     return 'bounced';
-  if (cheque?.reviewStatus === 'cancelled' || cheque?.reviewStatus === 'rejected') return 'stopped';
+  if (
+    cheque?.reviewStatus === 'cancelled' ||
+    cheque?.reviewStatus === 'rejected' ||
+    cheque?.reviewStatus === 'on_hold'
+  ) {
+    return 'stopped';
+  }
   if (
     cheque?.reviewStatus === 'deposited' ||
     cheque?.reviewStatus === 'under_collection'
-  )
+  ) {
     return 'collecting';
+  }
   if (cheque?.reviewStatus === 'postponed') {
     return dueOn < today ? 'overdue' : dueOn <= plusDays(today, DUE_SOON_DAYS) ? 'due_soon' : 'upcoming';
   }

@@ -9,6 +9,7 @@ import {
   chequeDepositBatchItems,
   chequeDepositBatches,
   chequeOperations,
+  chequeReturnCases,
   cheques,
   contracts,
   invoices,
@@ -33,6 +34,7 @@ import {
   postingChequeCancelReceive,
   postingChequeCollect,
   postingChequeDeposit,
+  postingChequePartialCollect,
   postingChequeReceive,
   postingChequeRedeposit,
   postingIncomeReceived,
@@ -301,7 +303,9 @@ export type ChequeOperationName =
   | 'undo'
   | 'hold'
   | 'release_hold'
-  | 'replace';
+  | 'replace'
+  | 'partial_collect'
+  | 'follow_up';
 
 export type ChequeOperationSummary = {
   id: string;
@@ -320,6 +324,7 @@ export type AccountingChequeRow = {
   chequeNumber: string;
   bankName: string;
   amountMinor: string;
+  collectedMinor?: string | null;
   paidMinor: string;
   currency: string;
   dueOn: string;
@@ -415,6 +420,8 @@ const CHEQUE_OPERATIONS = [
   'hold',
   'release_hold',
   'replace',
+  'partial_collect',
+  'follow_up',
 ] as const;
 
 function isRegisterStatus(value: string): value is ChequeRegisterStatus {
@@ -748,6 +755,7 @@ export async function listAccountingCheques(
         row.id,
         {
           bounceReason: row.bounceReason,
+          collectedMinor: row.collectedMinor?.toString() ?? null,
           receivedOn: row.receivedOn ? String(row.receivedOn) : null,
           depositedOn: row.depositedOn ? String(row.depositedOn) : null,
           clearedOn: row.clearedOn ? String(row.clearedOn) : null,
@@ -861,6 +869,7 @@ export async function listAccountingCheques(
           chequeNumber: line.chequeNumber || '—',
           bankName: line.bankName || '—',
           amountMinor: line.amountMinor,
+          collectedMinor: meta?.collectedMinor ?? null,
           paidMinor: line.paidMinor,
           currency: lease.currency || 'OMR',
           dueOn: line.dueOn,
@@ -925,6 +934,7 @@ export async function listAccountingCheques(
         chequeNumber: row.chequeNumber,
         bankName: row.bankName,
         amountMinor: row.amountMinor.toString(),
+        collectedMinor: row.collectedMinor?.toString() ?? null,
         paidMinor: paidAmount.toString(),
         currency: row.currency,
         dueOn,
@@ -1248,7 +1258,9 @@ type ChequeOpOpts = {
   bounceReason?: string;
   notes?: string;
   bankChargeMinor?: string;
+  collectAmountMinor?: string;
   holdUntil?: string;
+  nextFollowUpOn?: string;
   replacementChequeNumber?: string;
   replacementBankName?: string;
   replacementAmountMinor?: string;
@@ -1256,15 +1268,92 @@ type ChequeOpOpts = {
 };
 
 /** Strict PDC register operation — one transition + optional journal + operations log. */
-export async function applyChequeOperation(
+async function openChequeReturnCase(
+  tx: GlTx,
+  input: {
+    organizationId: string;
+    chequeId: string;
+    bounceReason: string | null;
+    bankFeeMinor: bigint;
+    currency: string;
+    notes?: string | null;
+    nextFollowUpOn?: string | null;
+  },
+) {
+  const existing = await tx
+    .select({ id: chequeReturnCases.id })
+    .from(chequeReturnCases)
+    .where(
+      and(
+        eq(chequeReturnCases.organizationId, input.organizationId),
+        eq(chequeReturnCases.chequeId, input.chequeId),
+        eq(chequeReturnCases.status, 'open'),
+      ),
+    )
+    .limit(1);
+  if (existing[0]) {
+    await tx
+      .update(chequeReturnCases)
+      .set({
+        bounceReason: input.bounceReason,
+        bankFeeMinor: input.bankFeeMinor,
+        ...(input.nextFollowUpOn !== undefined
+          ? { nextFollowUpOn: input.nextFollowUpOn }
+          : {}),
+        ...(input.notes ? { notes: input.notes.slice(0, 2000) } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(chequeReturnCases.id, existing[0].id));
+    return existing[0].id;
+  }
+  const id = randomUUID();
+  await tx.insert(chequeReturnCases).values({
+    id,
+    organizationId: input.organizationId,
+    chequeId: input.chequeId,
+    status: 'open',
+    bounceReason: input.bounceReason,
+    bankFeeMinor: input.bankFeeMinor,
+    currency: input.currency,
+    nextFollowUpOn: input.nextFollowUpOn ?? null,
+    notes: input.notes?.slice(0, 2000) ?? null,
+  });
+  return id;
+}
+
+async function closeOpenChequeReturnCase(
+  tx: GlTx,
+  organizationId: string,
+  chequeId: string,
+  status: 'closed' | 'cancelled' = 'closed',
+) {
+  await tx
+    .update(chequeReturnCases)
+    .set({
+      status,
+      closedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(chequeReturnCases.organizationId, organizationId),
+        eq(chequeReturnCases.chequeId, chequeId),
+        eq(chequeReturnCases.status, 'open'),
+      ),
+    );
+}
+
+/** Apply a cheque CMS step inside an open tenant transaction (drawer approve, etc.). */
+export async function applyChequeOperationInTx(
+  tx: GlTx,
   claims: SessionClaims,
   id: string,
   operation: string,
   opts?: ChequeOpOpts,
 ): Promise<{ id: string; status: string; operationId: string; journalId?: string }> {
-  if (!canManageAccounting(claims)) fail('forbidden');
+  if (!claims.organizationId) fail('forbidden');
   if (!UUID.test(id) || !isChequeOperation(operation)) fail('invalid_input');
-  const orgId = claims.organizationId!;
+  const orgId = claims.organizationId;
   const occurredOn = (opts?.occurredOn ?? muscatToday()).trim();
   if (!ISO_DATE.test(occurredOn)) fail('invalid_input');
   const nextDue = opts?.dueOn?.trim();
@@ -1272,364 +1361,558 @@ export async function applyChequeOperation(
   const noteText = opts?.notes?.trim();
   const bounceReason = (opts?.bounceReason ?? '').trim().slice(0, 80);
   const bankCharge = opts?.bankChargeMinor?.trim();
+  const collectAmountRaw = opts?.collectAmountMinor?.trim();
+  const nextFollowUpOn = opts?.nextFollowUpOn?.trim();
+  if (nextFollowUpOn && !ISO_DATE.test(nextFollowUpOn)) fail('invalid_input');
 
-  return withinViewerTenant(claims, async (tx) => {
-    const row = await tx
-      .select({
-        id: cheques.id,
-        status: cheques.reviewStatus,
-        amountMinor: cheques.amountMinor,
-        currency: cheques.currency,
-        chequeNumber: cheques.chequeNumber,
-        dueOn: cheques.dueOn,
-        leaseId: cheques.leaseId,
-        receivedOn: cheques.receivedOn,
-        depositedOn: cheques.depositedOn,
-        clearedOn: cheques.clearedOn,
-        bounceReason: cheques.bounceReason,
-      })
-      .from(cheques)
-      .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)))
+  const row = await tx
+    .select({
+      id: cheques.id,
+      status: cheques.reviewStatus,
+      amountMinor: cheques.amountMinor,
+      collectedMinor: cheques.collectedMinor,
+      currency: cheques.currency,
+      chequeNumber: cheques.chequeNumber,
+      bankName: cheques.bankName,
+      dueOn: cheques.dueOn,
+      leaseId: cheques.leaseId,
+      receivedOn: cheques.receivedOn,
+      depositedOn: cheques.depositedOn,
+      clearedOn: cheques.clearedOn,
+      bounceReason: cheques.bounceReason,
+      ownerPartyId: cheques.ownerPartyId,
+    })
+    .from(cheques)
+    .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)))
+    .limit(1);
+  if (!row[0]) fail('not_found');
+  const current = normalizeChequeRegisterStatus(row[0].status);
+  const amount = row[0].amountMinor;
+  if (amount <= 0n) fail('invalid_input');
+  const alreadyCollected = row[0].collectedMinor ?? 0n;
+  const dimsBase = await leaseDims(tx, orgId, row[0].leaseId);
+  const dims: PostingDimensions = { currency: row[0].currency, ...dimsBase };
+  const map = await ensureAccountCodeMap(tx, orgId);
+  const memo = `شيك ${row[0].chequeNumber}`.slice(0, 500);
+
+  if (operation === 'undo') {
+    const last = await tx
+      .select()
+      .from(chequeOperations)
+      .where(
+        and(
+          eq(chequeOperations.organizationId, orgId),
+          eq(chequeOperations.chequeId, id),
+          isNull(chequeOperations.undoneAt),
+          ne(chequeOperations.operation, 'undo'),
+        ),
+      )
+      .orderBy(desc(chequeOperations.createdAt))
       .limit(1);
-    if (!row[0]) fail('not_found');
-    const current = normalizeChequeRegisterStatus(row[0].status);
-    const amount = row[0].amountMinor;
-    if (amount <= 0n) fail('invalid_input');
-    const dimsBase = await leaseDims(tx, orgId, row[0].leaseId);
-    const dims: PostingDimensions = { currency: row[0].currency, ...dimsBase };
-    const map = await ensureAccountCodeMap(tx, orgId);
-    const memo = `شيك ${row[0].chequeNumber}`.slice(0, 500);
-
-    if (operation === 'undo') {
-      const last = await tx
-        .select()
-        .from(chequeOperations)
-        .where(
-          and(
-            eq(chequeOperations.organizationId, orgId),
-            eq(chequeOperations.chequeId, id),
-            isNull(chequeOperations.undoneAt),
-            ne(chequeOperations.operation, 'undo'),
-          ),
-        )
-        .orderBy(desc(chequeOperations.createdAt))
-        .limit(1);
-      if (!last[0]) fail('invalid_input');
-      const target = last[0];
-      if (target.journalEntryId) {
-        await reverseJournalEntry(
-          tx,
-          orgId,
-          claims.sub,
-          target.journalEntryId,
-          `تراجع عملية شيك ${row[0].chequeNumber}`,
-        );
-      }
-      const restoreStatus = normalizeChequeRegisterStatus(
-        target.fromStatus ?? current,
+    if (!last[0]) fail('invalid_input');
+    const target = last[0];
+    if (target.journalEntryId) {
+      await reverseJournalEntry(
+        tx,
+        orgId,
+        claims.sub,
+        target.journalEntryId,
+        `تراجع عملية شيك ${row[0].chequeNumber}`,
       );
-      const patch: Record<string, unknown> = {
-        reviewStatus: restoreStatus,
-        reviewedByUserId: claims.sub,
-        reviewedAt: new Date(),
-        updatedAt: new Date(),
-      };
-      if (target.operation === 'deposit' || target.operation === 'redeposit') {
-        patch.depositedOn = null;
-      }
-      if (target.operation === 'collect') {
-        patch.clearedOn = null;
-        patch.collectedMinor = null;
-      }
-      if (target.operation === 'bounce') {
-        patch.bounceReason = null;
-      }
-      if (target.operation === 'postpone') {
-        const prev = parsePrevDueNote(target.notes);
-        if (prev) patch.dueOn = prev;
-      }
-      if (target.operation === 'hold') {
-        patch.holdUntil = null;
-      }
-      if (target.operation === 'receive') {
-        patch.receivedOn = null;
-      }
-      if (target.operation === 'cancel' || target.operation === 'replace') {
-        patch.reviewNotes = null;
-      }
-      await tx.update(cheques).set(patch).where(eq(cheques.id, id));
-      await tx
-        .update(chequeOperations)
-        .set({ undoneAt: new Date(), updatedAt: new Date() })
-        .where(eq(chequeOperations.id, target.id));
-      const undoRows = await tx
-        .insert(chequeOperations)
-        .values({
-          organizationId: orgId,
-          chequeId: id,
-          operation: 'undo',
-          fromStatus: current,
-          toStatus: restoreStatus,
-          occurredOn,
-          amountMinor: amount,
-          notes: noteText?.slice(0, 2000) ?? `undo:${target.operation}`,
-          actorUserId: claims.sub,
-        })
-        .returning({ id: chequeOperations.id });
-      return {
-        id,
-        status: restoreStatus,
-        operationId: undoRows[0]!.id,
-      };
     }
-
-    let toStatus: ChequeRegisterStatus = current;
-    let lines: JournalLineInput[] | null = null;
-    let description = '';
-    let opNotes = noteText?.slice(0, 2000) ?? null;
-    let opBounce: string | null = null;
-    const patch: Record<string, unknown> = {
+    const restoreStatus = normalizeChequeRegisterStatus(target.fromStatus ?? current);
+    const undoPatch: Record<string, unknown> = {
+      reviewStatus: restoreStatus,
       reviewedByUserId: claims.sub,
       reviewedAt: new Date(),
       updatedAt: new Date(),
     };
+    if (target.operation === 'deposit' || target.operation === 'redeposit') {
+      undoPatch.depositedOn = null;
+    }
+    if (target.operation === 'collect') {
+      undoPatch.clearedOn = null;
+      undoPatch.collectedMinor = null;
+    }
+    if (target.operation === 'partial_collect') {
+      const undone = target.amountMinor ?? 0n;
+      const nextCollected = alreadyCollected > undone ? alreadyCollected - undone : 0n;
+      undoPatch.collectedMinor = nextCollected > 0n ? nextCollected : null;
+      undoPatch.clearedOn = null;
+      const openCase = await tx
+        .select({
+          id: chequeReturnCases.id,
+          collectedMinor: chequeReturnCases.collectedMinor,
+        })
+        .from(chequeReturnCases)
+        .where(
+          and(
+            eq(chequeReturnCases.organizationId, orgId),
+            eq(chequeReturnCases.chequeId, id),
+            eq(chequeReturnCases.status, 'open'),
+          ),
+        )
+        .limit(1);
+      if (openCase[0]) {
+        const caseCollected =
+          openCase[0].collectedMinor > undone ? openCase[0].collectedMinor - undone : 0n;
+        await tx
+          .update(chequeReturnCases)
+          .set({ collectedMinor: caseCollected, updatedAt: new Date() })
+          .where(eq(chequeReturnCases.id, openCase[0].id));
+      }
+    }
+    if (target.operation === 'bounce') {
+      undoPatch.bounceReason = null;
+      await closeOpenChequeReturnCase(tx, orgId, id, 'cancelled');
+    }
+    if (target.operation === 'postpone') {
+      const prev = parsePrevDueNote(target.notes);
+      if (prev) undoPatch.dueOn = prev;
+    }
+    if (target.operation === 'hold') {
+      undoPatch.holdUntil = null;
+    }
+    if (target.operation === 'receive') {
+      undoPatch.receivedOn = null;
+    }
+    if (target.operation === 'cancel' || target.operation === 'replace') {
+      undoPatch.reviewNotes = null;
+    }
+    await tx.update(cheques).set(undoPatch).where(eq(cheques.id, id));
+    await tx
+      .update(chequeOperations)
+      .set({ undoneAt: new Date(), updatedAt: new Date() })
+      .where(eq(chequeOperations.id, target.id));
+    const undoRows = await tx
+      .insert(chequeOperations)
+      .values({
+        organizationId: orgId,
+        chequeId: id,
+        operation: 'undo',
+        fromStatus: current,
+        toStatus: restoreStatus,
+        occurredOn,
+        amountMinor: amount,
+        notes: noteText?.slice(0, 2000) ?? `undo:${target.operation}`,
+        actorUserId: claims.sub,
+      })
+      .returning({ id: chequeOperations.id });
+    return {
+      id,
+      status: restoreStatus,
+      operationId: undoRows[0]!.id,
+    };
+  }
 
-    if (operation === 'receive') {
-      // `pending` = schedule synced, awaiting accountant receipt confirmation.
-      if (current !== 'in_hand' && current !== 'pending') fail('invalid_transition');
-      toStatus = 'in_hand';
-      lines = postingChequeReceive(
+  let toStatus: ChequeRegisterStatus = current;
+  let lines: JournalLineInput[] | null = null;
+  let description = '';
+  let opNotes = noteText?.slice(0, 2000) ?? null;
+  let opBounce: string | null = null;
+  let opAmount = amount;
+  let shouldOpenReturnCase = false;
+  let closeReturnCase: 'closed' | 'cancelled' | null = null;
+  let returnCaseCollect: bigint | null = null;
+  let returnCaseFollowUp = false;
+  const bankFeeMinor =
+    bankCharge && /^[1-9]\d*$/.test(bankCharge) ? BigInt(bankCharge) : 0n;
+  const patch: Record<string, unknown> = {
+    reviewedByUserId: claims.sub,
+    reviewedAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  if (operation === 'receive') {
+    if (current !== 'in_hand' && current !== 'pending') fail('invalid_transition');
+    toStatus = 'in_hand';
+    lines = postingChequeReceive(
+      map,
+      amount.toString(),
+      dims,
+      memo,
+      receiveCreditCode(row[0].chequeNumber),
+    );
+    description = `استلام شيك ${row[0].chequeNumber}`;
+    patch.receivedOn = occurredOn;
+    patch.reviewStatus = 'in_hand';
+  } else if (operation === 'deposit') {
+    if (current !== 'in_hand') fail('invalid_transition');
+    const priorReceive = await tx
+      .select({ id: chequeOperations.id, journalEntryId: chequeOperations.journalEntryId })
+      .from(chequeOperations)
+      .where(
+        and(
+          eq(chequeOperations.chequeId, id),
+          eq(chequeOperations.operation, 'receive'),
+          isNull(chequeOperations.undoneAt),
+        ),
+      )
+      .limit(1);
+    if (!priorReceive[0]?.journalEntryId) {
+      const receiveOpId = randomUUID();
+      const receivePosted = await postSourceDocumentInTx(tx, {
+        organizationId: orgId,
+        actorUserId: claims.sub,
+        occurredOn,
+        description: `استلام شيك ${row[0].chequeNumber}`.slice(0, 500),
+        sourceType: 'cheque_op',
+        sourceId: receiveOpId,
+        lines: postingChequeReceive(
+          map,
+          amount.toString(),
+          dims,
+          memo,
+          receiveCreditCode(row[0].chequeNumber),
+        ),
+      });
+      await tx.insert(chequeOperations).values({
+        id: receiveOpId,
+        organizationId: orgId,
+        chequeId: id,
+        operation: 'receive',
+        fromStatus: current,
+        toStatus: 'in_hand',
+        occurredOn,
+        amountMinor: amount,
+        notes: 'auto_receive_before_deposit',
+        journalEntryId: receivePosted.id,
+        actorUserId: claims.sub,
+      });
+      if (!row[0].receivedOn) patch.receivedOn = occurredOn;
+    }
+    toStatus = 'under_collection';
+    lines = postingChequeDeposit(map, amount.toString(), dims, memo);
+    description = `إيداع شيك ${row[0].chequeNumber}`;
+    patch.reviewStatus = 'under_collection';
+    patch.depositedOn = occurredOn;
+  } else if (operation === 'collect') {
+    if (current !== 'under_collection') fail('invalid_transition');
+    toStatus = 'cleared';
+    lines = postingChequeCollect(map, amount.toString(), dims, memo);
+    description = `تحصيل شيك ${row[0].chequeNumber}`;
+    patch.reviewStatus = 'cleared';
+    patch.clearedOn = occurredOn;
+    patch.collectedMinor = amount;
+  } else if (operation === 'bounce') {
+    if (current !== 'under_collection') fail('invalid_transition');
+    toStatus = 'bounced';
+    const reason = bounceReason || 'insufficient_funds';
+    opBounce = reason;
+    lines = postingChequeBounce(map, amount.toString(), dims, memo, bankCharge);
+    description = `ارتجاع شيك ${row[0].chequeNumber}`;
+    patch.reviewStatus = 'bounced';
+    patch.bounceReason = reason;
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? reason;
+    shouldOpenReturnCase = true;
+  } else if (operation === 'redeposit') {
+    if (current !== 'bounced') fail('invalid_transition');
+    toStatus = 'under_collection';
+    lines = postingChequeRedeposit(map, amount.toString(), dims, memo);
+    description = `إعادة إيداع شيك ${row[0].chequeNumber}`;
+    patch.reviewStatus = 'under_collection';
+    patch.depositedOn = occurredOn;
+    patch.bounceReason = null;
+    closeReturnCase = 'closed';
+  } else if (operation === 'cancel') {
+    if (current !== 'in_hand' && current !== 'on_hold' && current !== 'pending') {
+      fail('invalid_transition');
+    }
+    toStatus = 'cancelled';
+    patch.holdUntil = null;
+    const priorReceive = await tx
+      .select({ journalEntryId: chequeOperations.journalEntryId })
+      .from(chequeOperations)
+      .where(
+        and(
+          eq(chequeOperations.chequeId, id),
+          eq(chequeOperations.operation, 'receive'),
+          isNull(chequeOperations.undoneAt),
+        ),
+      )
+      .limit(1);
+    if (priorReceive[0]?.journalEntryId) {
+      lines = postingChequeCancelReceive(
         map,
         amount.toString(),
         dims,
         memo,
         receiveCreditCode(row[0].chequeNumber),
       );
-      description = `استلام شيك ${row[0].chequeNumber}`;
-      patch.receivedOn = occurredOn;
-      patch.reviewStatus = 'in_hand';
-    } else if (operation === 'deposit') {
-      if (current !== 'in_hand') fail('invalid_transition');
-      // Ensure intermediate 1140 balance exists before moving to under collection.
-      const priorReceive = await tx
-        .select({ id: chequeOperations.id, journalEntryId: chequeOperations.journalEntryId })
-        .from(chequeOperations)
-        .where(
-          and(
-            eq(chequeOperations.chequeId, id),
-            eq(chequeOperations.operation, 'receive'),
-            isNull(chequeOperations.undoneAt),
-          ),
-        )
-        .limit(1);
-      if (!priorReceive[0]?.journalEntryId) {
-        const receiveOpId = randomUUID();
-        const receivePosted = await postSourceDocumentInTx(tx, {
-          organizationId: orgId,
-          actorUserId: claims.sub,
-          occurredOn,
-          description: `استلام شيك ${row[0].chequeNumber}`.slice(0, 500),
-          sourceType: 'cheque_op',
-          sourceId: receiveOpId,
-          lines: postingChequeReceive(
-            map,
-            amount.toString(),
-            dims,
-            memo,
-            receiveCreditCode(row[0].chequeNumber),
-          ),
-        });
-        await tx.insert(chequeOperations).values({
-          id: receiveOpId,
-          organizationId: orgId,
-          chequeId: id,
-          operation: 'receive',
-          fromStatus: current,
-          toStatus: 'in_hand',
-          occurredOn,
-          amountMinor: amount,
-          notes: 'auto_receive_before_deposit',
-          journalEntryId: receivePosted.id,
-          actorUserId: claims.sub,
-        });
-        if (!row[0].receivedOn) patch.receivedOn = occurredOn;
-      }
-      toStatus = 'under_collection';
-      lines = postingChequeDeposit(map, amount.toString(), dims, memo);
-      description = `إيداع شيك ${row[0].chequeNumber}`;
-      patch.reviewStatus = 'under_collection';
-      patch.depositedOn = occurredOn;
-    } else if (operation === 'collect') {
-      if (current !== 'under_collection') fail('invalid_transition');
+    }
+    description = `إلغاء شيك ${row[0].chequeNumber}`;
+    patch.reviewStatus = 'cancelled';
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? 'cancelled';
+  } else if (operation === 'postpone') {
+    if (current !== 'in_hand' && current !== 'on_hold' && current !== 'pending') {
+      fail('invalid_transition');
+    }
+    if (!nextDue) fail('invalid_input');
+    toStatus =
+      current === 'on_hold' ? 'on_hold' : current === 'pending' ? 'pending' : 'in_hand';
+    opNotes = postponeNotes(String(row[0].dueOn), noteText);
+    patch.dueOn = nextDue;
+    patch.reviewStatus = toStatus;
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? 'تأجيل بطلب من صاحب الشيك';
+    description = `تأجيل شيك ${row[0].chequeNumber}`;
+  } else if (operation === 'hold') {
+    if (current !== 'in_hand') fail('invalid_transition');
+    const holdUntil = (opts?.holdUntil ?? nextDue ?? '').trim();
+    if (holdUntil && !ISO_DATE.test(holdUntil)) fail('invalid_input');
+    toStatus = 'on_hold';
+    patch.reviewStatus = 'on_hold';
+    patch.holdUntil = holdUntil || null;
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? 'إيقاف مؤقت بطلب صاحب الشيك';
+    description = `إيقاف مؤقت لشيك ${row[0].chequeNumber}`;
+  } else if (operation === 'release_hold') {
+    if (current !== 'on_hold') fail('invalid_transition');
+    toStatus = 'in_hand';
+    patch.reviewStatus = 'in_hand';
+    patch.holdUntil = null;
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? 'رفع الإيقاف المؤقت';
+    description = `رفع إيقاف شيك ${row[0].chequeNumber}`;
+  } else if (operation === 'replace') {
+    if (current !== 'in_hand' && current !== 'bounced' && current !== 'on_hold') {
+      fail('invalid_transition');
+    }
+    const newNumber = (opts?.replacementChequeNumber ?? '').trim().slice(0, 80);
+    const newBank = (opts?.replacementBankName ?? row[0].bankName).trim().slice(0, 160);
+    const newDue = (opts?.replacementDueOn ?? nextDue ?? String(row[0].dueOn)).trim();
+    if (!newNumber || !ISO_DATE.test(newDue)) fail('invalid_input');
+    const newAmountRaw = (opts?.replacementAmountMinor ?? amount.toString()).trim();
+    if (!/^\d+$/.test(newAmountRaw) || BigInt(newAmountRaw) <= 0n) fail('invalid_input');
+    const newAmount = BigInt(newAmountRaw);
+    const replacementId = randomUUID();
+    const year = newDue.slice(0, 4);
+    const internalRef = `CHQ-${year}-${replacementId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    await tx.insert(cheques).values({
+      id: replacementId,
+      organizationId: orgId,
+      leaseId: row[0].leaseId,
+      ownerPartyId: row[0].ownerPartyId,
+      bankName: newBank || row[0].bankName,
+      chequeNumber: newNumber,
+      amountMinor: newAmount,
+      currency: row[0].currency,
+      dueOn: newDue,
+      reviewStatus: 'in_hand',
+      receivedOn: occurredOn,
+      replacesChequeId: id,
+      internalRef,
+      purpose: noteText?.slice(0, 80) ?? 'replacement',
+      custodyLocation: 'vault',
+    });
+    toStatus = 'cancelled';
+    patch.reviewStatus = 'cancelled';
+    patch.replacedByChequeId = replacementId;
+    patch.holdUntil = null;
+    patch.reviewNotes = `مستبدل بـ ${newNumber}${noteText ? ` — ${noteText}` : ''}`.slice(0, 2000);
+    opNotes = `replacement_id=${replacementId}\nreplacement_number=${newNumber}${noteText ? `\n${noteText}` : ''}`.slice(
+      0,
+      2000,
+    );
+    description = `استبدال شيك ${row[0].chequeNumber} بـ ${newNumber}`;
+    lines = null;
+    if (current === 'bounced') closeReturnCase = 'closed';
+  } else if (operation === 'partial_collect') {
+    if (current !== 'bounced') fail('invalid_transition');
+    if (!collectAmountRaw || !/^[1-9]\d*$/.test(collectAmountRaw)) fail('invalid_input');
+    const collectAmount = BigInt(collectAmountRaw);
+    const remaining = amount - alreadyCollected;
+    if (collectAmount <= 0n || collectAmount > remaining) fail('invalid_input');
+    const nextCollected = alreadyCollected + collectAmount;
+    opAmount = collectAmount;
+    lines = postingChequePartialCollect(map, collectAmount.toString(), dims, memo);
+    description = `تحصيل جزئي لشيك ${row[0].chequeNumber}`;
+    patch.collectedMinor = nextCollected;
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? `partial:${collectAmountRaw}`;
+    returnCaseCollect = collectAmount;
+    if (nextCollected >= amount) {
       toStatus = 'cleared';
-      lines = postingChequeCollect(map, amount.toString(), dims, memo);
-      description = `تحصيل شيك ${row[0].chequeNumber}`;
       patch.reviewStatus = 'cleared';
       patch.clearedOn = occurredOn;
-      patch.collectedMinor = amount;
-    } else if (operation === 'bounce') {
-      if (current !== 'under_collection') fail('invalid_transition');
-      toStatus = 'bounced';
-      const reason = bounceReason || 'insufficient_funds';
-      opBounce = reason;
-      lines = postingChequeBounce(map, amount.toString(), dims, memo, bankCharge);
-      description = `ارتجاع شيك ${row[0].chequeNumber}`;
-      patch.reviewStatus = 'bounced';
-      patch.bounceReason = reason;
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? reason;
-    } else if (operation === 'redeposit') {
-      if (current !== 'bounced') fail('invalid_transition');
-      toStatus = 'under_collection';
-      lines = postingChequeRedeposit(map, amount.toString(), dims, memo);
-      description = `إعادة إيداع شيك ${row[0].chequeNumber}`;
-      patch.reviewStatus = 'under_collection';
-      patch.depositedOn = occurredOn;
-      patch.bounceReason = null;
-    } else if (operation === 'cancel') {
-      if (current !== 'in_hand' && current !== 'on_hold') fail('invalid_transition');
-      toStatus = 'cancelled';
-      patch.holdUntil = null;
-      const priorReceive = await tx
-        .select({ journalEntryId: chequeOperations.journalEntryId })
-        .from(chequeOperations)
-        .where(
-          and(
-            eq(chequeOperations.chequeId, id),
-            eq(chequeOperations.operation, 'receive'),
-            isNull(chequeOperations.undoneAt),
-          ),
-        )
-        .limit(1);
-      if (priorReceive[0]?.journalEntryId) {
-        lines = postingChequeCancelReceive(
-          map,
-          amount.toString(),
-          dims,
-          memo,
-          receiveCreditCode(row[0].chequeNumber),
-        );
-      }
-      description = `إلغاء شيك ${row[0].chequeNumber}`;
-      patch.reviewStatus = 'cancelled';
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'cancelled';
-    } else if (operation === 'postpone') {
-      if (current !== 'in_hand' && current !== 'on_hold') fail('invalid_transition');
-      if (!nextDue) fail('invalid_input');
-      toStatus = current === 'on_hold' ? 'on_hold' : 'in_hand';
-      opNotes = postponeNotes(String(row[0].dueOn), noteText);
-      patch.dueOn = nextDue;
-      patch.reviewStatus = toStatus;
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'تأجيل بطلب من صاحب الشيك';
-      description = `تأجيل شيك ${row[0].chequeNumber}`;
-    } else if (operation === 'hold') {
-      if (current !== 'in_hand') fail('invalid_transition');
-      const holdUntil = (opts?.holdUntil ?? nextDue ?? '').trim();
-      if (holdUntil && !ISO_DATE.test(holdUntil)) fail('invalid_input');
-      toStatus = 'on_hold';
-      patch.reviewStatus = 'on_hold';
-      patch.holdUntil = holdUntil || null;
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'إيقاف مؤقت بطلب صاحب الشيك';
-      description = `إيقاف مؤقت لشيك ${row[0].chequeNumber}`;
-    } else if (operation === 'release_hold') {
-      if (current !== 'on_hold') fail('invalid_transition');
-      toStatus = 'in_hand';
-      patch.reviewStatus = 'in_hand';
-      patch.holdUntil = null;
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'رفع الإيقاف المؤقت';
-      description = `رفع إيقاف شيك ${row[0].chequeNumber}`;
-    } else if (operation === 'replace') {
-      if (current !== 'in_hand' && current !== 'bounced' && current !== 'on_hold') {
-        fail('invalid_transition');
-      }
-      const newNumber = (opts?.replacementChequeNumber ?? '').trim().slice(0, 80);
-      const newBank = (opts?.replacementBankName ?? row[0].bankName).trim().slice(0, 160);
-      const newDue = (opts?.replacementDueOn ?? nextDue ?? String(row[0].dueOn)).trim();
-      if (!newNumber || !ISO_DATE.test(newDue)) fail('invalid_input');
-      const newAmountRaw = (opts?.replacementAmountMinor ?? amount.toString()).trim();
-      if (!/^\d+$/.test(newAmountRaw) || BigInt(newAmountRaw) <= 0n) fail('invalid_input');
-      const newAmount = BigInt(newAmountRaw);
-      const [owner] = await tx
-        .select({ ownerPartyId: cheques.ownerPartyId, currency: cheques.currency, leaseId: cheques.leaseId })
-        .from(cheques)
-        .where(eq(cheques.id, id))
-        .limit(1);
-      if (!owner) fail('not_found');
-      const replacementId = randomUUID();
-      const year = newDue.slice(0, 4);
-      const internalRef = `CHQ-${year}-${replacementId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
-      await tx.insert(cheques).values({
-        id: replacementId,
-        organizationId: orgId,
-        leaseId: owner.leaseId,
-        ownerPartyId: owner.ownerPartyId,
-        bankName: newBank || row[0].bankName,
-        chequeNumber: newNumber,
-        amountMinor: newAmount,
-        currency: owner.currency,
-        dueOn: newDue,
-        reviewStatus: 'in_hand',
-        receivedOn: occurredOn,
-        replacesChequeId: id,
-        internalRef,
-        purpose: noteText?.slice(0, 80) ?? 'replacement',
-        custodyLocation: 'vault',
-      });
-      toStatus = 'cancelled';
-      patch.reviewStatus = 'cancelled';
-      patch.replacedByChequeId = replacementId;
-      patch.holdUntil = null;
-      patch.reviewNotes = `مستبدل بـ ${newNumber}${noteText ? ` — ${noteText}` : ''}`.slice(0, 2000);
-      opNotes = `replacement_id=${replacementId}\nreplacement_number=${newNumber}${noteText ? `\n${noteText}` : ''}`.slice(
-        0,
-        2000,
-      );
-      description = `استبدال شيك ${row[0].chequeNumber} بـ ${newNumber}`;
-      // Replacement closes the old instrument without a bank journal unless it was under collection.
-      if (current === 'bounced' || current === 'in_hand' || current === 'on_hold') {
-        lines = null;
-      }
+      closeReturnCase = 'closed';
     } else {
-      fail('invalid_input');
+      toStatus = 'bounced';
+      patch.reviewStatus = 'bounced';
     }
+  } else if (operation === 'follow_up') {
+    if (current !== 'bounced') fail('invalid_transition');
+    toStatus = 'bounced';
+    patch.reviewStatus = 'bounced';
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? 'متابعة مرتجع';
+    description = `متابعة مرتجع شيك ${row[0].chequeNumber}`;
+    returnCaseFollowUp = true;
+    lines = null;
+  } else {
+    fail('invalid_input');
+  }
 
-    const operationId = randomUUID();
-    let journalId: string | undefined;
-    if (lines) {
-      const posted = await postSourceDocumentInTx(tx, {
-        organizationId: orgId,
-        actorUserId: claims.sub,
-        occurredOn,
-        description: description.slice(0, 500),
-        sourceType: 'cheque_op',
-        sourceId: operationId,
-        lines,
-      });
-      journalId = posted.id;
-    }
+  const operationId = randomUUID();
+  let journalId: string | undefined;
+  if (lines) {
+    const posted = await postSourceDocumentInTx(tx, {
+      organizationId: orgId,
+      actorUserId: claims.sub,
+      occurredOn,
+      description: description.slice(0, 500),
+      sourceType: 'cheque_op',
+      sourceId: operationId,
+      lines,
+    });
+    journalId = posted.id;
+  }
 
-    await tx.update(cheques).set(patch).where(eq(cheques.id, id));
-    await tx.insert(chequeOperations).values({
-      id: operationId,
+  await tx.update(cheques).set(patch).where(eq(cheques.id, id));
+  await tx.insert(chequeOperations).values({
+    id: operationId,
+    organizationId: orgId,
+    chequeId: id,
+    operation,
+    fromStatus: current,
+    toStatus,
+    occurredOn,
+    amountMinor: opAmount,
+    notes: opNotes,
+    bounceReason: opBounce,
+    journalEntryId: journalId ?? null,
+    actorUserId: claims.sub,
+  });
+
+  if (shouldOpenReturnCase) {
+    await openChequeReturnCase(tx, {
       organizationId: orgId,
       chequeId: id,
-      operation,
-      fromStatus: current,
-      toStatus,
-      occurredOn,
-      amountMinor: amount,
-      notes: opNotes,
       bounceReason: opBounce,
-      journalEntryId: journalId ?? null,
-      actorUserId: claims.sub,
+      bankFeeMinor,
+      currency: row[0].currency,
+      notes: noteText ?? null,
+      nextFollowUpOn: nextFollowUpOn ?? null,
     });
+  }
+  if (returnCaseCollect != null) {
+    const openCase = await tx
+      .select({
+        id: chequeReturnCases.id,
+        collectedMinor: chequeReturnCases.collectedMinor,
+      })
+      .from(chequeReturnCases)
+      .where(
+        and(
+          eq(chequeReturnCases.organizationId, orgId),
+          eq(chequeReturnCases.chequeId, id),
+          eq(chequeReturnCases.status, 'open'),
+        ),
+      )
+      .limit(1);
+    if (openCase[0]) {
+      await tx
+        .update(chequeReturnCases)
+        .set({
+          collectedMinor: openCase[0].collectedMinor + returnCaseCollect,
+          lastContactAt: new Date(),
+          lastContactNote: noteText?.slice(0, 2000) ?? null,
+          ...(nextFollowUpOn ? { nextFollowUpOn } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(chequeReturnCases.id, openCase[0].id));
+    } else {
+      await openChequeReturnCase(tx, {
+        organizationId: orgId,
+        chequeId: id,
+        bounceReason: row[0].bounceReason,
+        bankFeeMinor: 0n,
+        currency: row[0].currency,
+        notes: noteText ?? null,
+        nextFollowUpOn: nextFollowUpOn ?? null,
+      });
+      await tx
+        .update(chequeReturnCases)
+        .set({
+          collectedMinor: returnCaseCollect,
+          lastContactAt: new Date(),
+          lastContactNote: noteText?.slice(0, 2000) ?? null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(chequeReturnCases.organizationId, orgId),
+            eq(chequeReturnCases.chequeId, id),
+            eq(chequeReturnCases.status, 'open'),
+          ),
+        );
+    }
+  }
+  if (returnCaseFollowUp) {
+    const openCase = await tx
+      .select({ id: chequeReturnCases.id })
+      .from(chequeReturnCases)
+      .where(
+        and(
+          eq(chequeReturnCases.organizationId, orgId),
+          eq(chequeReturnCases.chequeId, id),
+          eq(chequeReturnCases.status, 'open'),
+        ),
+      )
+      .limit(1);
+    if (openCase[0]) {
+      await tx
+        .update(chequeReturnCases)
+        .set({
+          lastContactAt: new Date(),
+          lastContactNote: noteText?.slice(0, 2000) ?? null,
+          ...(nextFollowUpOn ? { nextFollowUpOn } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(chequeReturnCases.id, openCase[0].id));
+    } else {
+      await openChequeReturnCase(tx, {
+        organizationId: orgId,
+        chequeId: id,
+        bounceReason: row[0].bounceReason,
+        bankFeeMinor: 0n,
+        currency: row[0].currency,
+        notes: noteText ?? null,
+        nextFollowUpOn: nextFollowUpOn ?? null,
+      });
+      await tx
+        .update(chequeReturnCases)
+        .set({
+          lastContactAt: new Date(),
+          lastContactNote: noteText?.slice(0, 2000) ?? null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(chequeReturnCases.organizationId, orgId),
+            eq(chequeReturnCases.chequeId, id),
+            eq(chequeReturnCases.status, 'open'),
+          ),
+        );
+    }
+  }
+  if (closeReturnCase) {
+    await closeOpenChequeReturnCase(tx, orgId, id, closeReturnCase);
+  }
 
-    return {
-      id,
-      status: toStatus,
-      operationId,
-      ...(journalId ? { journalId } : {}),
-    };
-  });
+  return {
+    id,
+    status: toStatus,
+    operationId,
+    ...(journalId ? { journalId } : {}),
+  };
+}
+
+export async function applyChequeOperation(
+  claims: SessionClaims,
+  id: string,
+  operation: string,
+  opts?: ChequeOpOpts,
+): Promise<{ id: string; status: string; operationId: string; journalId?: string }> {
+  if (!canManageAccounting(claims)) fail('forbidden');
+  return withinViewerTenant(claims, (tx) =>
+    applyChequeOperationInTx(tx, claims, id, operation, opts),
+  );
 }
 
 /** Accountant confirms clearance — deposit must already be under collection. */
