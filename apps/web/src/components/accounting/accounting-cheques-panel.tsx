@@ -85,14 +85,25 @@ type Filter =
   | 'under_collection'
   | 'cleared'
   | 'bounced'
-  | 'cancelled';
+  | 'cancelled'
+  | 'on_hold';
 
 type ActionDef = {
   operation: string;
   ar: string;
   en: string;
-  needs?: 'dueOn' | 'bounce';
+  needs?: 'dueOn' | 'bounce' | 'hold' | 'replace';
   primary?: boolean;
+};
+
+type BounceReason = { code: string; labelAr: string; labelEn: string };
+type CmsAlert = {
+  id: string;
+  severity: 'urgent' | 'warn' | 'info';
+  labelAr: string;
+  labelEn: string;
+  count: number;
+  amountMinor: string;
 };
 
 const PIPELINE = [
@@ -101,12 +112,17 @@ const PIPELINE = [
   { id: 'cleared', ar: 'محصّل', en: 'Cleared' },
 ] as const;
 
-const BOUNCE_REASONS: Array<{ id: string; ar: string; en: string }> = [
-  { id: 'insufficient_funds', ar: 'لا يوجد رصيد', en: 'Insufficient funds' },
-  { id: 'signature', ar: 'توقيع غير مطابق', en: 'Signature mismatch' },
-  { id: 'account_closed', ar: 'حساب مغلق', en: 'Account closed' },
-  { id: 'stale', ar: 'شيك منتهي', en: 'Stale / expired' },
-  { id: 'other', ar: 'سبب آخر', en: 'Other' },
+const DEFAULT_BOUNCE_REASONS: BounceReason[] = [
+  { code: 'insufficient_funds', labelAr: 'عدم كفاية الرصيد', labelEn: 'Insufficient funds' },
+  { code: 'account_closed', labelAr: 'الحساب مغلق', labelEn: 'Account closed' },
+  { code: 'signature', labelAr: 'التوقيع غير مطابق', labelEn: 'Signature mismatch' },
+  { code: 'amount_mismatch', labelAr: 'اختلاف المبلغ كتابةً ورقماً', labelEn: 'Amount mismatch' },
+  { code: 'alteration', labelAr: 'تعديل غير معتمد', labelEn: 'Unauthorised alteration' },
+  { code: 'stop_payment', labelAr: 'طلب إيقاف دفع', labelEn: 'Stop-payment order' },
+  { code: 'post_dated', labelAr: 'شيك بتاريخ مستقبلي', labelEn: 'Post-dated' },
+  { code: 'stale', labelAr: 'شيك منتهي المدة', labelEn: 'Stale / expired' },
+  { code: 'technical', labelAr: 'خطأ فني', labelEn: 'Technical error' },
+  { code: 'other', labelAr: 'سبب آخر', labelEn: 'Other' },
 ];
 
 function kindLabel(kind: string | undefined, ar: boolean) {
@@ -129,6 +145,7 @@ function normalizeStatus(status: string): string {
   if (status === 'insufficient_funds') return 'bounced';
   if (status === 'partially_cleared') return 'cleared';
   if (status === 'rejected') return 'cancelled';
+  if (status === 'on_hold') return 'on_hold';
   return status;
 }
 
@@ -148,6 +165,17 @@ function actionsFor(status: string): ActionDef[] {
     return [
       { operation: 'deposit', ar: 'إيداع بالبنك', en: 'Deposit at bank', primary: true },
       { operation: 'postpone', ar: 'تأجيل التاريخ', en: 'Postpone date', needs: 'dueOn' },
+      { operation: 'hold', ar: 'إيقاف مؤقت', en: 'Hold temporarily', needs: 'hold' },
+      { operation: 'replace', ar: 'استبدال', en: 'Replace', needs: 'replace' },
+      { operation: 'cancel', ar: 'إلغاء / إعادة للعميل', en: 'Cancel / return' },
+      { operation: 'undo', ar: 'تراجع عن آخر خطوة', en: 'Undo last step' },
+    ];
+  }
+  if (s === 'on_hold') {
+    return [
+      { operation: 'release_hold', ar: 'رفع الإيقاف', en: 'Release hold', primary: true },
+      { operation: 'postpone', ar: 'تأجيل التاريخ', en: 'Postpone date', needs: 'dueOn' },
+      { operation: 'replace', ar: 'استبدال', en: 'Replace', needs: 'replace' },
       { operation: 'cancel', ar: 'إلغاء / إعادة للعميل', en: 'Cancel / return' },
       { operation: 'undo', ar: 'تراجع عن آخر خطوة', en: 'Undo last step' },
     ];
@@ -162,6 +190,7 @@ function actionsFor(status: string): ActionDef[] {
   if (s === 'bounced') {
     return [
       { operation: 'redeposit', ar: 'إعادة إيداع', en: 'Redeposit', primary: true },
+      { operation: 'replace', ar: 'استبدال', en: 'Replace', needs: 'replace' },
       { operation: 'undo', ar: 'تراجع عن آخر خطوة', en: 'Undo last step' },
     ];
   }
@@ -186,6 +215,9 @@ export function AccountingChequesPanel({
   const [rows, setRows] = useState<ChequeRow[] | null>(null);
   const [awaitingReceipt, setAwaitingReceipt] = useState<ChequeRow[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [bounceReasons, setBounceReasons] = useState<BounceReason[]>(DEFAULT_BOUNCE_REASONS);
+  const [alerts, setAlerts] = useState<CmsAlert[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [csv, setCsv] = useState('');
@@ -200,6 +232,11 @@ export function AccountingChequesPanel({
   const [dialogDueOn, setDialogDueOn] = useState('');
   const [dialogBounce, setDialogBounce] = useState('insufficient_funds');
   const [dialogNotes, setDialogNotes] = useState('');
+  const [dialogHoldUntil, setDialogHoldUntil] = useState('');
+  const [dialogReplaceNumber, setDialogReplaceNumber] = useState('');
+  const [dialogReplaceBank, setDialogReplaceBank] = useState('');
+  const [dialogReplaceDueOn, setDialogReplaceDueOn] = useState('');
+  const [dialogReplaceAmount, setDialogReplaceAmount] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -208,11 +245,15 @@ export function AccountingChequesPanel({
       cheques?: ChequeRow[];
       awaitingReceipt?: ChequeRow[];
       summary?: Summary;
+      bounceReasons?: BounceReason[];
+      alerts?: CmsAlert[];
     }>('/api/owner/accounting/cheques');
     if (cached && rows === null) {
       setRows(cached.cheques ?? []);
       setAwaitingReceipt(cached.awaitingReceipt ?? []);
       setSummary(cached.summary ?? null);
+      if (cached.bounceReasons?.length) setBounceReasons(cached.bounceReasons);
+      setAlerts(cached.alerts ?? []);
     }
     const controller = new AbortController();
     void (async () => {
@@ -221,6 +262,8 @@ export function AccountingChequesPanel({
           cheques?: ChequeRow[];
           awaitingReceipt?: ChequeRow[];
           summary?: Summary;
+          bounceReasons?: BounceReason[];
+          alerts?: CmsAlert[];
         }>('/api/owner/accounting/cheques', {
           preferCache: rows !== null,
           signal: controller.signal,
@@ -228,6 +271,8 @@ export function AccountingChequesPanel({
         setRows(payload.cheques ?? []);
         setAwaitingReceipt(payload.awaitingReceipt ?? []);
         setSummary(payload.summary ?? null);
+        if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
+        setAlerts(payload.alerts ?? []);
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -245,8 +290,14 @@ export function AccountingChequesPanel({
       if (filter === 'all') return true;
       if (filter === 'past') return row.dueOn < today;
       if (filter === 'upcoming') {
-        return row.dueOn >= today && status !== 'cleared' && status !== 'cancelled';
+        return (
+          row.dueOn >= today &&
+          status !== 'cleared' &&
+          status !== 'cancelled' &&
+          status !== 'on_hold'
+        );
       }
+      if (filter === 'on_hold') return status === 'on_hold';
       return status === filter;
     });
   }, [rows, filter, today]);
@@ -254,6 +305,7 @@ export function AccountingChequesPanel({
   const filters: Array<[Filter, string]> = [
     ['all', ar ? 'الكل' : 'All'],
     ['in_hand', ar ? 'في اليد' : 'In hand'],
+    ['on_hold', ar ? 'موقوف مؤقتاً' : 'On hold'],
     ['under_collection', ar ? 'برسم التحصيل' : 'Under collection'],
     ['cleared', ar ? 'محصّل' : 'Cleared'],
     ['bounced', ar ? 'مرتجع' : 'Bounced'],
@@ -261,6 +313,13 @@ export function AccountingChequesPanel({
     ['past', ar ? 'سابقة' : 'Past'],
     ['upcoming', ar ? 'لاحقة' : 'Upcoming'],
   ];
+
+  function bounceLabelOf(code: string | null | undefined) {
+    if (!code) return null;
+    const hit = bounceReasons.find((item) => item.code === code);
+    if (!hit) return code;
+    return ar ? hit.labelAr : hit.labelEn;
+  }
 
   const statusLabel = (row: ChequeRow) => {
     if (row.lineStatus) {
@@ -272,11 +331,15 @@ export function AccountingChequesPanel({
   function chequeTrustRows(
     row: ChequeRow,
     action: ActionDef,
-    extra?: { dueOn?: string; bounceReason?: string; notes?: string },
+    extra?: {
+      dueOn?: string;
+      bounceReason?: string;
+      notes?: string;
+      holdUntil?: string;
+      replacementChequeNumber?: string;
+    },
   ) {
-    const bounceLabel = extra?.bounceReason
-      ? BOUNCE_REASONS.find((item) => item.id === extra.bounceReason)
-      : null;
+    const bounceLabel = bounceLabelOf(extra?.bounceReason);
     return [
       { label: ar ? 'رقم الشيك' : 'Cheque #', value: row.chequeNumber },
       {
@@ -297,7 +360,18 @@ export function AccountingChequesPanel({
         value: ar ? action.ar : action.en,
       },
       ...(bounceLabel
-        ? [{ label: ar ? 'سبب الارتجاع' : 'Bounce reason', value: ar ? bounceLabel.ar : bounceLabel.en }]
+        ? [{ label: ar ? 'سبب الارتجاع' : 'Bounce reason', value: bounceLabel }]
+        : []),
+      ...(extra?.holdUntil
+        ? [{ label: ar ? 'إيقاف حتى' : 'Hold until', value: extra.holdUntil }]
+        : []),
+      ...(extra?.replacementChequeNumber
+        ? [
+            {
+              label: ar ? 'الشيك البديل' : 'Replacement cheque',
+              value: extra.replacementChequeNumber,
+            },
+          ]
         : []),
       ...(extra?.notes
         ? [{ label: ar ? 'ملاحظات' : 'Notes', value: extra.notes }]
@@ -308,7 +382,16 @@ export function AccountingChequesPanel({
   async function runOperation(
     row: ChequeRow,
     action: ActionDef,
-    extra?: { dueOn?: string; bounceReason?: string; notes?: string },
+    extra?: {
+      dueOn?: string;
+      bounceReason?: string;
+      notes?: string;
+      holdUntil?: string;
+      replacementChequeNumber?: string;
+      replacementBankName?: string;
+      replacementDueOn?: string;
+      replacementAmountMinor?: string;
+    },
   ) {
     if (!isUuid(row.id)) {
       setNotice(
@@ -357,6 +440,17 @@ export function AccountingChequesPanel({
           ...(extra?.dueOn ? { dueOn: extra.dueOn } : {}),
           ...(extra?.bounceReason ? { bounceReason: extra.bounceReason } : {}),
           ...(extra?.notes ? { notes: extra.notes } : {}),
+          ...(extra?.holdUntil ? { holdUntil: extra.holdUntil } : {}),
+          ...(extra?.replacementChequeNumber
+            ? { replacementChequeNumber: extra.replacementChequeNumber }
+            : {}),
+          ...(extra?.replacementBankName
+            ? { replacementBankName: extra.replacementBankName }
+            : {}),
+          ...(extra?.replacementDueOn ? { replacementDueOn: extra.replacementDueOn } : {}),
+          ...(extra?.replacementAmountMinor
+            ? { replacementAmountMinor: extra.replacementAmountMinor }
+            : {}),
         }),
       });
       invalidateAccountingCache();
@@ -392,7 +486,72 @@ export function AccountingChequesPanel({
       setDialog({ row, action });
       return;
     }
+    if (action.needs === 'hold') {
+      setDialogHoldUntil(row.dueOn);
+      setDialogNotes('');
+      setDialog({ row, action });
+      return;
+    }
+    if (action.needs === 'replace') {
+      setDialogReplaceNumber('');
+      setDialogReplaceBank(row.bankName);
+      setDialogReplaceDueOn(row.dueOn);
+      setDialogReplaceAmount(row.amountMinor);
+      setDialogNotes('');
+      setDialog({ row, action });
+      return;
+    }
     void runOperation(row, action);
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function depositSelectedBatch() {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const ok = await trust.confirm({
+      title: ar ? 'إيداع دفعة شيكات' : 'Deposit cheque batch',
+      rows: [
+        {
+          label: ar ? 'عدد الشيكات' : 'Cheques',
+          value: String(ids.length),
+        },
+      ],
+      detail: ar
+        ? 'ستُنشأ عملية إيداع واحدة وتربط الشيكات المختارة بقيد إيداع لكل شيك.'
+        : 'One deposit batch will be created and each selected cheque will be deposited.',
+      tone: 'default',
+      confirmLabel: ar ? 'تأكيد الإيداع' : 'Confirm deposit',
+    });
+    if (!ok) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const result = await browserNextMutation<{ reference?: string }>('/api/owner/accounting/cheques', {
+        method: 'POST',
+        body: JSON.stringify({ depositBatch: { chequeIds: ids } }),
+      });
+      invalidateAccountingCache();
+      setSelectedIds(new Set());
+      setReloadKey((key) => key + 1);
+      setRows(null);
+      setNotice(
+        ar
+          ? `تم إيداع الدفعة ${result.reference ?? ''}`.trim()
+          : `Deposit batch ${result.reference ?? ''} submitted`.trim(),
+      );
+    } catch {
+      setNotice(ar ? 'تعذر إيداع الدفعة' : 'Could not deposit the batch');
+    } finally {
+      setBusy(false);
+    }
   }
 
   const currency = summary?.currency || 'OMR';
@@ -401,11 +560,11 @@ export function AccountingChequesPanel({
     <div className="cheque-lifecycle">
       {trust.gate}
       <AccountingWorkspace
-        title={ar ? 'سجل الشيكات (PDC)' : 'Cheque register (PDC)'}
+        title={ar ? 'نظام إدارة الشيكات' : 'Cheque management system'}
         hint={
           ar
-            ? 'دورة معيارية: في اليد → برسم التحصيل → محصّل. كل خطوة عملية بقيد، والتراجع لآخر عملية فقط.'
-            : 'Standard path: in hand → under collection → cleared. Each step is an operation with a journal; undo reverses the last step only.'
+            ? 'من الاستلام حتى التحصيل: تأجيل، إيقاف مؤقت، إيداع دفعة، ارتجاع بأسباب، استبدال كلي، وتنبيهات الاستحقاق — مع قيد محاسبي لكل خطوة.'
+            : 'From receipt to clearance: postpone, hold, batch deposit, bounce reasons, full replacement, and due alerts — with a journal on each step.'
         }
         {...(summary
           ? {
@@ -474,6 +633,54 @@ export function AccountingChequesPanel({
               </li>
             ))}
           </ol>
+          {alerts.length ? (
+            <div className="cheque-cms-alerts" role="status">
+              {alerts.map((alert) => (
+                <button
+                  key={alert.id}
+                  type="button"
+                  className={`cheque-cms-alerts__item cheque-cms-alerts__item--${alert.severity}`}
+                  onClick={() => {
+                    if (alert.code === 'bounced_open') setFilter('bounced');
+                    else if (alert.code === 'on_hold') setFilter('on_hold');
+                    else if (alert.code === 'awaiting_bank') setFilter('under_collection');
+                    else if (alert.code === 'overdue_deposit' || alert.code === 'due_today')
+                      setFilter('in_hand');
+                    else setFilter('upcoming');
+                  }}
+                >
+                  <strong>{ar ? alert.labelAr : alert.labelEn}</strong>
+                  <span>
+                    {alert.count} · {formatMoney(alert.amountMinor, currency, locale)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {canManage && selectedIds.size ? (
+            <div className="cheque-cms-batch">
+              <span>
+                {ar
+                  ? `${selectedIds.size} شيك محدّد للإيداع`
+                  : `${selectedIds.size} cheque(s) selected for deposit`}
+              </span>
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={busy}
+                onClick={() => void depositSelectedBatch()}
+              >
+                {ar ? 'إيداع كدفعة بنكية' : 'Deposit as bank batch'}
+              </button>
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                {ar ? 'مسح التحديد' : 'Clear selection'}
+              </button>
+            </div>
+          ) : null}
           </>
         }
         {...(canManage
@@ -597,6 +804,7 @@ export function AccountingChequesPanel({
           <table className="accounting-hub__table">
           <thead>
             <tr>
+              {canManage ? <th aria-label={ar ? 'تحديد' : 'Select'} /> : null}
               <th>{ar ? 'النوع' : 'Kind'}</th>
               <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
               <th>{ar ? 'المستأجر' : 'Tenant'}</th>
@@ -640,6 +848,18 @@ export function AccountingChequesPanel({
                   .join(' · ');
                 return (
                   <tr key={row.id} data-kind={row.kind || 'cheque'}>
+                    {canManage ? (
+                      <td>
+                        {status === 'in_hand' && isUuid(row.id) ? (
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(row.id)}
+                            onChange={() => toggleSelected(row.id)}
+                            aria-label={ar ? 'تحديد للإيداع' : 'Select for deposit'}
+                          />
+                        ) : null}
+                      </td>
+                    ) : null}
                     <td>
                       <span
                         className={`cheque-lifecycle__kind cheque-lifecycle__kind--${row.kind || 'cheque'}`}
@@ -659,13 +879,7 @@ export function AccountingChequesPanel({
                         {accountingChequeStatusLabel(status, locale)}
                       </span>
                       {row.bounceReason ? (
-                        <div className="accounting-hub__meta">
-                          {BOUNCE_REASONS.find((item) => item.id === row.bounceReason)
-                            ? ar
-                              ? BOUNCE_REASONS.find((item) => item.id === row.bounceReason)!.ar
-                              : BOUNCE_REASONS.find((item) => item.id === row.bounceReason)!.en
-                            : row.bounceReason}
-                        </div>
+                        <div className="accounting-hub__meta">{bounceLabelOf(row.bounceReason)}</div>
                       ) : null}
                       {row.operations && row.operations.length ? (
                         <div className="cheque-lifecycle__ops">
@@ -789,13 +1003,60 @@ export function AccountingChequesPanel({
                   value={dialogBounce}
                   onChange={(event) => setDialogBounce(event.target.value)}
                 >
-                  {BOUNCE_REASONS.map((reason) => (
-                    <option key={reason.id} value={reason.id}>
-                      {ar ? reason.ar : reason.en}
+                  {bounceReasons.map((reason) => (
+                    <option key={reason.code} value={reason.code}>
+                      {ar ? reason.labelAr : reason.labelEn}
                     </option>
                   ))}
                 </select>
               </label>
+            ) : null}
+            {dialog.action.needs === 'hold' ? (
+              <label>
+                {ar ? 'إيقاف حتى' : 'Hold until'}
+                <input
+                  type="date"
+                  value={dialogHoldUntil}
+                  onChange={(event) => setDialogHoldUntil(event.target.value)}
+                />
+              </label>
+            ) : null}
+            {dialog.action.needs === 'replace' ? (
+              <>
+                <label>
+                  {ar ? 'رقم الشيك البديل' : 'Replacement cheque #'}
+                  <input
+                    type="text"
+                    value={dialogReplaceNumber}
+                    onChange={(event) => setDialogReplaceNumber(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'بنك الشيك البديل' : 'Replacement bank'}
+                  <input
+                    type="text"
+                    value={dialogReplaceBank}
+                    onChange={(event) => setDialogReplaceBank(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'تاريخ استحقاق البديل' : 'Replacement due date'}
+                  <input
+                    type="date"
+                    value={dialogReplaceDueOn}
+                    onChange={(event) => setDialogReplaceDueOn(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'مبلغ البديل (هللة/بيسة)' : 'Replacement amount (minor)'}
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={dialogReplaceAmount}
+                    onChange={(event) => setDialogReplaceAmount(event.target.value)}
+                  />
+                </label>
+              </>
             ) : null}
             <label>
               {ar ? 'ملاحظات (اختياري)' : 'Notes (optional)'}
@@ -831,6 +1092,28 @@ export function AccountingChequesPanel({
                     setDialog(null);
                     void runOperation(dialog.row, dialog.action, {
                       bounceReason: dialogBounce,
+                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                    });
+                    return;
+                  }
+                  if (dialog.action.needs === 'hold') {
+                    if (dialogHoldUntil && !/^\d{4}-\d{2}-\d{2}$/.test(dialogHoldUntil)) return;
+                    setDialog(null);
+                    void runOperation(dialog.row, dialog.action, {
+                      ...(dialogHoldUntil ? { holdUntil: dialogHoldUntil } : {}),
+                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                    });
+                    return;
+                  }
+                  if (dialog.action.needs === 'replace') {
+                    if (!dialogReplaceNumber.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dialogReplaceDueOn))
+                      return;
+                    setDialog(null);
+                    void runOperation(dialog.row, dialog.action, {
+                      replacementChequeNumber: dialogReplaceNumber.trim(),
+                      replacementBankName: dialogReplaceBank.trim() || dialog.row.bankName,
+                      replacementDueOn: dialogReplaceDueOn,
+                      replacementAmountMinor: dialogReplaceAmount.trim() || dialog.row.amountMinor,
                       ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
                     });
                   }

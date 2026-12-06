@@ -5,6 +5,9 @@ import type { SessionClaims } from '@bhd-r/authz';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
   addresses,
+  chequeBounceReasons,
+  chequeDepositBatchItems,
+  chequeDepositBatches,
   chequeOperations,
   cheques,
   contracts,
@@ -284,7 +287,8 @@ export type ChequeRegisterStatus =
   | 'under_collection'
   | 'cleared'
   | 'bounced'
-  | 'cancelled';
+  | 'cancelled'
+  | 'on_hold';
 
 export type ChequeOperationName =
   | 'receive'
@@ -294,7 +298,10 @@ export type ChequeOperationName =
   | 'redeposit'
   | 'cancel'
   | 'postpone'
-  | 'undo';
+  | 'undo'
+  | 'hold'
+  | 'release_hold'
+  | 'replace';
 
 export type ChequeOperationSummary = {
   id: string;
@@ -321,6 +328,13 @@ export type AccountingChequeRow = {
   receivedOn: string | null;
   depositedOn: string | null;
   clearedOn: string | null;
+  holdUntil?: string | null;
+  custodyLocation?: string | null;
+  internalRef?: string | null;
+  purpose?: string | null;
+  replacesChequeId?: string | null;
+  replacedByChequeId?: string | null;
+  depositBatchId?: string | null;
   /** Ledger line status from the same builder as tenant invoices. */
   lineStatus: string;
   kind: string;
@@ -331,6 +345,22 @@ export type AccountingChequeRow = {
   propertyName: string | null;
   unitCode: string | null;
   operations: ChequeOperationSummary[];
+};
+
+export type ChequeBounceReasonRow = {
+  code: string;
+  labelAr: string;
+  labelEn: string;
+};
+
+export type ChequeCmsAlert = {
+  id: string;
+  severity: 'urgent' | 'warn' | 'info';
+  code: string;
+  labelAr: string;
+  labelEn: string;
+  count: number;
+  amountMinor: string;
 };
 
 export type AccountingChequesSummary = {
@@ -359,6 +389,8 @@ export type AccountingChequesPayload = {
   /** Schedule rows awaiting accountant receipt confirmation — not yet on the live register. */
   awaitingReceipt?: AccountingChequeRow[];
   summary: AccountingChequesSummary;
+  bounceReasons?: ChequeBounceReasonRow[];
+  alerts?: ChequeCmsAlert[];
 };
 
 const REGISTER_STATUSES = [
@@ -368,6 +400,7 @@ const REGISTER_STATUSES = [
   'cleared',
   'bounced',
   'cancelled',
+  'on_hold',
 ] as const;
 
 const CHEQUE_OPERATIONS = [
@@ -379,6 +412,9 @@ const CHEQUE_OPERATIONS = [
   'cancel',
   'postpone',
   'undo',
+  'hold',
+  'release_hold',
+  'replace',
 ] as const;
 
 function isRegisterStatus(value: string): value is ChequeRegisterStatus {
@@ -400,6 +436,7 @@ export function normalizeChequeRegisterStatus(raw: string | null | undefined): C
   if (value === 'insufficient_funds') return 'bounced';
   if (value === 'partially_cleared') return 'cleared';
   if (value === 'rejected') return 'cancelled';
+  if (value === 'on_hold') return 'on_hold';
   if (value === 'cleared' || value === 'bounced' || value === 'cancelled') return value;
   return 'in_hand';
 }
@@ -597,6 +634,13 @@ export async function listAccountingCheques(
               receivedOn: cheques.receivedOn,
               depositedOn: cheques.depositedOn,
               clearedOn: cheques.clearedOn,
+              holdUntil: cheques.holdUntil,
+              custodyLocation: cheques.custodyLocation,
+              internalRef: cheques.internalRef,
+              purpose: cheques.purpose,
+              replacesChequeId: cheques.replacesChequeId,
+              replacedByChequeId: cheques.replacedByChequeId,
+              depositBatchId: cheques.depositBatchId,
             })
             .from(cheques)
             .where(and(eq(cheques.organizationId, orgId), inArray(cheques.leaseId, leaseIds)))
@@ -639,6 +683,13 @@ export async function listAccountingCheques(
           receivedOn: cheques.receivedOn,
           depositedOn: cheques.depositedOn,
           clearedOn: cheques.clearedOn,
+          holdUntil: cheques.holdUntil,
+          custodyLocation: cheques.custodyLocation,
+          internalRef: cheques.internalRef,
+          purpose: cheques.purpose,
+          replacesChequeId: cheques.replacesChequeId,
+          replacedByChequeId: cheques.replacedByChequeId,
+          depositBatchId: cheques.depositBatchId,
           leaseId: cheques.leaseId,
           tenantName: parties.displayName,
           propertyNameAr: properties.nameAr,
@@ -700,6 +751,13 @@ export async function listAccountingCheques(
           receivedOn: row.receivedOn ? String(row.receivedOn) : null,
           depositedOn: row.depositedOn ? String(row.depositedOn) : null,
           clearedOn: row.clearedOn ? String(row.clearedOn) : null,
+          holdUntil: row.holdUntil ? String(row.holdUntil) : null,
+          custodyLocation: row.custodyLocation ?? null,
+          internalRef: row.internalRef ?? null,
+          purpose: row.purpose ?? null,
+          replacesChequeId: row.replacesChequeId ?? null,
+          replacedByChequeId: row.replacedByChequeId ?? null,
+          depositBatchId: row.depositBatchId ?? null,
           reviewStatus: normalizeChequeRegisterStatus(row.reviewStatus),
         },
       ]),
@@ -811,6 +869,13 @@ export async function listAccountingCheques(
           receivedOn: meta?.receivedOn ?? null,
           depositedOn: meta?.depositedOn ?? null,
           clearedOn: meta?.clearedOn ?? null,
+          holdUntil: meta?.holdUntil ?? null,
+          custodyLocation: meta?.custodyLocation ?? null,
+          internalRef: meta?.internalRef ?? null,
+          purpose: meta?.purpose ?? null,
+          replacesChequeId: meta?.replacesChequeId ?? null,
+          replacedByChequeId: meta?.replacedByChequeId ?? null,
+          depositBatchId: meta?.depositBatchId ?? null,
           lineStatus: line.status,
           kind: line.kind,
           lineKey: line.key,
@@ -868,6 +933,13 @@ export async function listAccountingCheques(
         receivedOn: row.receivedOn ? String(row.receivedOn) : null,
         depositedOn: row.depositedOn ? String(row.depositedOn) : null,
         clearedOn: row.clearedOn ? String(row.clearedOn) : null,
+        holdUntil: row.holdUntil ? String(row.holdUntil) : null,
+        custodyLocation: row.custodyLocation ?? null,
+        internalRef: row.internalRef ?? null,
+        purpose: row.purpose ?? null,
+        replacesChequeId: row.replacesChequeId ?? null,
+        replacedByChequeId: row.replacedByChequeId ?? null,
+        depositBatchId: row.depositBatchId ?? null,
         lineStatus,
         kind: 'cheque',
         lineKey: row.leaseId ? `cheque-${row.id}` : null,
@@ -911,9 +983,41 @@ export async function listAccountingCheques(
       .filter((row) => normalizeChequeRegisterStatus(row.reviewStatus) !== 'pending')
       .slice(0, 4000);
 
+    let reasonRows: Array<{ code: string; labelAr: string; labelEn: string }> = [];
+    try {
+      reasonRows = await tx
+        .select({
+          code: chequeBounceReasons.code,
+          labelAr: chequeBounceReasons.labelAr,
+          labelEn: chequeBounceReasons.labelEn,
+        })
+        .from(chequeBounceReasons)
+        .where(
+          and(
+            eq(chequeBounceReasons.active, true),
+            or(
+              isNull(chequeBounceReasons.organizationId),
+              eq(chequeBounceReasons.organizationId, orgId),
+            ),
+          ),
+        )
+        .orderBy(asc(chequeBounceReasons.sortOrder))
+        .limit(100);
+    } catch {
+      reasonRows = [];
+    }
+
+    const alerts = buildChequeCmsAlerts(live, today);
+
     return {
       cheques: live,
       awaitingReceipt,
+      bounceReasons: reasonRows.map((row) => ({
+        code: row.code,
+        labelAr: row.labelAr,
+        labelEn: row.labelEn,
+      })),
+      alerts,
       summary: {
         arrearsMinor: arrears.toString(),
         expectedMinor: expected.toString(),
@@ -936,6 +1040,100 @@ export async function listAccountingCheques(
       },
     };
   });
+}
+
+function buildChequeCmsAlerts(rows: AccountingChequeRow[], today: string): ChequeCmsAlert[] {
+  const sum = (list: AccountingChequeRow[]) =>
+    list.reduce((acc, row) => acc + BigInt(row.amountMinor || '0'), 0n).toString();
+  const overdueDeposit = rows.filter((row) => {
+    const status = normalizeChequeRegisterStatus(row.reviewStatus);
+    return status === 'in_hand' && row.dueOn < today;
+  });
+  const dueToday = rows.filter((row) => {
+    const status = normalizeChequeRegisterStatus(row.reviewStatus);
+    return status === 'in_hand' && row.dueOn === today;
+  });
+  const dueSoon = rows.filter((row) => {
+    const status = normalizeChequeRegisterStatus(row.reviewStatus);
+    return status === 'in_hand' && row.dueOn > today && row.dueOn <= plusIsoDays(today, 7);
+  });
+  const underCollection = rows.filter(
+    (row) => normalizeChequeRegisterStatus(row.reviewStatus) === 'under_collection',
+  );
+  const bounced = rows.filter(
+    (row) => normalizeChequeRegisterStatus(row.reviewStatus) === 'bounced',
+  );
+  const onHold = rows.filter(
+    (row) => normalizeChequeRegisterStatus(row.reviewStatus) === 'on_hold',
+  );
+  const alerts: ChequeCmsAlert[] = [];
+  if (overdueDeposit.length) {
+    alerts.push({
+      id: 'overdue_deposit',
+      severity: 'urgent',
+      code: 'overdue_deposit',
+      labelAr: 'شيكات تجاوزت موعد الإيداع',
+      labelEn: 'Cheques past deposit due date',
+      count: overdueDeposit.length,
+      amountMinor: sum(overdueDeposit),
+    });
+  }
+  if (bounced.length) {
+    alerts.push({
+      id: 'bounced_open',
+      severity: 'urgent',
+      code: 'bounced_open',
+      labelAr: 'شيكات مرتجعة بانتظار المتابعة',
+      labelEn: 'Bounced cheques awaiting follow-up',
+      count: bounced.length,
+      amountMinor: sum(bounced),
+    });
+  }
+  if (dueToday.length) {
+    alerts.push({
+      id: 'due_today',
+      severity: 'warn',
+      code: 'due_today',
+      labelAr: 'شيكات تستحق الإيداع اليوم',
+      labelEn: 'Cheques due for deposit today',
+      count: dueToday.length,
+      amountMinor: sum(dueToday),
+    });
+  }
+  if (dueSoon.length) {
+    alerts.push({
+      id: 'due_soon',
+      severity: 'info',
+      code: 'due_soon',
+      labelAr: 'شيكات تستحق خلال 7 أيام',
+      labelEn: 'Cheques due within 7 days',
+      count: dueSoon.length,
+      amountMinor: sum(dueSoon),
+    });
+  }
+  if (underCollection.length) {
+    alerts.push({
+      id: 'awaiting_bank',
+      severity: 'info',
+      code: 'awaiting_bank',
+      labelAr: 'بانتظار نتيجة البنك',
+      labelEn: 'Awaiting bank clearing',
+      count: underCollection.length,
+      amountMinor: sum(underCollection),
+    });
+  }
+  if (onHold.length) {
+    alerts.push({
+      id: 'on_hold',
+      severity: 'warn',
+      code: 'on_hold',
+      labelAr: 'شيكات موقوفة مؤقتاً',
+      labelEn: 'Cheques temporarily on hold',
+      count: onHold.length,
+      amountMinor: sum(onHold),
+    });
+  }
+  return alerts;
 }
 
 function plusIsoDays(iso: string, days: number): string {
@@ -1050,6 +1248,11 @@ type ChequeOpOpts = {
   bounceReason?: string;
   notes?: string;
   bankChargeMinor?: string;
+  holdUntil?: string;
+  replacementChequeNumber?: string;
+  replacementBankName?: string;
+  replacementAmountMinor?: string;
+  replacementDueOn?: string;
 };
 
 /** Strict PDC register operation — one transition + optional journal + operations log. */
@@ -1145,10 +1348,13 @@ export async function applyChequeOperation(
         const prev = parsePrevDueNote(target.notes);
         if (prev) patch.dueOn = prev;
       }
+      if (target.operation === 'hold') {
+        patch.holdUntil = null;
+      }
       if (target.operation === 'receive') {
         patch.receivedOn = null;
       }
-      if (target.operation === 'cancel') {
+      if (target.operation === 'cancel' || target.operation === 'replace') {
         patch.reviewNotes = null;
       }
       await tx.update(cheques).set(patch).where(eq(cheques.id, id));
@@ -1280,8 +1486,9 @@ export async function applyChequeOperation(
       patch.depositedOn = occurredOn;
       patch.bounceReason = null;
     } else if (operation === 'cancel') {
-      if (current !== 'in_hand') fail('invalid_transition');
+      if (current !== 'in_hand' && current !== 'on_hold') fail('invalid_transition');
       toStatus = 'cancelled';
+      patch.holdUntil = null;
       const priorReceive = await tx
         .select({ journalEntryId: chequeOperations.journalEntryId })
         .from(chequeOperations)
@@ -1306,14 +1513,81 @@ export async function applyChequeOperation(
       patch.reviewStatus = 'cancelled';
       patch.reviewNotes = noteText?.slice(0, 2000) ?? 'cancelled';
     } else if (operation === 'postpone') {
-      if (current !== 'in_hand') fail('invalid_transition');
+      if (current !== 'in_hand' && current !== 'on_hold') fail('invalid_transition');
       if (!nextDue) fail('invalid_input');
-      toStatus = 'in_hand';
+      toStatus = current === 'on_hold' ? 'on_hold' : 'in_hand';
       opNotes = postponeNotes(String(row[0].dueOn), noteText);
       patch.dueOn = nextDue;
-      patch.reviewStatus = 'in_hand';
-      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'تأجيل بطلب من المستأجر';
+      patch.reviewStatus = toStatus;
+      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'تأجيل بطلب من صاحب الشيك';
       description = `تأجيل شيك ${row[0].chequeNumber}`;
+    } else if (operation === 'hold') {
+      if (current !== 'in_hand') fail('invalid_transition');
+      const holdUntil = (opts?.holdUntil ?? nextDue ?? '').trim();
+      if (holdUntil && !ISO_DATE.test(holdUntil)) fail('invalid_input');
+      toStatus = 'on_hold';
+      patch.reviewStatus = 'on_hold';
+      patch.holdUntil = holdUntil || null;
+      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'إيقاف مؤقت بطلب صاحب الشيك';
+      description = `إيقاف مؤقت لشيك ${row[0].chequeNumber}`;
+    } else if (operation === 'release_hold') {
+      if (current !== 'on_hold') fail('invalid_transition');
+      toStatus = 'in_hand';
+      patch.reviewStatus = 'in_hand';
+      patch.holdUntil = null;
+      patch.reviewNotes = noteText?.slice(0, 2000) ?? 'رفع الإيقاف المؤقت';
+      description = `رفع إيقاف شيك ${row[0].chequeNumber}`;
+    } else if (operation === 'replace') {
+      if (current !== 'in_hand' && current !== 'bounced' && current !== 'on_hold') {
+        fail('invalid_transition');
+      }
+      const newNumber = (opts?.replacementChequeNumber ?? '').trim().slice(0, 80);
+      const newBank = (opts?.replacementBankName ?? row[0].bankName).trim().slice(0, 160);
+      const newDue = (opts?.replacementDueOn ?? nextDue ?? String(row[0].dueOn)).trim();
+      if (!newNumber || !ISO_DATE.test(newDue)) fail('invalid_input');
+      const newAmountRaw = (opts?.replacementAmountMinor ?? amount.toString()).trim();
+      if (!/^\d+$/.test(newAmountRaw) || BigInt(newAmountRaw) <= 0n) fail('invalid_input');
+      const newAmount = BigInt(newAmountRaw);
+      const [owner] = await tx
+        .select({ ownerPartyId: cheques.ownerPartyId, currency: cheques.currency, leaseId: cheques.leaseId })
+        .from(cheques)
+        .where(eq(cheques.id, id))
+        .limit(1);
+      if (!owner) fail('not_found');
+      const replacementId = randomUUID();
+      const year = newDue.slice(0, 4);
+      const internalRef = `CHQ-${year}-${replacementId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+      await tx.insert(cheques).values({
+        id: replacementId,
+        organizationId: orgId,
+        leaseId: owner.leaseId,
+        ownerPartyId: owner.ownerPartyId,
+        bankName: newBank || row[0].bankName,
+        chequeNumber: newNumber,
+        amountMinor: newAmount,
+        currency: owner.currency,
+        dueOn: newDue,
+        reviewStatus: 'in_hand',
+        receivedOn: occurredOn,
+        replacesChequeId: id,
+        internalRef,
+        purpose: noteText?.slice(0, 80) ?? 'replacement',
+        custodyLocation: 'vault',
+      });
+      toStatus = 'cancelled';
+      patch.reviewStatus = 'cancelled';
+      patch.replacedByChequeId = replacementId;
+      patch.holdUntil = null;
+      patch.reviewNotes = `مستبدل بـ ${newNumber}${noteText ? ` — ${noteText}` : ''}`.slice(0, 2000);
+      opNotes = `replacement_id=${replacementId}\nreplacement_number=${newNumber}${noteText ? `\n${noteText}` : ''}`.slice(
+        0,
+        2000,
+      );
+      description = `استبدال شيك ${row[0].chequeNumber} بـ ${newNumber}`;
+      // Replacement closes the old instrument without a bank journal unless it was under collection.
+      if (current === 'bounced' || current === 'in_hand' || current === 'on_hold') {
+        lines = null;
+      }
     } else {
       fail('invalid_input');
     }
@@ -1365,6 +1639,83 @@ export async function confirmChequeCollected(
 ): Promise<{ id: string; journalId?: string }> {
   const result = await applyChequeOperation(claims, id, 'collect');
   return { id: result.id, ...(result.journalId ? { journalId: result.journalId } : {}) };
+}
+
+/** Deposit many in-hand cheques as one bank slip / batch. */
+export async function depositChequeBatch(
+  claims: SessionClaims,
+  input: {
+    chequeIds: string[];
+    occurredOn?: string;
+    bankName?: string;
+    bankAccountMemo?: string;
+    notes?: string;
+  },
+): Promise<{ batchId: string; reference: string; count: number; results: Array<{ id: string; status: string }> }> {
+  if (!canManageAccounting(claims)) fail('forbidden');
+  const ids = [...new Set((input.chequeIds ?? []).filter((id) => UUID.test(id)))];
+  if (!ids.length) fail('invalid_input');
+  const occurredOn = (input.occurredOn ?? muscatToday()).trim();
+  if (!ISO_DATE.test(occurredOn)) fail('invalid_input');
+  const results: Array<{ id: string; status: string }> = [];
+  for (const id of ids) {
+    const result = await applyChequeOperation(claims, id, 'deposit', {
+      occurredOn,
+      ...(input.notes ? { notes: input.notes } : {}),
+    });
+    results.push({ id: result.id, status: result.status });
+  }
+  const orgId = claims.organizationId!;
+  return withinViewerTenant(claims, async (tx) => {
+    const rows = await tx
+      .select({
+        id: cheques.id,
+        amountMinor: cheques.amountMinor,
+        currency: cheques.currency,
+        bankName: cheques.bankName,
+      })
+      .from(cheques)
+      .where(and(eq(cheques.organizationId, orgId), inArray(cheques.id, ids)));
+    const total = rows.reduce((acc, row) => acc + row.amountMinor, 0n);
+    const currency = rows[0]?.currency || 'OMR';
+    const batchId = randomUUID();
+    const reference = `DEP-${occurredOn.replaceAll('-', '')}-${batchId.replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    await tx.insert(chequeDepositBatches).values({
+      id: batchId,
+      organizationId: orgId,
+      reference,
+      bankName: input.bankName?.trim().slice(0, 160) || rows[0]?.bankName || null,
+      bankAccountMemo: input.bankAccountMemo?.trim().slice(0, 160) || null,
+      depositedOn: occurredOn,
+      chequeCount: rows.length,
+      totalMinor: total,
+      currency,
+      status: 'submitted',
+      notes: input.notes?.trim().slice(0, 2000) || null,
+      actorUserId: claims.sub,
+    });
+    if (rows.length) {
+      await tx.insert(chequeDepositBatchItems).values(
+        rows.map((row) => ({
+          organizationId: orgId,
+          batchId,
+          chequeId: row.id,
+          amountMinor: row.amountMinor,
+          currency: row.currency,
+        })),
+      );
+      const memo = input.bankAccountMemo?.trim().slice(0, 160);
+      await tx
+        .update(cheques)
+        .set({
+          depositBatchId: batchId,
+          ...(memo ? { bankAccountMemo: memo } : {}),
+          updatedAt: new Date(),
+        })
+        .where(and(eq(cheques.organizationId, orgId), inArray(cheques.id, ids)));
+    }
+    return { batchId, reference, count: rows.length, results };
+  });
 }
 
 /**

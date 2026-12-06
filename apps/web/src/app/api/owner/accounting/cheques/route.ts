@@ -5,6 +5,7 @@ import { parseChequeImportCsv } from '@/lib/accounting-ops';
 import {
   applyChequeOperation,
   confirmChequeCollected,
+  depositChequeBatch,
   importAccountingCheques,
   listAccountingCheques,
 } from '@/lib/accounting-ops-neon';
@@ -57,6 +58,18 @@ export async function POST(request: Request) {
       bounceReason?: string;
       notes?: string;
       bankChargeMinor?: string;
+      holdUntil?: string;
+      replacementChequeNumber?: string;
+      replacementBankName?: string;
+      replacementAmountMinor?: string;
+      replacementDueOn?: string;
+      depositBatch?: {
+        chequeIds: string[];
+        occurredOn?: string;
+        bankName?: string;
+        bankAccountMemo?: string;
+        notes?: string;
+      };
       csv?: string;
       rows?: Array<{
         chequeNumber: string;
@@ -68,6 +81,24 @@ export async function POST(request: Request) {
         tenantPartyId?: string;
       }>;
     } | null;
+    if (body?.depositBatch?.chequeIds?.length) {
+      return NextResponse.json(
+        await depositChequeBatch(claims, {
+          chequeIds: body.depositBatch.chequeIds,
+          ...(body.depositBatch.occurredOn !== undefined
+            ? { occurredOn: body.depositBatch.occurredOn }
+            : {}),
+          ...(body.depositBatch.bankName !== undefined
+            ? { bankName: body.depositBatch.bankName }
+            : {}),
+          ...(body.depositBatch.bankAccountMemo !== undefined
+            ? { bankAccountMemo: body.depositBatch.bankAccountMemo }
+            : {}),
+          ...(body.depositBatch.notes !== undefined ? { notes: body.depositBatch.notes } : {}),
+        }),
+        { status: 201 },
+      );
+    }
     if (body?.id && body.operation) {
       return NextResponse.json(
         await applyChequeOperation(claims, body.id, body.operation, {
@@ -77,6 +108,19 @@ export async function POST(request: Request) {
           ...(body.notes !== undefined ? { notes: body.notes } : {}),
           ...(body.bankChargeMinor !== undefined
             ? { bankChargeMinor: body.bankChargeMinor }
+            : {}),
+          ...(body.holdUntil !== undefined ? { holdUntil: body.holdUntil } : {}),
+          ...(body.replacementChequeNumber !== undefined
+            ? { replacementChequeNumber: body.replacementChequeNumber }
+            : {}),
+          ...(body.replacementBankName !== undefined
+            ? { replacementBankName: body.replacementBankName }
+            : {}),
+          ...(body.replacementAmountMinor !== undefined
+            ? { replacementAmountMinor: body.replacementAmountMinor }
+            : {}),
+          ...(body.replacementDueOn !== undefined
+            ? { replacementDueOn: body.replacementDueOn }
             : {}),
         }),
       );

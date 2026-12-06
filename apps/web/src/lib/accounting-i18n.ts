@@ -313,6 +313,7 @@ const CHEQUE_STATUS: Record<string, { ar: string; en: string }> = {
   cleared: { ar: 'محصّل', en: 'Cleared' },
   bounced: { ar: 'مرتجع', en: 'Bounced' },
   cancelled: { ar: 'ملغى', en: 'Cancelled' },
+  on_hold: { ar: 'موقوف مؤقتاً', en: 'On hold' },
   // Legacy aliases (normalized on read)
   accepted: { ar: 'في اليد', en: 'In hand' },
   deposited: { ar: 'برسم التحصيل', en: 'Under collection' },
@@ -331,6 +332,9 @@ const CHEQUE_OPERATION: Record<string, { ar: string; en: string }> = {
   cancel: { ar: 'إلغاء', en: 'Cancel' },
   postpone: { ar: 'تأجيل', en: 'Postpone' },
   undo: { ar: 'تراجع', en: 'Undo' },
+  hold: { ar: 'إيقاف مؤقت', en: 'Hold' },
+  release_hold: { ar: 'رفع الإيقاف', en: 'Release hold' },
+  replace: { ar: 'استبدال', en: 'Replace' },
 };
 
 export function accountingChequeOperationLabel(

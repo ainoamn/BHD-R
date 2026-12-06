@@ -107,6 +107,7 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
         { path: '/invoices', label: 'Common.invoices', mark: '▧' },
         { path: '/payments', label: 'Common.payments', mark: '◇' },
         { path: '/accounting', label: 'Common.accounting', mark: '∑' },
+        { path: '/accounting?tab=cheques', label: 'Common.cheques', mark: '▥' },
         { path: '/expenses', label: 'Common.expenses', mark: '↘' },
       ],
     },
@@ -160,6 +161,7 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
         { path: '/invoices', label: 'Common.invoices', mark: '▧' },
         { path: '/payments', label: 'Common.payments', mark: '◇' },
         { path: '/accounting', label: 'Common.accounting', mark: '∑' },
+        { path: '/accounting?tab=cheques', label: 'Common.cheques', mark: '▥' },
         { path: '/expenses', label: 'Common.expenses', mark: '↘' },
       ],
     },
@@ -374,6 +376,14 @@ export function PortalNav({
       return (
         pathname === href && searchParams.get('kind') === new URLSearchParams(query).get('kind')
       );
+    }
+    if (basePath === '/accounting' && query) {
+      const wantTab = new URLSearchParams(query).get('tab');
+      return pathname === href && searchParams.get('tab') === wantTab;
+    }
+    if (basePath === '/accounting' && !query) {
+      const tab = searchParams.get('tab');
+      return pathname === href && (!tab || tab === 'dashboard' || tab === 'overview');
     }
     if (basePath === '/properties') {
       const params = new URLSearchParams(query || '');

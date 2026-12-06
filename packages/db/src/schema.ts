@@ -2366,6 +2366,7 @@ export const chequeReviewStatus = pgEnum('cheque_review_status', [
   'partially_cleared',
   'in_hand',
   'under_collection',
+  'on_hold',
 ]);
 
 export const chequeOperationType = pgEnum('cheque_operation_type', [
@@ -2377,6 +2378,9 @@ export const chequeOperationType = pgEnum('cheque_operation_type', [
   'cancel',
   'postpone',
   'undo',
+  'hold',
+  'release_hold',
+  'replace',
 ]);
 
 export const cheques = pgTable(
@@ -2408,11 +2412,82 @@ export const cheques = pgTable(
     depositedOn: date('deposited_on'),
     clearedOn: date('cleared_on'),
     bankAccountMemo: varchar('bank_account_memo', { length: 160 }),
+    /** Human-facing register number e.g. CHQ-2026-000124. */
+    internalRef: varchar('internal_ref', { length: 40 }),
+    purpose: varchar('purpose', { length: 80 }),
+    custodyLocation: varchar('custody_location', { length: 120 }),
+    holdUntil: date('hold_until'),
+    replacesChequeId: uuid('replaces_cheque_id'),
+    replacedByChequeId: uuid('replaced_by_cheque_id'),
+    depositBatchId: uuid('deposit_batch_id'),
   },
   (table) => [
     uniqueIndex('cheques_org_number_unique').on(table.organizationId, table.chequeNumber),
     index('cheques_org_status_idx').on(table.organizationId, table.reviewStatus),
     index('cheques_due_idx').on(table.organizationId, table.dueOn),
+    index('cheques_replaces_idx').on(table.replacesChequeId),
+    index('cheques_hold_until_idx').on(table.organizationId, table.holdUntil),
+  ],
+);
+
+export const chequeBounceReasons = pgTable(
+  'cheque_bounce_reasons',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id').references(() => organizations.id),
+    code: varchar('code', { length: 40 }).notNull(),
+    labelAr: varchar('label_ar', { length: 160 }).notNull(),
+    labelEn: varchar('label_en', { length: 160 }).notNull(),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(100),
+  },
+  (table) => [index('cheque_bounce_reasons_org_idx').on(table.organizationId, table.sortOrder)],
+);
+
+export const chequeDepositBatches = pgTable(
+  'cheque_deposit_batches',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    reference: varchar('reference', { length: 64 }).notNull(),
+    bankName: varchar('bank_name', { length: 160 }),
+    bankAccountMemo: varchar('bank_account_memo', { length: 160 }),
+    depositedOn: date('deposited_on').notNull(),
+    chequeCount: integer('cheque_count').notNull().default(0),
+    totalMinor: bigint('total_minor', { mode: 'bigint' }).notNull().default(sql`0`),
+    currency: varchar('currency', { length: 3 }).notNull().default('OMR'),
+    status: varchar('status', { length: 24 }).notNull().default('submitted'),
+    notes: text('notes'),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    receiptMediaId: uuid('receipt_media_id').references(() => mediaAssets.id),
+  },
+  (table) => [
+    uniqueIndex('cheque_deposit_batches_org_ref_unique').on(table.organizationId, table.reference),
+    index('cheque_deposit_batches_org_date_idx').on(table.organizationId, table.depositedOn),
+  ],
+);
+
+export const chequeDepositBatchItems = pgTable(
+  'cheque_deposit_batch_items',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => chequeDepositBatches.id, { onDelete: 'cascade' }),
+    chequeId: uuid('cheque_id')
+      .notNull()
+      .references(() => cheques.id, { onDelete: 'cascade' }),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    currency: varchar('currency', { length: 3 }).notNull().default('OMR'),
+  },
+  (table) => [
+    uniqueIndex('cheque_deposit_batch_items_cheque_unique').on(table.chequeId),
+    index('cheque_deposit_batch_items_batch_idx').on(table.batchId),
   ],
 );
 

@@ -3388,3 +3388,56 @@ button.fin-dash__metric {
 .button--danger:hover:not(:disabled) {
   background: #9f1239;
 }
+
+.cheque-cms-alerts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.55rem;
+  margin: 0.35rem 0 0.75rem;
+}
+.cheque-cms-alerts__item {
+  display: grid;
+  gap: 0.2rem;
+  text-align: start;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--gl-line) 80%, transparent);
+  background: #fff;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.cheque-cms-alerts__item strong {
+  font-size: 0.9rem;
+}
+.cheque-cms-alerts__item span {
+  font-size: 0.82rem;
+  color: var(--gl-muted);
+}
+.cheque-cms-alerts__item--urgent {
+  border-color: color-mix(in srgb, #be123c 35%, white);
+  background: color-mix(in srgb, #be123c 8%, white);
+}
+.cheque-cms-alerts__item--warn {
+  border-color: color-mix(in srgb, #b45309 35%, white);
+  background: color-mix(in srgb, #b45309 8%, white);
+}
+.cheque-cms-alerts__item--info {
+  border-color: color-mix(in srgb, var(--gl-accent) 35%, white);
+  background: color-mix(in srgb, var(--gl-accent) 8%, white);
+}
+.cheque-cms-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--gl-accent) 10%, white);
+  border: 1px solid color-mix(in srgb, var(--gl-accent) 28%, white);
+}
+.cheque-lifecycle__status--on_hold {
+  color: #9a3412;
+  background: color-mix(in srgb, #ea580c 14%, white);
+}
