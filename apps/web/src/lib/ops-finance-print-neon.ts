@@ -51,8 +51,8 @@ function signatureCode(fingerprint: string): string {
     .replace(/(.{4})(?=.)/g, '$1-');
 }
 
-function money(minor: string, currency: string, locale: 'ar' | 'en') {
-  if (!minor || minor === '0') return '—';
+function money(minor: string | null | undefined, currency: string, locale: 'ar' | 'en') {
+  if (minor == null || minor === '') return '—';
   return formatMoney(minor, currency || 'OMR', locale);
 }
 

@@ -68,6 +68,21 @@ export function AccountingLetterheadDoc({
         </div>
       </header>
 
+      {doc.status ? (
+        <p
+          className={`rent-doc__stamp ${
+            /paid|مدفوع|محصّل|صادر/i.test(doc.status)
+              ? 'rent-doc__stamp--paid'
+              : /overdue|متأخر|بouncing|مرتجع|failed|فشل/i.test(doc.status)
+                ? 'rent-doc__stamp--late'
+                : 'rent-doc__stamp--due'
+          }`}
+          aria-label={ar ? 'حالة المستند' : 'Document status'}
+        >
+          {doc.status}
+        </p>
+      ) : null}
+
       <p className="rent-doc__lead">{doc.description}</p>
 
       <dl className="rent-doc__parties">

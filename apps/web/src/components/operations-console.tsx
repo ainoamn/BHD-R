@@ -42,6 +42,7 @@ import {
 } from '@/lib/contract-list-facets';
 import { leaseOwnerLifecycleState } from '@/lib/owner-lifecycle-status';
 import { formatMoney, toMinorUnits } from '@/lib/format';
+import { AccountingLetterheadDoc } from '@/components/accounting/accounting-letterhead-doc';
 import type { AccountingPrintDoc } from '@/lib/accounting-letterhead';
 import { opsFinancePrintPath } from '@/lib/ops-finance-print';
 import { invalidateOpsCache } from '@/lib/portal-ops-client-cache';
@@ -5999,14 +6000,18 @@ export function OperationsConsole({
             }}
           >
             <section
-              className="ops-modal__card ops-modal__card--wide accounting-detail-modal"
+              className={`ops-modal__card ops-modal__card--wide accounting-detail-modal${financePrintDoc ? ' accounting-detail-modal--voucher' : ''}`}
               role="dialog"
               aria-modal="true"
               aria-labelledby="ops-accounting-detail-title"
             >
               <header>
                 <h2 id="ops-accounting-detail-title">
-                  {financeDetailTitle(financeDetailSection, ar)}
+                  {financePrintDoc
+                    ? ar
+                      ? financePrintDoc.titleAr
+                      : financePrintDoc.titleEn
+                    : financeDetailTitle(financeDetailSection, ar)}
                 </h2>
                 <button type="button" className="button button--quiet" onClick={closeFinanceDetail}>
                   {ar ? 'إغلاق' : 'Close'}
@@ -6017,64 +6022,9 @@ export function OperationsConsole({
               ) : (
                 <div className="accounting-detail-body">
                   {financePrintDoc ? (
-                    <>
-                      <div className="finance-official-slip__head">
-                        {financePrintDoc.issuer.logoDataUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={financePrintDoc.issuer.logoDataUrl}
-                            alt=""
-                            width={120}
-                            height={48}
-                          />
-                        ) : null}
-                        <div>
-                          <strong>
-                            {ar ? financePrintDoc.titleAr : financePrintDoc.titleEn}
-                          </strong>
-                          <p className="muted">{financePrintDoc.description}</p>
-                        </div>
-                      </div>
-                      <dl className="ops-mobile-card__meta">
-                        {financePrintDoc.meta.map((row) => (
-                          <div key={`${row.labelEn}-${row.value}`}>
-                            <dt>{ar ? row.labelAr : row.labelEn}</dt>
-                            <dd>{row.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {financePrintDoc.lines.length ? (
-                        <div className="data-table-wrap">
-                          <table className="data-table">
-                            <thead>
-                              <tr>
-                                <th>{ar ? 'البند / الحساب' : 'Item / account'}</th>
-                                <th>{ar ? 'البُعد' : 'Dimension'}</th>
-                                <th>{ar ? 'ملاحظة' : 'Memo'}</th>
-                                <th>{ar ? 'مدين' : 'Debit'}</th>
-                                <th>{ar ? 'دائن' : 'Credit'}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {financePrintDoc.lines.map((line, index) => (
-                                <tr key={`${line.account}-${index}`}>
-                                  <td>{line.account}</td>
-                                  <td>{line.dimension}</td>
-                                  <td>{line.memo}</td>
-                                  <td dir="ltr">{line.debit}</td>
-                                  <td dir="ltr">{line.credit}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      ) : null}
-                      <p className="notice notice--info">
-                        {ar
-                          ? 'الوصل الرسمي يحمل شعار الشركة ورمز التحقق (باركود/QR) عند الطباعة، بنفس ترويسة فواتير وإيصالات الموقع.'
-                          : 'The official voucher includes the company logo and verification barcode/QR when printed, matching site invoices and receipts.'}
-                      </p>
-                    </>
+                    <div className="finance-voucher-preview">
+                      <AccountingLetterheadDoc doc={financePrintDoc} locale={locale} />
+                    </div>
                   ) : (
                     <>
                       <dl className="ops-mobile-card__meta">

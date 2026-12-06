@@ -14816,6 +14816,19 @@ button.ops-row-key {
 .ops-modal__card--wide {
   width: min(100%, 58rem);
 }
+.accounting-detail-modal--voucher {
+  width: min(100%, 54rem);
+  max-height: min(94vh, 58rem);
+  background: #eef3f1;
+}
+.accounting-detail-modal--voucher > header {
+  background: #fff;
+  border-block-end: 1px solid rgb(18 48 42 / 0.08);
+  margin-inline: -0.15rem;
+  padding-inline: 0.15rem;
+  padding-block-end: 0.75rem;
+  margin-block-end: 0.35rem;
+}
 .ops-toolbar__accounting {
   margin-inline-start: auto;
   flex-wrap: wrap;
@@ -14834,27 +14847,39 @@ button.ops-row-key {
   padding-top: 0.85rem;
   border-top: 1px solid color-mix(in srgb, var(--oman-deep, #0b3d2e) 12%, transparent);
 }
-.finance-official-slip__head {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.85rem;
-  margin-bottom: 0.85rem;
+.finance-voucher-preview {
+  margin: 0 auto;
+  width: min(100%, 48rem);
 }
-.finance-official-slip__head img {
-  flex: 0 0 auto;
-  object-fit: contain;
-  max-height: 48px;
-  width: auto;
+.finance-voucher-preview .rent-doc {
+  box-shadow: 0 12px 28px rgb(9 45 36 / 0.1);
 }
-.finance-official-slip__head strong {
-  display: block;
-  font-size: 1.05rem;
-  margin-bottom: 0.25rem;
+.accounting-detail-modal--voucher .finance-detail-print {
+  background: #fff;
+  margin-inline: -0.15rem;
+  padding: 0.85rem 0.15rem 0.15rem;
+  border-top: 1px solid rgb(18 48 42 / 0.08);
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
 }
-.finance-official-slip__head p {
-  margin: 0;
-  font-size: 0.92rem;
-  line-height: 1.45;
+@media (max-width: 720px) {
+  .finance-voucher-preview .rent-doc {
+    padding: 1.15rem 1rem 1rem;
+    border-radius: 0.75rem;
+  }
+  .finance-voucher-preview .rent-doc__parties {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .finance-voucher-preview .rent-doc__sign {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .finance-voucher-preview .rent-doc__qr {
+    width: 112px;
+    height: 112px;
+    margin-inline: auto;
+  }
 }
 button.ops-ref-link {
   appearance: none;
