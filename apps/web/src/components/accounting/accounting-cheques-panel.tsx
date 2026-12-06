@@ -628,6 +628,7 @@ export function AccountingChequesPanel({
     <div className="cheque-lifecycle">
       {trust.gate}
       <AccountingWorkspace
+        className="fin-dash--cheques-compact"
         title={ar ? 'نظام إدارة الشيكات' : 'Cheque management system'}
         hint={
           ar

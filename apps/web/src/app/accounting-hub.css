@@ -3008,24 +3008,95 @@ button.fin-dash__metric {
 }
 
 /* —— Cheque lifecycle register —— */
+.fin-dash--cheques-compact {
+  gap: 0.65rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__metrics {
+  gap: 0.45rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__metric {
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 0.1);
+}
+
+.fin-dash--cheques-compact .fin-dash__metric-top {
+  margin-bottom: 0.25rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__metric-icon {
+  font-size: 0.95rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__metric-badge {
+  padding: 0.05rem 0.4rem;
+  font-size: 0.68rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__metric-label {
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
+.fin-dash--cheques-compact .fin-dash__metric-value {
+  margin-top: 0.15rem;
+  font-size: clamp(0.95rem, 1.6vw, 1.15rem);
+}
+
+.fin-dash--cheques-compact .fin-dash__secondary {
+  gap: 0.4rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__stat {
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.65rem;
+  gap: 0.1rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__stat span {
+  font-size: 0.72rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__stat strong {
+  font-size: 0.9rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__section {
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.85rem 0.9rem;
+}
+
+.fin-dash--cheques-compact .fin-dash__section h2 {
+  margin-bottom: 0.55rem;
+  font-size: 1rem;
+}
+
+.fin-dash--cheques-compact .notice {
+  margin: 0 0 0.55rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.82rem;
+}
+
 .cheque-lifecycle__pipeline {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.55rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem;
   list-style: none;
-  margin: 0 0 1rem;
+  margin: 0 0 0.55rem;
   padding: 0;
 }
 
 .cheque-lifecycle__pipeline li {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.85rem;
+  gap: 0.35rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 0.55rem;
   background: #fff;
   border: 1px solid rgb(148 163 184 / 0.28);
-  font-size: 0.86rem;
+  font-size: 0.78rem;
   font-weight: 650;
   color: #0f172a;
 }
@@ -3033,12 +3104,12 @@ button.fin-dash__metric {
 .cheque-lifecycle__step-index {
   display: inline-grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.2rem;
+  height: 1.2rem;
   border-radius: 999px;
   background: linear-gradient(135deg, #0f766e, #14b8a6);
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 0.68rem;
   font-weight: 800;
 }
 
@@ -3391,16 +3462,16 @@ button.fin-dash__metric {
 
 .cheque-cms-alerts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 0.55rem;
-  margin: 0.35rem 0 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.35rem;
+  margin: 0.2rem 0 0.45rem;
 }
 .cheque-cms-alerts__item {
   display: grid;
-  gap: 0.2rem;
+  gap: 0.1rem;
   text-align: start;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.75rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.55rem;
   border: 1px solid color-mix(in srgb, var(--gl-line) 80%, transparent);
   background: #fff;
   cursor: pointer;
@@ -3408,10 +3479,11 @@ button.fin-dash__metric {
   color: inherit;
 }
 .cheque-cms-alerts__item strong {
-  font-size: 0.9rem;
+  font-size: 0.78rem;
+  line-height: 1.25;
 }
 .cheque-cms-alerts__item span {
-  font-size: 0.82rem;
+  font-size: 0.72rem;
   color: var(--gl-muted);
 }
 .cheque-cms-alerts__item--urgent {
