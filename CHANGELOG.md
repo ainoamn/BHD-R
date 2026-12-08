@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.283 — 2026-12-08
+
+- **إصلاح نشر Vercel:** جدولة `greeting-campaigns` يومياً على Hobby، مع تشغيلها كل 10 دقائق عبر GitHub Actions بدل الكرون كل ساعة الذي كان يوقف البناء.
+
 ## 0.8.136.282 — 2026-12-08
 
 - **تصغير حقول ونوافذ المحاسبة:** بطاقات الملخص والتحصيل والوحدات، التبويبات، النماذج والنوافذ المنبثقة أصبحت أكثر اكتنازاً لتقليل المساحات الفارغة في النظام المالي.

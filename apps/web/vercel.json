@@ -39,7 +39,7 @@
     },
     {
       "path": "/api/cron/greeting-campaigns",
-      "schedule": "10 * * * *"
+      "schedule": "10 4 * * *"
     }
   ]
 }

@@ -46,3 +46,9 @@ jobs:
           curl --fail-with-body --silent --show-error --max-time 70 \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$SITE_ORIGIN/api/cron/review-release"
+      - name: Dispatch due greeting campaigns
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 70 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/greeting-campaigns"
