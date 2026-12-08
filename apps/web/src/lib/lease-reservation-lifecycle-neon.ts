@@ -71,6 +71,10 @@ import {
   buildBookingLeaseTermsDraft,
 } from '@/lib/lease-terms-draft-from';
 import {
+  promoteReservationChequeReceiptInTx,
+  upsertChequeRegisterFromReservationSubmissionInTx,
+} from '@/lib/accounting-ops-neon';
+import {
   assertLeaseTermsValid,
   completeCounterpartySignatureInTx,
   decimalToMinor,
@@ -1588,44 +1592,17 @@ async function ownerActionInTx(
           ...(input.decision === 'rejected' ? { customerDocumentsSentAt: null } : {}),
         });
         if (input.decision === 'approved') {
-          // Promote matching schedule cheque onto the live accounting register.
-          const numbers = [
-            ...new Set(
-              [target.chequeNumber?.trim(), instruction.suggestedChequeNumber?.trim()].filter(
-                (value): value is string => Boolean(value),
-              ),
-            ),
-          ];
-          if (numbers.length) {
-            const patch: {
-              reviewStatus: 'in_hand';
-              receivedOn: string;
-              reviewedByUserId: string;
-              reviewedAt: Date;
-              updatedAt: Date;
-              bankName?: string;
-            } = {
-              reviewStatus: 'in_hand',
-              receivedOn: at.slice(0, 10),
-              reviewedByUserId: claims.sub,
-              reviewedAt: now,
-              updatedAt: now,
-            };
-            if (target.bankName?.trim()) patch.bankName = target.bankName.trim().slice(0, 160);
-            await tx
-              .update(cheques)
-              .set(patch)
-              .where(
-                and(
-                  eq(cheques.organizationId, row.orgId),
-                  or(
-                    ...numbers.map(
-                      (value) => sql`lower(${cheques.chequeNumber}) = ${value.toLowerCase()}`,
-                    ),
-                  ),
-                ),
-              );
-          }
+          await promoteReservationChequeReceiptInTx(tx, claims, {
+            organizationId: row.orgId,
+            reservationId: row.id,
+            contractId: row.lifecycle.contract?.id ?? null,
+            instruction,
+            submission: {
+              bankName: target.bankName,
+              chequeNumber: target.chequeNumber,
+            },
+            receivedOn: at.slice(0, 10),
+          });
         }
         await event(`reservation.cheque_${input.decision}`, { key: input.key });
         break;
@@ -2376,6 +2353,13 @@ export async function submitReservationCheque(
       { id: current.match.id, snapshot: current.snapshot },
       { ...current.lifecycle, chequeSubmissions: [...others, nextRow] },
     );
+    await upsertChequeRegisterFromReservationSubmissionInTx(transaction, {
+      organizationId: current.match.organizationId,
+      reservationId: current.match.id,
+      contractId: current.lifecycle.contract?.id ?? null,
+      instruction,
+      submission: { bankName, chequeNumber },
+    });
     await logEvent(transaction, {
       orgId: current.match.organizationId,
       actorUserId: claims.sub,
@@ -2518,6 +2502,17 @@ export async function submitReservationChequesBatch(
       { id: current.match.id, snapshot: current.snapshot },
       { ...current.lifecycle, chequeSubmissions: [...nextByKey.values()] },
     );
+    for (const item of normalizedItems) {
+      const instruction = instructions.find((row) => row.key === item.key);
+      if (!instruction) continue;
+      await upsertChequeRegisterFromReservationSubmissionInTx(transaction, {
+        organizationId: current.match.organizationId,
+        reservationId: current.match.id,
+        contractId: current.lifecycle.contract?.id ?? null,
+        instruction,
+        submission: { bankName, chequeNumber: item.chequeNumber },
+      });
+    }
     await logEvent(transaction, {
       orgId: current.match.organizationId,
       actorUserId: claims.sub,

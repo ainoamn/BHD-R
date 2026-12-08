@@ -50,7 +50,11 @@ type ChequeRow = {
   tenantName: string | null;
   propertyName: string | null;
   unitCode: string | null;
+  purpose?: string | null;
   operations?: ChequeOp[];
+  reservationId?: string | null;
+  submissionKey?: string | null;
+  awaitingTenantUpload?: boolean;
 };
 
 const STATUS_TONE: Partial<Record<string, string>> = {
@@ -688,11 +692,81 @@ export function AccountingChequesPanel({
         beforeSection={
           <>
             {awaitingReceipt.length ? (
-              <p className="notice notice--info" role="status">
-                {ar
-                  ? `${awaitingReceipt.length} شيكاً بانتظار اعتماد الاستلام من المحاسب — لن تظهر في السجل الحي حتى الاعتماد من صفحة الحجز.`
-                  : `${awaitingReceipt.length} cheque(s) awaiting accountant receipt approval — they stay off the live register until approved on the booking page.`}
-              </p>
+              <section className="cheque-awaiting-receipt" aria-label={ar ? 'بانتظار اعتماد الاستلام' : 'Awaiting receipt'}>
+                <p className="notice notice--info" role="status">
+                  {ar
+                    ? `${awaitingReceipt.length} شيكاً رفعها المستأجر — طابق الصورة مع الأصل ثم اعتمد الاستلام لتظهر في الشيكات واجبة السداد.`
+                    : `${awaitingReceipt.length} cheque(s) uploaded by the tenant — match the photo to the original, then confirm receipt so they appear as due for payment.`}
+                </p>
+                <div className="accounting-hub__table-wrap">
+                  <table className="accounting-hub__table">
+                    <thead>
+                      <tr>
+                        <th>{ar ? 'النوع' : 'Type'}</th>
+                        <th>{ar ? 'رقم الشيك' : 'Number'}</th>
+                        <th>{ar ? 'المستأجر' : 'Tenant'}</th>
+                        <th>{ar ? 'الاستحقاق' : 'Due'}</th>
+                        <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                        <th>{ar ? 'إجراء' : 'Action'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {awaitingReceipt.map((row) => (
+                        <tr key={row.id}>
+                          <td>{kindLabel(row.purpose || row.kind, ar)}</td>
+                          <td>
+                            <strong>{row.chequeNumber}</strong>
+                            {row.bankName && row.bankName !== '—' ? (
+                              <div className="accounting-hub__muted--soft">{row.bankName}</div>
+                            ) : null}
+                          </td>
+                          <td>
+                            {row.tenantName || '—'}
+                            {row.propertyName || row.unitCode ? (
+                              <div className="accounting-hub__muted--soft">
+                                {[row.propertyName, row.unitCode].filter(Boolean).join(' · ')}
+                              </div>
+                            ) : null}
+                          </td>
+                          <td>{row.dueOn}</td>
+                          <td className="num">{formatMoney(row.amountMinor, row.currency || currency, locale)}</td>
+                          <td>
+                            {canManage && isUuid(row.id) ? (
+                              <button
+                                type="button"
+                                className="button button--primary button--small"
+                                disabled={busy}
+                                onClick={() => {
+                                  void runOperation(row, {
+                                    operation: 'receive',
+                                    ar: 'اعتماد الاستلام',
+                                    en: 'Confirm receipt',
+                                    primary: true,
+                                  });
+                                }}
+                              >
+                                {ar ? 'مطابقة واعتماد' : 'Match & approve'}
+                              </button>
+                            ) : (
+                              <span className="accounting-hub__muted--soft">
+                                {ar ? 'بانتظار المحاسب' : 'Awaiting accountant'}
+                              </span>
+                            )}
+                            {row.reservationId ? (
+                              <a
+                                className="button button--quiet button--small"
+                                href={`/${locale}/owner/bookings/${row.reservationId}`}
+                              >
+                                {ar ? 'الحجز' : 'Booking'}
+                              </a>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             ) : null}
           <ol className="cheque-lifecycle__pipeline" aria-label={ar ? 'مسار الشيك' : 'Cheque path'}>
             {PIPELINE.map((step, index) => (

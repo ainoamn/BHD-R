@@ -356,6 +356,12 @@ export type AccountingChequeRow = {
   propertyName: string | null;
   unitCode: string | null;
   operations: ChequeOperationSummary[];
+  /** Booking reservation when the tenant uploaded this cheque for receipt match. */
+  reservationId?: string | null;
+  /** Instruction key (`rent-1`, `deposit-1`) while awaiting accountant receipt. */
+  submissionKey?: string | null;
+  /** True when the tenant uploaded an image and the row waits for receipt approval. */
+  awaitingTenantUpload?: boolean;
 };
 
 export type ChequeBounceReasonRow = {
@@ -544,6 +550,296 @@ async function insertChequeSeedDrafts(
   }));
   await tx.insert(cheques).values(values).onConflictDoNothing();
   return values.length;
+}
+
+const RESERVATION_CHEQUE_KEY_PREFIX = 'rk:';
+
+function reservationChequeKeyNote(key: string): string {
+  return `${RESERVATION_CHEQUE_KEY_PREFIX}${key.trim().slice(0, 36)}`;
+}
+
+function parseReservationChequeKeyNote(notes: string | null | undefined): string | null {
+  const value = (notes ?? '').trim();
+  if (!value.startsWith(RESERVATION_CHEQUE_KEY_PREFIX)) return null;
+  const key = value.slice(RESERVATION_CHEQUE_KEY_PREFIX.length).trim();
+  return key || null;
+}
+
+function purposeFromInstructionKind(
+  kind: 'rent' | 'vat' | 'deposit' | string,
+): ChequeSeedPurpose {
+  if (kind === 'vat') return 'vat';
+  if (kind === 'deposit') return 'deposit';
+  return 'rent';
+}
+
+/**
+ * After the tenant uploads a cheque image on the booking journey, attach the
+ * real number/bank to the pending register row (or insert one) so accountants
+ * see it immediately under awaiting-receipt — still `pending` until receive.
+ */
+export async function upsertChequeRegisterFromReservationSubmissionInTx(
+  tx: GlTx,
+  input: {
+    organizationId: string;
+    reservationId: string;
+    contractId?: string | null;
+    instruction: {
+      key: string;
+      kind: 'rent' | 'vat' | 'deposit';
+      dueOn: string | null;
+      amountMinor: number;
+      currency: string;
+      suggestedChequeNumber?: string | null;
+    };
+    submission: {
+      bankName: string;
+      chequeNumber: string;
+    };
+  },
+): Promise<{ chequeId: string } | null> {
+  const purpose = purposeFromInstructionKind(input.instruction.kind);
+  const dueOn = (input.instruction.dueOn ?? '').trim();
+  const amountMinor = BigInt(Math.max(0, Math.trunc(input.instruction.amountMinor)));
+  const chequeNumber = input.submission.chequeNumber.trim().slice(0, 80);
+  const bankName = (input.submission.bankName.trim() || '—').slice(0, 160);
+  if (!chequeNumber || !dueOn || amountMinor <= 0n) return null;
+
+  let lease =
+    input.contractId
+      ? (
+          await tx
+            .select({
+              id: leases.id,
+              tenantPartyId: leases.tenantPartyId,
+              currency: leases.currency,
+            })
+            .from(leases)
+            .where(
+              and(
+                eq(leases.organizationId, input.organizationId),
+                eq(leases.contractId, input.contractId),
+              ),
+            )
+            .limit(1)
+        )[0]
+      : undefined;
+
+  if (!lease) {
+    const viaCheque = await tx
+      .select({
+        leaseId: cheques.leaseId,
+        tenantPartyId: cheques.ownerPartyId,
+        currency: cheques.currency,
+      })
+      .from(cheques)
+      .where(
+        and(
+          eq(cheques.organizationId, input.organizationId),
+          eq(cheques.reservationId, input.reservationId),
+        ),
+      )
+      .limit(1);
+    if (viaCheque[0]?.leaseId) {
+      lease = {
+        id: viaCheque[0].leaseId,
+        tenantPartyId: viaCheque[0].tenantPartyId,
+        currency: viaCheque[0].currency,
+      };
+    }
+  }
+  if (!lease) return null;
+
+  const candidates = await tx
+    .select({
+      id: cheques.id,
+      chequeNumber: cheques.chequeNumber,
+      reviewStatus: cheques.reviewStatus,
+      amountMinor: cheques.amountMinor,
+      dueOn: cheques.dueOn,
+      purpose: cheques.purpose,
+      reviewNotes: cheques.reviewNotes,
+    })
+    .from(cheques)
+    .where(
+      and(eq(cheques.organizationId, input.organizationId), eq(cheques.leaseId, lease.id)),
+    )
+    .limit(400);
+
+  const keyNote = reservationChequeKeyNote(input.instruction.key);
+  const suggested = input.instruction.suggestedChequeNumber?.trim().toLowerCase() ?? '';
+  const numberLower = chequeNumber.toLowerCase();
+
+  let match =
+    candidates.find((row) => parseReservationChequeKeyNote(row.reviewNotes) === input.instruction.key) ??
+    candidates.find(
+      (row) =>
+        normalizeChequeRegisterStatus(row.reviewStatus) === 'pending' &&
+        String(row.dueOn) === dueOn &&
+        row.amountMinor === amountMinor &&
+        (row.purpose ?? purpose) === purpose,
+    ) ??
+    candidates.find((row) => row.chequeNumber.toLowerCase() === numberLower) ??
+    (suggested
+      ? candidates.find((row) => row.chequeNumber.toLowerCase() === suggested)
+      : undefined) ??
+    candidates.find(
+      (row) =>
+        normalizeChequeRegisterStatus(row.reviewStatus) === 'pending' &&
+        String(row.dueOn) === dueOn &&
+        row.amountMinor === amountMinor,
+    );
+
+  if (match) {
+    const status = normalizeChequeRegisterStatus(match.reviewStatus);
+    if (status !== 'pending' && status !== 'in_hand') {
+      return { chequeId: match.id };
+    }
+    const patch: {
+      bankName: string;
+      reservationId: string;
+      reviewNotes: string;
+      purpose: string;
+      updatedAt: Date;
+      chequeNumber?: string;
+    } = {
+      bankName,
+      reservationId: input.reservationId,
+      reviewNotes: keyNote,
+      purpose,
+      updatedAt: new Date(),
+    };
+    if (match.chequeNumber.toLowerCase() !== numberLower) {
+      const clash = await tx
+        .select({ id: cheques.id })
+        .from(cheques)
+        .where(
+          and(
+            eq(cheques.organizationId, input.organizationId),
+            sql`lower(${cheques.chequeNumber}) = ${numberLower}`,
+            ne(cheques.id, match.id),
+          ),
+        )
+        .limit(1);
+      if (!clash[0]) patch.chequeNumber = chequeNumber;
+    }
+    await tx.update(cheques).set(patch).where(eq(cheques.id, match.id));
+    return { chequeId: match.id };
+  }
+
+  const taken = new Set(
+    (
+      await tx
+        .select({ chequeNumber: cheques.chequeNumber })
+        .from(cheques)
+        .where(eq(cheques.organizationId, input.organizationId))
+    ).map((row) => row.chequeNumber.toLowerCase()),
+  );
+  let insertNumber = chequeNumber;
+  if (taken.has(insertNumber.toLowerCase())) {
+    insertNumber = `${chequeNumber}-${input.instruction.key}`.slice(0, 80);
+  }
+  const id = randomUUID();
+  await tx.insert(cheques).values({
+    id,
+    organizationId: input.organizationId,
+    reservationId: input.reservationId,
+    leaseId: lease.id,
+    ownerPartyId: lease.tenantPartyId,
+    bankName,
+    chequeNumber: insertNumber,
+    amountMinor,
+    currency: (input.instruction.currency || lease.currency || 'OMR').slice(0, 3),
+    dueOn,
+    reviewStatus: 'pending',
+    purpose,
+    internalRef: internalRefForCheque(purpose, dueOn, insertNumber),
+    custodyLocation: 'vault',
+    reviewNotes: keyNote,
+  });
+  return { chequeId: id };
+}
+
+/** Promote a pending reservation cheque onto the live register (`in_hand`). */
+export async function promoteReservationChequeReceiptInTx(
+  tx: GlTx,
+  claims: SessionClaims,
+  input: {
+    organizationId: string;
+    reservationId: string;
+    contractId?: string | null;
+    instruction: {
+      key: string;
+      kind: 'rent' | 'vat' | 'deposit';
+      dueOn: string | null;
+      amountMinor: number;
+      currency: string;
+      suggestedChequeNumber?: string | null;
+    };
+    submission: {
+      bankName: string;
+      chequeNumber: string;
+    };
+    receivedOn: string;
+  },
+): Promise<{ chequeId: string } | null> {
+  const upserted = await upsertChequeRegisterFromReservationSubmissionInTx(tx, {
+    organizationId: input.organizationId,
+    reservationId: input.reservationId,
+    ...(input.contractId !== undefined ? { contractId: input.contractId } : {}),
+    instruction: input.instruction,
+    submission: input.submission,
+  });
+  if (!upserted) return null;
+  const row = await tx
+    .select({
+      id: cheques.id,
+      reviewStatus: cheques.reviewStatus,
+      chequeNumber: cheques.chequeNumber,
+    })
+    .from(cheques)
+    .where(eq(cheques.id, upserted.chequeId))
+    .limit(1);
+  if (!row[0]) return null;
+  const status = normalizeChequeRegisterStatus(row[0].reviewStatus);
+  if (status === 'in_hand' || status === 'under_collection' || status === 'cleared') {
+    await tx
+      .update(cheques)
+      .set({
+        reviewNotes: null,
+        reservationId: input.reservationId,
+        updatedAt: new Date(),
+      })
+      .where(eq(cheques.id, row[0].id));
+    return { chequeId: row[0].id };
+  }
+  if (status !== 'pending') return { chequeId: row[0].id };
+
+  try {
+    await applyChequeOperationInTx(tx, claims, row[0].id, 'receive', {
+      occurredOn: input.receivedOn,
+      notes: `reservation:${input.instruction.key}`,
+    });
+  } catch {
+    // Fall back to a status-only promote when GL posting is unavailable.
+    await tx
+      .update(cheques)
+      .set({
+        reviewStatus: 'in_hand',
+        receivedOn: input.receivedOn,
+        reviewedByUserId: claims.sub,
+        reviewedAt: new Date(),
+        reviewNotes: null,
+        reservationId: input.reservationId,
+        updatedAt: new Date(),
+      })
+      .where(eq(cheques.id, row[0].id));
+  }
+  await tx
+    .update(cheques)
+    .set({ reviewNotes: null, updatedAt: new Date() })
+    .where(eq(cheques.id, row[0].id));
+  return { chequeId: row[0].id };
 }
 
 /** Seed / backfill register rows from a lease's active contract terms. */
@@ -843,6 +1139,8 @@ export async function listAccountingCheques(
               replacesChequeId: cheques.replacesChequeId,
               replacedByChequeId: cheques.replacedByChequeId,
               depositBatchId: cheques.depositBatchId,
+              reservationId: cheques.reservationId,
+              reviewNotes: cheques.reviewNotes,
             })
             .from(cheques)
             .where(and(eq(cheques.organizationId, orgId), inArray(cheques.leaseId, leaseIds)))
@@ -893,6 +1191,8 @@ export async function listAccountingCheques(
           replacedByChequeId: cheques.replacedByChequeId,
           depositBatchId: cheques.depositBatchId,
           leaseId: cheques.leaseId,
+          reservationId: cheques.reservationId,
+          reviewNotes: cheques.reviewNotes,
           tenantName: parties.displayName,
           propertyNameAr: properties.nameAr,
           propertyNameEn: properties.nameEn,
@@ -962,6 +1262,9 @@ export async function listAccountingCheques(
           replacedByChequeId: row.replacedByChequeId ?? null,
           depositBatchId: row.depositBatchId ?? null,
           reviewStatus: normalizeChequeRegisterStatus(row.reviewStatus),
+          reservationId: row.reservationId ?? null,
+          submissionKey: parseReservationChequeKeyNote(row.reviewNotes),
+          awaitingTenantUpload: Boolean(parseReservationChequeKeyNote(row.reviewNotes)),
         },
       ]),
     );
@@ -1088,6 +1391,9 @@ export async function listAccountingCheques(
           propertyName: lease.propertyNameAr || lease.propertyNameEn || null,
           unitCode: lease.unitCode,
           operations: line.chequeId ? (opsByCheque.get(line.chequeId) ?? []) : [],
+          reservationId: meta?.reservationId ?? null,
+          submissionKey: meta?.submissionKey ?? null,
+          awaitingTenantUpload: meta?.awaitingTenantUpload ?? false,
         });
       }
     }
@@ -1124,6 +1430,7 @@ export async function listAccountingCheques(
         }
         if (dueOn < today) pastCount += 1;
       }
+      const submissionKey = parseReservationChequeKeyNote(row.reviewNotes);
       out.push({
         id: row.id,
         chequeNumber: row.chequeNumber,
@@ -1153,6 +1460,9 @@ export async function listAccountingCheques(
         propertyName: row.propertyNameAr || row.propertyNameEn || null,
         unitCode: row.unitCode,
         operations: opsByCheque.get(row.id) ?? [],
+        reservationId: row.reservationId ?? null,
+        submissionKey,
+        awaitingTenantUpload: Boolean(submissionKey),
       });
     }
 
@@ -1181,8 +1491,13 @@ export async function listAccountingCheques(
       return { amountMinor: amount.toString(), count };
     };
 
+    // Only tenant-uploaded pending rows wait in the accountant receipt queue.
     const awaitingReceipt = out
-      .filter((row) => normalizeChequeRegisterStatus(row.reviewStatus) === 'pending')
+      .filter(
+        (row) =>
+          normalizeChequeRegisterStatus(row.reviewStatus) === 'pending' &&
+          Boolean(row.awaitingTenantUpload),
+      )
       .slice(0, 500);
     const live = out
       .filter((row) => normalizeChequeRegisterStatus(row.reviewStatus) !== 'pending')
@@ -1739,6 +2054,8 @@ export async function applyChequeOperationInTx(
     description = `استلام شيك ${row[0].chequeNumber}`;
     patch.receivedOn = occurredOn;
     patch.reviewStatus = 'in_hand';
+    // Clear tenant-upload marker so the row leaves the awaiting-receipt queue.
+    patch.reviewNotes = null;
   } else if (operation === 'deposit') {
     if (current !== 'in_hand') fail('invalid_transition');
     const priorReceive = await tx
