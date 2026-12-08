@@ -2050,7 +2050,7 @@ export function AccountingHub({
                 <BankReconPanel
                   locale={locale}
                   canManage={caps.manage}
-                  active={tab === 'periods'}
+                  active={active && tab === 'periods'}
                 />
                 <AccountingWorkspaceSection
                   title={ar ? 'الفترات المسجّلة' : 'Recorded periods'}
