@@ -46,6 +46,7 @@ function emptyBankAccount(baseCurrency: string, makeDefault: boolean): Accountin
 
 export function AccountingSettingsPanel({
   locale,
+  active = true,
   canManage,
   busy,
   onBusy,
@@ -53,6 +54,7 @@ export function AccountingSettingsPanel({
   onSaved,
 }: {
   locale: 'ar' | 'en';
+  active?: boolean;
   canManage: boolean;
   busy: boolean;
   onBusy: (value: boolean) => void;
@@ -79,6 +81,7 @@ export function AccountingSettingsPanel({
   const [section, setSection] = useState<SettingsSection>('banks');
 
   useEffect(() => {
+    if (!active) return;
     let cancelled = false;
     if (!cachedSettings) setLoading(true);
     void fetchAccountingJson<{ settings: AccountingSettings }>(
@@ -99,11 +102,11 @@ export function AccountingSettingsPanel({
     return () => {
       cancelled = true;
     };
-    // Load once per mount; parent onError may be inline.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
-  }, [ar]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch when settings tab is active
+  }, [active, ar]);
 
   useEffect(() => {
+    if (!active) return;
     let cancelled = false;
     void fetchAccountingJson<{ properties?: DimensionProperty[] }>(
       '/api/owner/accounting/dimensions',
@@ -116,8 +119,8 @@ export function AccountingSettingsPanel({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional once
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetch when settings tab is active
+  }, [active]);
 
   const incompleteBanks = useMemo(
     () => (settings.bankAccounts ?? []).filter((row) => !isRentBankAccountComplete(row)).length,

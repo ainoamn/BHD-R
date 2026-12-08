@@ -65,7 +65,7 @@ import {
   fetchAccountingJson,
   getAccountingCache,
   invalidateAccountingCache,
-  warmAccountingHub,
+  isAccountingCacheFresh,
   warmAccountingHubSecondary,
 } from '@/lib/accounting-client-cache';
 import { ApiError, browserNextMutation } from '@/lib/api';
@@ -248,7 +248,9 @@ async function getJson<T>(path: string, preferCache = false): Promise<T> {
   }
 }
 
+/** Paint only fresh cache so stale numbers are not shown then overwritten seconds later. */
 function hydrateFromCache<T>(path: string, apply: (value: T) => void) {
+  if (!isAccountingCacheFresh(path)) return;
   const hit = getAccountingCache<T>(path);
   if (hit !== null) apply(hit);
 }
@@ -559,6 +561,9 @@ export function AccountingHub({
           void warmAccountingHubSecondary();
         });
 
+        await rest.catch(() => undefined);
+
+        // Sync after the first paint wave so numbers do not flip mid-load.
         if (!syncedRef.current && (hub.capabilities.manage || hub.capabilities.post)) {
           syncedRef.current = true;
           void (async () => {
@@ -567,17 +572,14 @@ export function AccountingHub({
                 method: 'POST',
                 body: '{}',
               });
-              invalidateAccountingCache();
               if (gen !== refreshGen.current) return;
-              await refreshDash();
+              invalidateAccountingCache();
               void refreshAllRef.current({ silent: true });
             } catch {
               /* sync is best-effort in the background */
             }
           })();
         }
-
-        await rest.catch(() => undefined);
       } catch (err) {
         if (gen !== refreshGen.current) return;
         if (!silent || !warmedRef.current) {
@@ -593,13 +595,17 @@ export function AccountingHub({
 
   useEffect(() => {
     if (!active) return;
-    void warmAccountingHub();
     void refreshAll({
-      silent: warmedRef.current || Boolean(getAccountingCache('/api/owner/accounting/hub')),
+      silent: warmedRef.current || isAccountingCacheFresh('/api/owner/accounting/hub'),
     });
+    let liveTimer: number | null = null;
     const onLive = () => {
-      invalidateAccountingCache();
-      void refreshAll({ silent: true });
+      if (liveTimer !== null) window.clearTimeout(liveTimer);
+      liveTimer = window.setTimeout(() => {
+        liveTimer = null;
+        invalidateAccountingCache();
+        void refreshAll({ silent: true });
+      }, 350);
     };
     window.addEventListener(LIVE_CHANGE_EVENT, onLive);
     const timer = window.setInterval(() => {
@@ -608,6 +614,7 @@ export function AccountingHub({
     return () => {
       window.removeEventListener(LIVE_CHANGE_EVENT, onLive);
       window.clearInterval(timer);
+      if (liveTimer !== null) window.clearTimeout(liveTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount/active only; refreshAll identity would loop
   }, [active]);
@@ -2242,6 +2249,7 @@ export function AccountingHub({
         <AccountingTabPanel id="settings" tab={tab}>
           <AccountingSettingsPanel
             locale={locale}
+            active={active && tab === 'settings'}
             canManage={caps.manage}
             busy={busy}
             onBusy={setBusy}

@@ -261,43 +261,39 @@ export function AccountingChequesPanel({
   const [menuId, setMenuId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!active && rows !== null) return;
-    const cached = getAccountingCache<{
+    type ChequesPayload = {
       cheques?: ChequeRow[];
       awaitingReceipt?: ChequeRow[];
       summary?: Summary;
       bounceReasons?: BounceReason[];
       alerts?: CmsAlert[];
       leaseOptions?: Array<{ id: string; label: string; currency: string }>;
-    }>('/api/owner/accounting/cheques');
-    if (cached && rows === null) {
-      setRows(cached.cheques ?? []);
-      setAwaitingReceipt(cached.awaitingReceipt ?? []);
-      setSummary(cached.summary ?? null);
-      if (cached.bounceReasons?.length) setBounceReasons(cached.bounceReasons);
-      setAlerts(cached.alerts ?? []);
-      if (cached.leaseOptions?.length) setLeaseOptions(cached.leaseOptions);
+    };
+    const applyPayload = (payload: ChequesPayload) => {
+      setRows(payload.cheques ?? []);
+      setAwaitingReceipt(payload.awaitingReceipt ?? []);
+      setSummary(payload.summary ?? null);
+      if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
+      setAlerts(payload.alerts ?? []);
+      if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
+    };
+    if (!active) {
+      if (rows === null) {
+        const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+        if (cached) applyPayload(cached);
+      }
+      return;
     }
+    const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+    if (cached && rows === null) applyPayload(cached);
     const controller = new AbortController();
     void (async () => {
       try {
-        const payload = await fetchAccountingJson<{
-          cheques?: ChequeRow[];
-          awaitingReceipt?: ChequeRow[];
-          summary?: Summary;
-          bounceReasons?: BounceReason[];
-          alerts?: CmsAlert[];
-          leaseOptions?: Array<{ id: string; label: string; currency: string }>;
-        }>('/api/owner/accounting/cheques', {
+        const payload = await fetchAccountingJson<ChequesPayload>('/api/owner/accounting/cheques', {
           preferCache: rows !== null,
           signal: controller.signal,
         });
-        setRows(payload.cheques ?? []);
-        setAwaitingReceipt(payload.awaitingReceipt ?? []);
-        setSummary(payload.summary ?? null);
-        if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
-        setAlerts(payload.alerts ?? []);
-        if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
+        applyPayload(payload);
         setFailed(false);
       } catch {
         if (!controller.signal.aborted) setFailed(true);

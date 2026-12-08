@@ -58,7 +58,13 @@ export function BankReconPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!active && data !== null) return;
+    if (!active) {
+      if (data === null) {
+        const cached = getAccountingCache<Payload>('/api/owner/accounting/bank-recon');
+        if (cached) setData(cached);
+      }
+      return;
+    }
     const cached = getAccountingCache<Payload>('/api/owner/accounting/bank-recon');
     if (cached && data === null) setData(cached);
     const controller = new AbortController();

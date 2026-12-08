@@ -148,7 +148,17 @@ export function DepositLedgerPanel({
   }, []);
 
   useEffect(() => {
-    if (!active && rows !== null) return;
+    if (!active) {
+      if (rows === null) {
+        const cached = getAccountingCache<DepositsPayload>('/api/owner/accounting/deposits');
+        if (cached) {
+          setRows(cached.rows ?? []);
+          setClaims(cached.claims ?? {});
+          setViewer(cached.viewer ?? { canPayRefunds: false, canDecideRefunds: false });
+        }
+      }
+      return;
+    }
     const cached = getAccountingCache<DepositsPayload>('/api/owner/accounting/deposits');
     if (cached && rows === null) {
       setRows(cached.rows ?? []);

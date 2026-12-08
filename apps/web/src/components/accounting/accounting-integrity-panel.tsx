@@ -26,7 +26,13 @@ export function AccountingIntegrityPanel({
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!active && board !== null) return;
+    if (!active) {
+      if (board === null) {
+        const cached = getAccountingCache<IntegrityBoardPayload>('/api/owner/accounting/integrity');
+        if (cached) setBoard(cached);
+      }
+      return;
+    }
     const cached = getAccountingCache<IntegrityBoardPayload>('/api/owner/accounting/integrity');
     if (cached && board === null) setBoard(cached);
     const controller = new AbortController();
