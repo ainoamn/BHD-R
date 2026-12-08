@@ -1,6 +1,6 @@
 {
   "name": "@bhd-r/root",
-  "version": "0.8.136.284",
+  "version": "0.8.136.285",
   "private": true,
   "description": "BHD R — Oman-first bilingual property management platform",
   "packageManager": "pnpm@10.14.0",
@@ -25,7 +25,7 @@
     ]
   },
   "engines": {
-    "node": ">=22.0.0",
+    "node": "22.x",
     "pnpm": ">=10.0.0"
   },
   "scripts": {

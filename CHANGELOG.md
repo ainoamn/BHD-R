@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.285 — 2026-12-08
+
+- **استقرار نشر Vercel:** تثبيت Node على `22.x` وتعيين إطار Next.js في إعدادات المشروع بعد فشل Hobby بسبب كرونات/حد الدوال.
+
 ## 0.8.136.284 — 2026-12-08
 
 - **إصلاح نشر Vercel (Hobby):** إزالة كرونات `vercel.json` التي تجاوزت حد الدوال، ونقلها إلى GitHub Actions (كل 10 دقائق + يومي) حتى يعود النشر.
