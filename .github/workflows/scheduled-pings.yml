@@ -1,9 +1,8 @@
 name: Scheduled pings
 
-# Vercel Hobby only allows daily crons; this keeps the Render API warm,
-# expires holds/reservations and announces released reviews every 10 minutes.
-# Needs repo secret CRON_SECRET
-# (same value as the Vercel env var).
+# Vercel Hobby forbids sub-daily crons and caps serverless slots used by
+# vercel.json crons. This keeps Nest warm and runs frequent jobs every 10 minutes.
+# Needs repo secret CRON_SECRET (same value as the Vercel env var).
 on:
   schedule:
     - cron: '*/10 * * * *'

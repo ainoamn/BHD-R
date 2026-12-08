@@ -1,0 +1,58 @@
+name: Daily crons
+
+# Vercel Hobby forbids sub-daily crons and caps serverless function slots;
+# keep schedule invocations here instead of apps/web/vercel.json.
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: daily-crons
+  cancel-in-progress: true
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SITE_ORIGIN: https://r.bhd-om.com
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check secret
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Repository secret CRON_SECRET is not set"
+            exit 1
+          fi
+      - name: Badges evaluate
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/badges-evaluate"
+      - name: Tenant reminders
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/tenant-reminders"
+      - name: Lease auto renewals
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/lease-auto-renewals"
+      - name: Send queued emails
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/send-emails"
+      - name: Deposit claim escalate
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/deposit-claim-escalate"

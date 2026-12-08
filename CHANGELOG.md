@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.284 — 2026-12-08
+
+- **إصلاح نشر Vercel (Hobby):** إزالة كرونات `vercel.json` التي تجاوزت حد الدوال، ونقلها إلى GitHub Actions (كل 10 دقائق + يومي) حتى يعود النشر.
+
 ## 0.8.136.283 — 2026-12-08
 
 - **إصلاح نشر Vercel:** جدولة `greeting-campaigns` يومياً على Hobby، مع تشغيلها كل 10 دقائق عبر GitHub Actions بدل الكرون كل ساعة الذي كان يوقف البناء.
