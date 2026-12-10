@@ -2605,13 +2605,16 @@ export async function syncOperationalGl(claims: SessionClaims) {
                   system: false,
                 })
                 .returning({ id: ledgerAccounts.id });
-              propAcctId = created.id;
+              propAcctId = created?.id ?? map.get('4100');
             }
           }
-          propertyRentAcctCache.set(row.propertyId, propAcctId);
+          if (propAcctId) propertyRentAcctCache.set(row.propertyId, propAcctId);
         }
-        effectiveMap = new Map(map);
-        effectiveMap.set('4100', propAcctId);
+        if (propAcctId) {
+          const nextMap = new Map(map);
+          nextMap.set('4100', propAcctId);
+          effectiveMap = nextMap;
+        }
       }
       const posted = await postSourceDocumentInTx(tx, {
         organizationId: orgId,
