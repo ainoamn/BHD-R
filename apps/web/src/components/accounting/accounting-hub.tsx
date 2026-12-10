@@ -348,6 +348,14 @@ export function AccountingHub({
     loading?: boolean;
   } | null>(null);
   const [chequeMatchNote, setChequeMatchNote] = useState('');
+  const [invoiceApproveModal, setInvoiceApproveModal] = useState<{
+    id: string;
+    invoiceNumber: string;
+    dueOn: string;
+    leftMinor: string;
+    currency: string;
+  } | null>(null);
+  const [invoiceApproveNote, setInvoiceApproveNote] = useState('');
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -1141,58 +1149,17 @@ export function AccountingHub({
                                               style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
                                               disabled={busyRowId === inv.id}
                                               onClick={() => {
-                                                const note = renewalNote.trim() || undefined;
-                                                void (async () => {
-                                                  setBusyRowId(inv.id);
-                                                  setRenewalNotice(null);
-                                                  try {
-                                                    await browserNextMutation('/api/owner/accounting/quick-approve', {
-                                                      method: 'POST',
-                                                      body: JSON.stringify({
-                                                        kind: 'invoice',
-                                                        id: inv.id,
-                                                        ...(note ? { note } : {}),
-                                                      }),
-                                                    });
-                                                    setRenewalReview((prev) =>
-                                                      prev
-                                                        ? {
-                                                            ...prev,
-                                                            openInvoices: (prev.openInvoices ?? []).filter(
-                                                              (x) => x.id !== inv.id,
-                                                            ),
-                                                          }
-                                                        : prev,
-                                                    );
-                                                    setRenewalNote('');
-                                                    setRenewalNotice(
-                                                      ar
-                                                        ? `تم اعتماد استلام الإيجار وتسوية الفاتورة ${inv.invoiceNumber}.`
-                                                        : `Approved rent receipt for ${inv.invoiceNumber}.`,
-                                                    );
-                                                    invalidateAccountingCache();
-                                                    void refreshDash().catch(() => undefined);
-                                                  } catch (err) {
-                                                    setRenewalNotice(
-                                                      err instanceof ApiError
-                                                        ? err.message
-                                                        : ar
-                                                          ? 'تعذر تسجيل قبض الفاتورة.'
-                                                          : 'Failed to settle invoice.',
-                                                    );
-                                                  } finally {
-                                                    setBusyRowId(null);
-                                                  }
-                                                })();
+                                                setInvoiceApproveNote('');
+                                                setInvoiceApproveModal({
+                                                  id: inv.id,
+                                                  invoiceNumber: inv.invoiceNumber,
+                                                  dueOn: inv.dueOn,
+                                                  leftMinor: left,
+                                                  currency: inv.currency,
+                                                });
                                               }}
                                             >
-                                              {busyRowId === inv.id
-                                                ? ar
-                                                  ? 'جارٍ الاعتماد...'
-                                                  : 'Approving...'
-                                                : ar
-                                                  ? 'اعتماد استلام الإيجار'
-                                                  : 'Approve rent receipt'}
+                                              {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
                                             </button>
                                           ) : (
                                             '—'
@@ -1462,6 +1429,142 @@ export function AccountingHub({
                         </button>
                       </>
                     ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {invoiceApproveModal && renewalReview ? (
+              <div
+                className="accounting-hub__modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={ar ? 'تأكيد اعتماد استلام الإيجار' : 'Confirm rent receipt approval'}
+                style={{ zIndex: 1150 }}
+              >
+                <div
+                  className="accounting-hub__modal-card"
+                  style={{
+                    width: 'min(560px, 94vw)',
+                    maxWidth: '560px',
+                  }}
+                >
+                  <div className="accounting-hub__modal-head">
+                    <h2>
+                      {ar
+                        ? `اعتماد استلام الإيجار — ${invoiceApproveModal.invoiceNumber}`
+                        : `Approve rent receipt — ${invoiceApproveModal.invoiceNumber}`}
+                    </h2>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setInvoiceApproveModal(null)}
+                    >
+                      {ar ? 'إغلاق' : 'Close'}
+                    </button>
+                  </div>
+
+                  <div className="accounting-form-section" style={{ lineHeight: 1.8 }}>
+                    <p>
+                      <strong>{ar ? 'رقم الفاتورة:' : 'Invoice #:'}</strong> {invoiceApproveModal.invoiceNumber}
+                      {' · '}
+                      <strong>{ar ? 'الاستحقاق:' : 'Due:'}</strong> {invoiceApproveModal.dueOn}
+                    </p>
+                    <p>
+                      <strong>{ar ? 'المبلغ:' : 'Amount:'}</strong>{' '}
+                      {money(invoiceApproveModal.leftMinor, invoiceApproveModal.currency, ar)}
+                      {' · '}
+                      <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}
+                    </p>
+                  </div>
+
+                  <div className="accounting-hub__form accounting-hub__form--modal">
+                    <label>
+                      {ar
+                        ? 'ملاحظة المحاسب (اختياري — يمكنك الاعتماد بدون ملاحظة)'
+                        : 'Accountant note (optional — you can approve without a note)'}
+                      <input
+                        type="text"
+                        value={invoiceApproveNote}
+                        onChange={(event) => setInvoiceApproveNote(event.target.value)}
+                        placeholder={
+                          ar
+                            ? 'مثال: تم التحقق من التحويل البنكي / الإيصال'
+                            : 'e.g. Verified bank transfer / receipt'
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <div className="accounting-hub__actions">
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
+                      disabled={busyRowId === invoiceApproveModal.id}
+                      onClick={() => {
+                        const target = invoiceApproveModal;
+                        const note = invoiceApproveNote.trim() || undefined;
+                        void (async () => {
+                          setBusyRowId(target.id);
+                          setRenewalNotice(null);
+                          try {
+                            await browserNextMutation('/api/owner/accounting/quick-approve', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                kind: 'invoice',
+                                id: target.id,
+                                ...(note ? { note } : {}),
+                              }),
+                            });
+                            setRenewalReview((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    openInvoices: (prev.openInvoices ?? []).filter(
+                                      (x) => x.id !== target.id,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                            setInvoiceApproveModal(null);
+                            setInvoiceApproveNote('');
+                            setRenewalNotice(
+                              ar
+                                ? `تم اعتماد استلام الإيجار وتسوية الفاتورة ${target.invoiceNumber}.`
+                                : `Approved rent receipt for ${target.invoiceNumber}.`,
+                            );
+                            invalidateAccountingCache();
+                            void refreshDash().catch(() => undefined);
+                          } catch (err) {
+                            setRenewalNotice(
+                              err instanceof ApiError
+                                ? err.message
+                                : ar
+                                  ? 'تعذر تسجيل قبض الفاتورة.'
+                                  : 'Failed to settle invoice.',
+                            );
+                          } finally {
+                            setBusyRowId(null);
+                          }
+                        })();
+                      }}
+                    >
+                      {busyRowId === invoiceApproveModal.id
+                        ? ar
+                          ? 'جارٍ الاعتماد...'
+                          : 'Approving...'
+                        : ar
+                          ? 'تأكيد اعتماد استلام الإيجار'
+                          : 'Confirm rent receipt approval'}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setInvoiceApproveModal(null)}
+                    >
+                      {ar ? 'إلغاء' : 'Cancel'}
+                    </button>
                   </div>
                 </div>
               </div>
