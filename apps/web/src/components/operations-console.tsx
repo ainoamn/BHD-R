@@ -4581,14 +4581,12 @@ export function OperationsConsole({
                 ],
                 actions: (
                   <div className="ops-notice-list__action-group">
-                    <button
+                    <a
                       className="ops-action ops-action--primary"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void leaseLifecycle({ ...row }, 'confirm_renewal')}
+                      href={`/${locale}/owner/accounting`}
                     >
-                      {ar ? 'اعتماد محاسب' : 'Confirm'}
-                    </button>
+                      {ar ? 'مراجعة واعتماد في المحاسبة' : 'Review in Accounting'}
+                    </a>
                     <button
                       className="ops-action"
                       type="button"
