@@ -2553,12 +2553,15 @@ export async function syncOperationalGl(claims: SessionClaims) {
         invoiceNumber: invoices.invoiceNumber,
         tenantPartyId: invoices.tenantPartyId,
         propertyId: units.propertyId,
+        propertyNameAr: properties.nameAr,
+        propertyNameEn: properties.nameEn,
         unitId: leases.unitId,
       })
       .from(payments)
       .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
       .leftJoin(leases, eq(leases.id, invoices.leaseId))
       .leftJoin(units, eq(units.id, leases.unitId))
+      .leftJoin(properties, eq(properties.id, units.propertyId))
       .where(
         and(
           eq(payments.organizationId, orgId),
@@ -2567,19 +2570,58 @@ export async function syncOperationalGl(claims: SessionClaims) {
         ),
       )
       .limit(500);
+    const propertyRentAcctCache = new Map<string, string>();
     for (const row of rentRows) {
       const net = row.amountMinor;
       if (net <= 0n) continue;
       const memo = row.invoiceNumber;
+      let effectiveMap = map;
+      if (row.propertyId) {
+        let propAcctId = propertyRentAcctCache.get(row.propertyId);
+        if (!propAcctId) {
+          const code = `4100-${row.propertyId.slice(0, 4).toUpperCase()}`;
+          const existingId = map.get(code);
+          if (existingId) {
+            propAcctId = existingId;
+          } else {
+            const [found] = await tx
+              .select({ id: ledgerAccounts.id })
+              .from(ledgerAccounts)
+              .where(and(eq(ledgerAccounts.organizationId, orgId), eq(ledgerAccounts.code, code)))
+              .limit(1);
+            if (found) {
+              propAcctId = found.id;
+            } else {
+              const [created] = await tx
+                .insert(ledgerAccounts)
+                .values({
+                  organizationId: orgId,
+                  parentId: map.get('4100') ?? null,
+                  code,
+                  nameAr: `إيرادات إيجار — ${row.propertyNameAr || 'عقار'}`.slice(0, 160),
+                  nameEn: `Rent Revenue — ${row.propertyNameEn || row.propertyNameAr || 'Property'}`.slice(0, 160),
+                  type: 'revenue',
+                  active: true,
+                  system: false,
+                })
+                .returning({ id: ledgerAccounts.id });
+              propAcctId = created.id;
+            }
+          }
+          propertyRentAcctCache.set(row.propertyId, propAcctId);
+        }
+        effectiveMap = new Map(map);
+        effectiveMap.set('4100', propAcctId);
+      }
       const posted = await postSourceDocumentInTx(tx, {
         organizationId: orgId,
         actorUserId,
         occurredOn: row.receivedAt.toISOString().slice(0, 10),
-        description: `قبض إيجار ${memo}`.slice(0, 500),
+        description: `قبض إيجار ${memo}${row.propertyNameAr ? ` — ${row.propertyNameAr}` : ''}`.slice(0, 500),
         sourceType: 'rent_payment',
         sourceId: row.id,
         lines: postingRentReceipt(
-          map,
+          effectiveMap,
           net.toString(),
           {
             currency: row.currency,
