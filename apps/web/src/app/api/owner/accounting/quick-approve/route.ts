@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { cheques, invoices, payments } from '@bhd-r/db';
+import { cheques, invoices, mediaAssets, payments } from '@bhd-r/db';
 import { canReadAccounting } from '@/lib/accounting-gl-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
@@ -8,6 +8,72 @@ import { withinViewerTenant } from '@/lib/portal-ops-data';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
+
+export async function GET(request: Request) {
+  try {
+    const claims = await requireLiveSession(request);
+    if (!claims || !claims.organizationId) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+    if (!canReadAccounting(claims)) {
+      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+    }
+    const orgId = claims.organizationId;
+    const chequeId = new URL(request.url).searchParams.get('chequeId')?.trim();
+    if (!chequeId) {
+      return NextResponse.json({ message: 'Missing chequeId' }, { status: 400 });
+    }
+
+    const row = await withinViewerTenant(claims, async (tx) => {
+      const [chq] = await tx
+        .select({
+          id: cheques.id,
+          chequeNumber: cheques.chequeNumber,
+          bankName: cheques.bankName,
+          amountMinor: cheques.amountMinor,
+          currency: cheques.currency,
+          dueOn: cheques.dueOn,
+          reviewStatus: cheques.reviewStatus,
+          reviewNotes: cheques.reviewNotes,
+          internalRef: cheques.internalRef,
+          purpose: cheques.purpose,
+          attachmentMediaId: cheques.attachmentMediaId,
+          objectKey: mediaAssets.objectKey,
+        })
+        .from(cheques)
+        .leftJoin(mediaAssets, eq(mediaAssets.id, cheques.attachmentMediaId))
+        .where(and(eq(cheques.id, chequeId), eq(cheques.organizationId, orgId)))
+        .limit(1);
+
+      if (!chq) return null;
+      return {
+        id: chq.id,
+        chequeNumber: chq.chequeNumber,
+        bankName: chq.bankName,
+        amountMinor: chq.amountMinor.toString(),
+        currency: chq.currency,
+        dueOn: chq.dueOn,
+        reviewStatus: chq.reviewStatus,
+        reviewNotes: chq.reviewNotes,
+        internalRef: chq.internalRef,
+        purpose: chq.purpose,
+        imageUrl: chq.attachmentMediaId
+          ? `/api/media/${encodeURIComponent(chq.attachmentMediaId)}`
+          : null,
+      };
+    });
+
+    if (!row) {
+      return NextResponse.json({ message: 'Cheque not found' }, { status: 404 });
+    }
+    return NextResponse.json(row);
+  } catch (err) {
+    return NextResponse.json(
+      { message: err instanceof Error ? err.message : 'Failed to load cheque' },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -28,6 +94,7 @@ export async function POST(request: Request) {
 
     const kind = body.kind;
     const id = body.id?.trim();
+    const note = body.note?.trim() || null;
 
     if (!id || (kind !== 'invoice' && kind !== 'cheque')) {
       return NextResponse.json({ message: 'Invalid approval payload' }, { status: 400 });
@@ -39,7 +106,7 @@ export async function POST(request: Request) {
     const result = await withinViewerTenant(claims, async (tx) => {
       if (kind === 'cheque') {
         const [existing] = await tx
-          .select({ id: cheques.id })
+          .select({ id: cheques.id, reviewNotes: cheques.reviewNotes })
           .from(cheques)
           .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)))
           .limit(1);
@@ -48,11 +115,15 @@ export async function POST(request: Request) {
           return { status: 404 as const, payload: { message: 'Cheque not found' } };
         }
 
+        const mergedNotes = [existing.reviewNotes, note].filter(Boolean).join(' · ') || null;
         await tx
           .update(cheques)
           .set({
             reviewStatus: 'in_hand',
             receivedOn: today,
+            reviewedByUserId: claims.sub,
+            reviewedAt: now,
+            reviewNotes: mergedNotes,
             updatedAt: now,
           })
           .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)));

@@ -336,6 +336,18 @@ export function AccountingHub({
   const [renewalNote, setRenewalNote] = useState('');
   const [renewalNotice, setRenewalNotice] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
+  const [chequeMatchModal, setChequeMatchModal] = useState<{
+    id: string;
+    chequeNumber: string;
+    bankName: string;
+    dueOn: string;
+    amountMinor: string;
+    currency: string;
+    reviewStatus: string;
+    imageUrl?: string | null;
+    loading?: boolean;
+  } | null>(null);
+  const [chequeMatchNote, setChequeMatchNote] = useState('');
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -1285,65 +1297,39 @@ export function AccountingHub({
                                               type="button"
                                               className="button button--primary button--sm"
                                               style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
-                                              disabled={busyRowId === chq.id}
                                               onClick={() => {
-                                                const note = renewalNote.trim() || undefined;
-                                                void (async () => {
-                                                  setBusyRowId(chq.id);
-                                                  setRenewalNotice(null);
-                                                  try {
-                                                    await browserNextMutation(
-                                                      '/api/owner/accounting/quick-approve',
-                                                      {
-                                                        method: 'POST',
-                                                        body: JSON.stringify({
-                                                          kind: 'cheque',
-                                                          id: chq.id,
-                                                          ...(note ? { note } : {}),
-                                                        }),
-                                                      },
-                                                    );
-                                                    setRenewalReview((prev) =>
-                                                      prev
+                                                setChequeMatchNote(renewalNote);
+                                                setChequeMatchModal({
+                                                  ...chq,
+                                                  imageUrl: null,
+                                                  loading: true,
+                                                });
+                                                void fetch(
+                                                  `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
+                                                  { credentials: 'include' },
+                                                )
+                                                  .then((res) => (res.ok ? res.json() : null))
+                                                  .then((data) => {
+                                                    setChequeMatchModal((prev) =>
+                                                      prev && prev.id === chq.id
                                                         ? {
                                                             ...prev,
-                                                            cheques: (prev.cheques ?? []).map((x) =>
-                                                              x.id === chq.id
-                                                                ? { ...x, reviewStatus: 'in_hand' }
-                                                                : x,
-                                                            ),
+                                                            imageUrl: data?.imageUrl ?? null,
+                                                            loading: false,
                                                           }
                                                         : prev,
                                                     );
-                                                    setRenewalNote('');
-                                                    setRenewalNotice(
-                                                      ar
-                                                        ? `تم اعتماد مطابقة واستلام الشيك ${chq.chequeNumber}.`
-                                                        : `Matched & received cheque ${chq.chequeNumber}.`,
+                                                  })
+                                                  .catch(() => {
+                                                    setChequeMatchModal((prev) =>
+                                                      prev && prev.id === chq.id
+                                                        ? { ...prev, loading: false }
+                                                        : prev,
                                                     );
-                                                    invalidateAccountingCache();
-                                                    void refreshDash().catch(() => undefined);
-                                                  } catch (err) {
-                                                    setRenewalNotice(
-                                                      err instanceof ApiError
-                                                        ? err.message
-                                                        : ar
-                                                          ? 'تعذر اعتماد مطابقة الشيك.'
-                                                          : 'Failed to match cheque.',
-                                                    );
-                                                  } finally {
-                                                    setBusyRowId(null);
-                                                  }
-                                                })();
+                                                  });
                                               }}
                                             >
-                                              {busyRowId === chq.id
-                                                ? ar
-                                                  ? 'جارٍ المطابقة...'
-                                                  : 'Matching...'
-                                                : ar
-                                                  ? 'اعتماد مطابقة الشيك'
-                                                  : 'Approve cheque match'}
+                                              {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
                                             </button>
                                           ) : (
                                             <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
@@ -1476,6 +1462,194 @@ export function AccountingHub({
                         </button>
                       </>
                     ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {chequeMatchModal && renewalReview ? (
+              <div
+                className="accounting-hub__modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={ar ? 'مراجعة ومطابقة الشيك مع الأصل' : 'Review & match physical cheque'}
+                style={{ zIndex: 1150 }}
+              >
+                <div
+                  className="accounting-hub__modal-card"
+                  style={{
+                    width: 'min(760px, 95vw)',
+                    maxWidth: '760px',
+                    maxHeight: '90vh',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <div className="accounting-hub__modal-head">
+                    <h2>
+                      {ar
+                        ? `مراجعة ومطابقة الشيك ${chequeMatchModal.chequeNumber}`
+                        : `Review & match cheque ${chequeMatchModal.chequeNumber}`}
+                    </h2>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setChequeMatchModal(null)}
+                    >
+                      {ar ? 'إغلاق' : 'Close'}
+                    </button>
+                  </div>
+
+                  <div
+                    style={{
+                      border: '1px solid #f59e0b',
+                      background: '#fffbeb',
+                      borderRadius: '10px',
+                      padding: '0.75rem 1rem',
+                      marginBottom: '0.75rem',
+                      color: '#92400e',
+                      fontSize: '0.9rem',
+                    }}
+                  >
+                    {ar
+                      ? 'يُرجى مطابقة بيانات الشيك أدناه وصورته مع الشيك الورقي الأصلي الذي في يدك قبل تأكيد الاستلام والاعتماد.'
+                      : 'Please match the cheque details and uploaded image below against the physical cheque in hand before approving receipt.'}
+                  </div>
+
+                  <div className="accounting-form-section" style={{ lineHeight: 1.8 }}>
+                    <p>
+                      <strong>{ar ? 'رقم الشيك:' : 'Cheque #:'}</strong> {chequeMatchModal.chequeNumber}
+                      {' · '}
+                      <strong>{ar ? 'البنك:' : 'Bank:'}</strong> {chequeMatchModal.bankName}
+                    </p>
+                    <p>
+                      <strong>{ar ? 'تاريخ الاستحقاق:' : 'Due date:'}</strong> {chequeMatchModal.dueOn}
+                      {' · '}
+                      <strong>{ar ? 'المبلغ:' : 'Amount:'}</strong>{' '}
+                      {money(chequeMatchModal.amountMinor, chequeMatchModal.currency, ar)}
+                    </p>
+                    <p>
+                      <strong>{ar ? 'العقد:' : 'Contract:'}</strong> {renewalReview.contractRef}
+                      {' · '}
+                      <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}
+                    </p>
+                  </div>
+
+                  <div className="accounting-form-section">
+                    <h3>{ar ? 'صورة الشيك المرفوعة' : 'Uploaded cheque image'}</h3>
+                    {chequeMatchModal.loading ? (
+                      <p className="accounting-hub__muted">
+                        {ar ? 'جارٍ تحميل صورة الشيك...' : 'Loading cheque image...'}
+                      </p>
+                    ) : chequeMatchModal.imageUrl ? (
+                      <div
+                        style={{
+                          border: '1px solid #e2e8f0',
+                          borderRadius: '8px',
+                          padding: '0.5rem',
+                          background: '#f8fafc',
+                          textAlign: 'center',
+                        }}
+                      >
+                        <img
+                          src={chequeMatchModal.imageUrl}
+                          alt={chequeMatchModal.chequeNumber}
+                          style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '6px' }}
+                        />
+                      </div>
+                    ) : (
+                      <p className="accounting-hub__muted">
+                        {ar
+                          ? 'لا توجد صورة مرفوعة لهذا الشيك — يرجى التحقق من البيانات ومطابقتها مع الشيك الورقي الأصلي.'
+                          : 'No uploaded image for this cheque — verify details against the physical cheque.'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="accounting-hub__form accounting-hub__form--modal">
+                    <label>
+                      {ar ? 'ملاحظة المطابقة (اختياري)' : 'Matching note (optional)'}
+                      <input
+                        type="text"
+                        value={chequeMatchNote}
+                        onChange={(event) => setChequeMatchNote(event.target.value)}
+                        placeholder={
+                          ar
+                            ? 'مثال: تمت المطابقة مع الشيك الورقي الأصلي واستلامه'
+                            : 'e.g. Verified against physical cheque and received'
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  <div className="accounting-hub__actions">
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
+                      disabled={busyRowId === chequeMatchModal.id}
+                      onClick={() => {
+                        const target = chequeMatchModal;
+                        const note = chequeMatchNote.trim() || undefined;
+                        void (async () => {
+                          setBusyRowId(target.id);
+                          setRenewalNotice(null);
+                          try {
+                            await browserNextMutation('/api/owner/accounting/quick-approve', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                kind: 'cheque',
+                                id: target.id,
+                                ...(note ? { note } : {}),
+                              }),
+                            });
+                            setRenewalReview((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    cheques: (prev.cheques ?? []).map((x) =>
+                                      x.id === target.id ? { ...x, reviewStatus: 'in_hand' } : x,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                            setChequeMatchModal(null);
+                            setChequeMatchNote('');
+                            setRenewalNotice(
+                              ar
+                                ? `تمت مطابقة واعتماد استلام الشيك ${target.chequeNumber}.`
+                                : `Matched & received cheque ${target.chequeNumber}.`,
+                            );
+                            invalidateAccountingCache();
+                            void refreshDash().catch(() => undefined);
+                          } catch (err) {
+                            setRenewalNotice(
+                              err instanceof ApiError
+                                ? err.message
+                                : ar
+                                  ? 'تعذر اعتماد مطابقة الشيك.'
+                                  : 'Failed to match cheque.',
+                            );
+                          } finally {
+                            setBusyRowId(null);
+                          }
+                        })();
+                      }}
+                    >
+                      {busyRowId === chequeMatchModal.id
+                        ? ar
+                          ? 'جارٍ الاعتماد...'
+                          : 'Approving...'
+                        : ar
+                          ? 'تأكيد المطابقة واعتماد استلام الشيك'
+                          : 'Confirm match & approve receipt'}
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setChequeMatchModal(null)}
+                    >
+                      {ar ? 'إلغاء' : 'Cancel'}
+                    </button>
                   </div>
                 </div>
               </div>
