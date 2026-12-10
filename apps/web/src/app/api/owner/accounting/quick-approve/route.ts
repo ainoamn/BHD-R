@@ -1,14 +1,21 @@
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { cheques, invoices, payments } from '@bhd/db/schema';
-import { getWebDb } from '@/lib/neon-web-db';
-import { verifyOwnerPortalSession } from '@/lib/owner-portal-neon';
+import { cheques, invoices, payments } from '@bhd-r/db';
+import { canReadAccounting } from '@/lib/accounting-gl-neon';
+import { requireLiveSession } from '@/lib/next-route-guard';
+import { withinViewerTenant } from '@/lib/portal-ops-data';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 20;
 
 export async function POST(request: Request) {
   try {
-    const claims = await verifyOwnerPortalSession();
-    if (!claims) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    const auth = await requireLiveSession();
+    if (!auth.ok) return auth.response;
+    const { claims } = auth;
+    if (!canReadAccounting(claims)) {
+      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
     const body = (await request.json().catch(() => ({}))) as {
@@ -25,87 +32,87 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Invalid approval payload' }, { status: 400 });
     }
 
-    const db = getWebDb();
     const now = new Date();
 
-    if (kind === 'cheque') {
-      const [existing] = await db
-        .select({
-          id: cheques.id,
-          reviewStatus: cheques.reviewStatus,
-          notes: cheques.notes,
-        })
-        .from(cheques)
-        .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)))
-        .limit(1);
+    const result = await withinViewerTenant(claims, async (tx) => {
+      if (kind === 'cheque') {
+        const [existing] = await tx
+          .select({
+            id: cheques.id,
+            reviewStatus: cheques.reviewStatus,
+            notes: cheques.notes,
+          })
+          .from(cheques)
+          .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)))
+          .limit(1);
 
-      if (!existing) {
-        return NextResponse.json({ message: 'Cheque not found' }, { status: 404 });
+        if (!existing) {
+          return { status: 404 as const, payload: { message: 'Cheque not found' } };
+        }
+
+        const mergedNotes = [existing.notes, note].filter(Boolean).join(' · ') || null;
+        await tx
+          .update(cheques)
+          .set({
+            reviewStatus: 'in_hand',
+            receivedAt: now,
+            notes: mergedNotes,
+            updatedAt: now,
+          })
+          .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)));
+
+        return {
+          status: 200 as const,
+          payload: { ok: true, kind: 'cheque', id, reviewStatus: 'in_hand' },
+        };
       }
 
-      const mergedNotes = [existing.notes, note].filter(Boolean).join(' · ') || null;
-      await db
-        .update(cheques)
-        .set({
-          reviewStatus: 'in_hand',
-          receivedAt: now,
-          notes: mergedNotes,
-          updatedAt: now,
+      const [inv] = await tx
+        .select({
+          id: invoices.id,
+          invoiceNumber: invoices.invoiceNumber,
+          currency: invoices.currency,
+          minorUnit: invoices.minorUnit,
+          totalMinor: invoices.totalMinor,
+          paidMinor: invoices.paidMinor,
+          status: invoices.status,
         })
-        .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)));
+        .from(invoices)
+        .where(and(eq(invoices.id, id), eq(invoices.organizationId, claims.orgId)))
+        .limit(1);
 
-      return NextResponse.json({ ok: true, kind: 'cheque', id, reviewStatus: 'in_hand' });
-    }
+      if (!inv) {
+        return { status: 404 as const, payload: { message: 'Invoice not found' } };
+      }
 
-    // kind === 'invoice' — fast direct settlement in Neon
-    const [inv] = await db
-      .select({
-        id: invoices.id,
-        invoiceNumber: invoices.invoiceNumber,
-        leaseId: invoices.leaseId,
-        partyId: invoices.partyId,
-        currency: invoices.currency,
-        totalMinor: invoices.totalMinor,
-        paidMinor: invoices.paidMinor,
-        status: invoices.status,
-      })
-      .from(invoices)
-      .where(and(eq(invoices.id, id), eq(invoices.organizationId, claims.orgId)))
-      .limit(1);
-
-    if (!inv) {
-      return NextResponse.json({ message: 'Invoice not found' }, { status: 404 });
-    }
-
-    const remaining = BigInt(inv.totalMinor || '0') - BigInt(inv.paidMinor || '0');
-    if (remaining > 0n) {
-      await db.transaction(async (tx) => {
+      const remaining = BigInt(inv.totalMinor || 0) - BigInt(inv.paidMinor || 0);
+      if (remaining > 0n) {
         await tx.insert(payments).values({
           organizationId: claims.orgId,
           invoiceId: inv.id,
-          partyId: inv.partyId,
-          amountMinor: remaining.toString(),
+          amountMinor: remaining,
           currency: inv.currency,
+          minorUnit: inv.minorUnit ?? 3,
+          provider: 'manual',
+          providerReference: `ACC-${inv.invoiceNumber}-${Date.now()}`,
           method: 'bank_transfer',
           status: 'succeeded',
-          reference: `ACC-${inv.invoiceNumber}`,
-          paidAt: now,
-          recordedByUserId: claims.sub,
-          notes: note,
+          receivedAt: now,
         });
         await tx
           .update(invoices)
           .set({
             paidMinor: inv.totalMinor,
             status: 'paid',
-            paidAt: now,
             updatedAt: now,
           })
           .where(and(eq(invoices.id, inv.id), eq(invoices.organizationId, claims.orgId)));
-      });
-    }
+      }
 
-    return NextResponse.json({ ok: true, kind: 'invoice', id, status: 'paid' });
+      return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };
+    });
+
+    return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
     return NextResponse.json(
       { message: err instanceof Error ? err.message : 'Approval failed' },
