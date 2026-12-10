@@ -1007,16 +1007,42 @@ export function AccountingHub({
                             · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
                           </p>
                           {renewalReview.contractId ? (
-                            <p>
+                            <p style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                               <button
                                 type="button"
                                 className="button button--quiet"
                                 onClick={() => setContractPreviewId(renewalReview.contractId)}
                               >
-                                {ar ? 'عرض مستند العقد (نافذة منبثقة)' : 'View contract (popup)'}
+                                {ar ? 'عرض ملخص العقد (نافذة منبثقة)' : 'View contract summary (popup)'}
                               </button>
+                              <a
+                                className="button button--quiet"
+                                href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                {ar ? 'فتح العقد الكامل في تبويب جديد ↗' : 'Open full contract in new tab ↗'}
+                              </a>
                             </p>
                           ) : null}
+                        </div>
+
+                        <div className="accounting-hub__form accounting-hub__form--modal" style={{ marginBottom: '0.75rem' }}>
+                          <label>
+                            {ar
+                              ? 'ملاحظة المحاسب (اختياري — تُرفق عند اعتماد الإيجار أو مطابقة الشيك أو طلب الاستثناء)'
+                              : 'Accountant note (optional — attached to rent approval, cheque matching, or exception)'}
+                            <input
+                              type="text"
+                              value={renewalNote}
+                              onChange={(event) => setRenewalNote(event.target.value)}
+                              placeholder={
+                                ar
+                                  ? 'اختياري — يمكنك الاعتماد مباشرة بدون كتابة ملاحظة'
+                                  : 'Optional — you can approve without entering a note'
+                              }
+                            />
+                          </label>
                         </div>
 
                         <div className="accounting-form-section">
@@ -1030,6 +1056,7 @@ export function AccountingHub({
                               <table className="accounting-hub__table">
                                 <thead>
                                   <tr>
+                                    <th>{ar ? 'نوع المعاملة' : 'Type'}</th>
                                     <th>{ar ? 'رقم الفاتورة' : 'Invoice'}</th>
                                     <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
                                     <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
@@ -1045,6 +1072,21 @@ export function AccountingHub({
                                     ).toString();
                                     return (
                                       <tr key={inv.id} style={{ background: '#fff5f5' }}>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          <span
+                                            style={{
+                                              display: 'inline-block',
+                                              padding: '0.15rem 0.5rem',
+                                              borderRadius: '999px',
+                                              fontSize: '0.78rem',
+                                              fontWeight: 700,
+                                              background: '#e0f2fe',
+                                              color: '#0369a1',
+                                            }}
+                                          >
+                                            {ar ? 'إيجار / فاتورة' : 'Rent / Invoice'}
+                                          </span>
+                                        </td>
                                         <td style={{ whiteSpace: 'nowrap' }}>
                                           <strong>{inv.invoiceNumber}</strong>
                                         </td>
@@ -1063,9 +1105,10 @@ export function AccountingHub({
                                             <button
                                               type="button"
                                               className="button button--primary button--sm"
+                                              style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
                                               disabled={busy}
                                               onClick={() => {
-                                                const leaseId = renewalReview.leaseId;
+                                                const note = renewalNote.trim() || undefined;
                                                 void (async () => {
                                                   setBusy(true);
                                                   setRenewalNotice(null);
@@ -1077,19 +1120,27 @@ export function AccountingHub({
                                                         amountMinor: left,
                                                         method: 'bank_transfer',
                                                         reference: `ACC-${inv.invoiceNumber}`,
+                                                        ...(note ? { notes: note } : {}),
                                                       }),
                                                     });
-                                                    invalidateAccountingCache();
-                                                    const fresh = await refreshDash();
-                                                    const updated = fresh.pendingRenewals?.find(
-                                                      (r) => r.leaseId === leaseId,
+                                                    setRenewalReview((prev) =>
+                                                      prev
+                                                        ? {
+                                                            ...prev,
+                                                            openInvoices: (prev.openInvoices ?? []).filter(
+                                                              (x) => x.id !== inv.id,
+                                                            ),
+                                                          }
+                                                        : prev,
                                                     );
-                                                    if (updated) setRenewalReview(updated);
+                                                    setRenewalNote('');
                                                     setRenewalNotice(
                                                       ar
-                                                        ? `تم اعتماد استلام وتسوية الفاتورة ${inv.invoiceNumber}.`
-                                                        : `Settled invoice ${inv.invoiceNumber}.`,
+                                                        ? `تم اعتماد استلام الإيجار وتسوية الفاتورة ${inv.invoiceNumber}.`
+                                                        : `Approved rent receipt for ${inv.invoiceNumber}.`,
                                                     );
+                                                    invalidateAccountingCache();
+                                                    void refreshDash().catch(() => undefined);
                                                   } catch (err) {
                                                     setRenewalNotice(
                                                       err instanceof ApiError
@@ -1134,6 +1185,7 @@ export function AccountingHub({
                               <table className="accounting-hub__table">
                                 <thead>
                                   <tr>
+                                    <th>{ar ? 'نوع المعاملة' : 'Type'}</th>
                                     <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
                                     <th>{ar ? 'البنك' : 'Bank'}</th>
                                     <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
@@ -1143,94 +1195,134 @@ export function AccountingHub({
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {renewalReview.cheques.map((chq) => (
-                                    <tr
-                                      key={chq.id}
-                                      style={
-                                        chq.reviewStatus === 'pending'
-                                          ? { background: '#fffbeb' }
-                                          : undefined
-                                      }
-                                    >
-                                      <td style={{ whiteSpace: 'nowrap' }}>
-                                        <strong>{chq.chequeNumber}</strong>
-                                      </td>
-                                      <td>{chq.bankName}</td>
-                                      <td style={{ whiteSpace: 'nowrap' }}>{chq.dueOn}</td>
-                                      <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                                        {money(chq.amountMinor, chq.currency, ar)}
-                                      </td>
-                                      <td
-                                        style={{
-                                          whiteSpace: 'nowrap',
-                                          fontWeight: 600,
-                                          color:
-                                            chq.reviewStatus === 'pending'
-                                              ? '#b45309'
-                                              : chq.reviewStatus === 'bounced'
-                                                ? '#991b1b'
-                                                : '#166534',
-                                        }}
+                                  {renewalReview.cheques.map((chq) => {
+                                    const isDep = /DEP/i.test(chq.chequeNumber);
+                                    const isRent = /RENT/i.test(chq.chequeNumber);
+                                    return (
+                                      <tr
+                                        key={chq.id}
+                                        style={
+                                          chq.reviewStatus === 'pending'
+                                            ? { background: '#fffbeb' }
+                                            : undefined
+                                        }
                                       >
-                                        {chqStatusAr(chq.reviewStatus)}
-                                      </td>
-                                      <td style={{ whiteSpace: 'nowrap' }}>
-                                        {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
-                                          <button
-                                            type="button"
-                                            className="button button--primary button--sm"
-                                            disabled={busy}
-                                            onClick={() => {
-                                              const leaseId = renewalReview.leaseId;
-                                              void (async () => {
-                                                setBusy(true);
-                                                setRenewalNotice(null);
-                                                try {
-                                                  await browserNextMutation(
-                                                    '/api/owner/accounting/cheques',
-                                                    {
-                                                      method: 'POST',
-                                                      body: JSON.stringify({
-                                                        id: chq.id,
-                                                        operation: 'receive',
-                                                      }),
-                                                    },
-                                                  );
-                                                  invalidateAccountingCache();
-                                                  const fresh = await refreshDash();
-                                                  const updated = fresh.pendingRenewals?.find(
-                                                    (r) => r.leaseId === leaseId,
-                                                  );
-                                                  if (updated) setRenewalReview(updated);
-                                                  setRenewalNotice(
-                                                    ar
-                                                      ? `تم اعتماد استلام الشيك ${chq.chequeNumber}.`
-                                                      : `Approved receipt of cheque ${chq.chequeNumber}.`,
-                                                  );
-                                                } catch (err) {
-                                                  setRenewalNotice(
-                                                    err instanceof ApiError
-                                                      ? err.message
-                                                      : ar
-                                                        ? 'تعذر اعتماد استلام الشيك.'
-                                                        : 'Failed to receive cheque.',
-                                                  );
-                                                } finally {
-                                                  setBusy(false);
-                                                }
-                                              })();
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          <span
+                                            style={{
+                                              display: 'inline-block',
+                                              padding: '0.15rem 0.5rem',
+                                              borderRadius: '999px',
+                                              fontSize: '0.78rem',
+                                              fontWeight: 700,
+                                              background: isDep ? '#f3e8ff' : '#fef3c7',
+                                              color: isDep ? '#6b21a8' : '#92400e',
                                             }}
                                           >
-                                            {ar ? 'اعتماد استلام الشيك' : 'Approve cheque receipt'}
-                                          </button>
-                                        ) : (
-                                          <span style={{ color: '#166534', fontSize: '0.85rem' }}>
-                                            {ar ? 'مُعتمد' : 'Approved'}
+                                            {isDep
+                                              ? ar
+                                                ? 'شيك تأمين'
+                                                : 'Deposit cheque'
+                                              : isRent
+                                                ? ar
+                                                  ? 'شيك إيجار'
+                                                  : 'Rent cheque'
+                                                : ar
+                                                  ? 'شيك'
+                                                  : 'Cheque'}
                                           </span>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  ))}
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          <strong>{chq.chequeNumber}</strong>
+                                        </td>
+                                        <td>{chq.bankName}</td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>{chq.dueOn}</td>
+                                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                          {money(chq.amountMinor, chq.currency, ar)}
+                                        </td>
+                                        <td
+                                          style={{
+                                            whiteSpace: 'nowrap',
+                                            fontWeight: 600,
+                                            color:
+                                              chq.reviewStatus === 'pending'
+                                                ? '#b45309'
+                                                : chq.reviewStatus === 'bounced'
+                                                  ? '#991b1b'
+                                                  : '#166534',
+                                          }}
+                                        >
+                                          {chqStatusAr(chq.reviewStatus)}
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
+                                            <button
+                                              type="button"
+                                              className="button button--primary button--sm"
+                                              style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
+                                              disabled={busy}
+                                              onClick={() => {
+                                                const note = renewalNote.trim() || undefined;
+                                                void (async () => {
+                                                  setBusy(true);
+                                                  setRenewalNotice(null);
+                                                  try {
+                                                    await browserNextMutation(
+                                                      '/api/owner/accounting/cheques',
+                                                      {
+                                                        method: 'POST',
+                                                        body: JSON.stringify({
+                                                          id: chq.id,
+                                                          operation: 'receive',
+                                                          ...(note ? { notes: note } : {}),
+                                                        }),
+                                                      },
+                                                    );
+                                                    setRenewalReview((prev) =>
+                                                      prev
+                                                        ? {
+                                                            ...prev,
+                                                            cheques: (prev.cheques ?? []).map((x) =>
+                                                              x.id === chq.id
+                                                                ? { ...x, reviewStatus: 'in_hand' }
+                                                                : x,
+                                                            ),
+                                                          }
+                                                        : prev,
+                                                    );
+                                                    setRenewalNote('');
+                                                    setRenewalNotice(
+                                                      ar
+                                                        ? `تم اعتماد مطابقة واستلام الشيك ${chq.chequeNumber}.`
+                                                        : `Matched & received cheque ${chq.chequeNumber}.`,
+                                                    );
+                                                    invalidateAccountingCache();
+                                                    void refreshDash().catch(() => undefined);
+                                                  } catch (err) {
+                                                    setRenewalNotice(
+                                                      err instanceof ApiError
+                                                        ? err.message
+                                                        : ar
+                                                          ? 'تعذر اعتماد مطابقة الشيك.'
+                                                          : 'Failed to match cheque.',
+                                                    );
+                                                  } finally {
+                                                    setBusy(false);
+                                                  }
+                                                })();
+                                              }}
+                                            >
+                                              {ar ? 'اعتماد مطابقة الشيك' : 'Approve cheque match'}
+                                            </button>
+                                          ) : (
+                                            <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
+                                              {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
+                                            </span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
                                 </tbody>
                               </table>
                             </div>
@@ -1358,26 +1450,23 @@ export function AccountingHub({
               </div>
             ) : null}
 
-            {contractPreviewId ? (
+            {contractPreviewId && renewalReview ? (
               <div
                 className="accounting-hub__modal"
                 role="dialog"
                 aria-modal="true"
-                aria-label={ar ? 'معاينة مستند العقد' : 'Contract document preview'}
+                aria-label={ar ? 'ملخص مستند العقد' : 'Contract document summary'}
                 style={{ zIndex: 1100 }}
               >
                 <div
                   className="accounting-hub__modal-card"
                   style={{
-                    width: 'min(1080px, 96vw)',
-                    maxWidth: '1080px',
-                    height: '90vh',
-                    display: 'flex',
-                    flexDirection: 'column',
+                    width: 'min(680px, 94vw)',
+                    maxWidth: '680px',
                   }}
                 >
                   <div className="accounting-hub__modal-head">
-                    <h2>{ar ? 'معاينة مستند العقد' : 'Contract document preview'}</h2>
+                    <h2>{ar ? `ملخص العقد ${renewalReview.contractRef}` : `Contract ${renewalReview.contractRef}`}</h2>
                     <button
                       type="button"
                       className="button button--quiet"
@@ -1386,17 +1475,39 @@ export function AccountingHub({
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
-                  <iframe
-                    src={`/${locale}/owner/contracts/${encodeURIComponent(contractPreviewId)}`}
-                    title={ar ? 'مستند العقد' : 'Contract document'}
-                    style={{
-                      flex: 1,
-                      width: '100%',
-                      border: '1px solid var(--border, #e2e8f0)',
-                      borderRadius: '8px',
-                      background: '#fff',
-                    }}
-                  />
+                  <div className="accounting-form-section">
+                    <p><strong>{ar ? 'رقم العقد:' : 'Contract #:'}</strong> {renewalReview.contractRef}</p>
+                    <p><strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}</p>
+                    <p>
+                      <strong>{ar ? 'العقار / الوحدة:' : 'Property / Unit:'}</strong>{' '}
+                      {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}
+                    </p>
+                    <p><strong>{ar ? 'تاريخ نهاية التجديد:' : 'Renewal end date:'}</strong> {renewalReview.endsOn || '—'}</p>
+                    <p>
+                      <strong>{ar ? 'الفواتير المفتوحة:' : 'Open invoices:'}</strong>{' '}
+                      {renewalReview.openInvoices?.length ?? 0}
+                      {' · '}
+                      <strong>{ar ? 'الشيكات المسجّلة:' : 'Registered cheques:'}</strong>{' '}
+                      {renewalReview.cheques?.length ?? 0}
+                    </p>
+                  </div>
+                  <div className="accounting-hub__actions">
+                    <a
+                      className="button button--primary"
+                      href={`/${locale}/owner/contracts/${encodeURIComponent(contractPreviewId)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {ar ? 'فتح مستند العقد الكامل في تبويب جديد ↗' : 'Open full contract in new tab ↗'}
+                    </a>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setContractPreviewId(null)}
+                    >
+                      {ar ? 'إغلاق' : 'Close'}
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : null}
