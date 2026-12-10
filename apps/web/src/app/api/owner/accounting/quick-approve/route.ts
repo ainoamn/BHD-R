@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { cheques, invoices, payments } from '@bhd-r/db';
-import { canReadAccounting } from '@/lib/accounting-gl-neon';
+import { canReadAccounting, syncAccountingFromOperations } from '@/lib/accounting-gl-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 
@@ -186,6 +186,10 @@ export async function POST(request: Request) {
 
       return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };
     });
+
+    if (kind === 'invoice' && result.status === 200) {
+      await syncAccountingFromOperations(claims).catch(() => undefined);
+    }
 
     return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
