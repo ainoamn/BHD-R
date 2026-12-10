@@ -15,8 +15,8 @@
     "clean": "rimraf dist coverage"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1168.0",
-    "@aws-sdk/s3-request-presigner": "^3.1168.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
     "@bhd-r/authz": "workspace:*",
     "@bhd-r/config": "workspace:*",
     "@bhd-r/contracts": "workspace:*",
@@ -32,18 +32,18 @@
     "drizzle-orm": "^0.45.4",
     "express": "5.3.0",
     "helmet": "8.3.0",
-    "ioredis": "^6.0.0",
-    "jose": "^6.2.17",
+    "ioredis": "^6.1.1",
+    "jose": "^6.3.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@nestjs/cli": "^12.0.0",
+    "@nestjs/cli": "^12.0.15",
     "@nestjs/testing": "^11.1.9",
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
-    "@types/node": "^26.4.1",
+    "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "vitest": "^4.0.15"
   }
