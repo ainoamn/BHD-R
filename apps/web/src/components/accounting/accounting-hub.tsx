@@ -1808,73 +1808,227 @@ export function AccountingHub({
                   </div>
                   {contractPreviewLoading ? (
                     <p className="accounting-hub__muted">
-                      {ar ? 'جارٍ تحميل بيانات العقد...' : 'Loading contract details...'}
+                      {ar ? 'جارٍ تحميل وثيقة العقد...' : 'Loading contract document...'}
                     </p>
                   ) : (
-                    <div className="accounting-form-section" style={{ lineHeight: 1.8 }}>
-                      <p>
-                        <strong>{ar ? 'رقم العقد:' : 'Contract #:'}</strong>{' '}
-                        {contractPreviewData?.reference || renewalReview.contractRef}
-                        {' · '}
-                        <strong>{ar ? 'النوع:' : 'Kind:'}</strong>{' '}
-                        {contractPreviewData?.kind === 'renewal'
-                          ? ar
-                            ? 'تجديد عقد'
-                            : 'Renewal'
-                          : ar
-                            ? 'عقد إيجار'
-                            : 'Lease'}
-                      </p>
-                      <p>
-                        <strong>{ar ? 'المالك / المؤجر:' : 'Owner / Lessor:'}</strong>{' '}
-                        {contractPreviewData?.owner?.fullName || '—'}
-                        {contractPreviewData?.owner?.phone ? ` (${contractPreviewData.owner.phone})` : ''}
-                      </p>
-                      <p>
-                        <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong>{' '}
-                        {contractPreviewData?.tenant?.fullName || renewalReview.tenantName || '—'}
-                        {contractPreviewData?.tenant?.phone ? ` (${contractPreviewData.tenant.phone})` : ''}
-                      </p>
-                      <p>
-                        <strong>{ar ? 'العقار / الوحدة:' : 'Property / Unit:'}</strong>{' '}
-                        {[
-                          ar
-                            ? contractPreviewData?.propertyNameAr || renewalReview.propertyName
-                            : contractPreviewData?.propertyNameEn || renewalReview.propertyName,
-                          contractPreviewData?.unitCode || renewalReview.unitCode,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || '—'}
-                      </p>
-                      <p>
-                        <strong>{ar ? 'تاريخ نهاية التجديد:' : 'Renewal end:'}</strong>{' '}
-                        {renewalReview.endsOn || '—'}
-                      </p>
-                      {contractPreviewData?.payload &&
-                      Object.keys(contractPreviewData.payload).length > 0 ? (
+                    (() => {
+                      const p = (contractPreviewData?.payload ?? {}) as Record<string, unknown>;
+                      const str = (k: string) =>
+                        p[k] !== null && p[k] !== undefined && String(p[k]).trim() !== ''
+                          ? String(p[k])
+                          : null;
+                      const payMethodMap: Record<string, string> = {
+                        bank_transfer: 'تحويل بنكي',
+                        cheque: 'شيكات',
+                        cheques: 'شيكات',
+                        cash: 'نقداً',
+                        card: 'بطاقة بنكية',
+                        online: 'دفع إلكتروني',
+                      };
+                      const freqMap: Record<string, string> = {
+                        monthly: 'شهري',
+                        quarterly: 'ربع سنوي',
+                        semi_annual: 'نصف سنوي',
+                        yearly: 'سنوي',
+                        annual: 'سنوي',
+                      };
+                      const rawMethod = str('paymentMethod') ?? '';
+                      const rawFreq = str('paymentFrequency') ?? '';
+                      const methodLabel = ar ? (payMethodMap[rawMethod] ?? (rawMethod || '—')) : (rawMethod || '—');
+                      const freqLabel = ar ? (freqMap[rawFreq] ?? (rawFreq || '—')) : (rawFreq || '—');
+                      const startsOn = str('startsOn') ?? '—';
+                      const endsOn = str('endsOn') ?? renewalReview.endsOn ?? '—';
+                      const months = str('months');
+                      const billingDay = str('billingDay');
+                      const graceDays = str('graceDays');
+                      const graceAsDiscount = p.graceAsDiscount === true;
+                      const rentMinor = str('rentMinor') ?? str('monthlyRentMinor');
+                      const depositMinor = str('depositMinor') ?? str('securityDepositMinor');
+                      const currency = str('currency') ?? 'OMR';
+                      const specialTerms = str('specialTerms') ?? str('notes') ?? str('terms');
+
+                      return (
                         <div
                           style={{
-                            marginTop: '0.75rem',
-                            padding: '0.75rem 1rem',
-                            background: '#f8fafc',
-                            border: '1px solid #e2e8f0',
-                            borderRadius: '8px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '10px',
+                            background: '#fff',
+                            padding: '1.5rem 1.75rem',
+                            lineHeight: 1.9,
+                            color: '#0f172a',
                           }}
                         >
-                          <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>
-                            {ar ? 'تفاصيل وشروط العقد' : 'Contract terms & details'}
-                          </h3>
-                          {Object.entries(contractPreviewData.payload)
-                            .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
-                            .slice(0, 16)
-                            .map(([k, v]) => (
-                              <p key={k} style={{ margin: '0.2rem 0', fontSize: '0.88rem' }}>
-                                <strong>{k}:</strong> {String(v)}
-                              </p>
-                            ))}
+                          <div
+                            style={{
+                              textAlign: 'center',
+                              borderBottom: '2px solid #0f766e',
+                              paddingBottom: '0.85rem',
+                              marginBottom: '1.1rem',
+                            }}
+                          >
+                            <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#0f766e' }}>
+                              {contractPreviewData?.kind === 'renewal'
+                                ? ar
+                                  ? 'وثيقة تجديد عقد إيجار'
+                                  : 'Lease Renewal Contract'
+                                : ar
+                                  ? 'وثيقة عقد إيجار'
+                                  : 'Lease Contract'}
+                            </h3>
+                            <p style={{ margin: '0.25rem 0 0', fontSize: '0.9rem', color: '#475569' }}>
+                              {ar ? 'رقم العقد:' : 'Contract No:'}{' '}
+                              <strong>{contractPreviewData?.reference || renewalReview.contractRef}</strong>
+                            </p>
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                              gap: '0.75rem',
+                              marginBottom: '1rem',
+                            }}
+                          >
+                            <div
+                              style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                padding: '0.75rem 1rem',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>
+                                {ar ? 'الطرف الأول (المؤجر / المالك)' : 'First Party (Lessor / Owner)'}
+                              </div>
+                              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>
+                                {contractPreviewData?.owner?.fullName || '—'}
+                              </div>
+                              {contractPreviewData?.owner?.phone ? (
+                                <div style={{ fontSize: '0.86rem', color: '#475569' }}>
+                                  {ar ? 'الهاتف:' : 'Phone:'} {contractPreviewData.owner.phone}
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div
+                              style={{
+                                background: '#f8fafc',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                padding: '0.75rem 1rem',
+                              }}
+                            >
+                              <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700 }}>
+                                {ar ? 'الطرف الثاني (المستأجر)' : 'Second Party (Tenant)'}
+                              </div>
+                              <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>
+                                {contractPreviewData?.tenant?.fullName || renewalReview.tenantName || '—'}
+                              </div>
+                              {contractPreviewData?.tenant?.phone ? (
+                                <div style={{ fontSize: '0.86rem', color: '#475569' }}>
+                                  {ar ? 'الهاتف:' : 'Phone:'} {contractPreviewData.tenant.phone}
+                                </div>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div style={{ marginBottom: '1rem' }}>
+                            <h4 style={{ margin: '0 0 0.4rem', color: '#0f766e', fontSize: '0.98rem' }}>
+                              {ar ? 'أولاً: بيانات العين المؤجرة' : '1. Leased Property'}
+                            </h4>
+                            <p style={{ margin: 0 }}>
+                              {ar ? 'العقار والوحدة:' : 'Property & Unit:'}{' '}
+                              <strong>
+                                {[
+                                  ar
+                                    ? contractPreviewData?.propertyNameAr || renewalReview.propertyName
+                                    : contractPreviewData?.propertyNameEn || renewalReview.propertyName,
+                                  contractPreviewData?.unitCode || renewalReview.unitCode,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') || '—'}
+                              </strong>
+                            </p>
+                          </div>
+
+                          <div style={{ marginBottom: '1rem' }}>
+                            <h4 style={{ margin: '0 0 0.4rem', color: '#0f766e', fontSize: '0.98rem' }}>
+                              {ar ? 'ثانياً: مدة العقد والشروط المالية' : '2. Term & Financial Conditions'}
+                            </h4>
+                            <ol style={{ margin: 0, paddingInlineStart: '1.25rem' }}>
+                              <li>
+                                {ar
+                                  ? `تبدأ مدة العقد من تاريخ ${startsOn} وتنتهي في تاريخ ${endsOn}${months ? ` (لمدة ${months} شهر)` : ''}.`
+                                  : `Lease runs from ${startsOn} to ${endsOn}${months ? ` (${months} month(s))` : ''}.`}
+                              </li>
+                              {rentMinor ? (
+                                <li>
+                                  {ar ? 'قيمة الإيجار المتفق عليها:' : 'Agreed rent:'}{' '}
+                                  <strong>{money(rentMinor, currency, ar)}</strong> ({freqLabel})
+                                </li>
+                              ) : (
+                                <li>
+                                  {ar ? 'دورية السداد:' : 'Payment frequency:'} <strong>{freqLabel}</strong>
+                                </li>
+                              )}
+                              {depositMinor ? (
+                                <li>
+                                  {ar ? 'مبلغ التأمين:' : 'Security deposit:'}{' '}
+                                  <strong>{money(depositMinor, currency, ar)}</strong>
+                                </li>
+                              ) : null}
+                              <li>
+                                {ar ? 'طريقة السداد المعتمدة:' : 'Payment method:'}{' '}
+                                <strong>{methodLabel}</strong>
+                                {billingDay
+                                  ? ar
+                                    ? ` — يوم الاستحقاق الشهري: اليوم ${billingDay} من كل شهر.`
+                                    : ` — Billing day: day ${billingDay} of each month.`
+                                  : '.'}
+                              </li>
+                              {graceDays !== null ? (
+                                <li>
+                                  {ar
+                                    ? `فترة السماح: ${graceDays} يوم${graceAsDiscount ? ' (تُحتسب كخصم ضمن المدة)' : ''}.`
+                                    : `Grace period: ${graceDays} day(s)${graceAsDiscount ? ' (applied as discount)' : ''}.`}
+                                </li>
+                              ) : null}
+                            </ol>
+                          </div>
+
+                          {specialTerms ? (
+                            <div style={{ marginBottom: '1rem' }}>
+                              <h4 style={{ margin: '0 0 0.4rem', color: '#0f766e', fontSize: '0.98rem' }}>
+                                {ar ? 'ثالثاً: شروط وملاحظات إضافية' : '3. Additional Terms'}
+                              </h4>
+                              <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{specialTerms}</p>
+                            </div>
+                          ) : null}
+
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr 1fr',
+                              gap: '1rem',
+                              marginTop: '1.25rem',
+                              paddingTop: '0.85rem',
+                              borderTop: '1px dashed #cbd5e1',
+                              fontSize: '0.86rem',
+                              color: '#475569',
+                            }}
+                          >
+                            <div>
+                              <strong>{ar ? 'توقيع الطرف الأول (المالك):' : 'Owner signature:'}</strong>{' '}
+                              {contractPreviewData?.owner?.fullName || '—'}
+                            </div>
+                            <div>
+                              <strong>{ar ? 'توقيع الطرف الثاني (المستأجر):' : 'Tenant signature:'}</strong>{' '}
+                              {contractPreviewData?.tenant?.fullName || renewalReview.tenantName || '—'}
+                            </div>
+                          </div>
                         </div>
-                      ) : null}
-                    </div>
+                      );
+                    })()
                   )}
                   <div className="accounting-hub__actions">
                     <button
