@@ -335,6 +335,7 @@ export function AccountingHub({
   >(null);
   const [renewalNote, setRenewalNote] = useState('');
   const [renewalNotice, setRenewalNotice] = useState<string | null>(null);
+  const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [warming, setWarming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountForm, setAccountForm] = useState({
@@ -1007,12 +1008,13 @@ export function AccountingHub({
                           </p>
                           {renewalReview.contractId ? (
                             <p>
-                              <a
+                              <button
+                                type="button"
                                 className="button button--quiet"
-                                href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
+                                onClick={() => setContractPreviewId(renewalReview.contractId)}
                               >
-                                {ar ? 'فتح مستند العقد' : 'Open contract document'}
-                              </a>
+                                {ar ? 'عرض مستند العقد (نافذة منبثقة)' : 'View contract (popup)'}
+                              </button>
                             </p>
                           ) : null}
                         </div>
@@ -1033,6 +1035,7 @@ export function AccountingHub({
                                     <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
                                     <th className="num">{ar ? 'المبلغ المتبقي' : 'Open'}</th>
                                     <th>{ar ? 'الحالة' : 'Status'}</th>
+                                    <th>{ar ? 'إجراء الاعتماد' : 'Approval action'}</th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -1054,6 +1057,58 @@ export function AccountingHub({
                                         </td>
                                         <td style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 600 }}>
                                           {invStatusAr(inv.status)}
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          {caps.manage || caps.post ? (
+                                            <button
+                                              type="button"
+                                              className="button button--primary button--sm"
+                                              disabled={busy}
+                                              onClick={() => {
+                                                const leaseId = renewalReview.leaseId;
+                                                void (async () => {
+                                                  setBusy(true);
+                                                  setRenewalNotice(null);
+                                                  try {
+                                                    await browserMutation('/v1/finance/payments', {
+                                                      method: 'POST',
+                                                      body: JSON.stringify({
+                                                        invoiceId: inv.id,
+                                                        amountMinor: left,
+                                                        method: 'bank_transfer',
+                                                        reference: `ACC-${inv.invoiceNumber}`,
+                                                      }),
+                                                    });
+                                                    invalidateAccountingCache();
+                                                    const fresh = await refreshDash();
+                                                    const updated = fresh.pendingRenewals?.find(
+                                                      (r) => r.leaseId === leaseId,
+                                                    );
+                                                    if (updated) setRenewalReview(updated);
+                                                    setRenewalNotice(
+                                                      ar
+                                                        ? `تم اعتماد استلام وتسوية الفاتورة ${inv.invoiceNumber}.`
+                                                        : `Settled invoice ${inv.invoiceNumber}.`,
+                                                    );
+                                                  } catch (err) {
+                                                    setRenewalNotice(
+                                                      err instanceof ApiError
+                                                        ? err.message
+                                                        : ar
+                                                          ? 'تعذر تسجيل قبض الفاتورة.'
+                                                          : 'Failed to settle invoice.',
+                                                    );
+                                                  } finally {
+                                                    setBusy(false);
+                                                  }
+                                                })();
+                                              }}
+                                            >
+                                              {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
+                                            </button>
+                                          ) : (
+                                            '—'
+                                          )}
                                         </td>
                                       </tr>
                                     );
@@ -1084,6 +1139,7 @@ export function AccountingHub({
                                     <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
                                     <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
                                     <th>{ar ? 'الحالة' : 'Status'}</th>
+                                    <th>{ar ? 'إجراء الاعتماد' : 'Approval action'}</th>
                                   </tr>
                                 </thead>
                                 <tbody>
@@ -1117,6 +1173,61 @@ export function AccountingHub({
                                         }}
                                       >
                                         {chqStatusAr(chq.reviewStatus)}
+                                      </td>
+                                      <td style={{ whiteSpace: 'nowrap' }}>
+                                        {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
+                                          <button
+                                            type="button"
+                                            className="button button--primary button--sm"
+                                            disabled={busy}
+                                            onClick={() => {
+                                              const leaseId = renewalReview.leaseId;
+                                              void (async () => {
+                                                setBusy(true);
+                                                setRenewalNotice(null);
+                                                try {
+                                                  await browserNextMutation(
+                                                    '/api/owner/accounting/cheques',
+                                                    {
+                                                      method: 'POST',
+                                                      body: JSON.stringify({
+                                                        id: chq.id,
+                                                        operation: 'receive',
+                                                      }),
+                                                    },
+                                                  );
+                                                  invalidateAccountingCache();
+                                                  const fresh = await refreshDash();
+                                                  const updated = fresh.pendingRenewals?.find(
+                                                    (r) => r.leaseId === leaseId,
+                                                  );
+                                                  if (updated) setRenewalReview(updated);
+                                                  setRenewalNotice(
+                                                    ar
+                                                      ? `تم اعتماد استلام الشيك ${chq.chequeNumber}.`
+                                                      : `Approved receipt of cheque ${chq.chequeNumber}.`,
+                                                  );
+                                                } catch (err) {
+                                                  setRenewalNotice(
+                                                    err instanceof ApiError
+                                                      ? err.message
+                                                      : ar
+                                                        ? 'تعذر اعتماد استلام الشيك.'
+                                                        : 'Failed to receive cheque.',
+                                                  );
+                                                } finally {
+                                                  setBusy(false);
+                                                }
+                                              })();
+                                            }}
+                                          >
+                                            {ar ? 'اعتماد استلام الشيك' : 'Approve cheque receipt'}
+                                          </button>
+                                        ) : (
+                                          <span style={{ color: '#166534', fontSize: '0.85rem' }}>
+                                            {ar ? 'مُعتمد' : 'Approved'}
+                                          </span>
+                                        )}
                                       </td>
                                     </tr>
                                   ))}
@@ -1243,6 +1354,49 @@ export function AccountingHub({
                       </>
                     ) : null}
                   </div>
+                </div>
+              </div>
+            ) : null}
+
+            {contractPreviewId ? (
+              <div
+                className="accounting-hub__modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={ar ? 'معاينة مستند العقد' : 'Contract document preview'}
+                style={{ zIndex: 1100 }}
+              >
+                <div
+                  className="accounting-hub__modal-card"
+                  style={{
+                    width: 'min(1080px, 96vw)',
+                    maxWidth: '1080px',
+                    height: '90vh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
+                >
+                  <div className="accounting-hub__modal-head">
+                    <h2>{ar ? 'معاينة مستند العقد' : 'Contract document preview'}</h2>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setContractPreviewId(null)}
+                    >
+                      {ar ? 'إغلاق' : 'Close'}
+                    </button>
+                  </div>
+                  <iframe
+                    src={`/${locale}/owner/contracts/${encodeURIComponent(contractPreviewId)}`}
+                    title={ar ? 'مستند العقد' : 'Contract document'}
+                    style={{
+                      flex: 1,
+                      width: '100%',
+                      border: '1px solid var(--border, #e2e8f0)',
+                      borderRadius: '8px',
+                      background: '#fff',
+                    }}
+                  />
                 </div>
               </div>
             ) : null}
