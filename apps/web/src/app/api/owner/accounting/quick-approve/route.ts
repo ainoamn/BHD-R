@@ -104,13 +104,23 @@ export async function POST(request: Request) {
     const result = await withinViewerTenant(claims, async (tx) => {
       if (kind === 'cheque') {
         const [existing] = await tx
-          .select({ id: cheques.id, reviewNotes: cheques.reviewNotes })
+          .select({
+            id: cheques.id,
+            reviewNotes: cheques.reviewNotes,
+            attachmentMediaId: cheques.attachmentMediaId,
+          })
           .from(cheques)
           .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)))
           .limit(1);
 
         if (!existing) {
           return { status: 404 as const, payload: { message: 'Cheque not found' } };
+        }
+        if (!existing.attachmentMediaId) {
+          return {
+            status: 400 as const,
+            payload: { message: 'Cheque image must be uploaded by tenant before approval' },
+          };
         }
 
         const mergedNotes = [existing.reviewNotes, note].filter(Boolean).join(' · ') || null;
