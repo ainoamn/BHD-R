@@ -129,6 +129,25 @@ type HubDash = {
     tenantName: string | null;
     propertyName: string | null;
     unitCode: string | null;
+    waiveRequestRef?: string | null;
+    openInvoices?: Array<{
+      id: string;
+      invoiceNumber: string;
+      status: string;
+      dueOn: string;
+      totalMinor: string;
+      paidMinor: string;
+      currency: string;
+    }>;
+    cheques?: Array<{
+      id: string;
+      chequeNumber: string;
+      bankName: string;
+      dueOn: string;
+      amountMinor: string;
+      currency: string;
+      reviewStatus: string;
+    }>;
   }>;
   capabilities: Caps;
 };
@@ -311,6 +330,11 @@ export function AccountingHub({
   const [toDate, setToDate] = useState(todayIso());
   const [report, setReport] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
+  const [renewalReview, setRenewalReview] = useState<
+    NonNullable<HubDash['pendingRenewals']>[number] | null
+  >(null);
+  const [renewalNote, setRenewalNote] = useState('');
+  const [renewalNotice, setRenewalNotice] = useState<string | null>(null);
   const [warming, setWarming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountForm, setAccountForm] = useState({
@@ -810,71 +834,23 @@ export function AccountingHub({
                           <td>{row.endsOn || '—'}</td>
                           <td>
                             <div className="accounting-hub__actions">
-                              {caps.manage || caps.post ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="button button--primary"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      void (async () => {
-                                        setBusy(true);
-                                        setError(null);
-                                        try {
-                                          await browserMutation(`/v1/leasing/leases/${row.leaseId}`, {
-                                            method: 'PATCH',
-                                            body: JSON.stringify({ action: 'confirm_renewal' }),
-                                          });
-                                          invalidateAccountingCache();
-                                          await refreshAll({ silent: true });
-                                        } catch (caught) {
-                                          setError(
-                                            caught instanceof Error
-                                              ? caught.message
-                                              : ar
-                                                ? 'تعذر الاعتماد'
-                                                : 'Approval failed',
-                                          );
-                                        } finally {
-                                          setBusy(false);
-                                        }
-                                      })();
-                                    }}
-                                  >
-                                    {ar ? 'اعتماد محاسب' : 'Confirm'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="button button--quiet"
-                                    disabled={busy}
-                                    onClick={() => {
-                                      void (async () => {
-                                        setBusy(true);
-                                        setError(null);
-                                        try {
-                                          await browserMutation(`/v1/leasing/leases/${row.leaseId}`, {
-                                            method: 'PATCH',
-                                            body: JSON.stringify({ action: 'waive_renewal_gate' }),
-                                          });
-                                          invalidateAccountingCache();
-                                          await refreshAll({ silent: true });
-                                        } catch (caught) {
-                                          setError(
-                                            caught instanceof Error
-                                              ? caught.message
-                                              : ar
-                                                ? 'تعذر الاستثناء'
-                                                : 'Waive failed',
-                                          );
-                                        } finally {
-                                          setBusy(false);
-                                        }
-                                      })();
-                                    }}
-                                  >
-                                    {ar ? 'استثناء مدير' : 'Waive'}
-                                  </button>
-                                </>
+                              <button
+                                type="button"
+                                className="button button--primary"
+                                onClick={() => {
+                                  setRenewalReview(row);
+                                  setRenewalNote('');
+                                  setRenewalNotice(null);
+                                }}
+                              >
+                                {ar ? 'عرض ومراجعة' : 'Review'}
+                              </button>
+                              {row.waiveRequestRef ? (
+                                <span className="accounting-hub__muted--soft">
+                                  {ar
+                                    ? `طُلِب استثناء (${row.waiveRequestRef})`
+                                    : `Waive requested (${row.waiveRequestRef})`}
+                                </span>
                               ) : null}
                             </div>
                           </td>
@@ -884,6 +860,251 @@ export function AccountingHub({
                   </table>
                 </div>
               </section>
+            ) : null}
+
+            {renewalReview ? (
+              <div
+                className="accounting-hub__modal"
+                role="dialog"
+                aria-modal="true"
+                aria-label={ar ? 'مراجعة اعتماد تجديد العقد' : 'Review lease renewal approval'}
+              >
+                <div className="accounting-hub__modal-card accounting-hub__modal-card--form">
+                  <div className="accounting-hub__modal-head">
+                    <h2>
+                      {ar
+                        ? `مراجعة تجديد العقد ${renewalReview.contractRef}`
+                        : `Review renewal ${renewalReview.contractRef}`}
+                    </h2>
+                    <button
+                      type="button"
+                      className="button button--quiet"
+                      onClick={() => setRenewalReview(null)}
+                    >
+                      {ar ? 'إغلاق' : 'Close'}
+                    </button>
+                  </div>
+
+                  <div className="accounting-form-section">
+                    <h3>{ar ? 'تفاصيل العقد' : 'Contract details'}</h3>
+                    <p className="accounting-hub__muted">
+                      <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}{' '}
+                      · <strong>{ar ? 'العقار:' : 'Property:'}</strong>{' '}
+                      {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}{' '}
+                      · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
+                    </p>
+                    {renewalReview.contractId ? (
+                      <p>
+                        <a
+                          className="button button--quiet"
+                          href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
+                        >
+                          {ar ? 'فتح مستند العقد' : 'Open contract document'}
+                        </a>
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="accounting-form-section">
+                    <h3>
+                      {ar
+                        ? `الفواتير المفتوحة على العقد (${renewalReview.openInvoices?.length ?? 0})`
+                        : `Open invoices on lease (${renewalReview.openInvoices?.length ?? 0})`}
+                    </h3>
+                    {renewalReview.openInvoices?.length ? (
+                      <>
+                        <p className="notice notice--warn">
+                          {ar
+                            ? 'توجد فواتير مفتوحة غير مسدّدة على هذا العقد؛ لا يقبل النظام اعتماد المحاسب قبل تسويتها، أو يمكنك إرسال طلب استثناء للمدير.'
+                            : 'Open unpaid invoices exist on this lease; settle them before accountant clearance, or request a manager exception.'}
+                        </p>
+                        <div className="accounting-hub__table-wrap">
+                          <table className="accounting-hub__table">
+                            <thead>
+                              <tr>
+                                <th>{ar ? 'رقم الفاتورة' : 'Invoice'}</th>
+                                <th>{ar ? 'الاستحقاق' : 'Due'}</th>
+                                <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
+                                <th className="num">{ar ? 'المتبقي' : 'Open'}</th>
+                                <th>{ar ? 'الحالة' : 'Status'}</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {renewalReview.openInvoices.map((inv) => {
+                                const left = (
+                                  BigInt(inv.totalMinor || '0') - BigInt(inv.paidMinor || '0')
+                                ).toString();
+                                return (
+                                  <tr key={inv.id}>
+                                    <td><strong>{inv.invoiceNumber}</strong></td>
+                                    <td>{inv.dueOn}</td>
+                                    <td className="num">{money(inv.totalMinor, inv.currency, ar)}</td>
+                                    <td className="num">{money(left, inv.currency, ar)}</td>
+                                    <td>{inv.status}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="accounting-hub__muted">
+                        {ar ? 'لا توجد فواتير مفتوحة — جاهز لاعتماد المحاسب.' : 'No open invoices — ready for accountant clearance.'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="accounting-form-section">
+                    <h3>
+                      {ar
+                        ? `الشيكات المسجّلة على العقد (${renewalReview.cheques?.length ?? 0})`
+                        : `Lease cheques (${renewalReview.cheques?.length ?? 0})`}
+                    </h3>
+                    {renewalReview.cheques?.length ? (
+                      <div className="accounting-hub__table-wrap">
+                        <table className="accounting-hub__table">
+                          <thead>
+                            <tr>
+                              <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
+                              <th>{ar ? 'البنك' : 'Bank'}</th>
+                              <th>{ar ? 'الاستحقاق' : 'Due'}</th>
+                              <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                              <th>{ar ? 'الحالة' : 'Status'}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {renewalReview.cheques.map((chq) => (
+                              <tr key={chq.id}>
+                                <td><strong>{chq.chequeNumber}</strong></td>
+                                <td>{chq.bankName}</td>
+                                <td>{chq.dueOn}</td>
+                                <td className="num">{money(chq.amountMinor, chq.currency, ar)}</td>
+                                <td>{chq.reviewStatus}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="accounting-hub__muted">
+                        {ar ? 'لا توجد شيكات مسجّلة على هذا العقد.' : 'No cheques registered on this lease.'}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="accounting-hub__form accounting-hub__form--modal">
+                    <label>
+                      {ar ? 'ملاحظة المحاسب / سبب طلب الاستثناء' : 'Accountant note / exception reason'}
+                      <input
+                        type="text"
+                        value={renewalNote}
+                        onChange={(event) => setRenewalNote(event.target.value)}
+                        placeholder={
+                          ar
+                            ? 'اختياري عند الاعتماد، ومفيد عند طلب استثناء المدير'
+                            : 'Optional for clearance; helpful for manager exception'
+                        }
+                      />
+                    </label>
+                  </div>
+
+                  {renewalNotice ? <p className="notice notice--info">{renewalNotice}</p> : null}
+
+                  <div className="accounting-hub__actions">
+                    {caps.manage || caps.post ? (
+                      <>
+                        <button
+                          type="button"
+                          className="button button--primary"
+                          disabled={busy || Boolean(renewalReview.openInvoices?.length)}
+                          onClick={() => {
+                            const target = renewalReview;
+                            void (async () => {
+                              setBusy(true);
+                              setError(null);
+                              setRenewalNotice(null);
+                              try {
+                                await browserMutation(`/v1/leasing/leases/${target.leaseId}`, {
+                                  method: 'PATCH',
+                                  body: JSON.stringify({
+                                    action: 'confirm_renewal',
+                                    ...(renewalNote.trim() ? { note: renewalNote.trim() } : {}),
+                                  }),
+                                });
+                                setRenewalReview(null);
+                                invalidateAccountingCache();
+                                await refreshAll({ silent: true });
+                              } catch (caught) {
+                                const msg = caught instanceof Error ? caught.message : '';
+                                setRenewalNotice(
+                                  /open service\/rent invoices/i.test(msg)
+                                    ? ar
+                                      ? 'لا يمكن اعتماد المحاسب قبل تسوية الفواتير المفتوحة على العقد، أو أرسل طلب استثناء للمدير.'
+                                      : 'Settle open lease invoices first, or request a manager exception.'
+                                    : msg || (ar ? 'تعذر الاعتماد' : 'Approval failed'),
+                                );
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {ar ? 'اعتماد المحاسب' : 'Accountant confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button--quiet"
+                          disabled={busy}
+                          onClick={() => {
+                            const target = renewalReview;
+                            void (async () => {
+                              setBusy(true);
+                              setError(null);
+                              setRenewalNotice(null);
+                              try {
+                                const res = await browserNextMutation<{
+                                  reference?: string;
+                                  alreadyRequested?: boolean;
+                                }>('/api/owner/accounting/renewal-waive-request', {
+                                  method: 'POST',
+                                  body: JSON.stringify({
+                                    leaseId: target.leaseId,
+                                    ...(renewalNote.trim() ? { note: renewalNote.trim() } : {}),
+                                  }),
+                                });
+                                setRenewalNotice(
+                                  ar
+                                    ? res.alreadyRequested
+                                      ? `تم إرسال طلب الاستثناء مسبقاً للمدير (${res.reference ?? ''}).`
+                                      : `تم إرسال طلب الاستثناء للمدير بنجاح (${res.reference ?? ''}) وسيظهر في صفحة الاعتمادات.`
+                                    : res.alreadyRequested
+                                      ? `Manager exception already requested (${res.reference ?? ''}).`
+                                      : `Manager exception sent (${res.reference ?? ''}) — visible in Approvals.`,
+                                );
+                                invalidateAccountingCache();
+                                await refreshAll({ silent: true });
+                              } catch (caught) {
+                                setRenewalNotice(
+                                  caught instanceof Error
+                                    ? caught.message
+                                    : ar
+                                      ? 'تعذر إرسال طلب الاستثناء'
+                                      : 'Could not send request',
+                                );
+                              } finally {
+                                setBusy(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {ar ? 'طلب استثناء من المدير' : 'Request manager exception'}
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
             ) : null}
 
             <div className="fin-dash__metrics">

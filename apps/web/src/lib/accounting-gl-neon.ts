@@ -2251,6 +2251,73 @@ export async function accountingDashboard(claims: SessionClaims) {
       .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
       .slice(0, 10);
 
+    const pendingLeaseIds = pendingRenewals.map((row) => row.leaseId);
+    const [renewalOpenInvoices, renewalCheques, renewalWaiveReqs] = pendingLeaseIds.length
+      ? await Promise.all([
+          tx
+            .select({
+              id: invoices.id,
+              leaseId: invoices.leaseId,
+              invoiceNumber: invoices.invoiceNumber,
+              status: invoices.status,
+              dueOn: invoices.dueOn,
+              totalMinor: invoices.totalMinor,
+              paidMinor: invoices.paidMinor,
+              currency: invoices.currency,
+            })
+            .from(invoices)
+            .where(
+              and(
+                eq(invoices.organizationId, orgId),
+                inArray(invoices.leaseId, pendingLeaseIds),
+                inArray(invoices.status, ['issued', 'partially_paid', 'overdue']),
+              ),
+            )
+            .orderBy(asc(invoices.dueOn))
+            .limit(100),
+          tx
+            .select({
+              id: cheques.id,
+              leaseId: cheques.leaseId,
+              chequeNumber: cheques.chequeNumber,
+              bankName: cheques.bankName,
+              dueOn: cheques.dueOn,
+              amountMinor: cheques.amountMinor,
+              currency: cheques.currency,
+              reviewStatus: cheques.reviewStatus,
+            })
+            .from(cheques)
+            .where(
+              and(
+                eq(cheques.organizationId, orgId),
+                inArray(cheques.leaseId, pendingLeaseIds),
+              ),
+            )
+            .orderBy(asc(cheques.dueOn))
+            .limit(100),
+          tx
+            .select({
+              resourceId: approvalRequests.resourceId,
+              reference: approvalRequests.reference,
+              status: approvalRequests.status,
+            })
+            .from(approvalRequests)
+            .where(
+              and(
+                eq(approvalRequests.organizationId, orgId),
+                eq(approvalRequests.type, 'lease_renewal_waive'),
+                inArray(approvalRequests.resourceId, pendingLeaseIds),
+                inArray(approvalRequests.status, ['pending', 'on_hold']),
+              ),
+            )
+            .limit(50),
+        ])
+      : [[], [], []];
+
+    const waiveReqByLease = new Map(
+      renewalWaiveReqs.map((row) => [row.resourceId, row.reference]),
+    );
+
     return {
       totalsByCurrency: currencies.map((currency) => {
         const row = byCurrency.get(currency) ?? {
@@ -2282,6 +2349,29 @@ export async function accountingDashboard(claims: SessionClaims) {
         tenantName: row.tenantName ?? null,
         propertyName: row.propertyNameAr || row.propertyNameEn || null,
         unitCode: row.unitCode ?? null,
+        waiveRequestRef: waiveReqByLease.get(row.leaseId) ?? null,
+        openInvoices: renewalOpenInvoices
+          .filter((inv) => inv.leaseId === row.leaseId)
+          .map((inv) => ({
+            id: inv.id,
+            invoiceNumber: inv.invoiceNumber,
+            status: inv.status,
+            dueOn: String(inv.dueOn),
+            totalMinor: inv.totalMinor.toString(),
+            paidMinor: inv.paidMinor.toString(),
+            currency: inv.currency,
+          })),
+        cheques: renewalCheques
+          .filter((chq) => chq.leaseId === row.leaseId)
+          .map((chq) => ({
+            id: chq.id,
+            chequeNumber: chq.chequeNumber,
+            bankName: chq.bankName,
+            dueOn: String(chq.dueOn),
+            amountMinor: chq.amountMinor.toString(),
+            currency: chq.currency,
+            reviewStatus: chq.reviewStatus,
+          })),
       })),
       needsSetup: accounts === 0 || posted === 0,
       recentActivity,
