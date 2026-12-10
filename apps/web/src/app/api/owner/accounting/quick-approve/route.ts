@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { cheques, invoices, mediaAssets, payments } from '@bhd-r/db';
+import { cheques, invoices, payments } from '@bhd-r/db';
 import { canReadAccounting } from '@/lib/accounting-gl-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
@@ -38,10 +38,8 @@ export async function GET(request: Request) {
           internalRef: cheques.internalRef,
           purpose: cheques.purpose,
           attachmentMediaId: cheques.attachmentMediaId,
-          objectKey: mediaAssets.objectKey,
         })
         .from(cheques)
-        .leftJoin(mediaAssets, eq(mediaAssets.id, cheques.attachmentMediaId))
         .where(and(eq(cheques.id, chequeId), eq(cheques.organizationId, orgId)))
         .limit(1);
 
