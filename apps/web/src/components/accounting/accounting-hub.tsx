@@ -335,7 +335,24 @@ export function AccountingHub({
   >(null);
   const [renewalNote, setRenewalNote] = useState('');
   const [renewalNotice, setRenewalNotice] = useState<string | null>(null);
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
+  const [contractPreviewData, setContractPreviewData] = useState<{
+    id: string;
+    reference: string | null;
+    kind: string;
+    status: string;
+    unitCode: string | null;
+    propertyNameAr: string | null;
+    propertyNameEn: string | null;
+    owner: { fullName: string; phone: string | null; email: string | null } | null;
+    tenant: { fullName: string; phone: string | null; email: string | null } | null;
+    payload: Record<string, unknown>;
+    sentAt: string | null;
+    completedAt: string | null;
+    createdAt: string;
+  } | null>(null);
+  const [contractPreviewLoading, setContractPreviewLoading] = useState(false);
   const [warming, setWarming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [accountForm, setAccountForm] = useState({
@@ -1007,22 +1024,26 @@ export function AccountingHub({
                             · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
                           </p>
                           {renewalReview.contractId ? (
-                            <p style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <p>
                               <button
                                 type="button"
                                 className="button button--quiet"
-                                onClick={() => setContractPreviewId(renewalReview.contractId)}
+                                onClick={() => {
+                                  const cid = renewalReview.contractId!;
+                                  setContractPreviewId(cid);
+                                  setContractPreviewData(null);
+                                  setContractPreviewLoading(true);
+                                  void fetch(`/api/owner/accounting/contract-preview?id=${encodeURIComponent(cid)}`, {
+                                    credentials: 'include',
+                                  })
+                                    .then((res) => (res.ok ? res.json() : null))
+                                    .then((data) => setContractPreviewData(data))
+                                    .catch(() => setContractPreviewData(null))
+                                    .finally(() => setContractPreviewLoading(false));
+                                }}
                               >
-                                {ar ? 'عرض ملخص العقد (نافذة منبثقة)' : 'View contract summary (popup)'}
+                                {ar ? 'عرض العقد (نافذة منبثقة)' : 'View contract (popup)'}
                               </button>
-                              <a
-                                className="button button--quiet"
-                                href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                {ar ? 'فتح العقد الكامل في تبويب جديد ↗' : 'Open full contract in new tab ↗'}
-                              </a>
                             </p>
                           ) : null}
                         </div>
@@ -1106,21 +1127,19 @@ export function AccountingHub({
                                               type="button"
                                               className="button button--primary button--sm"
                                               style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
-                                              disabled={busy}
+                                              disabled={busyRowId === inv.id}
                                               onClick={() => {
                                                 const note = renewalNote.trim() || undefined;
                                                 void (async () => {
-                                                  setBusy(true);
+                                                  setBusyRowId(inv.id);
                                                   setRenewalNotice(null);
                                                   try {
-                                                    await browserMutation('/v1/finance/payments', {
+                                                    await browserNextMutation('/api/owner/accounting/quick-approve', {
                                                       method: 'POST',
                                                       body: JSON.stringify({
-                                                        invoiceId: inv.id,
-                                                        amountMinor: left,
-                                                        method: 'bank_transfer',
-                                                        reference: `ACC-${inv.invoiceNumber}`,
-                                                        ...(note ? { notes: note } : {}),
+                                                        kind: 'invoice',
+                                                        id: inv.id,
+                                                        ...(note ? { note } : {}),
                                                       }),
                                                     });
                                                     setRenewalReview((prev) =>
@@ -1150,12 +1169,18 @@ export function AccountingHub({
                                                           : 'Failed to settle invoice.',
                                                     );
                                                   } finally {
-                                                    setBusy(false);
+                                                    setBusyRowId(null);
                                                   }
                                                 })();
                                               }}
                                             >
-                                              {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
+                                              {busyRowId === inv.id
+                                                ? ar
+                                                  ? 'جارٍ الاعتماد...'
+                                                  : 'Approving...'
+                                                : ar
+                                                  ? 'اعتماد استلام الإيجار'
+                                                  : 'Approve rent receipt'}
                                             </button>
                                           ) : (
                                             '—'
@@ -1260,21 +1285,21 @@ export function AccountingHub({
                                               type="button"
                                               className="button button--primary button--sm"
                                               style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
-                                              disabled={busy}
+                                              disabled={busyRowId === chq.id}
                                               onClick={() => {
                                                 const note = renewalNote.trim() || undefined;
                                                 void (async () => {
-                                                  setBusy(true);
+                                                  setBusyRowId(chq.id);
                                                   setRenewalNotice(null);
                                                   try {
                                                     await browserNextMutation(
-                                                      '/api/owner/accounting/cheques',
+                                                      '/api/owner/accounting/quick-approve',
                                                       {
                                                         method: 'POST',
                                                         body: JSON.stringify({
+                                                          kind: 'cheque',
                                                           id: chq.id,
-                                                          operation: 'receive',
-                                                          ...(note ? { notes: note } : {}),
+                                                          ...(note ? { note } : {}),
                                                         }),
                                                       },
                                                     );
@@ -1307,12 +1332,18 @@ export function AccountingHub({
                                                           : 'Failed to match cheque.',
                                                     );
                                                   } finally {
-                                                    setBusy(false);
+                                                    setBusyRowId(null);
                                                   }
                                                 })();
                                               }}
                                             >
-                                              {ar ? 'اعتماد مطابقة الشيك' : 'Approve cheque match'}
+                                              {busyRowId === chq.id
+                                                ? ar
+                                                  ? 'جارٍ المطابقة...'
+                                                  : 'Matching...'
+                                                : ar
+                                                  ? 'اعتماد مطابقة الشيك'
+                                                  : 'Approve cheque match'}
                                             </button>
                                           ) : (
                                             <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
@@ -1455,57 +1486,115 @@ export function AccountingHub({
                 className="accounting-hub__modal"
                 role="dialog"
                 aria-modal="true"
-                aria-label={ar ? 'ملخص مستند العقد' : 'Contract document summary'}
+                aria-label={ar ? 'عرض العقد' : 'Contract view'}
                 style={{ zIndex: 1100 }}
               >
                 <div
                   className="accounting-hub__modal-card"
                   style={{
-                    width: 'min(680px, 94vw)',
-                    maxWidth: '680px',
+                    width: 'min(820px, 95vw)',
+                    maxWidth: '820px',
+                    maxHeight: '88vh',
+                    overflowY: 'auto',
                   }}
                 >
                   <div className="accounting-hub__modal-head">
-                    <h2>{ar ? `ملخص العقد ${renewalReview.contractRef}` : `Contract ${renewalReview.contractRef}`}</h2>
+                    <h2>
+                      {ar
+                        ? `مستند العقد ${contractPreviewData?.reference || renewalReview.contractRef}`
+                        : `Contract ${contractPreviewData?.reference || renewalReview.contractRef}`}
+                    </h2>
                     <button
                       type="button"
                       className="button button--quiet"
-                      onClick={() => setContractPreviewId(null)}
+                      onClick={() => {
+                        setContractPreviewId(null);
+                        setContractPreviewData(null);
+                      }}
                     >
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
-                  <div className="accounting-form-section">
-                    <p><strong>{ar ? 'رقم العقد:' : 'Contract #:'}</strong> {renewalReview.contractRef}</p>
-                    <p><strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}</p>
-                    <p>
-                      <strong>{ar ? 'العقار / الوحدة:' : 'Property / Unit:'}</strong>{' '}
-                      {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}
+                  {contractPreviewLoading ? (
+                    <p className="accounting-hub__muted">
+                      {ar ? 'جارٍ تحميل بيانات العقد...' : 'Loading contract details...'}
                     </p>
-                    <p><strong>{ar ? 'تاريخ نهاية التجديد:' : 'Renewal end date:'}</strong> {renewalReview.endsOn || '—'}</p>
-                    <p>
-                      <strong>{ar ? 'الفواتير المفتوحة:' : 'Open invoices:'}</strong>{' '}
-                      {renewalReview.openInvoices?.length ?? 0}
-                      {' · '}
-                      <strong>{ar ? 'الشيكات المسجّلة:' : 'Registered cheques:'}</strong>{' '}
-                      {renewalReview.cheques?.length ?? 0}
-                    </p>
-                  </div>
+                  ) : (
+                    <div className="accounting-form-section" style={{ lineHeight: 1.8 }}>
+                      <p>
+                        <strong>{ar ? 'رقم العقد:' : 'Contract #:'}</strong>{' '}
+                        {contractPreviewData?.reference || renewalReview.contractRef}
+                        {' · '}
+                        <strong>{ar ? 'النوع:' : 'Kind:'}</strong>{' '}
+                        {contractPreviewData?.kind === 'renewal'
+                          ? ar
+                            ? 'تجديد عقد'
+                            : 'Renewal'
+                          : ar
+                            ? 'عقد إيجار'
+                            : 'Lease'}
+                      </p>
+                      <p>
+                        <strong>{ar ? 'المالك / المؤجر:' : 'Owner / Lessor:'}</strong>{' '}
+                        {contractPreviewData?.owner?.fullName || '—'}
+                        {contractPreviewData?.owner?.phone ? ` (${contractPreviewData.owner.phone})` : ''}
+                      </p>
+                      <p>
+                        <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong>{' '}
+                        {contractPreviewData?.tenant?.fullName || renewalReview.tenantName || '—'}
+                        {contractPreviewData?.tenant?.phone ? ` (${contractPreviewData.tenant.phone})` : ''}
+                      </p>
+                      <p>
+                        <strong>{ar ? 'العقار / الوحدة:' : 'Property / Unit:'}</strong>{' '}
+                        {[
+                          ar
+                            ? contractPreviewData?.propertyNameAr || renewalReview.propertyName
+                            : contractPreviewData?.propertyNameEn || renewalReview.propertyName,
+                          contractPreviewData?.unitCode || renewalReview.unitCode,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || '—'}
+                      </p>
+                      <p>
+                        <strong>{ar ? 'تاريخ نهاية التجديد:' : 'Renewal end:'}</strong>{' '}
+                        {renewalReview.endsOn || '—'}
+                      </p>
+                      {contractPreviewData?.payload &&
+                      Object.keys(contractPreviewData.payload).length > 0 ? (
+                        <div
+                          style={{
+                            marginTop: '0.75rem',
+                            padding: '0.75rem 1rem',
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            borderRadius: '8px',
+                          }}
+                        >
+                          <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>
+                            {ar ? 'تفاصيل وشروط العقد' : 'Contract terms & details'}
+                          </h3>
+                          {Object.entries(contractPreviewData.payload)
+                            .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+                            .slice(0, 16)
+                            .map(([k, v]) => (
+                              <p key={k} style={{ margin: '0.2rem 0', fontSize: '0.88rem' }}>
+                                <strong>{k}:</strong> {String(v)}
+                              </p>
+                            ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
                   <div className="accounting-hub__actions">
-                    <a
-                      className="button button--primary"
-                      href={`/${locale}/owner/contracts/${encodeURIComponent(contractPreviewId)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {ar ? 'فتح مستند العقد الكامل في تبويب جديد ↗' : 'Open full contract in new tab ↗'}
-                    </a>
                     <button
                       type="button"
-                      className="button button--quiet"
-                      onClick={() => setContractPreviewId(null)}
+                      className="button button--primary"
+                      onClick={() => {
+                        setContractPreviewId(null);
+                        setContractPreviewData(null);
+                      }}
                     >
-                      {ar ? 'إغلاق' : 'Close'}
+                      {ar ? 'إغلاق والعودة للمراجعة' : 'Close & return to review'}
                     </button>
                   </div>
                 </div>
