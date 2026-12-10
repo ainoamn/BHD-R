@@ -1,11 +1,12 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import { currencyMinorUnits, type CurrencyCode } from '@bhd-r/contracts';
 import {
   approvalRequests,
   cheques,
+  contracts,
   expenses,
   invoices,
   journalEntries,
@@ -1992,6 +1993,7 @@ export async function accountingDashboard(claims: SessionClaims) {
       recentPayments,
       recentCheques,
       openCheques,
+      pendingRenewals,
     ] = await Promise.all([
       tx
         .select({
@@ -2166,6 +2168,26 @@ export async function accountingDashboard(claims: SessionClaims) {
           ),
         )
         .groupBy(cheques.currency),
+      tx
+        .select({
+          leaseId: leases.id,
+          contractId: leases.renewalPendingContractId,
+          endsOn: leases.renewalPendingEndsOn,
+          contractRef: contracts.reference,
+          tenantName: parties.displayName,
+          propertyNameAr: properties.nameAr,
+          propertyNameEn: properties.nameEn,
+          unitCode: units.code,
+        })
+        .from(leases)
+        .leftJoin(contracts, eq(contracts.id, leases.renewalPendingContractId))
+        .leftJoin(parties, eq(parties.id, leases.tenantPartyId))
+        .leftJoin(units, eq(units.id, leases.unitId))
+        .leftJoin(properties, eq(properties.id, units.propertyId))
+        .where(
+          and(eq(leases.organizationId, orgId), isNotNull(leases.renewalPendingContractId)),
+        )
+        .limit(20),
     ]);
 
     const byCurrency = new Map<
@@ -2252,6 +2274,15 @@ export async function accountingDashboard(claims: SessionClaims) {
       openChequeCount,
       accountCount: accounts,
       postedJournals: posted,
+      pendingRenewals: pendingRenewals.map((row) => ({
+        leaseId: row.leaseId,
+        contractId: row.contractId,
+        contractRef: row.contractRef ?? row.leaseId.slice(0, 8),
+        endsOn: row.endsOn ? String(row.endsOn) : null,
+        tenantName: row.tenantName ?? null,
+        propertyName: row.propertyNameAr || row.propertyNameEn || null,
+        unitCode: row.unitCode ?? null,
+      })),
       needsSetup: accounts === 0 || posted === 0,
       recentActivity,
       capabilities: {
