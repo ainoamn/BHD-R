@@ -894,12 +894,20 @@ export function AccountingHub({
                 aria-modal="true"
                 aria-label={ar ? 'مراجعة اعتماد تجديد العقد' : 'Review lease renewal approval'}
               >
-                <div className="accounting-hub__modal-card accounting-hub__modal-card--form">
+                <div
+                  className="accounting-hub__modal-card accounting-hub__modal-card--form"
+                  style={{
+                    width: 'min(960px, 95vw)',
+                    maxWidth: '960px',
+                    maxHeight: '90vh',
+                    overflowY: 'auto',
+                  }}
+                >
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {ar
-                        ? `مراجعة تجديد العقد ${renewalReview.contractRef}`
-                        : `Review renewal ${renewalReview.contractRef}`}
+                        ? `مراجعة واعتماد تجديد العقد ${renewalReview.contractRef}`
+                        : `Review & approve renewal ${renewalReview.contractRef}`}
                     </h2>
                     <button
                       type="button"
@@ -910,113 +918,220 @@ export function AccountingHub({
                     </button>
                   </div>
 
-                  <div className="accounting-form-section">
-                    <h3>{ar ? 'تفاصيل العقد' : 'Contract details'}</h3>
-                    <p className="accounting-hub__muted">
-                      <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}{' '}
-                      · <strong>{ar ? 'العقار:' : 'Property:'}</strong>{' '}
-                      {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}{' '}
-                      · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
-                    </p>
-                    {renewalReview.contractId ? (
-                      <p>
-                        <a
-                          className="button button--quiet"
-                          href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
-                        >
-                          {ar ? 'فتح مستند العقد' : 'Open contract document'}
-                        </a>
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="accounting-form-section">
-                    <h3>
-                      {ar
-                        ? `الفواتير المفتوحة على العقد (${renewalReview.openInvoices?.length ?? 0})`
-                        : `Open invoices on lease (${renewalReview.openInvoices?.length ?? 0})`}
-                    </h3>
-                    {renewalReview.openInvoices?.length ? (
+                  {(() => {
+                    const openInvCount = renewalReview.openInvoices?.length ?? 0;
+                    const pendingChqCount = (renewalReview.cheques ?? []).filter(
+                      (c) => c.reviewStatus === 'pending',
+                    ).length;
+                    const invStatusAr = (s: string) => {
+                      const map: Record<string, string> = {
+                        issued: 'صادرة (غير مسدّدة)',
+                        partially_paid: 'مدفوعة جزئياً',
+                        overdue: 'متأخرة السداد',
+                        paid: 'مسدّدة',
+                        draft: 'مسوّدة',
+                        void: 'ملغاة',
+                      };
+                      return ar ? (map[s] ?? s) : s;
+                    };
+                    const chqStatusAr = (s: string) => {
+                      const map: Record<string, string> = {
+                        pending: 'بانتظار الاستلام والمطابقة',
+                        in_hand: 'في اليد (مُستلم)',
+                        under_collection: 'قيد التحصيل',
+                        deposited: 'مُودع في البنك',
+                        cleared: 'مُحصّل',
+                        bounced: 'مرتجع',
+                        cancelled: 'ملغي',
+                        replaced: 'مُستبدل',
+                      };
+                      return ar ? (map[s] ?? s) : s;
+                    };
+                    return (
                       <>
-                        <p className="notice notice--warn">
-                          {ar
-                            ? 'توجد فواتير مفتوحة غير مسدّدة على هذا العقد؛ لا يقبل النظام اعتماد المحاسب قبل تسويتها، أو يمكنك إرسال طلب استثناء للمدير.'
-                            : 'Open unpaid invoices exist on this lease; settle them before accountant clearance, or request a manager exception.'}
-                        </p>
-                        <div className="accounting-hub__table-wrap">
-                          <table className="accounting-hub__table">
-                            <thead>
-                              <tr>
-                                <th>{ar ? 'رقم الفاتورة' : 'Invoice'}</th>
-                                <th>{ar ? 'الاستحقاق' : 'Due'}</th>
-                                <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
-                                <th className="num">{ar ? 'المتبقي' : 'Open'}</th>
-                                <th>{ar ? 'الحالة' : 'Status'}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {renewalReview.openInvoices.map((inv) => {
-                                const left = (
-                                  BigInt(inv.totalMinor || '0') - BigInt(inv.paidMinor || '0')
-                                ).toString();
-                                return (
-                                  <tr key={inv.id}>
-                                    <td><strong>{inv.invoiceNumber}</strong></td>
-                                    <td>{inv.dueOn}</td>
-                                    <td className="num">{money(inv.totalMinor, inv.currency, ar)}</td>
-                                    <td className="num">{money(left, inv.currency, ar)}</td>
-                                    <td>{inv.status}</td>
+                        <div
+                          style={{
+                            border: openInvCount > 0 ? '2px solid #dc2626' : '2px solid #16a34a',
+                            background: openInvCount > 0 ? '#fef2f2' : '#f0fdf4',
+                            borderRadius: '10px',
+                            padding: '0.85rem 1rem',
+                            marginBottom: '0.75rem',
+                          }}
+                        >
+                          <h3
+                            style={{
+                              margin: '0 0 0.45rem',
+                              color: openInvCount > 0 ? '#991b1b' : '#166534',
+                              fontSize: '0.98rem',
+                            }}
+                          >
+                            {ar ? 'المطلوب اعتماده في هذه المراجعة:' : 'What requires approval:'}
+                          </h3>
+                          <ul style={{ margin: 0, paddingInlineStart: '1.25rem', lineHeight: 1.7 }}>
+                            <li>
+                              <strong>{ar ? 'اعتماد تفعيل تجديد العقد:' : 'Lease renewal activation:'}</strong>{' '}
+                              {ar
+                                ? `تأكيد جاهزية العقد (${renewalReview.contractRef}) مالياً لتفعيل فترة التجديد الجديدة حتى ${renewalReview.endsOn || '—'}.`
+                                : `Confirm financial clearance of ${renewalReview.contractRef} to activate renewal through ${renewalReview.endsOn || '—'}.`}
+                            </li>
+                            <li style={{ color: openInvCount > 0 ? '#991b1b' : '#166534' }}>
+                              <strong>{ar ? 'الفواتير المفتوحة:' : 'Open invoices:'}</strong>{' '}
+                              {openInvCount > 0
+                                ? ar
+                                  ? `توجد (${openInvCount}) فاتورة غير مسدّدة تمنع الاعتماد المباشر — يجب تسويتها أو إرسال «طلب استثناء من المدير».`
+                                  : `${openInvCount} open invoice(s) block direct approval — settle them or request a manager exception.`
+                                : ar
+                                  ? 'لا توجد فواتير مفتوحة — الشرط مستوفى.'
+                                  : 'No open invoices — requirement met.'}
+                            </li>
+                            <li style={{ color: pendingChqCount > 0 ? '#92400e' : '#166534' }}>
+                              <strong>{ar ? 'الشيكات:' : 'Cheques:'}</strong>{' '}
+                              {pendingChqCount > 0
+                                ? ar
+                                  ? `يوجد (${pendingChqCount}) شيك بحالة «بانتظار الاستلام والمطابقة» يُرجى مراجعتها في قسم الشيكات.`
+                                  : `${pendingChqCount} cheque(s) awaiting receipt & matching in Cheques.`
+                                : ar
+                                  ? 'جميع الشيكات المسجّلة تمت مراجعتها/استلامها.'
+                                  : 'All registered cheques are received/reviewed.'}
+                            </li>
+                          </ul>
+                        </div>
+
+                        <div className="accounting-form-section">
+                          <h3>{ar ? 'تفاصيل العقد' : 'Contract details'}</h3>
+                          <p className="accounting-hub__muted">
+                            <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}{' '}
+                            · <strong>{ar ? 'العقار:' : 'Property:'}</strong>{' '}
+                            {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}{' '}
+                            · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
+                          </p>
+                          {renewalReview.contractId ? (
+                            <p>
+                              <a
+                                className="button button--quiet"
+                                href={`/${locale}/owner/contracts/${encodeURIComponent(renewalReview.contractId)}`}
+                              >
+                                {ar ? 'فتح مستند العقد' : 'Open contract document'}
+                              </a>
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <div className="accounting-form-section">
+                          <h3>
+                            {ar
+                              ? `الفواتير المفتوحة على العقد (${openInvCount})`
+                              : `Open invoices on lease (${openInvCount})`}
+                          </h3>
+                          {renewalReview.openInvoices?.length ? (
+                            <div className="accounting-hub__table-wrap">
+                              <table className="accounting-hub__table">
+                                <thead>
+                                  <tr>
+                                    <th>{ar ? 'رقم الفاتورة' : 'Invoice'}</th>
+                                    <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
+                                    <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
+                                    <th className="num">{ar ? 'المبلغ المتبقي' : 'Open'}</th>
+                                    <th>{ar ? 'الحالة' : 'Status'}</th>
                                   </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                                </thead>
+                                <tbody>
+                                  {renewalReview.openInvoices.map((inv) => {
+                                    const left = (
+                                      BigInt(inv.totalMinor || '0') - BigInt(inv.paidMinor || '0')
+                                    ).toString();
+                                    return (
+                                      <tr key={inv.id} style={{ background: '#fff5f5' }}>
+                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                          <strong>{inv.invoiceNumber}</strong>
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap' }}>{inv.dueOn}</td>
+                                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                          {money(inv.totalMinor, inv.currency, ar)}
+                                        </td>
+                                        <td className="num" style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 700 }}>
+                                          {money(left, inv.currency, ar)}
+                                        </td>
+                                        <td style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 600 }}>
+                                          {invStatusAr(inv.status)}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p className="accounting-hub__muted">
+                              {ar ? 'لا توجد فواتير مفتوحة — جاهز لاعتماد المحاسب.' : 'No open invoices — ready for accountant clearance.'}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="accounting-form-section">
+                          <h3>
+                            {ar
+                              ? `الشيكات المسجّلة على العقد (${renewalReview.cheques?.length ?? 0})`
+                              : `Lease cheques (${renewalReview.cheques?.length ?? 0})`}
+                          </h3>
+                          {renewalReview.cheques?.length ? (
+                            <div className="accounting-hub__table-wrap">
+                              <table className="accounting-hub__table">
+                                <thead>
+                                  <tr>
+                                    <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
+                                    <th>{ar ? 'البنك' : 'Bank'}</th>
+                                    <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
+                                    <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                                    <th>{ar ? 'الحالة' : 'Status'}</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {renewalReview.cheques.map((chq) => (
+                                    <tr
+                                      key={chq.id}
+                                      style={
+                                        chq.reviewStatus === 'pending'
+                                          ? { background: '#fffbeb' }
+                                          : undefined
+                                      }
+                                    >
+                                      <td style={{ whiteSpace: 'nowrap' }}>
+                                        <strong>{chq.chequeNumber}</strong>
+                                      </td>
+                                      <td>{chq.bankName}</td>
+                                      <td style={{ whiteSpace: 'nowrap' }}>{chq.dueOn}</td>
+                                      <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                        {money(chq.amountMinor, chq.currency, ar)}
+                                      </td>
+                                      <td
+                                        style={{
+                                          whiteSpace: 'nowrap',
+                                          fontWeight: 600,
+                                          color:
+                                            chq.reviewStatus === 'pending'
+                                              ? '#b45309'
+                                              : chq.reviewStatus === 'bounced'
+                                                ? '#991b1b'
+                                                : '#166534',
+                                        }}
+                                      >
+                                        {chqStatusAr(chq.reviewStatus)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p className="accounting-hub__muted">
+                              {ar ? 'لا توجد شيكات مسجّلة على هذا العقد.' : 'No cheques registered on this lease.'}
+                            </p>
+                          )}
                         </div>
                       </>
-                    ) : (
-                      <p className="accounting-hub__muted">
-                        {ar ? 'لا توجد فواتير مفتوحة — جاهز لاعتماد المحاسب.' : 'No open invoices — ready for accountant clearance.'}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="accounting-form-section">
-                    <h3>
-                      {ar
-                        ? `الشيكات المسجّلة على العقد (${renewalReview.cheques?.length ?? 0})`
-                        : `Lease cheques (${renewalReview.cheques?.length ?? 0})`}
-                    </h3>
-                    {renewalReview.cheques?.length ? (
-                      <div className="accounting-hub__table-wrap">
-                        <table className="accounting-hub__table">
-                          <thead>
-                            <tr>
-                              <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
-                              <th>{ar ? 'البنك' : 'Bank'}</th>
-                              <th>{ar ? 'الاستحقاق' : 'Due'}</th>
-                              <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
-                              <th>{ar ? 'الحالة' : 'Status'}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {renewalReview.cheques.map((chq) => (
-                              <tr key={chq.id}>
-                                <td><strong>{chq.chequeNumber}</strong></td>
-                                <td>{chq.bankName}</td>
-                                <td>{chq.dueOn}</td>
-                                <td className="num">{money(chq.amountMinor, chq.currency, ar)}</td>
-                                <td>{chq.reviewStatus}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className="accounting-hub__muted">
-                        {ar ? 'لا توجد شيكات مسجّلة على هذا العقد.' : 'No cheques registered on this lease.'}
-                      </p>
-                    )}
-                  </div>
+                    );
+                  })()}
 
                   <div className="accounting-hub__form accounting-hub__form--modal">
                     <label>
