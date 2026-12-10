@@ -707,24 +707,6 @@ export function AccountingHub({
             <p>{t.subtitle}</p>
           </div>
           <div className="accounting-hub__actions">
-            {(caps.manage || caps.post) && (
-              <button
-                type="button"
-                className="button button--primary button--sm"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await browserNextMutation('/api/owner/accounting/sync', {
-                      method: 'POST',
-                      body: '{}',
-                    });
-                    await refreshDash();
-                  })
-                }
-              >
-                {t.sync}
-              </button>
-            )}
             <button
               type="button"
               className="button button--quiet button--sm"
@@ -797,9 +779,32 @@ export function AccountingHub({
               <section
                 className="fin-dash__section"
                 aria-label={ar ? 'تجديدات بانتظار اعتماد المحاسب' : 'Renewals awaiting accountant'}
+                style={{
+                  border: '2px solid #dc2626',
+                  background: '#fef2f2',
+                  borderRadius: '12px',
+                  padding: '0.85rem 1rem',
+                  boxShadow: '0 2px 10px rgba(220, 38, 38, 0.12)',
+                }}
               >
-                <h2>
-                  <span aria-hidden="true">!</span>
+                <h2 style={{ color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '1.45rem',
+                      height: '1.45rem',
+                      borderRadius: '999px',
+                      background: '#dc2626',
+                      color: '#fff',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    !
+                  </span>
                   {ar
                     ? `تجديد موقّع بانتظار اعتماد المحاسب (${dash.pendingRenewals.length})`
                     : `Signed renewal awaiting accountant (${dash.pendingRenewals.length})`}
@@ -817,14 +822,23 @@ export function AccountingHub({
                     </thead>
                     <tbody>
                       {dash.pendingRenewals.map((row) => (
-                        <tr key={row.leaseId}>
+                        <tr
+                          key={row.leaseId}
+                          style={{
+                            background: '#fff5f5',
+                            borderInlineStart: '4px solid #dc2626',
+                          }}
+                        >
                           <td>
                             {row.contractId ? (
-                              <a href={`/${locale}/owner/contracts/${encodeURIComponent(row.contractId)}`}>
+                              <a
+                                href={`/${locale}/owner/contracts/${encodeURIComponent(row.contractId)}`}
+                                style={{ color: '#991b1b' }}
+                              >
                                 <strong>{row.contractRef}</strong>
                               </a>
                             ) : (
-                              <strong>{row.contractRef}</strong>
+                              <strong style={{ color: '#991b1b' }}>{row.contractRef}</strong>
                             )}
                           </td>
                           <td>{row.tenantName || '—'}</td>
@@ -837,6 +851,11 @@ export function AccountingHub({
                               <button
                                 type="button"
                                 className="button button--primary"
+                                style={{
+                                  background: '#dc2626',
+                                  borderColor: '#b91c1c',
+                                  color: '#fff',
+                                }}
                                 onClick={() => {
                                   setRenewalReview(row);
                                   setRenewalNote('');
@@ -846,7 +865,13 @@ export function AccountingHub({
                                 {ar ? 'عرض ومراجعة' : 'Review'}
                               </button>
                               {row.waiveRequestRef ? (
-                                <span className="accounting-hub__muted--soft">
+                                <span
+                                  style={{
+                                    color: '#991b1b',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                  }}
+                                >
                                   {ar
                                     ? `طُلِب استثناء (${row.waiveRequestRef})`
                                     : `Waive requested (${row.waiveRequestRef})`}
