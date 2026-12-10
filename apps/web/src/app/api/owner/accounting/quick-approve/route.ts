@@ -11,12 +11,14 @@ export const maxDuration = 20;
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireLiveSession();
-    if (!auth.ok) return auth.response;
-    const { claims } = auth;
+    const claims = await requireLiveSession(request);
+    if (!claims || !claims.organizationId) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
     if (!canReadAccounting(claims)) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
+    const orgId = claims.organizationId;
 
     const body = (await request.json().catch(() => ({}))) as {
       kind?: 'invoice' | 'cheque';
@@ -26,40 +28,34 @@ export async function POST(request: Request) {
 
     const kind = body.kind;
     const id = body.id?.trim();
-    const note = body.note?.trim() || null;
 
     if (!id || (kind !== 'invoice' && kind !== 'cheque')) {
       return NextResponse.json({ message: 'Invalid approval payload' }, { status: 400 });
     }
 
     const now = new Date();
+    const today = now.toISOString().slice(0, 10);
 
     const result = await withinViewerTenant(claims, async (tx) => {
       if (kind === 'cheque') {
         const [existing] = await tx
-          .select({
-            id: cheques.id,
-            reviewStatus: cheques.reviewStatus,
-            notes: cheques.notes,
-          })
+          .select({ id: cheques.id })
           .from(cheques)
-          .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)))
+          .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)))
           .limit(1);
 
         if (!existing) {
           return { status: 404 as const, payload: { message: 'Cheque not found' } };
         }
 
-        const mergedNotes = [existing.notes, note].filter(Boolean).join(' · ') || null;
         await tx
           .update(cheques)
           .set({
             reviewStatus: 'in_hand',
-            receivedAt: now,
-            notes: mergedNotes,
+            receivedOn: today,
             updatedAt: now,
           })
-          .where(and(eq(cheques.id, id), eq(cheques.organizationId, claims.orgId)));
+          .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)));
 
         return {
           status: 200 as const,
@@ -78,7 +74,7 @@ export async function POST(request: Request) {
           status: invoices.status,
         })
         .from(invoices)
-        .where(and(eq(invoices.id, id), eq(invoices.organizationId, claims.orgId)))
+        .where(and(eq(invoices.id, id), eq(invoices.organizationId, orgId)))
         .limit(1);
 
       if (!inv) {
@@ -88,7 +84,7 @@ export async function POST(request: Request) {
       const remaining = BigInt(inv.totalMinor || 0) - BigInt(inv.paidMinor || 0);
       if (remaining > 0n) {
         await tx.insert(payments).values({
-          organizationId: claims.orgId,
+          organizationId: orgId,
           invoiceId: inv.id,
           amountMinor: remaining,
           currency: inv.currency,
@@ -106,7 +102,7 @@ export async function POST(request: Request) {
             status: 'paid',
             updatedAt: now,
           })
-          .where(and(eq(invoices.id, inv.id), eq(invoices.organizationId, claims.orgId)));
+          .where(and(eq(invoices.id, inv.id), eq(invoices.organizationId, orgId)));
       }
 
       return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };

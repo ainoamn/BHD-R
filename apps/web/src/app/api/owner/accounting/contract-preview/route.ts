@@ -11,12 +11,14 @@ export const maxDuration = 20;
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireLiveSession();
-    if (!auth.ok) return auth.response;
-    const { claims } = auth;
+    const claims = await requireLiveSession(request);
+    if (!claims || !claims.organizationId) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
     if (!canReadAccounting(claims)) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
+    const orgId = claims.organizationId;
 
     const url = new URL(request.url);
     const id = url.searchParams.get('id')?.trim();
@@ -44,19 +46,19 @@ export async function GET(request: Request) {
         .from(contracts)
         .leftJoin(units, eq(units.id, contracts.unitId))
         .leftJoin(properties, eq(properties.id, units.propertyId))
-        .where(and(eq(contracts.id, id), eq(contracts.organizationId, claims.orgId)))
+        .where(and(eq(contracts.id, id), eq(contracts.organizationId, orgId)))
         .limit(1);
 
       if (!row) return null;
 
       const [ownerParty] = await tx
-        .select({ fullName: parties.fullName, phone: parties.phone, email: parties.email })
+        .select({ displayName: parties.displayName, phone: parties.phone, email: parties.email })
         .from(parties)
         .where(eq(parties.id, row.ownerPartyId))
         .limit(1);
 
       const [tenantParty] = await tx
-        .select({ fullName: parties.fullName, phone: parties.phone, email: parties.email })
+        .select({ displayName: parties.displayName, phone: parties.phone, email: parties.email })
         .from(parties)
         .where(eq(parties.id, row.tenantPartyId))
         .limit(1);
@@ -69,8 +71,12 @@ export async function GET(request: Request) {
         unitCode: row.unitCode,
         propertyNameAr: row.propertyNameAr,
         propertyNameEn: row.propertyNameEn,
-        owner: ownerParty ?? null,
-        tenant: tenantParty ?? null,
+        owner: ownerParty
+          ? { fullName: ownerParty.displayName, phone: ownerParty.phone, email: ownerParty.email }
+          : null,
+        tenant: tenantParty
+          ? { fullName: tenantParty.displayName, phone: tenantParty.phone, email: tenantParty.email }
+          : null,
         payload: (row.payloadSnapshot ?? {}) as Record<string, unknown>,
         sentAt: row.sentAt?.toISOString() ?? null,
         completedAt: row.completedAt?.toISOString() ?? null,
