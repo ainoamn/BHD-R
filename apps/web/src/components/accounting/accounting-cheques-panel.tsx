@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
@@ -12,7 +12,6 @@ import { outstandingMinorOf, RentDocLinks } from '@/components/rent-doc-links';
 import {
   fetchAccountingJson,
   getAccountingCache,
-  invalidateAccountingCache,
   isAccountingCacheFresh,
 } from '@/lib/accounting-client-cache';
 import {
@@ -246,6 +245,22 @@ function actionsFor(status: string): ActionDef[] {
   return [];
 }
 
+type ChequesPayload = {
+  cheques?: ChequeRow[];
+  awaitingReceipt?: ChequeRow[];
+  summary?: Summary;
+  bounceReasons?: BounceReason[];
+  alerts?: CmsAlert[];
+  leaseOptions?: Array<{ id: string; label: string; currency: string }>;
+};
+
+/** Survives remounts within the same SPA session so refresh never falls back to «جاري التحميل». */
+let lastChequesSnapshot: ChequesPayload | null = null;
+
+function readChequesSeed(): ChequesPayload | null {
+  return getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques') ?? lastChequesSnapshot;
+}
+
 /** PDC cheque register: In hand → Under collection → Cleared (+ bounce / cancel). */
 export function AccountingChequesPanel({
   locale,
@@ -261,15 +276,7 @@ export function AccountingChequesPanel({
 }) {
   const ar = locale === 'ar';
   const trust = useAccountingTrustConfirm(locale);
-  type ChequesPayload = {
-    cheques?: ChequeRow[];
-    awaitingReceipt?: ChequeRow[];
-    summary?: Summary;
-    bounceReasons?: BounceReason[];
-    alerts?: CmsAlert[];
-    leaseOptions?: Array<{ id: string; label: string; currency: string }>;
-  };
-  const initialCheques = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+  const initialCheques = readChequesSeed();
   const [rows, setRows] = useState<ChequeRow[] | null>(() => initialCheques?.cheques ?? null);
   const [awaitingReceipt, setAwaitingReceipt] = useState<ChequeRow[]>(
     () => initialCheques?.awaitingReceipt ?? [],
@@ -302,6 +309,8 @@ export function AccountingChequesPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
   const [dialog, setDialog] = useState<null | {
     row: ChequeRow;
     action: ActionDef;
@@ -320,23 +329,34 @@ export function AccountingChequesPanel({
   const [menuId, setMenuId] = useState<string | null>(null);
 
   function applyPayload(payload: ChequesPayload) {
-    // Keep previous rows visible until the full payload is ready — no blank flash.
-    setRows(payload.cheques ?? []);
-    setAwaitingReceipt(payload.awaitingReceipt ?? []);
-    setSummary(payload.summary ?? null);
+    // Partial/outlook payloads must not wipe a painted register.
+    if (Array.isArray(payload.cheques)) {
+      setRows(payload.cheques);
+    } else if (rowsRef.current === null && Array.isArray(lastChequesSnapshot?.cheques)) {
+      setRows(lastChequesSnapshot.cheques);
+    }
+    if (Array.isArray(payload.awaitingReceipt)) setAwaitingReceipt(payload.awaitingReceipt);
+    if (payload.summary) setSummary(payload.summary);
     if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
-    setAlerts(payload.alerts ?? []);
+    if (Array.isArray(payload.alerts)) setAlerts(payload.alerts);
     if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
+    lastChequesSnapshot = {
+      ...(lastChequesSnapshot ?? {}),
+      ...payload,
+      cheques: Array.isArray(payload.cheques)
+        ? payload.cheques
+        : (lastChequesSnapshot?.cheques ?? payload.cheques),
+    };
   }
 
   function refreshChequesQuietly() {
-    invalidateAccountingCache('/api/owner/accounting/cheques');
+    // Keep cache + painted rows; only force a network round-trip.
     setReloadKey((key) => key + 1);
   }
 
   useEffect(() => {
     if (!active || listsEpoch <= 0) return;
-    const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+    const cached = readChequesSeed();
     if (cached) applyPayload(cached);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hub epoch only; avoid refetch loops
   }, [active, listsEpoch]);
@@ -344,22 +364,29 @@ export function AccountingChequesPanel({
   useEffect(() => {
     if (!active) return;
 
-    const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+    const cached = readChequesSeed();
     if (cached) applyPayload(cached);
 
     const controller = new AbortController();
+    const hadRows = rowsRef.current !== null || Boolean(cached?.cheques);
     const forceNetwork = reloadKey > 0;
     void (async () => {
       try {
         const payload = await fetchAccountingJson<ChequesPayload>('/api/owner/accounting/cheques', {
-          preferCache: !forceNetwork && isAccountingCacheFresh('/api/owner/accounting/cheques'),
+          // Keep showing painted data; only hit network when forced or cache is stale.
+          preferCache:
+            !forceNetwork &&
+            (hadRows || isAccountingCacheFresh('/api/owner/accounting/cheques')),
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
         applyPayload(payload);
         setFailed(false);
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        // Keep last good rows — never fall back to the loading placeholder after first paint.
+        if (!hadRows) setFailed(true);
       }
     })();
     return () => controller.abort();

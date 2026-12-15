@@ -54,36 +54,55 @@ export async function fetchAccountingJson<T>(
     const cached = getAccountingCache<T>(path);
     if (cached !== null && isAccountingCacheFresh(path)) return cached;
   }
-  const existing = inflight.get(key);
-  if (existing) return existing as Promise<T>;
 
-  const request = (async () => {
-    const response = await fetch(path, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      headers: { accept: 'application/json' },
-      ...(opts?.signal ? { signal: opts.signal } : {}),
+  let shared = inflight.get(key) as Promise<T> | undefined;
+  if (!shared) {
+    // Never attach a caller AbortSignal to the shared request — one panel unmounting
+    // must not cancel the hub (or sibling tabs) mid-refresh.
+    shared = (async () => {
+      const response = await fetch(path, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: { messageAr?: string; message?: string; code?: string };
+        } | null;
+        throw new Error(
+          payload?.error?.messageAr ??
+            payload?.error?.message ??
+            payload?.error?.code ??
+            'request_failed',
+        );
+      }
+      const data = (await response.json()) as T;
+      setAccountingCache(path, data);
+      return data;
+    })().finally(() => {
+      inflight.delete(key);
     });
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as {
-        error?: { messageAr?: string; message?: string; code?: string };
-      } | null;
-      throw new Error(
-        payload?.error?.messageAr ??
-          payload?.error?.message ??
-          payload?.error?.code ??
-          'request_failed',
-      );
-    }
-    const data = (await response.json()) as T;
-    setAccountingCache(path, data);
-    return data;
-  })().finally(() => {
-    inflight.delete(key);
-  });
+    inflight.set(key, shared);
+  }
 
-  inflight.set(key, request);
-  return request;
+  if (!opts?.signal) return shared;
+  if (opts.signal.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    opts.signal!.addEventListener('abort', onAbort, { once: true });
+    shared!.then(
+      (value) => {
+        opts.signal!.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        opts.signal!.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 /** Core lists needed for the first paint of primary tabs. */

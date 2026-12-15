@@ -1560,8 +1560,7 @@ export function AccountingHub({
                                 ? `تم اعتماد استلام الإيجار وتسوية الفاتورة ${target.invoiceNumber}.`
                                 : `Approved rent receipt for ${target.invoiceNumber}.`,
                             );
-                            invalidateAccountingCache();
-                            void refreshDash().catch(() => undefined);
+                            void refreshAll({ silent: true, force: true });
                           } catch (err) {
                             setRenewalNotice(
                               err instanceof ApiError
@@ -1761,8 +1760,7 @@ export function AccountingHub({
                                   ? `تمت مطابقة واعتماد استلام الشيك ${target.chequeNumber}.`
                                   : `Matched & received cheque ${target.chequeNumber}.`,
                               );
-                              invalidateAccountingCache();
-                              void refreshDash().catch(() => undefined);
+                              void refreshAll({ silent: true, force: true });
                             } catch (err) {
                               setRenewalNotice(
                                 err instanceof ApiError
