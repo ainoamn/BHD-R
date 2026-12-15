@@ -275,6 +275,7 @@ export function AccountingChequesPanel({
   const [leaseOptions, setLeaseOptions] = useState<
     Array<{ id: string; label: string; currency: string }>
   >([]);
+  const [manualAddOpen, setManualAddOpen] = useState(false);
   const [manualLeaseId, setManualLeaseId] = useState('');
   const [manualNumber, setManualNumber] = useState('');
   const [manualBank, setManualBank] = useState('');
@@ -1041,166 +1042,21 @@ export function AccountingChequesPanel({
                       {ar ? 'مزامنة من العقود والتجديد' : 'Sync from contracts & renewals'}
                     </button>
                   </AccountingWorkspaceSection>
-                  <AccountingWorkspaceSection
-                    title={ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
-                    hint={
-                      ar
-                        ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
-                        : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'
-                    }
-                  >
-                    <form
-                      className="accounting-hub__form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (
-                          !manualLeaseId ||
-                          !manualNumber.trim() ||
-                          !/^[1-9]\d*$/.test(manualAmount.trim()) ||
-                          !/^\d{4}-\d{2}-\d{2}$/.test(manualDueOn)
-                        ) {
-                          return;
-                        }
-                        void (async () => {
-                          const lease = leaseOptions.find((row) => row.id === manualLeaseId);
-                          const ok = await trust.ask({
-                            title: ar ? 'إضافة شيك يدوي' : 'Add manual cheque',
-                            subtitle: lease?.label || manualLeaseId,
-                            rows: [
-                              {
-                                label: ar ? 'رقم الشيك' : 'Cheque #',
-                                value: manualNumber.trim(),
-                              },
-                              {
-                                label: ar ? 'المبلغ' : 'Amount',
-                                value: formatMoney(
-                                  manualAmount.trim(),
-                                  lease?.currency || 'OMR',
-                                  locale,
-                                ),
-                              },
-                              { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn },
-                            ],
-                            impact: ar
-                              ? 'يُضاف إلى سجل الشيكات ويرتبط بالعقد المختار.'
-                              : 'Added to the cheque register and linked to the selected lease.',
-                            confirmLabel: ar ? 'تأكيد الإضافة' : 'Confirm add',
-                          });
-                          if (!ok) return;
-                          setBusy(true);
-                          setNotice(null);
-                          try {
-                            await browserNextMutation('/api/owner/accounting/cheques', {
-                              method: 'POST',
-                              body: JSON.stringify({
-                                manual: {
-                                  leaseId: manualLeaseId,
-                                  chequeNumber: manualNumber.trim(),
-                                  bankName: manualBank.trim() || '—',
-                                  amountMinor: manualAmount.trim(),
-                                  dueOn: manualDueOn,
-                                  purpose: manualPurpose,
-                                  received: manualReceived,
-                                },
-                              }),
-                            });
-                            setManualNumber('');
-                            setManualBank('');
-                            setManualAmount('');
-                            setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
-                            invalidateAccountingCache();
-                            setReloadKey((key) => key + 1);
-                            setRows(null);
-                          } catch {
-                            setNotice(
-                              ar
-                                ? 'تعذّرت الإضافة — ربما رقم الشيك مستخدم.'
-                                : 'Could not add — cheque number may already exist.',
-                            );
-                          } finally {
-                            setBusy(false);
-                          }
-                        })();
-                      }}
+                  <div className="cheque-cms__add-row">
+                    <button
+                      type="button"
+                      className="button button--primary cheque-cms__add-btn"
+                      onClick={() => setManualAddOpen(true)}
                     >
-                      <label>
-                        {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
-                        <select
-                          value={manualLeaseId}
-                          onChange={(event) => setManualLeaseId(event.target.value)}
-                          required
-                        >
-                          <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
-                          {leaseOptions.map((row) => (
-                            <option key={row.id} value={row.id}>
-                              {row.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        {ar ? 'الغرض' : 'Purpose'}
-                        <select
-                          value={manualPurpose}
-                          onChange={(event) => setManualPurpose(event.target.value)}
-                        >
-                          <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
-                          <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
-                          <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
-                          <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
-                          <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
-                          <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
-                        </select>
-                      </label>
-                      <label>
-                        {ar ? 'رقم الشيك' : 'Cheque number'}
-                        <input
-                          type="text"
-                          value={manualNumber}
-                          onChange={(event) => setManualNumber(event.target.value)}
-                          required
-                        />
-                      </label>
-                      <label>
-                        {ar ? 'البنك' : 'Bank'}
-                        <input
-                          type="text"
-                          value={manualBank}
-                          onChange={(event) => setManualBank(event.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {ar ? 'المبلغ (بيسة)' : 'Amount (minor)'}
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={manualAmount}
-                          onChange={(event) => setManualAmount(event.target.value)}
-                          required
-                        />
-                      </label>
-                      <label>
-                        {ar ? 'تاريخ الاستحقاق' : 'Due date'}
-                        <input
-                          type="date"
-                          value={manualDueOn}
-                          onChange={(event) => setManualDueOn(event.target.value)}
-                          required
-                        />
-                      </label>
-                      <label className="accounting-hub__check">
-                        <input
-                          type="checkbox"
-                          checked={manualReceived}
-                          onChange={(event) => setManualReceived(event.target.checked)}
-                        />
-                        {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
-                      </label>
-                      <button className="button button--primary" type="submit" disabled={busy}>
-                        {ar ? 'إضافة الشيك' : 'Add cheque'}
-                      </button>
-                    </form>
-                  </AccountingWorkspaceSection>
+                      <span aria-hidden="true">+</span>
+                      {ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
+                    </button>
+                    <p className="cheque-cms__add-hint">
+                      {ar
+                        ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
+                        : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'}
+                    </p>
+                  </div>
                   <AccountingWorkspaceSection
                     title={ar ? 'استيراد شيكات (CSV)' : 'Import cheques (CSV)'}
                     hint={
@@ -1646,6 +1502,202 @@ export function AccountingChequesPanel({
           </table>
         </div>
       </AccountingWorkspace>
+
+      {manualAddOpen ? (
+        <div
+          className="cheque-lifecycle__dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
+        >
+          <div className="cheque-lifecycle__dialog-card cheque-cms__manual-modal">
+            <div className="cheque-cms__manual-head">
+              <div>
+                <h3>{ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}</h3>
+                <p>
+                  {ar
+                    ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
+                    : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="button button--quiet button--sm"
+                onClick={() => setManualAddOpen(false)}
+              >
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+            <form
+              className="accounting-hub__form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (
+                  !manualLeaseId ||
+                  !manualNumber.trim() ||
+                  !/^[1-9]\d*$/.test(manualAmount.trim()) ||
+                  !/^\d{4}-\d{2}-\d{2}$/.test(manualDueOn)
+                ) {
+                  return;
+                }
+                void (async () => {
+                  const lease = leaseOptions.find((row) => row.id === manualLeaseId);
+                  const ok = await trust.ask({
+                    title: ar ? 'إضافة شيك يدوي' : 'Add manual cheque',
+                    subtitle: lease?.label || manualLeaseId,
+                    rows: [
+                      {
+                        label: ar ? 'رقم الشيك' : 'Cheque #',
+                        value: manualNumber.trim(),
+                      },
+                      {
+                        label: ar ? 'المبلغ' : 'Amount',
+                        value: formatMoney(
+                          manualAmount.trim(),
+                          lease?.currency || 'OMR',
+                          locale,
+                        ),
+                      },
+                      { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn },
+                    ],
+                    impact: ar
+                      ? 'يُضاف إلى سجل الشيكات ويرتبط بالعقد المختار.'
+                      : 'Added to the cheque register and linked to the selected lease.',
+                    confirmLabel: ar ? 'تأكيد الإضافة' : 'Confirm add',
+                  });
+                  if (!ok) return;
+                  setBusy(true);
+                  setNotice(null);
+                  try {
+                    await browserNextMutation('/api/owner/accounting/cheques', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        manual: {
+                          leaseId: manualLeaseId,
+                          chequeNumber: manualNumber.trim(),
+                          bankName: manualBank.trim() || '—',
+                          amountMinor: manualAmount.trim(),
+                          dueOn: manualDueOn,
+                          purpose: manualPurpose,
+                          received: manualReceived,
+                        },
+                      }),
+                    });
+                    setManualNumber('');
+                    setManualBank('');
+                    setManualAmount('');
+                    setManualAddOpen(false);
+                    setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
+                    invalidateAccountingCache();
+                    setReloadKey((key) => key + 1);
+                    setRows(null);
+                  } catch {
+                    setNotice(
+                      ar
+                        ? 'تعذّرت الإضافة — ربما رقم الشيك مستخدم.'
+                        : 'Could not add — cheque number may already exist.',
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              <label>
+                {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
+                <select
+                  value={manualLeaseId}
+                  onChange={(event) => setManualLeaseId(event.target.value)}
+                  required
+                >
+                  <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
+                  {leaseOptions.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {ar ? 'الغرض' : 'Purpose'}
+                <select
+                  value={manualPurpose}
+                  onChange={(event) => setManualPurpose(event.target.value)}
+                >
+                  <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
+                  <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
+                  <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
+                  <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
+                  <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
+                  <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
+                </select>
+              </label>
+              <label>
+                {ar ? 'رقم الشيك' : 'Cheque number'}
+                <input
+                  type="text"
+                  value={manualNumber}
+                  onChange={(event) => setManualNumber(event.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                {ar ? 'البنك' : 'Bank'}
+                <input
+                  type="text"
+                  value={manualBank}
+                  onChange={(event) => setManualBank(event.target.value)}
+                />
+              </label>
+              <label>
+                {ar ? 'المبلغ (بيسة)' : 'Amount (minor)'}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={manualAmount}
+                  onChange={(event) => setManualAmount(event.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                {ar ? 'تاريخ الاستحقاق' : 'Due date'}
+                <input
+                  type="date"
+                  value={manualDueOn}
+                  onChange={(event) => setManualDueOn(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="accounting-hub__check">
+                <input
+                  type="checkbox"
+                  checked={manualReceived}
+                  onChange={(event) => setManualReceived(event.target.checked)}
+                />
+                {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
+              </label>
+              <div className="cheque-lifecycle__dialog-actions">
+                <button className="button button--primary" type="submit" disabled={busy}>
+                  {busy
+                    ? ar
+                      ? 'جارٍ الإضافة…'
+                      : 'Adding…'
+                    : ar
+                      ? 'إضافة الشيك'
+                      : 'Add cheque'}
+                </button>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setManualAddOpen(false)}
+                >
+                  {ar ? 'إلغاء' : 'Cancel'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
       {dialog ? (
         <div className="cheque-lifecycle__dialog" role="dialog" aria-modal="true">
