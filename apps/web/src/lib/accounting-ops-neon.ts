@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { randomUUID } from 'node:crypto';
 import type { SessionClaims } from '@bhd-r/authz';
 import type { CurrencyCode } from '@bhd-r/contracts';
@@ -20,6 +21,8 @@ import {
   properties,
   units,
 } from '@bhd-r/db';
+
+const propertyOwnerParties = alias(parties, 'property_owner_parties');
 import {
   canManageAccounting,
   canReadAccounting,
@@ -355,6 +358,8 @@ export type AccountingChequeRow = {
   tenantName: string | null;
   propertyName: string | null;
   unitCode: string | null;
+  /** Property owner / landlord display name for register filters. */
+  ownerName: string | null;
   operations: ChequeOperationSummary[];
   /** Booking reservation when the tenant uploaded this cheque for receipt match. */
   reservationId?: string | null;
@@ -1093,6 +1098,7 @@ export async function listAccountingCheques(
         propertyNameEn: properties.nameEn,
         unitCode: units.code,
         propertyOwnerPartyId: properties.ownerPartyId,
+        ownerName: propertyOwnerParties.displayName,
         leaseTerms: sql<unknown>`${contracts.payloadSnapshot}->'leaseTerms'`,
         contractAmountMinor: sql<
           string | null
@@ -1103,6 +1109,7 @@ export async function listAccountingCheques(
       .innerJoin(units, eq(units.id, leases.unitId))
       .innerJoin(properties, eq(properties.id, units.propertyId))
       .leftJoin(parties, eq(parties.id, leases.tenantPartyId))
+      .leftJoin(propertyOwnerParties, eq(propertyOwnerParties.id, properties.ownerPartyId))
       .where(
         and(
           eq(leases.organizationId, orgId),
@@ -1198,12 +1205,14 @@ export async function listAccountingCheques(
           propertyNameEn: properties.nameEn,
           unitCode: units.code,
           propertyOwnerPartyId: properties.ownerPartyId,
+          ownerName: propertyOwnerParties.displayName,
         })
         .from(cheques)
         .leftJoin(parties, eq(parties.id, cheques.ownerPartyId))
         .leftJoin(leases, eq(leases.id, cheques.leaseId))
         .leftJoin(units, eq(units.id, leases.unitId))
         .leftJoin(properties, eq(properties.id, units.propertyId))
+        .leftJoin(propertyOwnerParties, eq(propertyOwnerParties.id, properties.ownerPartyId))
         .where(eq(cheques.organizationId, orgId))
         .orderBy(asc(cheques.dueOn), desc(cheques.createdAt))
         .limit(2000),
@@ -1390,6 +1399,7 @@ export async function listAccountingCheques(
           tenantName: lease.tenantName,
           propertyName: lease.propertyNameAr || lease.propertyNameEn || null,
           unitCode: lease.unitCode,
+          ownerName: lease.ownerName ?? null,
           operations: line.chequeId ? (opsByCheque.get(line.chequeId) ?? []) : [],
           reservationId: meta?.reservationId ?? null,
           submissionKey: meta?.submissionKey ?? null,
@@ -1459,6 +1469,7 @@ export async function listAccountingCheques(
         tenantName: row.tenantName,
         propertyName: row.propertyNameAr || row.propertyNameEn || null,
         unitCode: row.unitCode,
+        ownerName: row.ownerName ?? null,
         operations: opsByCheque.get(row.id) ?? [],
         reservationId: row.reservationId ?? null,
         submissionKey,

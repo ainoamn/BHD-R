@@ -50,12 +50,42 @@ type ChequeRow = {
   tenantName: string | null;
   propertyName: string | null;
   unitCode: string | null;
+  ownerName?: string | null;
   purpose?: string | null;
   operations?: ChequeOp[];
   reservationId?: string | null;
   submissionKey?: string | null;
   awaitingTenantUpload?: boolean;
 };
+
+const MONTH_LABELS_AR = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+function dueMonthYear(dueOn: string, ar: boolean): { month: string; year: string; label: string } {
+  const match = /^(\d{4})-(\d{2})/.exec(dueOn);
+  if (!match) return { month: '—', year: '—', label: '—' };
+  const year = match[1];
+  const monthIndex = Number(match[2]) - 1;
+  const month = ar
+    ? MONTH_LABELS_AR[monthIndex] ?? match[2]
+    : new Date(Date.UTC(Number(year), monthIndex, 1)).toLocaleString('en', {
+        month: 'short',
+        timeZone: 'UTC',
+      });
+  return { month, year, label: ar ? `${month} ${year}` : `${month} ${year}` };
+}
 
 const STATUS_TONE: Partial<Record<string, string>> = {
   paid: 'good',
@@ -228,6 +258,12 @@ export function AccountingChequesPanel({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [filterProperty, setFilterProperty] = useState('');
+  const [filterUnit, setFilterUnit] = useState('');
+  const [filterOwner, setFilterOwner] = useState('');
+  const [filterYear, setFilterYear] = useState('');
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
   const [csv, setCsv] = useState('');
   const [leaseOptions, setLeaseOptions] = useState<
     Array<{ id: string; label: string; currency: string }>
@@ -304,24 +340,85 @@ export function AccountingChequesPanel({
   }, [active, reloadKey]);
 
   const today = new Date().toISOString().slice(0, 10);
+
+  const filterOptions = useMemo(() => {
+    const list = rows ?? [];
+    const properties = new Set<string>();
+    const units = new Set<string>();
+    const owners = new Set<string>();
+    const years = new Set<string>();
+    for (const row of list) {
+      if (row.propertyName) properties.add(row.propertyName);
+      if (row.unitCode) units.add(row.unitCode);
+      if (row.ownerName) owners.add(row.ownerName);
+      const year = row.dueOn?.slice(0, 4);
+      if (year && /^\d{4}$/.test(year)) years.add(year);
+    }
+    return {
+      properties: [...properties].sort((a, b) => a.localeCompare(b, 'ar')),
+      units: [...units].sort((a, b) => a.localeCompare(b, 'ar')),
+      owners: [...owners].sort((a, b) => a.localeCompare(b, 'ar')),
+      years: [...years].sort((a, b) => b.localeCompare(a)),
+    };
+  }, [rows]);
+
+  const unitOptions = useMemo(() => {
+    if (!filterProperty) return filterOptions.units;
+    const list = rows ?? [];
+    return [
+      ...new Set(
+        list
+          .filter((row) => row.propertyName === filterProperty && row.unitCode)
+          .map((row) => row.unitCode as string),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'ar'));
+  }, [filterOptions.units, filterProperty, rows]);
+
+  const hasAdvancedFilters = Boolean(
+    filterProperty || filterUnit || filterOwner || filterYear || filterDateFrom || filterDateTo,
+  );
+
   const visible = useMemo(() => {
     const list = rows ?? [];
     return list.filter((row) => {
       const status = normalizeStatus(row.reviewStatus);
-      if (filter === 'all') return true;
-      if (filter === 'past') return row.dueOn < today;
-      if (filter === 'upcoming') {
-        return (
-          row.dueOn >= today &&
-          status !== 'cleared' &&
-          status !== 'cancelled' &&
-          status !== 'on_hold'
-        );
+      if (filter === 'past') {
+        if (!(row.dueOn < today)) return false;
+      } else if (filter === 'upcoming') {
+        if (
+          !(
+            row.dueOn >= today &&
+            status !== 'cleared' &&
+            status !== 'cancelled' &&
+            status !== 'on_hold'
+          )
+        ) {
+          return false;
+        }
+      } else if (filter === 'on_hold') {
+        if (status !== 'on_hold') return false;
+      } else if (filter !== 'all') {
+        if (status !== filter) return false;
       }
-      if (filter === 'on_hold') return status === 'on_hold';
-      return status === filter;
+      if (filterProperty && row.propertyName !== filterProperty) return false;
+      if (filterUnit && row.unitCode !== filterUnit) return false;
+      if (filterOwner && row.ownerName !== filterOwner) return false;
+      if (filterYear && !row.dueOn.startsWith(filterYear)) return false;
+      if (filterDateFrom && row.dueOn < filterDateFrom) return false;
+      if (filterDateTo && row.dueOn > filterDateTo) return false;
+      return true;
     });
-  }, [rows, filter, today]);
+  }, [
+    rows,
+    filter,
+    today,
+    filterProperty,
+    filterUnit,
+    filterOwner,
+    filterYear,
+    filterDateFrom,
+    filterDateTo,
+  ]);
 
   const filters: Array<[Filter, string]> = [
     ['all', ar ? 'الكل' : 'All'],
@@ -1123,7 +1220,110 @@ export function AccountingChequesPanel({
             }
           : {})}
       >
-        <div className="accounting-hub__chips" role="tablist">
+        <div
+          className="cheque-cms-filters"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+            gap: '0.55rem',
+            marginBottom: '0.75rem',
+            padding: '0.75rem',
+            border: '1px solid var(--border, #e2e8f0)',
+            borderRadius: '10px',
+            background: 'var(--surface-muted, #f8fafc)',
+          }}
+        >
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'العقار / المبنى' : 'Property'}
+            <select
+              value={filterProperty}
+              onChange={(event) => {
+                setFilterProperty(event.target.value);
+                setFilterUnit('');
+              }}
+            >
+              <option value="">{ar ? 'الكل' : 'All'}</option>
+              {filterOptions.properties.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'الوحدة' : 'Unit'}
+            <select value={filterUnit} onChange={(event) => setFilterUnit(event.target.value)}>
+              <option value="">{ar ? 'الكل' : 'All'}</option>
+              {unitOptions.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'المالك' : 'Owner'}
+            <select value={filterOwner} onChange={(event) => setFilterOwner(event.target.value)}>
+              <option value="">{ar ? 'الكل' : 'All'}</option>
+              {filterOptions.owners.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'السنة' : 'Year'}
+            <select value={filterYear} onChange={(event) => setFilterYear(event.target.value)}>
+              <option value="">{ar ? 'كل السنوات' : 'All years'}</option>
+              {filterOptions.years.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'من تاريخ' : 'From date'}
+            <input
+              type="date"
+              value={filterDateFrom}
+              onChange={(event) => setFilterDateFrom(event.target.value)}
+            />
+          </label>
+          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
+            {ar ? 'إلى تاريخ' : 'To date'}
+            <input
+              type="date"
+              value={filterDateTo}
+              onChange={(event) => setFilterDateTo(event.target.value)}
+            />
+          </label>
+          <div style={{ display: 'flex', alignItems: 'end', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="button button--quiet button--sm"
+              disabled={!hasAdvancedFilters && filter === 'all'}
+              onClick={() => {
+                setFilter('all');
+                setFilterProperty('');
+                setFilterUnit('');
+                setFilterOwner('');
+                setFilterYear('');
+                setFilterDateFrom('');
+                setFilterDateTo('');
+              }}
+            >
+              {ar ? 'مسح الفلاتر' : 'Clear filters'}
+            </button>
+            <span className="accounting-hub__meta" style={{ fontSize: '0.82rem' }}>
+              {ar ? `المعروض: ${visible.length}` : `Showing: ${visible.length}`}
+              {rows ? ` / ${rows.length}` : ''}
+            </span>
+          </div>
+        </div>
+
+        <div className="accounting-hub__chips" role="tablist" aria-label={ar ? 'حالة الشيك' : 'Cheque status'}>
           {filters.map(([id, label]) => (
             <button
               key={id}
@@ -1164,8 +1364,10 @@ export function AccountingChequesPanel({
               <th>{ar ? 'النوع' : 'Kind'}</th>
               <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
               <th>{ar ? 'المستأجر' : 'Tenant'}</th>
+              <th>{ar ? 'المالك' : 'Owner'}</th>
               <th>{ar ? 'المبنى / الوحدة' : 'Property / unit'}</th>
               <th>{ar ? 'البنك' : 'Bank'}</th>
+              <th>{ar ? 'الشهر / السنة' : 'Month / Year'}</th>
               <th>{ar ? 'الاستحقاق' : 'Due'}</th>
               <th>{ar ? 'الحالة' : 'Status'}</th>
               <th>{ar ? 'التواريخ' : 'Dates'}</th>
@@ -1177,14 +1379,14 @@ export function AccountingChequesPanel({
           <tbody>
             {rows === null ? (
               <tr>
-                <td colSpan={11}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
+                <td colSpan={14}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
               </tr>
             ) : visible.length === 0 ? (
               <tr>
-                <td colSpan={11}>
+                <td colSpan={14}>
                   {ar
-                    ? 'لا شيكات في هذا التصفية — وثّق عقد إيجار بجدول دفعات وشيكات تأمين لتظهر هنا.'
-                    : 'No cheques in this filter — document a lease with payment and deposit cheques.'}
+                    ? 'لا شيكات في هذا التصفية — جرّب مسح الفلاتر أو وثّق عقد إيجار بجدول دفعات وشيكات.'
+                    : 'No cheques in this filter — clear filters or document a lease with payment cheques.'}
                 </td>
               </tr>
             ) : (
@@ -1195,6 +1397,7 @@ export function AccountingChequesPanel({
                 const actions = actionsFor(status);
                 const primary = actions.filter((action) => action.primary);
                 const more = actions.filter((action) => !action.primary);
+                const monthYear = dueMonthYear(row.dueOn, ar);
                 const dates = [
                   row.receivedOn ? `${ar ? 'استلام' : 'Rcv'} ${row.receivedOn}` : null,
                   row.depositedOn ? `${ar ? 'إيداع' : 'Dep'} ${row.depositedOn}` : null,
@@ -1227,8 +1430,17 @@ export function AccountingChequesPanel({
                     <td>
                       <bdi>{row.tenantName || '—'}</bdi>
                     </td>
+                    <td>
+                      <bdi>{row.ownerName || '—'}</bdi>
+                    </td>
                     <td>{[row.propertyName, row.unitCode].filter(Boolean).join(' · ') || '—'}</td>
                     <td>{row.bankName}</td>
+                    <td>
+                      <strong>{monthYear.month}</strong>
+                      <div className="accounting-hub__meta" dir="ltr">
+                        {monthYear.year}
+                      </div>
+                    </td>
                     <td dir="ltr">{row.dueOn}</td>
                     <td>
                       <span className={`cheque-lifecycle__status cheque-lifecycle__status--${status}`}>
