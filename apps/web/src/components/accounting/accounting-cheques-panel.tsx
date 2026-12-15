@@ -340,13 +340,15 @@ export function AccountingChequesPanel({
     if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
     if (Array.isArray(payload.alerts)) setAlerts(payload.alerts);
     if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
-    lastChequesSnapshot = {
-      ...(lastChequesSnapshot ?? {}),
-      ...payload,
-      cheques: Array.isArray(payload.cheques)
-        ? payload.cheques
-        : (lastChequesSnapshot?.cheques ?? payload.cheques),
-    };
+
+    const next: ChequesPayload = { ...(lastChequesSnapshot ?? {}) };
+    if (Array.isArray(payload.cheques)) next.cheques = payload.cheques;
+    if (Array.isArray(payload.awaitingReceipt)) next.awaitingReceipt = payload.awaitingReceipt;
+    if (payload.summary) next.summary = payload.summary;
+    if (payload.bounceReasons?.length) next.bounceReasons = payload.bounceReasons;
+    if (Array.isArray(payload.alerts)) next.alerts = payload.alerts;
+    if (payload.leaseOptions?.length) next.leaseOptions = payload.leaseOptions;
+    lastChequesSnapshot = next;
   }
 
   function refreshChequesQuietly() {

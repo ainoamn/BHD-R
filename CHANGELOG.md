@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.313 — 2026-12-15
+
+- **إصلاح فشل البناء:** تصحيح نوع لقطة الشيكات مع `exactOptionalPropertyTypes` حتى يمر نشر الإنتاج.
+
 ## 0.8.136.312 — 2026-12-15
 
 - **إصلاح وميض «جاري التحميل» في الشيكات:** الإبقاء على آخر سجل ظاهر أثناء التحديث، ومنع مسح الكاش قبل الجلب، وعزل إلغاء الطلبات المشتركة حتى لا يفرّغ الجدول ثم يعاد ملؤه.
