@@ -75,16 +75,17 @@ const MONTH_LABELS_AR = [
 
 function dueMonthYear(dueOn: string, ar: boolean): { month: string; year: string; label: string } {
   const match = /^(\d{4})-(\d{2})/.exec(dueOn);
-  if (!match) return { month: '—', year: '—', label: '—' };
-  const year = match[1];
-  const monthIndex = Number(match[2]) - 1;
+  const year = match?.[1];
+  const monthPart = match?.[2];
+  if (!year || !monthPart) return { month: '—', year: '—', label: '—' };
+  const monthIndex = Number(monthPart) - 1;
   const month = ar
-    ? MONTH_LABELS_AR[monthIndex] ?? match[2]
+    ? MONTH_LABELS_AR[monthIndex] ?? monthPart
     : new Date(Date.UTC(Number(year), monthIndex, 1)).toLocaleString('en', {
         month: 'short',
         timeZone: 'UTC',
       });
-  return { month, year, label: ar ? `${month} ${year}` : `${month} ${year}` };
+  return { month, year, label: `${month} ${year}` };
 }
 
 const STATUS_TONE: Partial<Record<string, string>> = {
