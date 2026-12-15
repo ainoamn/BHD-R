@@ -721,17 +721,27 @@ export function AccountingChequesPanel({
   }
 
   const currency = summary?.currency || 'OMR';
+  const pipelineCounts = useMemo(() => {
+    const list = rows ?? [];
+    const countOf = (id: string) =>
+      list.filter((row) => normalizeStatus(row.reviewStatus) === id).length;
+    return {
+      in_hand: countOf('in_hand'),
+      under_collection: countOf('under_collection'),
+      cleared: countOf('cleared'),
+    };
+  }, [rows]);
 
   return (
-    <div className="cheque-lifecycle">
+    <div className="cheque-lifecycle cheque-cms">
       {trust.gate}
       <AccountingWorkspace
-        className="fin-dash--cheques-compact"
-        title={ar ? 'نظام إدارة الشيكات' : 'Cheque management system'}
+        className="fin-dash--cheques-compact fin-dash--cheques-vivid"
+        title={ar ? 'سجل الشيكات الذكي' : 'Smart cheque register'}
         hint={
           ar
-            ? 'يستورد الشيكات من العقود الجديدة والتجديد والصيانة، مع إضافة يدوية واستيراد CSV — من الاستلام حتى التحصيل.'
-            : 'Imports cheques from new contracts, renewals, and maintenance, plus manual add and CSV — from receipt to clearance.'
+            ? 'مسار واضح من الاستلام إلى التحصيل — فلترة ذكية حسب العقار والمالك والشهر، مع إجراءات فورية لكل شيك.'
+            : 'A clear path from receipt to clearance — smart filters by property, owner, and month, with instant actions per cheque.'
         }
         {...(summary
           ? {
@@ -743,6 +753,7 @@ export function AccountingChequesPanel({
                   tone: 'revenue' as const,
                   badge: String(summary.paidCount ?? 0),
                   icon: '✓',
+                  onClick: () => setFilter('cleared'),
                 },
                 {
                   key: 'upcoming',
@@ -751,6 +762,7 @@ export function AccountingChequesPanel({
                   tone: 'profit' as const,
                   badge: String(summary.upcomingCount),
                   icon: '◷',
+                  onClick: () => setFilter('upcoming'),
                 },
                 {
                   key: 'deposits',
@@ -767,6 +779,7 @@ export function AccountingChequesPanel({
                   tone: 'expense' as const,
                   badge: String(summary.overdueCount),
                   icon: '!',
+                  onClick: () => setFilter('past'),
                 },
               ],
               stats: [
@@ -786,7 +799,7 @@ export function AccountingChequesPanel({
         beforeSection={
           <>
             {awaitingReceipt.length ? (
-              <section className="cheque-awaiting-receipt" aria-label={ar ? 'بانتظار اعتماد الاستلام' : 'Awaiting receipt'}>
+              <section className="cheque-awaiting-receipt cheque-cms__awaiting" aria-label={ar ? 'بانتظار اعتماد الاستلام' : 'Awaiting receipt'}>
                 <p className="notice notice--info" role="status">
                   {ar
                     ? `${awaitingReceipt.length} شيكاً رفعها المستأجر — طابق الصورة مع الأصل ثم اعتمد الاستلام لتظهر في الشيكات واجبة السداد.`
@@ -862,13 +875,26 @@ export function AccountingChequesPanel({
                 </div>
               </section>
             ) : null}
-          <ol className="cheque-lifecycle__pipeline" aria-label={ar ? 'مسار الشيك' : 'Cheque path'}>
-            {PIPELINE.map((step, index) => (
-              <li key={step.id}>
-                <span className="cheque-lifecycle__step-index">{index + 1}</span>
-                <span>{ar ? step.ar : step.en}</span>
-              </li>
-            ))}
+          <ol className="cheque-lifecycle__pipeline cheque-cms__pipeline" aria-label={ar ? 'مسار الشيك' : 'Cheque path'}>
+            {PIPELINE.map((step, index) => {
+              const count = pipelineCounts[step.id];
+              const active = filter === step.id;
+              return (
+                <li key={step.id}>
+                  <button
+                    type="button"
+                    className={`cheque-cms__pipeline-btn${active ? ' is-active' : ''}`}
+                    onClick={() => setFilter(step.id as Filter)}
+                  >
+                    <span className="cheque-lifecycle__step-index">{index + 1}</span>
+                    <span className="cheque-cms__pipeline-copy">
+                      <strong>{ar ? step.ar : step.en}</strong>
+                      <em>{count}</em>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
           {alerts.length ? (
             <div className="cheque-cms-alerts" role="status">
@@ -1221,133 +1247,134 @@ export function AccountingChequesPanel({
             }
           : {})}
       >
-        <div
-          className="cheque-cms-filters"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: '0.55rem',
-            marginBottom: '0.75rem',
-            padding: '0.75rem',
-            border: '1px solid var(--border, #e2e8f0)',
-            borderRadius: '10px',
-            background: 'var(--surface-muted, #f8fafc)',
-          }}
-        >
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'العقار / المبنى' : 'Property'}
-            <select
-              value={filterProperty}
-              onChange={(event) => {
-                setFilterProperty(event.target.value);
-                setFilterUnit('');
-              }}
-            >
-              <option value="">{ar ? 'الكل' : 'All'}</option>
-              {filterOptions.properties.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'الوحدة' : 'Unit'}
-            <select value={filterUnit} onChange={(event) => setFilterUnit(event.target.value)}>
-              <option value="">{ar ? 'الكل' : 'All'}</option>
-              {unitOptions.map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'المالك' : 'Owner'}
-            <select value={filterOwner} onChange={(event) => setFilterOwner(event.target.value)}>
-              <option value="">{ar ? 'الكل' : 'All'}</option>
-              {filterOptions.owners.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'السنة' : 'Year'}
-            <select value={filterYear} onChange={(event) => setFilterYear(event.target.value)}>
-              <option value="">{ar ? 'كل السنوات' : 'All years'}</option>
-              {filterOptions.years.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'من تاريخ' : 'From date'}
-            <input
-              type="date"
-              value={filterDateFrom}
-              onChange={(event) => setFilterDateFrom(event.target.value)}
-            />
-          </label>
-          <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.82rem' }}>
-            {ar ? 'إلى تاريخ' : 'To date'}
-            <input
-              type="date"
-              value={filterDateTo}
-              onChange={(event) => setFilterDateTo(event.target.value)}
-            />
-          </label>
-          <div style={{ display: 'flex', alignItems: 'end', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="button button--quiet button--sm"
-              disabled={!hasAdvancedFilters && filter === 'all'}
-              onClick={() => {
-                setFilter('all');
-                setFilterProperty('');
-                setFilterUnit('');
-                setFilterOwner('');
-                setFilterYear('');
-                setFilterDateFrom('');
-                setFilterDateTo('');
-              }}
-            >
-              {ar ? 'مسح الفلاتر' : 'Clear filters'}
-            </button>
-            <span className="accounting-hub__meta" style={{ fontSize: '0.82rem' }}>
-              {ar ? `المعروض: ${visible.length}` : `Showing: ${visible.length}`}
-              {rows ? ` / ${rows.length}` : ''}
-            </span>
+        <div className="cheque-cms__deck">
+          <div className="cheque-cms__deck-head">
+            <div>
+              <h3>{ar ? 'لوحة التصفية الذكية' : 'Smart filter deck'}</h3>
+              <p>
+                {ar
+                  ? 'ضيّق النتائج حسب العقار أو المالك أو الشهر دون فقدان مسار التحصيل.'
+                  : 'Narrow by property, owner, or month without losing the collection path.'}
+              </p>
+            </div>
+            <div className="cheque-cms__deck-count">
+              <strong>{visible.length}</strong>
+              <span>{ar ? `من ${rows?.length ?? 0}` : `of ${rows?.length ?? 0}`}</span>
+            </div>
+          </div>
+          <div className="cheque-cms-filters">
+            <label>
+              {ar ? 'العقار / المبنى' : 'Property'}
+              <select
+                value={filterProperty}
+                onChange={(event) => {
+                  setFilterProperty(event.target.value);
+                  setFilterUnit('');
+                }}
+              >
+                <option value="">{ar ? 'الكل' : 'All'}</option>
+                {filterOptions.properties.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {ar ? 'الوحدة' : 'Unit'}
+              <select value={filterUnit} onChange={(event) => setFilterUnit(event.target.value)}>
+                <option value="">{ar ? 'الكل' : 'All'}</option>
+                {unitOptions.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {ar ? 'المالك' : 'Owner'}
+              <select value={filterOwner} onChange={(event) => setFilterOwner(event.target.value)}>
+                <option value="">{ar ? 'الكل' : 'All'}</option>
+                {filterOptions.owners.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {ar ? 'السنة' : 'Year'}
+              <select value={filterYear} onChange={(event) => setFilterYear(event.target.value)}>
+                <option value="">{ar ? 'كل السنوات' : 'All years'}</option>
+                {filterOptions.years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {ar ? 'من تاريخ' : 'From date'}
+              <input
+                type="date"
+                value={filterDateFrom}
+                onChange={(event) => setFilterDateFrom(event.target.value)}
+              />
+            </label>
+            <label>
+              {ar ? 'إلى تاريخ' : 'To date'}
+              <input
+                type="date"
+                value={filterDateTo}
+                onChange={(event) => setFilterDateTo(event.target.value)}
+              />
+            </label>
+            <div className="cheque-cms-filters__actions">
+              <button
+                type="button"
+                className="button button--quiet button--sm"
+                disabled={!hasAdvancedFilters && filter === 'all'}
+                onClick={() => {
+                  setFilter('all');
+                  setFilterProperty('');
+                  setFilterUnit('');
+                  setFilterOwner('');
+                  setFilterYear('');
+                  setFilterDateFrom('');
+                  setFilterDateTo('');
+                }}
+              >
+                {ar ? 'مسح الفلاتر' : 'Clear filters'}
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="accounting-hub__chips" role="tablist" aria-label={ar ? 'حالة الشيك' : 'Cheque status'}>
-          {filters.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`button button--tiny ${filter === id ? 'button--primary' : 'button--quiet'}`}
-              aria-selected={filter === id}
-              onClick={() => setFilter(id)}
-            >
-              {label}
-              {id === 'all' && rows ? ` (${rows.length})` : ''}
-              {id !== 'all' && rows
-                ? ` (${
-                    rows.filter((row) => {
-                      const status = normalizeStatus(row.reviewStatus);
-                      if (id === 'past') return row.dueOn < today;
-                      if (id === 'upcoming')
-                        return row.dueOn >= today && status !== 'cleared' && status !== 'cancelled';
-                      return status === id;
-                    }).length
-                  })`
-                : ''}
-            </button>
-          ))}
+        <div className="cheque-cms__status-rail" role="tablist" aria-label={ar ? 'حالة الشيك' : 'Cheque status'}>
+          {filters.map(([id, label]) => {
+            const count =
+              id === 'all'
+                ? rows?.length ?? 0
+                : (rows ?? []).filter((row) => {
+                    const status = normalizeStatus(row.reviewStatus);
+                    if (id === 'past') return row.dueOn < today;
+                    if (id === 'upcoming')
+                      return row.dueOn >= today && status !== 'cleared' && status !== 'cancelled';
+                    return status === id;
+                  }).length;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`cheque-cms__status-chip${filter === id ? ' is-active' : ''}`}
+                aria-selected={filter === id}
+                onClick={() => setFilter(id)}
+              >
+                <span>{label}</span>
+                <em>{count}</em>
+              </button>
+            );
+          })}
         </div>
 
         {failed ? (
@@ -1355,39 +1382,38 @@ export function AccountingChequesPanel({
             {ar ? 'تعذر تحميل الشيكات' : 'Could not load cheques'}
           </p>
         ) : null}
-        {notice ? <p className="accounting-hub__meta">{notice}</p> : null}
+        {notice ? <p className="cheque-cms__notice">{notice}</p> : null}
 
-        <div className="accounting-hub__table-wrap">
-          <table className="accounting-hub__table">
+        <div className="accounting-hub__table-wrap cheque-cms__table-wrap">
+          <table className="accounting-hub__table cheque-cms__table">
           <thead>
             <tr>
               {canManage ? <th aria-label={ar ? 'تحديد' : 'Select'} /> : null}
-              <th>{ar ? 'النوع' : 'Kind'}</th>
-              <th>{ar ? 'رقم الشيك' : 'Cheque #'}</th>
-              <th>{ar ? 'المستأجر' : 'Tenant'}</th>
-              <th>{ar ? 'المالك' : 'Owner'}</th>
-              <th>{ar ? 'المبنى / الوحدة' : 'Property / unit'}</th>
-              <th>{ar ? 'البنك' : 'Bank'}</th>
-              <th>{ar ? 'الشهر / السنة' : 'Month / Year'}</th>
+              <th>{ar ? 'الشيك' : 'Cheque'}</th>
+              <th>{ar ? 'الأطراف / العقار' : 'Parties / property'}</th>
+              <th>{ar ? 'الشهر' : 'Month'}</th>
               <th>{ar ? 'الاستحقاق' : 'Due'}</th>
               <th>{ar ? 'الحالة' : 'Status'}</th>
-              <th>{ar ? 'التواريخ' : 'Dates'}</th>
               <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
-              <th>{ar ? 'الإيصال' : 'Docs'}</th>
               <th>{ar ? 'إجراءات' : 'Actions'}</th>
             </tr>
           </thead>
           <tbody>
             {rows === null ? (
               <tr>
-                <td colSpan={14}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
+                <td colSpan={8}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
               </tr>
             ) : visible.length === 0 ? (
               <tr>
-                <td colSpan={14}>
-                  {ar
-                    ? 'لا شيكات في هذا التصفية — جرّب مسح الفلاتر أو وثّق عقد إيجار بجدول دفعات وشيكات.'
-                    : 'No cheques in this filter — clear filters or document a lease with payment cheques.'}
+                <td colSpan={8}>
+                  <div className="cheque-cms__empty">
+                    <strong>{ar ? 'لا نتائج في هذه التصفية' : 'No results for this filter'}</strong>
+                    <span>
+                      {ar
+                        ? 'جرّب مسح الفلاتر أو اختر حالة أخرى من الشريط أعلاه.'
+                        : 'Try clearing filters or pick another status from the rail above.'}
+                    </span>
+                  </div>
                 </td>
               </tr>
             ) : (
@@ -1407,7 +1433,12 @@ export function AccountingChequesPanel({
                   .filter(Boolean)
                   .join(' · ');
                 return (
-                  <tr key={row.id} data-kind={row.kind || 'cheque'}>
+                  <tr
+                    key={row.id}
+                    data-kind={row.kind || 'cheque'}
+                    data-status={status}
+                    className={`cheque-cms__row cheque-cms__row--${status}`}
+                  >
                     {canManage ? (
                       <td>
                         {status === 'in_hand' && isUuid(row.id) ? (
@@ -1421,67 +1452,61 @@ export function AccountingChequesPanel({
                       </td>
                     ) : null}
                     <td>
-                      <span
-                        className={`cheque-lifecycle__kind cheque-lifecycle__kind--${row.kind || 'cheque'}`}
-                      >
-                        {kindLabel(row.kind, ar)}
-                      </span>
-                    </td>
-                    <td dir="ltr">{row.chequeNumber}</td>
-                    <td>
-                      <bdi>{row.tenantName || '—'}</bdi>
-                    </td>
-                    <td>
-                      <bdi>{row.ownerName || '—'}</bdi>
-                    </td>
-                    <td>{[row.propertyName, row.unitCode].filter(Boolean).join(' · ') || '—'}</td>
-                    <td>{row.bankName}</td>
-                    <td>
-                      <strong>{monthYear.month}</strong>
-                      <div className="accounting-hub__meta" dir="ltr">
-                        {monthYear.year}
+                      <div className="cheque-cms__cheque-cell">
+                        <span
+                          className={`cheque-lifecycle__kind cheque-lifecycle__kind--${row.kind || 'cheque'}`}
+                        >
+                          {kindLabel(row.kind, ar)}
+                        </span>
+                        <strong dir="ltr">{row.chequeNumber}</strong>
+                        <span className="cheque-cms__bank">{row.bankName && row.bankName !== '—' ? row.bankName : (ar ? 'بدون بنك' : 'No bank')}</span>
                       </div>
                     </td>
-                    <td dir="ltr">{row.dueOn}</td>
                     <td>
-                      <span className={`cheque-lifecycle__status cheque-lifecycle__status--${status}`}>
-                        {accountingChequeStatusLabel(status, locale)}
-                      </span>
-                      {row.bounceReason ? (
-                        <div className="accounting-hub__meta">{bounceLabelOf(row.bounceReason)}</div>
-                      ) : null}
-                      {row.operations && row.operations.length ? (
-                        <div className="cheque-lifecycle__ops">
-                          {row.operations.slice(0, 3).map((op) => (
-                            <span key={op.id}>
-                              {accountingChequeOperationLabel(op.operation, locale)} · {op.occurredOn}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      <span className={`tenant-status${tone ? ` tenant-status--${tone}` : ''}`}>
-                        {statusLabel(row)}
-                      </span>
+                      <div className="cheque-cms__party-cell">
+                        <strong><bdi>{row.tenantName || '—'}</bdi></strong>
+                        <span><bdi>{row.ownerName || (ar ? 'مالك غير محدد' : 'Owner unset')}</bdi></span>
+                        <span>{[row.propertyName, row.unitCode].filter(Boolean).join(' · ') || '—'}</span>
+                      </div>
                     </td>
-                    <td className="accounting-hub__meta" dir="ltr">
-                      {dates || '—'}
+                    <td>
+                      <div className="cheque-cms__month-chip" title={monthYear.label}>
+                        <strong>{monthYear.month}</strong>
+                        <span dir="ltr">{monthYear.year}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cheque-cms__due-cell" dir="ltr">
+                        <strong>{row.dueOn}</strong>
+                        {dates ? <span>{dates}</span> : null}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cheque-cms__status-cell">
+                        <span className={`cheque-lifecycle__status cheque-lifecycle__status--${status}`}>
+                          {accountingChequeStatusLabel(status, locale)}
+                        </span>
+                        {row.bounceReason ? (
+                          <div className="accounting-hub__meta">{bounceLabelOf(row.bounceReason)}</div>
+                        ) : null}
+                        <span className={`tenant-status${tone ? ` tenant-status--${tone}` : ''}`}>
+                          {statusLabel(row)}
+                        </span>
+                        {row.operations && row.operations.length ? (
+                          <div className="cheque-lifecycle__ops">
+                            {row.operations.slice(0, 2).map((op) => (
+                              <span key={op.id}>
+                                {accountingChequeOperationLabel(op.operation, locale)} · {op.occurredOn}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
                     </td>
                     <td className="num">
-                      {formatMoney(row.amountMinor, row.currency || 'OMR', locale)}
-                    </td>
-                    <td>
-                      {row.leaseId && row.lineKey ? (
-                        <RentDocLinks
-                          portal="owner"
-                          leaseId={row.leaseId}
-                          lineKey={row.lineKey}
-                          paidMinor={paid}
-                          outstandingMinor={outstandingMinorOf(row.amountMinor, paid)}
-                          ar={ar}
-                        />
-                      ) : (
-                        '—'
-                      )}
+                      <div className="cheque-cms__amount">
+                        {formatMoney(row.amountMinor, row.currency || 'OMR', locale)}
+                      </div>
                     </td>
                     <td>
                       <div className="cheque-lifecycle__actions">
@@ -1526,6 +1551,16 @@ export function AccountingChequesPanel({
                               </div>
                             ) : null}
                           </div>
+                        ) : null}
+                        {row.leaseId && row.lineKey ? (
+                          <RentDocLinks
+                            portal="owner"
+                            leaseId={row.leaseId}
+                            lineKey={row.lineKey}
+                            paidMinor={paid}
+                            outstandingMinor={outstandingMinorOf(row.amountMinor, paid)}
+                            ar={ar}
+                          />
                         ) : null}
                         <AccountingFollowTask
                           locale={locale}
