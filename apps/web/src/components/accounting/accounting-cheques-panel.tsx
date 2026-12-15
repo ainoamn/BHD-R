@@ -151,12 +151,6 @@ type CmsAlert = {
   amountMinor: string;
 };
 
-const PIPELINE = [
-  { id: 'in_hand', ar: 'في اليد', en: 'In hand' },
-  { id: 'under_collection', ar: 'برسم التحصيل', en: 'Under collection' },
-  { id: 'cleared', ar: 'محصّل', en: 'Cleared' },
-] as const;
-
 const DEFAULT_BOUNCE_REASONS: BounceReason[] = [
   { code: 'insufficient_funds', labelAr: 'عدم كفاية الرصيد', labelEn: 'Insufficient funds' },
   { code: 'account_closed', labelAr: 'الحساب مغلق', labelEn: 'Account closed' },
@@ -758,27 +752,25 @@ export function AccountingChequesPanel({
   }
 
   const currency = summary?.currency || 'OMR';
-  const pipelineCounts = useMemo(() => {
-    const list = rows ?? [];
-    const countOf = (id: string) =>
-      list.filter((row) => normalizeStatus(row.reviewStatus) === id).length;
-    return {
-      in_hand: countOf('in_hand'),
-      under_collection: countOf('under_collection'),
-      cleared: countOf('cleared'),
-    };
-  }, [rows]);
 
   return (
     <div className="cheque-lifecycle cheque-cms">
       {trust.gate}
       <AccountingWorkspace
         className="fin-dash--cheques-compact fin-dash--cheques-vivid"
-        title={ar ? 'سجل الشيكات الذكي' : 'Smart cheque register'}
-        hint={
-          ar
-            ? 'مسار واضح من الاستلام إلى التحصيل — فلترة ذكية حسب العقار والمالك والشهر، مع إجراءات فورية لكل شيك.'
-            : 'A clear path from receipt to clearance — smart filters by property, owner, and month, with instant actions per cheque.'
+        title={ar ? 'سجل الشيكات' : 'Cheque register'}
+        hint={null}
+        actions={
+          canManage ? (
+            <button
+              type="button"
+              className="button button--primary button--sm cheque-cms__add-btn"
+              onClick={() => setManualAddOpen(true)}
+            >
+              <span aria-hidden="true">+</span>
+              {ar ? 'إضافة شيك' : 'Add cheque'}
+            </button>
+          ) : null
         }
         {...(summary
           ? {
@@ -817,18 +809,6 @@ export function AccountingChequesPanel({
                   badge: String(summary.overdueCount),
                   icon: '!',
                   onClick: () => setFilter('past'),
-                },
-              ],
-              stats: [
-                {
-                  key: 'past',
-                  label: ar ? 'سابقة' : 'Past',
-                  value: String(summary.pastCount ?? 0),
-                },
-                {
-                  key: 'all',
-                  label: ar ? 'إجمالي الشيكات' : 'All cheques',
-                  value: String(rows?.length ?? '—'),
                 },
               ],
             }
@@ -912,29 +892,8 @@ export function AccountingChequesPanel({
                 </div>
               </section>
             ) : null}
-          <ol className="cheque-lifecycle__pipeline cheque-cms__pipeline" aria-label={ar ? 'مسار الشيك' : 'Cheque path'}>
-            {PIPELINE.map((step, index) => {
-              const count = pipelineCounts[step.id];
-              const active = filter === step.id;
-              return (
-                <li key={step.id}>
-                  <button
-                    type="button"
-                    className={`cheque-cms__pipeline-btn${active ? ' is-active' : ''}`}
-                    onClick={() => setFilter(step.id as Filter)}
-                  >
-                    <span className="cheque-lifecycle__step-index">{index + 1}</span>
-                    <span className="cheque-cms__pipeline-copy">
-                      <strong>{ar ? step.ar : step.en}</strong>
-                      <em>{count}</em>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
           {alerts.length ? (
-            <div className="cheque-cms-alerts" role="status">
+            <div className="cheque-cms-alerts cheque-cms-alerts--compact" role="status">
               {alerts.map((alert) => (
                 <button
                   key={alert.id}
@@ -1042,21 +1001,6 @@ export function AccountingChequesPanel({
                       {ar ? 'مزامنة من العقود والتجديد' : 'Sync from contracts & renewals'}
                     </button>
                   </AccountingWorkspaceSection>
-                  <div className="cheque-cms__add-row">
-                    <button
-                      type="button"
-                      className="button button--primary cheque-cms__add-btn"
-                      onClick={() => setManualAddOpen(true)}
-                    >
-                      <span aria-hidden="true">+</span>
-                      {ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
-                    </button>
-                    <p className="cheque-cms__add-hint">
-                      {ar
-                        ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
-                        : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'}
-                    </p>
-                  </div>
                   <AccountingWorkspaceSection
                     title={ar ? 'استيراد شيكات (CSV)' : 'Import cheques (CSV)'}
                     hint={
