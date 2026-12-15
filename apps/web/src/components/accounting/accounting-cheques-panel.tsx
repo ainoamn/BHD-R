@@ -9,7 +9,12 @@ import {
 } from '@/components/accounting/accounting-workspace';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import { outstandingMinorOf, RentDocLinks } from '@/components/rent-doc-links';
-import { fetchAccountingJson, getAccountingCache, invalidateAccountingCache } from '@/lib/accounting-client-cache';
+import {
+  fetchAccountingJson,
+  getAccountingCache,
+  invalidateAccountingCache,
+  isAccountingCacheFresh,
+} from '@/lib/accounting-client-cache';
 import {
   accountingChequeOperationLabel,
   accountingChequeStatusLabel,
@@ -253,11 +258,24 @@ export function AccountingChequesPanel({
 }) {
   const ar = locale === 'ar';
   const trust = useAccountingTrustConfirm(locale);
-  const [rows, setRows] = useState<ChequeRow[] | null>(null);
-  const [awaitingReceipt, setAwaitingReceipt] = useState<ChequeRow[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [bounceReasons, setBounceReasons] = useState<BounceReason[]>(DEFAULT_BOUNCE_REASONS);
-  const [alerts, setAlerts] = useState<CmsAlert[]>([]);
+  type ChequesPayload = {
+    cheques?: ChequeRow[];
+    awaitingReceipt?: ChequeRow[];
+    summary?: Summary;
+    bounceReasons?: BounceReason[];
+    alerts?: CmsAlert[];
+    leaseOptions?: Array<{ id: string; label: string; currency: string }>;
+  };
+  const initialCheques = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+  const [rows, setRows] = useState<ChequeRow[] | null>(() => initialCheques?.cheques ?? null);
+  const [awaitingReceipt, setAwaitingReceipt] = useState<ChequeRow[]>(
+    () => initialCheques?.awaitingReceipt ?? [],
+  );
+  const [summary, setSummary] = useState<Summary | null>(() => initialCheques?.summary ?? null);
+  const [bounceReasons, setBounceReasons] = useState<BounceReason[]>(
+    () => initialCheques?.bounceReasons?.length ? initialCheques.bounceReasons : DEFAULT_BOUNCE_REASONS,
+  );
+  const [alerts, setAlerts] = useState<CmsAlert[]>(() => initialCheques?.alerts ?? []);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -268,7 +286,7 @@ export function AccountingChequesPanel({
   const [csv, setCsv] = useState('');
   const [leaseOptions, setLeaseOptions] = useState<
     Array<{ id: string; label: string; currency: string }>
-  >([]);
+  >(() => initialCheques?.leaseOptions ?? []);
   const [manualAddOpen, setManualAddOpen] = useState(false);
   const [manualLeaseId, setManualLeaseId] = useState('');
   const [manualNumber, setManualNumber] = useState('');
@@ -298,16 +316,14 @@ export function AccountingChequesPanel({
   const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
 
+  function refreshChequesQuietly() {
+    invalidateAccountingCache('/api/owner/accounting/cheques');
+    setReloadKey((key) => key + 1);
+  }
+
   useEffect(() => {
-    type ChequesPayload = {
-      cheques?: ChequeRow[];
-      awaitingReceipt?: ChequeRow[];
-      summary?: Summary;
-      bounceReasons?: BounceReason[];
-      alerts?: CmsAlert[];
-      leaseOptions?: Array<{ id: string; label: string; currency: string }>;
-    };
     const applyPayload = (payload: ChequesPayload) => {
+      // Keep previous rows visible until the full payload is ready — no blank flash.
       setRows(payload.cheques ?? []);
       setAwaitingReceipt(payload.awaitingReceipt ?? []);
       setSummary(payload.summary ?? null);
@@ -315,22 +331,20 @@ export function AccountingChequesPanel({
       setAlerts(payload.alerts ?? []);
       if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
     };
-    if (!active) {
-      if (rows === null) {
-        const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
-        if (cached) applyPayload(cached);
-      }
-      return;
-    }
+    if (!active) return;
+
     const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
-    if (cached && rows === null) applyPayload(cached);
+    if (cached) applyPayload(cached);
+
     const controller = new AbortController();
+    const forceNetwork = reloadKey > 0;
     void (async () => {
       try {
         const payload = await fetchAccountingJson<ChequesPayload>('/api/owner/accounting/cheques', {
-          preferCache: rows !== null,
+          preferCache: !forceNetwork && isAccountingCacheFresh('/api/owner/accounting/cheques'),
           signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         applyPayload(payload);
         setFailed(false);
       } catch {
@@ -633,9 +647,7 @@ export function AccountingChequesPanel({
           ...(extra?.nextFollowUpOn ? { nextFollowUpOn: extra.nextFollowUpOn } : {}),
         }),
       });
-      invalidateAccountingCache();
-      setReloadKey((key) => key + 1);
-      setRows(null);
+      refreshChequesQuietly();
       setDialog(null);
       setNotice(
         ar
@@ -735,10 +747,8 @@ export function AccountingChequesPanel({
         method: 'POST',
         body: JSON.stringify({ depositBatch: { chequeIds: ids } }),
       });
-      invalidateAccountingCache();
       setSelectedIds(new Set());
-      setReloadKey((key) => key + 1);
-      setRows(null);
+      refreshChequesQuietly();
       setNotice(
         ar
           ? `تم إيداع الدفعة ${result.reference ?? ''}`.trim()
@@ -998,9 +1008,7 @@ export function AccountingChequesPanel({
                                 ? `تمت المزامنة — أُضيف ${result.inserted ?? 0} شيكاً.`
                                 : `Synced — added ${result.inserted ?? 0} cheque(s).`,
                             );
-                            invalidateAccountingCache();
-                            setReloadKey((key) => key + 1);
-                            setRows(null);
+                            refreshChequesQuietly();
                           } catch {
                             setNotice(ar ? 'تعذّرت المزامنة' : 'Sync failed');
                           } finally {
@@ -1059,9 +1067,7 @@ export function AccountingChequesPanel({
                                 ? `تم استيراد ${result.imported ?? 0} شيك، وتخطّي ${result.skipped ?? 0}.`
                                 : `Imported ${result.imported ?? 0}, skipped ${result.skipped ?? 0}.`,
                             );
-                            invalidateAccountingCache();
-                            setReloadKey((key) => key + 1);
-                            setRows(null);
+                            refreshChequesQuietly();
                           } catch {
                             setNotice(
                               ar
@@ -1543,9 +1549,7 @@ export function AccountingChequesPanel({
                     setManualAmount('');
                     setManualAddOpen(false);
                     setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
-                    invalidateAccountingCache();
-                    setReloadKey((key) => key + 1);
-                    setRows(null);
+                    refreshChequesQuietly();
                   } catch {
                     setNotice(
                       ar
