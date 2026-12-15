@@ -7,6 +7,7 @@ import {
   AccountingWorkspace,
   AccountingWorkspaceSection,
 } from '@/components/accounting/accounting-workspace';
+import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import { outstandingMinorOf, RentDocLinks } from '@/components/rent-doc-links';
 import { fetchAccountingJson, getAccountingCache, invalidateAccountingCache } from '@/lib/accounting-client-cache';
 import {
@@ -15,6 +16,13 @@ import {
 } from '@/lib/accounting-i18n';
 import { browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import {
+  emptyOpsColumnFilter,
+  matchesOpsColumnFilter,
+  opsColumnFilterActive,
+  sortOpsColumnRows,
+  type OpsColumnTableFilter,
+} from '@/lib/ops-column-table';
 import { ledgerStatusLabel, type LedgerLineStatus } from '@/lib/tenant-ledger';
 
 type ChequeOp = {
@@ -259,12 +267,10 @@ export function AccountingChequesPanel({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
-  const [filterProperty, setFilterProperty] = useState('');
-  const [filterUnit, setFilterUnit] = useState('');
-  const [filterOwner, setFilterOwner] = useState('');
-  const [filterYear, setFilterYear] = useState('');
-  const [filterDateFrom, setFilterDateFrom] = useState('');
-  const [filterDateTo, setFilterDateTo] = useState('');
+  const [columnFilter, setColumnFilter] = useState<OpsColumnTableFilter>(() =>
+    emptyOpsColumnFilter('dueOn'),
+  );
+  const [openFilterKey, setOpenFilterKey] = useState<string | null>(null);
   const [csv, setCsv] = useState('');
   const [leaseOptions, setLeaseOptions] = useState<
     Array<{ id: string; label: string; currency: string }>
@@ -342,84 +348,114 @@ export function AccountingChequesPanel({
 
   const today = new Date().toISOString().slice(0, 10);
 
-  const filterOptions = useMemo(() => {
+  const columnSelectOptions = useMemo(() => {
     const list = rows ?? [];
-    const properties = new Set<string>();
-    const units = new Set<string>();
-    const owners = new Set<string>();
-    const years = new Set<string>();
-    for (const row of list) {
-      if (row.propertyName) properties.add(row.propertyName);
-      if (row.unitCode) units.add(row.unitCode);
-      if (row.ownerName) owners.add(row.ownerName);
-      const year = row.dueOn?.slice(0, 4);
-      if (year && /^\d{4}$/.test(year)) years.add(year);
-    }
-    return {
-      properties: [...properties].sort((a, b) => a.localeCompare(b, 'ar')),
-      units: [...units].sort((a, b) => a.localeCompare(b, 'ar')),
-      owners: [...owners].sort((a, b) => a.localeCompare(b, 'ar')),
-      years: [...years].sort((a, b) => b.localeCompare(a)),
-    };
-  }, [rows]);
-
-  const unitOptions = useMemo(() => {
-    if (!filterProperty) return filterOptions.units;
-    const list = rows ?? [];
-    return [
+    const unique = (values: Array<string | null | undefined>) =>
+      [...new Set(values.filter((value): value is string => Boolean(value)))]
+        .sort((a, b) => a.localeCompare(b, 'ar'))
+        .map((value) => ({ value, ar: value, en: value }));
+    const months = [
       ...new Set(
         list
-          .filter((row) => row.propertyName === filterProperty && row.unitCode)
-          .map((row) => row.unitCode as string),
+          .map((row) => row.dueOn?.slice(0, 7))
+          .filter((value): value is string => Boolean(value && /^\d{4}-\d{2}$/.test(value))),
       ),
-    ].sort((a, b) => a.localeCompare(b, 'ar'));
-  }, [filterOptions.units, filterProperty, rows]);
+    ]
+      .sort((a, b) => b.localeCompare(a))
+      .map((value) => {
+        const label = dueMonthYear(`${value}-01`, ar).label;
+        return { value, ar: label, en: label };
+      });
+    const years = unique(list.map((row) => row.dueOn?.slice(0, 4)));
+    return {
+      owners: unique(list.map((row) => row.ownerName)),
+      properties: unique(list.map((row) => row.propertyName)),
+      units: unique(list.map((row) => row.unitCode)),
+      months,
+      years,
+      statuses: (
+        [
+          ['in_hand', ar ? 'في اليد' : 'In hand'],
+          ['under_collection', ar ? 'برسم التحصيل' : 'Under collection'],
+          ['cleared', ar ? 'محصّل' : 'Cleared'],
+          ['on_hold', ar ? 'موقوف مؤقتاً' : 'On hold'],
+          ['bounced', ar ? 'مرتجع' : 'Bounced'],
+          ['cancelled', ar ? 'ملغى' : 'Cancelled'],
+          ['pending', ar ? 'بانتظار الاستلام' : 'Pending'],
+        ] as const
+      ).map(([value, label]) => ({ value, ar: label, en: label })),
+    };
+  }, [rows, ar]);
 
-  const hasAdvancedFilters = Boolean(
-    filterProperty || filterUnit || filterOwner || filterYear || filterDateFrom || filterDateTo,
+  const chequeColumnDefs = useMemo(
+    () => [
+      { key: 'chequeNumber', format: undefined },
+      { key: 'tenantName', format: undefined },
+      { key: 'ownerName', format: 'status' },
+      { key: 'propertyName', format: 'status' },
+      { key: 'unitCode', format: 'status' },
+      { key: 'dueMonth', format: 'status' },
+      { key: 'dueYear', format: 'status' },
+      { key: 'dueOn', format: 'date' },
+      { key: 'status', format: 'status' },
+      { key: 'amountMinor', format: 'money' },
+    ],
+    [],
   );
 
   const visible = useMemo(() => {
     const list = rows ?? [];
-    return list.filter((row) => {
+    const statusFiltered = list.filter((row) => {
       const status = normalizeStatus(row.reviewStatus);
-      if (filter === 'past') {
-        if (!(row.dueOn < today)) return false;
-      } else if (filter === 'upcoming') {
-        if (
-          !(
-            row.dueOn >= today &&
-            status !== 'cleared' &&
-            status !== 'cancelled' &&
-            status !== 'on_hold'
-          )
-        ) {
-          return false;
-        }
-      } else if (filter === 'on_hold') {
-        if (status !== 'on_hold') return false;
-      } else if (filter !== 'all') {
-        if (status !== filter) return false;
+      if (filter === 'past') return row.dueOn < today;
+      if (filter === 'upcoming') {
+        return (
+          row.dueOn >= today &&
+          status !== 'cleared' &&
+          status !== 'cancelled' &&
+          status !== 'on_hold'
+        );
       }
-      if (filterProperty && row.propertyName !== filterProperty) return false;
-      if (filterUnit && row.unitCode !== filterUnit) return false;
-      if (filterOwner && row.ownerName !== filterOwner) return false;
-      if (filterYear && !row.dueOn.startsWith(filterYear)) return false;
-      if (filterDateFrom && row.dueOn < filterDateFrom) return false;
-      if (filterDateTo && row.dueOn > filterDateTo) return false;
-      return true;
+      if (filter === 'on_hold') return status === 'on_hold';
+      if (filter === 'all') return true;
+      return status === filter;
     });
-  }, [
-    rows,
-    filter,
-    today,
-    filterProperty,
-    filterUnit,
-    filterOwner,
-    filterYear,
-    filterDateFrom,
-    filterDateTo,
-  ]);
+
+    const withValues = statusFiltered.map((row) => {
+      const status = normalizeStatus(row.reviewStatus);
+      const dueMonth = row.dueOn?.slice(0, 7) || '';
+      const dueYear = row.dueOn?.slice(0, 4) || '';
+      return {
+        ...row,
+        values: {
+          chequeNumber: row.chequeNumber,
+          tenantName: row.tenantName || '',
+          ownerName: row.ownerName || '',
+          propertyName: row.propertyName || '',
+          unitCode: row.unitCode || '',
+          dueMonth,
+          dueYear,
+          dueOn: row.dueOn,
+          status,
+          amountMinor: row.amountMinor,
+        } as Record<string, unknown>,
+      };
+    });
+
+    const matched = withValues.filter((row) =>
+      matchesOpsColumnFilter(row.values, columnFilter, chequeColumnDefs, (item, key) => item[key]),
+    );
+
+    return sortOpsColumnRows(
+      matched,
+      columnFilter,
+      locale,
+      (item, key) => (item as { values: Record<string, unknown> }).values[key],
+      (key) => chequeColumnDefs.find((column) => column.key === key)?.format,
+    );
+  }, [rows, filter, today, columnFilter, chequeColumnDefs, locale]);
+
+  const columnsFilterActive = opsColumnFilterActive(columnFilter);
 
   const filters: Array<[Filter, string]> = [
     ['all', ar ? 'الكل' : 'All'],
@@ -1247,109 +1283,6 @@ export function AccountingChequesPanel({
             }
           : {})}
       >
-        <div className="cheque-cms__deck">
-          <div className="cheque-cms__deck-head">
-            <div>
-              <h3>{ar ? 'لوحة التصفية الذكية' : 'Smart filter deck'}</h3>
-              <p>
-                {ar
-                  ? 'ضيّق النتائج حسب العقار أو المالك أو الشهر دون فقدان مسار التحصيل.'
-                  : 'Narrow by property, owner, or month without losing the collection path.'}
-              </p>
-            </div>
-            <div className="cheque-cms__deck-count">
-              <strong>{visible.length}</strong>
-              <span>{ar ? `من ${rows?.length ?? 0}` : `of ${rows?.length ?? 0}`}</span>
-            </div>
-          </div>
-          <div className="cheque-cms-filters">
-            <label>
-              {ar ? 'العقار / المبنى' : 'Property'}
-              <select
-                value={filterProperty}
-                onChange={(event) => {
-                  setFilterProperty(event.target.value);
-                  setFilterUnit('');
-                }}
-              >
-                <option value="">{ar ? 'الكل' : 'All'}</option>
-                {filterOptions.properties.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {ar ? 'الوحدة' : 'Unit'}
-              <select value={filterUnit} onChange={(event) => setFilterUnit(event.target.value)}>
-                <option value="">{ar ? 'الكل' : 'All'}</option>
-                {unitOptions.map((code) => (
-                  <option key={code} value={code}>
-                    {code}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {ar ? 'المالك' : 'Owner'}
-              <select value={filterOwner} onChange={(event) => setFilterOwner(event.target.value)}>
-                <option value="">{ar ? 'الكل' : 'All'}</option>
-                {filterOptions.owners.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {ar ? 'السنة' : 'Year'}
-              <select value={filterYear} onChange={(event) => setFilterYear(event.target.value)}>
-                <option value="">{ar ? 'كل السنوات' : 'All years'}</option>
-                {filterOptions.years.map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {ar ? 'من تاريخ' : 'From date'}
-              <input
-                type="date"
-                value={filterDateFrom}
-                onChange={(event) => setFilterDateFrom(event.target.value)}
-              />
-            </label>
-            <label>
-              {ar ? 'إلى تاريخ' : 'To date'}
-              <input
-                type="date"
-                value={filterDateTo}
-                onChange={(event) => setFilterDateTo(event.target.value)}
-              />
-            </label>
-            <div className="cheque-cms-filters__actions">
-              <button
-                type="button"
-                className="button button--quiet button--sm"
-                disabled={!hasAdvancedFilters && filter === 'all'}
-                onClick={() => {
-                  setFilter('all');
-                  setFilterProperty('');
-                  setFilterUnit('');
-                  setFilterOwner('');
-                  setFilterYear('');
-                  setFilterDateFrom('');
-                  setFilterDateTo('');
-                }}
-              >
-                {ar ? 'مسح الفلاتر' : 'Clear filters'}
-              </button>
-            </div>
-          </div>
-        </div>
-
         <div className="cheque-cms__status-rail" role="tablist" aria-label={ar ? 'حالة الشيك' : 'Cheque status'}>
           {filters.map(([id, label]) => {
             const count =
@@ -1377,6 +1310,26 @@ export function AccountingChequesPanel({
           })}
         </div>
 
+        {columnsFilterActive || filter !== 'all' ? (
+          <div className="cheque-cms__filter-bar">
+            <span className="ops-result-count">
+              {visible.length} {ar ? 'نتيجة' : 'results'}
+              {rows ? ` / ${rows.length}` : ''}
+            </span>
+            <button
+              type="button"
+              className="button button--quiet button--sm"
+              onClick={() => {
+                setFilter('all');
+                setColumnFilter(emptyOpsColumnFilter('dueOn'));
+                setOpenFilterKey(null);
+              }}
+            >
+              {ar ? 'مسح التصفية' : 'Clear filters'}
+            </button>
+          </div>
+        ) : null}
+
         {failed ? (
           <p className="accounting-hub__error">
             {ar ? 'تعذر تحميل الشيكات' : 'Could not load cheques'}
@@ -1385,33 +1338,133 @@ export function AccountingChequesPanel({
         {notice ? <p className="cheque-cms__notice">{notice}</p> : null}
 
         <div className="accounting-hub__table-wrap cheque-cms__table-wrap">
-          <table className="accounting-hub__table cheque-cms__table">
+          <table className="accounting-hub__table cheque-cms__table ops-table">
           <thead>
             <tr>
               {canManage ? <th aria-label={ar ? 'تحديد' : 'Select'} /> : null}
-              <th>{ar ? 'الشيك' : 'Cheque'}</th>
-              <th>{ar ? 'الأطراف / العقار' : 'Parties / property'}</th>
-              <th>{ar ? 'الشهر' : 'Month'}</th>
-              <th>{ar ? 'الاستحقاق' : 'Due'}</th>
-              <th>{ar ? 'الحالة' : 'Status'}</th>
-              <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+              <OpsThFilterHeader
+                label={ar ? 'الشيك' : 'Cheque'}
+                columnKey="chequeNumber"
+                kind="text"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'المستأجر' : 'Tenant'}
+                columnKey="tenantName"
+                kind="text"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'المالك' : 'Owner'}
+                columnKey="ownerName"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.owners}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'العقار' : 'Property'}
+                columnKey="propertyName"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.properties}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'الوحدة' : 'Unit'}
+                columnKey="unitCode"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.units}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'الشهر' : 'Month'}
+                columnKey="dueMonth"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.months}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'السنة' : 'Year'}
+                columnKey="dueYear"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.years}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'الاستحقاق' : 'Due'}
+                columnKey="dueOn"
+                kind="date"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'الحالة' : 'Status'}
+                columnKey="status"
+                kind="select"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                selectOptions={columnSelectOptions.statuses}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
+              <OpsThFilterHeader
+                label={ar ? 'المبلغ' : 'Amount'}
+                columnKey="amountMinor"
+                kind="none"
+                ar={ar}
+                filter={columnFilter}
+                openKey={openFilterKey}
+                onOpenKey={setOpenFilterKey}
+                onFilterChange={setColumnFilter}
+              />
               <th>{ar ? 'إجراءات' : 'Actions'}</th>
             </tr>
           </thead>
           <tbody>
             {rows === null ? (
               <tr>
-                <td colSpan={8}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
+                <td colSpan={12}>{ar ? 'جارٍ التحميل…' : 'Loading…'}</td>
               </tr>
             ) : visible.length === 0 ? (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={12}>
                   <div className="cheque-cms__empty">
-                    <strong>{ar ? 'لا نتائج في هذه التصفية' : 'No results for this filter'}</strong>
+                    <strong>{ar ? 'لا نتائج مطابقة للتصفية' : 'No rows match these filters'}</strong>
                     <span>
                       {ar
-                        ? 'جرّب مسح الفلاتر أو اختر حالة أخرى من الشريط أعلاه.'
-                        : 'Try clearing filters or pick another status from the rail above.'}
+                        ? 'امسح التصفية من شريط النتائج أو غيّر عدسة أحد الأعمدة.'
+                        : 'Clear filters from the results bar or change a column lens.'}
                     </span>
                   </div>
                 </td>
@@ -1459,21 +1512,31 @@ export function AccountingChequesPanel({
                           {kindLabel(row.kind, ar)}
                         </span>
                         <strong dir="ltr">{row.chequeNumber}</strong>
-                        <span className="cheque-cms__bank">{row.bankName && row.bankName !== '—' ? row.bankName : (ar ? 'بدون بنك' : 'No bank')}</span>
+                        <span className="cheque-cms__bank">
+                          {row.bankName && row.bankName !== '—'
+                            ? row.bankName
+                            : ar
+                              ? 'بدون بنك'
+                              : 'No bank'}
+                        </span>
                       </div>
                     </td>
                     <td>
-                      <div className="cheque-cms__party-cell">
-                        <strong><bdi>{row.tenantName || '—'}</bdi></strong>
-                        <span><bdi>{row.ownerName || (ar ? 'مالك غير محدد' : 'Owner unset')}</bdi></span>
-                        <span>{[row.propertyName, row.unitCode].filter(Boolean).join(' · ') || '—'}</span>
-                      </div>
+                      <bdi>{row.tenantName || '—'}</bdi>
                     </td>
+                    <td>
+                      <bdi>{row.ownerName || '—'}</bdi>
+                    </td>
+                    <td>{row.propertyName || '—'}</td>
+                    <td>{row.unitCode || '—'}</td>
                     <td>
                       <div className="cheque-cms__month-chip" title={monthYear.label}>
                         <strong>{monthYear.month}</strong>
                         <span dir="ltr">{monthYear.year}</span>
                       </div>
+                    </td>
+                    <td className="cheque-cms__year-cell" dir="ltr">
+                      {monthYear.year}
                     </td>
                     <td>
                       <div className="cheque-cms__due-cell" dir="ltr">
