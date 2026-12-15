@@ -3563,16 +3563,113 @@ button.fin-dash__metric {
 }
 
 .fin-dash--cheques-vivid::before {
-  content: '';
-  position: absolute;
-  inset: -0.25rem -0.35rem auto;
-  height: 3.25rem;
-  border-radius: 0.9rem;
-  background:
-    radial-gradient(ellipse 70% 120% at 12% 0%, rgb(20 184 166 / 0.14), transparent 58%),
-    linear-gradient(180deg, rgb(236 253 245 / 0.55), transparent);
-  pointer-events: none;
-  z-index: -1;
+  display: none;
+}
+
+.fin-dash--cheques-compact > .fin-dash__metrics {
+  display: none !important;
+}
+
+.cheque-cms__topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  margin: 0 0 0.4rem;
+  min-height: 0;
+}
+
+.cheque-cms__rings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cheque-cms__ring {
+  appearance: none;
+  border: 0;
+  cursor: default;
+  width: 4.35rem;
+  height: 4.35rem;
+  border-radius: 999px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.05rem;
+  padding: 0.2rem;
+  color: #fff;
+  line-height: 1.05;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 0.12);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+button.cheque-cms__ring {
+  cursor: pointer;
+  font: inherit;
+}
+
+button.cheque-cms__ring:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgb(15 23 42 / 0.16);
+}
+
+.cheque-cms__ring.is-active {
+  outline: 2px solid #0f766e;
+  outline-offset: 2px;
+}
+
+.cheque-cms__ring--revenue {
+  background: radial-gradient(circle at 30% 25%, #4ade80, #059669 70%);
+}
+.cheque-cms__ring--profit {
+  background: radial-gradient(circle at 30% 25%, #60a5fa, #4338ca 70%);
+}
+.cheque-cms__ring--cash {
+  background: radial-gradient(circle at 30% 25%, #c084fc, #7c3aed 70%);
+}
+.cheque-cms__ring--expense {
+  background: radial-gradient(circle at 30% 25%, #fb7185, #e11d48 70%);
+}
+
+.cheque-cms__ring-count {
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cheque-cms__ring-label {
+  font-size: 0.58rem;
+  font-weight: 700;
+  opacity: 0.92;
+}
+
+.cheque-cms__ring-amount {
+  font-size: 0.52rem;
+  opacity: 0.88;
+  max-width: 3.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheque-cms-alerts--inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  flex: 1 1 12rem;
+}
+
+.cheque-cms-alerts--inline .cheque-cms-alerts__item {
+  padding: 0.28rem 0.5rem;
+  border-radius: 999px;
+  margin: 0;
+}
+
+.cheque-cms-alerts--inline .cheque-cms-alerts__item strong,
+.cheque-cms-alerts--inline .cheque-cms-alerts__item span {
+  font-size: 0.7rem;
 }
 
 .cheque-cms__pipeline {
