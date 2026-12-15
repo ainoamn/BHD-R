@@ -435,7 +435,8 @@ export function AccountingHub({
   const syncedRef = useRef(false);
   const warmedRef = useRef(false);
   const refreshGen = useRef(0);
-  const refreshAllRef = useRef<(opts?: { silent?: boolean }) => Promise<void>>(
+  const [listsEpoch, setListsEpoch] = useState(0);
+  const refreshAllRef = useRef<(opts?: { silent?: boolean; force?: boolean }) => Promise<void>>(
     async () => undefined,
   );
   const reportKindRef = useRef(reportKind);
@@ -548,15 +549,20 @@ export function AccountingHub({
     setLedgerTotals(data.totals);
   }, []);
 
-  /** Paint dashboard first, warm other tabs in the background — never blank the UI. */
+  /**
+   * Soft refresh: keep current UI painted, fetch primary endpoints in parallel,
+   * then apply all results in one React batch so nothing flashes or trickles in.
+   */
   const refreshAll = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean; force?: boolean }) => {
       const silent = opts?.silent ?? warmedRef.current;
+      const force = opts?.force ?? false;
       const gen = ++refreshGen.current;
       const hadDash = warmedRef.current || Boolean(getAccountingCache('/api/owner/accounting/hub'));
       if (!silent && !hadDash) setWarming(true);
       setError(null);
 
+      // Retained/fresh cache only fills empty slots — never clears painted state.
       hydrateFromCache<HubDash>('/api/owner/accounting/hub', setDash);
       hydrateFromCache<CollectionOutlook>('/api/owner/accounting/cheques', setOutlook);
       hydrateFromCache<{ documents: DocRow[] }>('/api/owner/accounting/documents', (payload) =>
@@ -578,63 +584,88 @@ export function AccountingHub({
         setAudit(payload.events),
       );
 
+      const preferCache = !force;
       try {
-        const [hub, collection] = await Promise.all([
-          getJson<HubDash>('/api/owner/accounting/hub', true),
-          getJson<CollectionOutlook>('/api/owner/accounting/cheques', true).catch(() => null),
+        const [
+          hub,
+          collection,
+          docs,
+          journalData,
+          accountData,
+          expenseData,
+          periodData,
+          auditData,
+        ] = await Promise.all([
+          getJson<HubDash>('/api/owner/accounting/hub', preferCache),
+          getJson<CollectionOutlook>('/api/owner/accounting/cheques', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ documents: DocRow[] }>('/api/owner/accounting/documents', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ journals: JournalRow[] }>('/api/owner/accounting/journals', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ accounts: Account[] }>('/api/owner/accounting/accounts', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ expenses: ExpenseRow[] }>('/api/owner/accounting/expenses', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ periods: PeriodRow[] }>('/api/owner/accounting/periods', preferCache).catch(
+            () => null,
+          ),
+          getJson<{ events: AuditRow[] }>('/api/owner/accounting/audit', preferCache).catch(
+            () => null,
+          ),
         ]);
         if (gen !== refreshGen.current) return;
+
+        // One paint wave for the whole hub — no staggered tab updates.
         setDash(hub);
         if (collection) setOutlook(collection);
+        if (docs) setDocuments(docs.documents);
+        if (journalData) setJournals(journalData.journals);
+        if (accountData) setAccounts(accountData.accounts);
+        if (expenseData) setExpenses(expenseData.expenses);
+        if (periodData) setPeriods(periodData.periods);
+        if (auditData) setAudit(auditData.events);
+        setListsEpoch((value) => value + 1);
         warmedRef.current = true;
-        if (gen === refreshGen.current) setWarming(false);
+        setWarming(false);
 
-        const rest = Promise.all([
-          getJson<{ documents: DocRow[] }>('/api/owner/accounting/documents', true),
-          getJson<{ journals: JournalRow[] }>('/api/owner/accounting/journals', true),
-          getJson<{ accounts: Account[] }>('/api/owner/accounting/accounts', true),
-          getJson<{ expenses: ExpenseRow[] }>('/api/owner/accounting/expenses', true),
-          getJson<{ periods: PeriodRow[] }>('/api/owner/accounting/periods', true),
-          getJson<{ events: AuditRow[] }>('/api/owner/accounting/audit', true),
-        ]).then(async ([docs, journalData, accountData, expenseData, periodData, auditData]) => {
-          if (gen !== refreshGen.current) return;
-          setDocuments(docs.documents);
-          setJournals(journalData.journals);
-          setAccounts(accountData.accounts);
-          setExpenses(expenseData.expenses);
-          setPeriods(periodData.periods);
-          setAudit(auditData.events);
-
-          if (!accountData.accounts.length && (hub.capabilities.manage || hub.capabilities.post)) {
-            try {
-              await browserNextMutation('/api/owner/accounting/accounts/bootstrap', {
-                method: 'POST',
-                body: '{}',
-              });
-              invalidateAccountingCache('/api/owner/accounting/accounts');
-              if (gen !== refreshGen.current) return;
-              const again = await getJson<{ accounts: Account[] }>(
-                '/api/owner/accounting/accounts',
-              );
-              if (gen !== refreshGen.current) return;
-              setAccounts(again.accounts);
-            } catch {
-              /* manage permission may be missing */
-            }
+        if (
+          accountData &&
+          !accountData.accounts.length &&
+          (hub.capabilities.manage || hub.capabilities.post)
+        ) {
+          try {
+            await browserNextMutation('/api/owner/accounting/accounts/bootstrap', {
+              method: 'POST',
+              body: '{}',
+            });
+            invalidateAccountingCache('/api/owner/accounting/accounts');
+            if (gen !== refreshGen.current) return;
+            const again = await getJson<{ accounts: Account[] }>(
+              '/api/owner/accounting/accounts',
+            );
+            if (gen !== refreshGen.current) return;
+            setAccounts(again.accounts);
+          } catch {
+            /* manage permission may be missing */
           }
+        }
 
-          await Promise.all([
-            refreshReport().catch(() => undefined),
-            ledgerIdRef.current.trim()
-              ? refreshLedgers().catch(() => undefined)
-              : Promise.resolve(),
-          ]);
+        void Promise.all([
+          refreshReport().catch(() => undefined),
+          ledgerIdRef.current.trim()
+            ? refreshLedgers().catch(() => undefined)
+            : Promise.resolve(),
+        ]).then(() => {
           void warmAccountingHubSecondary();
         });
 
-        await rest.catch(() => undefined);
-
-        // Sync after the first paint wave so numbers do not flip mid-load.
+        // Background sync once — soft force refresh (no full cache wipe / flash).
         if (!syncedRef.current && (hub.capabilities.manage || hub.capabilities.post)) {
           syncedRef.current = true;
           void (async () => {
@@ -644,8 +675,7 @@ export function AccountingHub({
                 body: '{}',
               });
               if (gen !== refreshGen.current) return;
-              invalidateAccountingCache();
-              void refreshAllRef.current({ silent: true });
+              void refreshAllRef.current({ silent: true, force: true });
             } catch {
               /* sync is best-effort in the background */
             }
@@ -660,7 +690,7 @@ export function AccountingHub({
         if (gen === refreshGen.current) setWarming(false);
       }
     },
-    [ar, refreshDash, refreshLedgers, refreshReport],
+    [ar, refreshLedgers, refreshReport],
   );
   refreshAllRef.current = refreshAll;
 
@@ -674,8 +704,7 @@ export function AccountingHub({
       if (liveTimer !== null) window.clearTimeout(liveTimer);
       liveTimer = window.setTimeout(() => {
         liveTimer = null;
-        invalidateAccountingCache();
-        void refreshAll({ silent: true });
+        void refreshAll({ silent: true, force: true });
       }, 350);
     };
     window.addEventListener(LIVE_CHANGE_EVENT, onLive);
@@ -705,8 +734,7 @@ export function AccountingHub({
     setError(null);
     try {
       await action();
-      invalidateAccountingCache();
-      await refreshAll({ silent: true });
+      await refreshAll({ silent: true, force: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : ar ? 'تعذر الحفظ' : 'Save failed');
     } finally {
@@ -749,7 +777,7 @@ export function AccountingHub({
               type="button"
               className="button button--quiet button--sm"
               disabled={busy || warming}
-              onClick={() => void refreshAll({ silent: false })}
+              onClick={() => void refreshAll({ silent: true, force: true })}
               title={ar ? 'تحديث' : 'Refresh'}
             >
               {ar ? 'تحديث' : 'Refresh'}
@@ -1360,8 +1388,7 @@ export function AccountingHub({
                                   }),
                                 });
                                 setRenewalReview(null);
-                                invalidateAccountingCache();
-                                await refreshAll({ silent: true });
+                                await refreshAll({ silent: true, force: true });
                               } catch (caught) {
                                 const msg = caught instanceof Error ? caught.message : '';
                                 setRenewalNotice(
@@ -1409,8 +1436,7 @@ export function AccountingHub({
                                       ? `Manager exception already requested (${res.reference ?? ''}).`
                                       : `Manager exception sent (${res.reference ?? ''}) — visible in Approvals.`,
                                 );
-                                invalidateAccountingCache();
-                                await refreshAll({ silent: true });
+                                await refreshAll({ silent: true, force: true });
                               } catch (caught) {
                                 setRenewalNotice(
                                   caught instanceof Error
@@ -3033,6 +3059,7 @@ export function AccountingHub({
             locale={locale}
             active={active && tab === 'cheques'}
             canManage={caps.manage}
+            listsEpoch={listsEpoch}
           />
         </AccountingTabPanel>
 

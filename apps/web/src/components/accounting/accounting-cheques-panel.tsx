@@ -251,10 +251,13 @@ export function AccountingChequesPanel({
   locale,
   active,
   canManage,
+  listsEpoch = 0,
 }: {
   locale: 'ar' | 'en';
   active: boolean;
   canManage: boolean;
+  /** Hub soft-refresh counter — re-apply shared cache without blanking the table. */
+  listsEpoch?: number;
 }) {
   const ar = locale === 'ar';
   const trust = useAccountingTrustConfirm(locale);
@@ -316,21 +319,29 @@ export function AccountingChequesPanel({
   const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
   const [menuId, setMenuId] = useState<string | null>(null);
 
+  function applyPayload(payload: ChequesPayload) {
+    // Keep previous rows visible until the full payload is ready — no blank flash.
+    setRows(payload.cheques ?? []);
+    setAwaitingReceipt(payload.awaitingReceipt ?? []);
+    setSummary(payload.summary ?? null);
+    if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
+    setAlerts(payload.alerts ?? []);
+    if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
+  }
+
   function refreshChequesQuietly() {
     invalidateAccountingCache('/api/owner/accounting/cheques');
     setReloadKey((key) => key + 1);
   }
 
   useEffect(() => {
-    const applyPayload = (payload: ChequesPayload) => {
-      // Keep previous rows visible until the full payload is ready — no blank flash.
-      setRows(payload.cheques ?? []);
-      setAwaitingReceipt(payload.awaitingReceipt ?? []);
-      setSummary(payload.summary ?? null);
-      if (payload.bounceReasons?.length) setBounceReasons(payload.bounceReasons);
-      setAlerts(payload.alerts ?? []);
-      if (payload.leaseOptions?.length) setLeaseOptions(payload.leaseOptions);
-    };
+    if (!active || listsEpoch <= 0) return;
+    const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
+    if (cached) applyPayload(cached);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hub epoch only; avoid refetch loops
+  }, [active, listsEpoch]);
+
+  useEffect(() => {
     if (!active) return;
 
     const cached = getAccountingCache<ChequesPayload>('/api/owner/accounting/cheques');
