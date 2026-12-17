@@ -621,18 +621,28 @@ export function AccountingHub({
         ]);
         if (gen !== refreshGen.current) return;
 
-        // One paint wave for the whole hub — no staggered tab updates.
+        // Paint hub + cheques outlook first. Defer sibling-tab lists so the open
+        // register is not reconciled away while unrelated tables update.
         setDash(hub);
         if (collection) setOutlook(collection);
-        if (docs) setDocuments(docs.documents);
-        if (journalData) setJournals(journalData.journals);
-        if (accountData) setAccounts(accountData.accounts);
-        if (expenseData) setExpenses(expenseData.expenses);
-        if (periodData) setPeriods(periodData.periods);
-        if (auditData) setAudit(auditData.events);
         setListsEpoch((value) => value + 1);
         warmedRef.current = true;
         setWarming(false);
+
+        const applySiblingLists = () => {
+          if (gen !== refreshGen.current) return;
+          if (docs) setDocuments(docs.documents);
+          if (journalData) setJournals(journalData.journals);
+          if (accountData) setAccounts(accountData.accounts);
+          if (expenseData) setExpenses(expenseData.expenses);
+          if (periodData) setPeriods(periodData.periods);
+          if (auditData) setAudit(auditData.events);
+        };
+        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+          window.requestIdleCallback(applySiblingLists, { timeout: 1_200 });
+        } else {
+          globalThis.setTimeout(applySiblingLists, 0);
+        }
 
         if (
           accountData &&
@@ -665,7 +675,7 @@ export function AccountingHub({
           void warmAccountingHubSecondary();
         });
 
-        // Background sync once — soft force refresh (no full cache wipe / flash).
+        // Background sync once — refresh dashboard totals only (no second full list wave).
         if (!syncedRef.current && (hub.capabilities.manage || hub.capabilities.post)) {
           syncedRef.current = true;
           void (async () => {
@@ -675,7 +685,9 @@ export function AccountingHub({
                 body: '{}',
               });
               if (gen !== refreshGen.current) return;
-              void refreshAllRef.current({ silent: true, force: true });
+              const nextHub = await getJson<HubDash>('/api/owner/accounting/hub');
+              if (gen !== refreshGen.current) return;
+              setDash(nextHub);
             } catch {
               /* sync is best-effort in the background */
             }
