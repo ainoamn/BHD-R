@@ -1,5 +1,6 @@
 'use client';
 
+import { Fragment } from 'react';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import { isProtectedJournalSource, canUnpostJournalSource } from '@/lib/accounting-integrity';
 import { browserNextMutation } from '@/lib/api';
@@ -170,7 +171,7 @@ export function AccountingRecordActions({
   };
 
   return (
-    <div className="accounting-hub__row-actions">
+    <Fragment>
       {trust.gate}
       {journalTarget &&
       status !== 'draft' &&
@@ -179,6 +180,7 @@ export function AccountingRecordActions({
       posted ? (
         <button
           type="button"
+          role="menuitem"
           className="accounting-act accounting-act--draft"
           disabled={disabled}
           onClick={undoReverse}
@@ -189,6 +191,7 @@ export function AccountingRecordActions({
       {kind === 'journal' && status === 'draft' ? (
         <button
           type="button"
+          role="menuitem"
           className="accounting-act accounting-act--void"
           disabled={disabled}
           onClick={() =>
@@ -207,6 +210,7 @@ export function AccountingRecordActions({
       {journalTarget && status === 'posted' && allowUnpost && !protectedLine ? (
         <button
           type="button"
+          role="menuitem"
           className="accounting-act accounting-act--void"
           disabled={disabled}
           onClick={() =>
@@ -230,6 +234,7 @@ export function AccountingRecordActions({
       {invoiceLike && status !== 'void' && status !== 'paid' ? (
         <button
           type="button"
+          role="menuitem"
           className="accounting-act accounting-act--void"
           disabled={disabled}
           onClick={() =>
@@ -248,6 +253,7 @@ export function AccountingRecordActions({
       {kind === 'expense' && status !== 'cancelled' && status !== 'void' ? (
         <button
           type="button"
+          role="menuitem"
           className="accounting-act accounting-act--void"
           disabled={disabled}
           onClick={() =>
@@ -265,6 +271,7 @@ export function AccountingRecordActions({
       ) : null}
       <button
         type="button"
+        role="menuitem"
         className="accounting-act accounting-act--archive"
         disabled={disabled}
         onClick={() =>
@@ -289,6 +296,6 @@ export function AccountingRecordActions({
       >
         {archived ? (ar ? 'استعادة' : 'Restore') : ar ? 'أرشفة' : 'Archive'}
       </button>
-    </div>
+    </Fragment>
   );
 }

@@ -7,6 +7,7 @@ import {
   accountingSourceTypeLabel,
 } from '@/lib/accounting-i18n';
 import { AccountingRecordActions } from '@/components/accounting/accounting-record-actions';
+import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import {
   accountingMailtoShare,
@@ -244,90 +245,6 @@ export function AccountingEntryDrawer({
             )}
 
             <div className="accounting-hub__actions">
-              <button
-                type="button"
-                className="button button--quiet"
-                onClick={() => {
-                  void printAccountingJournal(detail, locale).then((failed) => {
-                    if (failed) setError(failed);
-                  });
-                }}
-              >
-                {ar ? '⬇ طباعة / PDF بترويسة' : '⬇ Print / letterhead PDF'}
-              </button>
-              <button
-                type="button"
-                className="button button--quiet"
-                disabled={sending}
-                onClick={() => {
-                  void (async () => {
-                    setSending(true);
-                    setSendNotice(null);
-                    try {
-                      const result = await browserNextMutation<{
-                        emailed: number;
-                        whatsappUrl: string | null;
-                      }>('/api/owner/accounting/send', {
-                        method: 'POST',
-                        body: JSON.stringify({
-                          kind: 'journal',
-                          id: detail.id,
-                          channel: 'both',
-                          locale,
-                          ...(detail.partyEmail ? { email: detail.partyEmail } : {}),
-                          ...(detail.partyPhone ? { phone: detail.partyPhone } : {}),
-                        }),
-                      });
-                      if (result.whatsappUrl) {
-                        window.open(result.whatsappUrl, '_blank', 'noopener,noreferrer');
-                      }
-                      setSendNotice(
-                        ar
-                          ? result.emailed
-                            ? `أُرسل بالبريد (${result.emailed}) وفُتح واتساب`
-                            : 'فُتح واتساب — لا بريد للمستلم'
-                          : result.emailed
-                            ? `Emailed (${result.emailed}) and opened WhatsApp`
-                            : 'Opened WhatsApp — no recipient email',
-                      );
-                    } catch (err) {
-                      setError(
-                        err instanceof ApiError ? err.message : ar ? 'تعذر الإرسال' : 'Send failed',
-                      );
-                    } finally {
-                      setSending(false);
-                    }
-                  })();
-                }}
-              >
-                {ar ? 'بريد + واتساب' : 'Email + WhatsApp'}
-              </button>
-              <a
-                className="button button--quiet"
-                href={accountingWhatsappShare({
-                  ...(detail.partyPhone ? { phone: detail.partyPhone } : {}),
-                  title: ar ? 'قيد يومية' : 'Journal entry',
-                  reference: detail.reference,
-                  amountText: money(detail.totals.debitMinor, 'OMR', ar),
-                  occurredOn: detail.occurredOn,
-                  locale,
-                })}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {ar ? 'واتساب' : 'WhatsApp'}
-              </a>
-              <a
-                className="button button--quiet"
-                href={accountingMailtoShare({
-                  ...(detail.partyEmail ? { email: detail.partyEmail } : {}),
-                  title: ar ? 'قيد يومية' : 'Journal entry',
-                  reference: detail.reference,
-                  body: `${detail.description}\n${money(detail.totals.debitMinor, 'OMR', ar)}`,
-                })}
-              >
-                {ar ? 'بريد' : 'Email'}
-              </a>
               {detail.status === 'draft' && canPost && onPost ? (
                 <button
                   type="button"
@@ -338,7 +255,95 @@ export function AccountingEntryDrawer({
                   {ar ? 'ترحيل القيد' : 'Post entry'}
                 </button>
               ) : null}
-              {detail ? (
+              <AccountingRowMenu locale={locale}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="accounting-act accounting-act--print"
+                  onClick={() => {
+                    void printAccountingJournal(detail, locale).then((failed) => {
+                      if (failed) setError(failed);
+                    });
+                  }}
+                >
+                  {ar ? 'طباعة / PDF' : 'Print / PDF'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="accounting-act accounting-act--send"
+                  disabled={sending}
+                  onClick={() => {
+                    void (async () => {
+                      setSending(true);
+                      setSendNotice(null);
+                      try {
+                        const result = await browserNextMutation<{
+                          emailed: number;
+                          whatsappUrl: string | null;
+                        }>('/api/owner/accounting/send', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            kind: 'journal',
+                            id: detail.id,
+                            channel: 'both',
+                            locale,
+                            ...(detail.partyEmail ? { email: detail.partyEmail } : {}),
+                            ...(detail.partyPhone ? { phone: detail.partyPhone } : {}),
+                          }),
+                        });
+                        if (result.whatsappUrl) {
+                          window.open(result.whatsappUrl, '_blank', 'noopener,noreferrer');
+                        }
+                        setSendNotice(
+                          ar
+                            ? result.emailed
+                              ? `أُرسل بالبريد (${result.emailed}) وفُتح واتساب`
+                              : 'فُتح واتساب — لا بريد للمستلم'
+                            : result.emailed
+                              ? `Emailed (${result.emailed}) and opened WhatsApp`
+                              : 'Opened WhatsApp — no recipient email',
+                        );
+                      } catch (err) {
+                        setError(
+                          err instanceof ApiError ? err.message : ar ? 'تعذر الإرسال' : 'Send failed',
+                        );
+                      } finally {
+                        setSending(false);
+                      }
+                    })();
+                  }}
+                >
+                  {ar ? 'بريد + واتساب' : 'Email + WhatsApp'}
+                </button>
+                <a
+                  role="menuitem"
+                  className="accounting-act"
+                  href={accountingWhatsappShare({
+                    ...(detail.partyPhone ? { phone: detail.partyPhone } : {}),
+                    title: ar ? 'قيد يومية' : 'Journal entry',
+                    reference: detail.reference,
+                    amountText: money(detail.totals.debitMinor, 'OMR', ar),
+                    occurredOn: detail.occurredOn,
+                    locale,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {ar ? 'واتساب' : 'WhatsApp'}
+                </a>
+                <a
+                  role="menuitem"
+                  className="accounting-act"
+                  href={accountingMailtoShare({
+                    ...(detail.partyEmail ? { email: detail.partyEmail } : {}),
+                    title: ar ? 'قيد يومية' : 'Journal entry',
+                    reference: detail.reference,
+                    body: `${detail.description}\n${money(detail.totals.debitMinor, 'OMR', ar)}`,
+                  })}
+                >
+                  {ar ? 'بريد' : 'Email'}
+                </a>
                 <AccountingRecordActions
                   locale={locale}
                   kind="journal"
@@ -349,17 +354,18 @@ export function AccountingEntryDrawer({
                   onDone={() => onChanged?.()}
                   onError={(message) => setError(message)}
                 />
-              ) : null}
-              {detail.status === 'posted' && canPost && onReverse ? (
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  disabled={busy}
-                  onClick={() => onReverse(detail.id)}
-                >
-                  {ar ? 'عكس القيد' : 'Reverse'}
-                </button>
-              ) : null}
+                {detail.status === 'posted' && canPost && onReverse ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="accounting-act accounting-act--draft"
+                    disabled={busy}
+                    onClick={() => onReverse(detail.id)}
+                  >
+                    {ar ? 'عكس القيد' : 'Reverse'}
+                  </button>
+                ) : null}
+              </AccountingRowMenu>
             </div>
             {sendNotice ? <p className="accounting-hub__muted">{sendNotice}</p> : null}
           </>

@@ -2,6 +2,7 @@
 
 import { memo, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
   AccountingWorkspace,
@@ -338,7 +339,6 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [dialogCollectAmount, setDialogCollectAmount] = useState('');
   const [dialogBankCharge, setDialogBankCharge] = useState('');
   const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
-  const [menuId, setMenuId] = useState<string | null>(null);
 
   function applyPayload(payload: ChequesPayload, opts?: { soft?: boolean }) {
     const commit = (fn: () => void) => {
@@ -601,7 +601,6 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
 
     setBusyId(row.id);
     setNotice(null);
-    setMenuId(null);
     try {
       await browserNextMutation('/api/owner/accounting/cheques', {
         method: 'POST',
@@ -1187,7 +1186,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         {formatMoney(row.amountMinor, row.currency || 'OMR', locale)}
                       </td>
                       <td>
-                        <div className="accounting-hub__row-actions">
+                        <AccountingRowMenu locale={locale}>
                           {canManage && status === 'in_hand' && isUuid(row.id) ? (
                             <label className="accounting-hub__check">
                               <input
@@ -1195,7 +1194,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                                 checked={selectedIds.has(row.id)}
                                 onChange={() => toggleSelected(row.id)}
                               />
-                              <span>{ar ? 'إيداع' : 'Deposit'}</span>
+                              <span>{ar ? 'تحديد للإيداع' : 'Select for deposit'}</span>
                             </label>
                           ) : null}
                           {canManage
@@ -1203,6 +1202,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                                 <button
                                   key={action.operation}
                                   type="button"
+                                  role="menuitem"
                                   className="accounting-act accounting-act--print"
                                   disabled={busyId === row.id}
                                   onClick={() => startAction(row, action)}
@@ -1211,35 +1211,20 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                                 </button>
                               ))
                             : null}
-                          {canManage && more.length ? (
-                            <div className="cheque-lifecycle__more">
-                              <button
-                                type="button"
-                                className="accounting-act"
-                                disabled={busyId === row.id}
-                                aria-expanded={menuId === row.id}
-                                onClick={() =>
-                                  setMenuId((current) => (current === row.id ? null : row.id))
-                                }
-                              >
-                                {ar ? 'المزيد…' : 'More…'}
-                              </button>
-                              {menuId === row.id ? (
-                                <div className="cheque-lifecycle__menu" role="menu">
-                                  {more.map((action) => (
-                                    <button
-                                      key={action.operation}
-                                      type="button"
-                                      role="menuitem"
-                                      onClick={() => startAction(row, action)}
-                                    >
-                                      {ar ? action.ar : action.en}
-                                    </button>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : null}
+                          {canManage
+                            ? more.map((action) => (
+                                <button
+                                  key={action.operation}
+                                  type="button"
+                                  role="menuitem"
+                                  className="accounting-act"
+                                  disabled={busyId === row.id}
+                                  onClick={() => startAction(row, action)}
+                                >
+                                  {ar ? action.ar : action.en}
+                                </button>
+                              ))
+                            : null}
                           {row.leaseId && row.lineKey ? (
                             <RentDocLinks
                               portal="owner"
@@ -1261,7 +1246,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                             dueOn={row.dueOn}
                             status={row.lineStatus || status}
                           />
-                        </div>
+                        </AccountingRowMenu>
                       </td>
                     </tr>
                   );

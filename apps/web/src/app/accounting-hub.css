@@ -641,7 +641,108 @@
   flex-wrap: wrap;
   gap: 0.35rem;
   align-items: center;
-  min-width: 11rem;
+  min-width: 0;
+}
+
+.accounting-row-menu {
+  position: relative;
+  display: inline-flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.accounting-row-menu__trigger {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgb(148 163 184 / 0.35);
+  border-radius: 0.45rem;
+  background: #fff;
+  color: var(--bhd-navy, #174b70);
+  cursor: pointer;
+}
+
+.accounting-row-menu__trigger:hover,
+.accounting-row-menu.is-open .accounting-row-menu__trigger {
+  border-color: color-mix(in srgb, var(--bhd-teal, #08a39f) 45%, transparent);
+  background: color-mix(in srgb, var(--bhd-teal, #08a39f) 8%, #fff);
+}
+
+.accounting-row-menu__glyph {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 12px;
+  height: 14px;
+}
+
+.accounting-row-menu__glyph i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+.accounting-row-menu__panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  z-index: 40;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 11.5rem;
+  max-width: min(16rem, 70vw);
+  padding: 0.35rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgb(148 163 184 / 0.28);
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(15 23 42 / 0.12);
+}
+
+.accounting-row-menu__panel .accounting-act,
+.accounting-row-menu__panel .tenant-doc-link,
+.accounting-row-menu__panel .accounting-hub__check,
+.accounting-row-menu__panel a.accounting-act,
+.accounting-row-menu__panel button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  margin: 0;
+  border-radius: 0.4rem;
+  text-align: start;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.accounting-row-menu__panel .tenant-statement__docs {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.accounting-row-menu__panel .cheque-lifecycle__more {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+}
+
+.accounting-row-menu__panel .cheque-lifecycle__menu {
+  position: static;
+  inset: auto;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  background: transparent;
 }
 
 .accounting-act {

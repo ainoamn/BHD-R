@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { DepositClaimsAdmin } from '@/components/accounting/deposit-claims-admin';
 import { DepositReconciliation } from '@/components/accounting/deposit-receipts';
 import { AccountingWorkspace } from '@/components/accounting/accounting-workspace';
@@ -579,64 +580,70 @@ export function DepositLedgerPanel({
                     ) : null}
                   </div>
                   <div className="deposit-ledger__row-actions">
-                    {row.kind !== 'reservation_deposit' &&
-                    status === 'awaiting_refund_transfer' &&
-                    viewer.canPayRefunds ? (
+                    <AccountingRowMenu locale={locale}>
+                      {row.kind !== 'reservation_deposit' &&
+                      status === 'awaiting_refund_transfer' &&
+                      viewer.canPayRefunds ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="accounting-act accounting-act--print"
+                          disabled={busyId === id}
+                          aria-expanded={payoutId === id}
+                          onClick={() => {
+                            setNotice(null);
+                            setPayoutId(payoutId === id ? null : id);
+                          }}
+                        >
+                          {ar ? 'حوّل' : 'Transfer'}
+                        </button>
+                      ) : null}
+                      {row.kind !== 'reservation_deposit' &&
+                      row.refundStatus === 'executed' &&
+                      row.reference ? (
+                        <>
+                          {row.refundReceipt ? (
+                            <a
+                              role="menuitem"
+                              className="accounting-act accounting-act--send"
+                              href={depositTransferReceiptHref(row.reference)}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {ar ? 'إيصال التحويل' : 'Transfer slip'}
+                            </a>
+                          ) : null}
+                          {row.refundReceiptNo ? (
+                            <Link
+                              role="menuitem"
+                              className="accounting-act"
+                              href={depositRefundDocHref(row.reference)}
+                              prefetch={false}
+                            >
+                              {ar ? 'مستند عكس المعاملة' : 'Reverse document'}
+                            </Link>
+                          ) : null}
+                        </>
+                      ) : null}
+                      <AccountingFollowTask
+                        locale={locale}
+                        kind="deposit"
+                        sourceId={id}
+                        title={`${row.reference ?? id} · ${property ?? ''}`.trim()}
+                        detail={[row.unitCode, row.guestName].filter(Boolean).join(' · ')}
+                        dueOn={row.refundRequestedAt?.slice(0, 10)}
+                      />
                       <button
                         type="button"
-                        className="button button--primary"
-                        disabled={busyId === id}
-                        aria-expanded={payoutId === id}
-                        onClick={() => {
-                          setNotice(null);
-                          setPayoutId(payoutId === id ? null : id);
-                        }}
+                        role="menuitem"
+                        className="accounting-act accounting-act--archive"
+                        aria-expanded={isOpen}
+                        aria-controls={detailsId}
+                        onClick={() => setExpanded((map) => ({ ...map, [id]: !isOpen }))}
                       >
-                        {ar ? 'حوّل' : 'Transfer'}
+                        {isOpen ? (ar ? 'إخفاء التفاصيل' : 'Hide details') : ar ? 'تفاصيل' : 'Details'}
                       </button>
-                    ) : null}
-                    {row.kind !== 'reservation_deposit' &&
-                    row.refundStatus === 'executed' &&
-                    row.reference ? (
-                      <>
-                        {row.refundReceipt ? (
-                          <a
-                            className="button button--quiet"
-                            href={depositTransferReceiptHref(row.reference)}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {ar ? 'إيصال التحويل' : 'Transfer slip'}
-                          </a>
-                        ) : null}
-                        {row.refundReceiptNo ? (
-                          <Link
-                            className="button button--quiet"
-                            href={depositRefundDocHref(row.reference)}
-                            prefetch={false}
-                          >
-                            {ar ? 'مستند عكس المعاملة' : 'Reverse document'}
-                          </Link>
-                        ) : null}
-                      </>
-                    ) : null}
-                    <AccountingFollowTask
-                      locale={locale}
-                      kind="deposit"
-                      sourceId={id}
-                      title={`${row.reference ?? id} · ${property ?? ''}`.trim()}
-                      detail={[row.unitCode, row.guestName].filter(Boolean).join(' · ')}
-                      dueOn={row.refundRequestedAt?.slice(0, 10)}
-                    />
-                    <button
-                      type="button"
-                      className="button button--quiet deposit-ledger__toggle"
-                      aria-expanded={isOpen}
-                      aria-controls={detailsId}
-                      onClick={() => setExpanded((map) => ({ ...map, [id]: !isOpen }))}
-                    >
-                      {isOpen ? (ar ? 'إخفاء' : 'Hide') : ar ? 'تفاصيل' : 'Details'}
-                    </button>
+                    </AccountingRowMenu>
                   </div>
                 </div>
                 {row.kind !== 'reservation_deposit' && payoutId === id ? (

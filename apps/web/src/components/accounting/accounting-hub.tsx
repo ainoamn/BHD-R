@@ -24,6 +24,7 @@ import {
   AccountingTasksProvider,
 } from '@/components/accounting/accounting-follow-task';
 import { AccountingRecordActions } from '@/components/accounting/accounting-record-actions';
+import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { AccountingEntryDrawer } from '@/components/accounting/accounting-entry-drawer';
 import { AccountingJournalComposerModal } from '@/components/accounting/accounting-journal-composer';
 import {
@@ -2683,9 +2684,10 @@ export function AccountingHub({
                           {row.amountMinor !== '0' ? money(row.amountMinor, row.currency, ar) : '—'}
                         </td>
                         <td onClick={(event) => event.stopPropagation()}>
-                          <div className="accounting-hub__row-actions">
+                          <AccountingRowMenu locale={locale}>
                             <button
                               type="button"
+                              role="menuitem"
                               className={
                                 row.kind === 'receipt'
                                   ? 'tenant-doc-link tenant-doc-link--receipt'
@@ -2713,6 +2715,7 @@ export function AccountingHub({
                             </button>
                             <button
                               type="button"
+                              role="menuitem"
                               className="accounting-act accounting-act--send"
                               disabled={busy}
                               onClick={() =>
@@ -2770,7 +2773,7 @@ export function AccountingHub({
                               dueOn={row.occurredOn}
                               status={row.status}
                             />
-                          </div>
+                          </AccountingRowMenu>
                         </td>
                       </tr>
                       );
@@ -2889,26 +2892,28 @@ export function AccountingHub({
                         </td>
                         <td className="num">{money(row.debitMinor, row.currency ?? 'OMR', ar)}</td>
                         <td onClick={(event) => event.stopPropagation()}>
-                          <AccountingRecordActions
-                            locale={locale}
-                            kind="journal"
-                            id={row.id}
-                            status={row.status}
-                            sourceType={row.sourceType}
-                            archived={row.archived}
-                            disabled={busy}
-                            onDone={() => void refreshAll({ silent: true })}
-                            onError={(message) => setError(message)}
-                          />
-                          <AccountingFollowTask
-                            locale={locale}
-                            kind="journal"
-                            sourceId={row.id}
-                            title={`${row.reference} · ${textLabel(row.description)}`}
-                            detail={sourceLabel(row.sourceType)}
-                            dueOn={row.occurredOn}
-                            status={row.status}
-                          />
+                          <AccountingRowMenu locale={locale}>
+                            <AccountingRecordActions
+                              locale={locale}
+                              kind="journal"
+                              id={row.id}
+                              status={row.status}
+                              sourceType={row.sourceType}
+                              archived={row.archived}
+                              disabled={busy}
+                              onDone={() => void refreshAll({ silent: true })}
+                              onError={(message) => setError(message)}
+                            />
+                            <AccountingFollowTask
+                              locale={locale}
+                              kind="journal"
+                              sourceId={row.id}
+                              title={`${row.reference} · ${textLabel(row.description)}`}
+                              detail={sourceLabel(row.sourceType)}
+                              dueOn={row.occurredOn}
+                              status={row.status}
+                            />
+                          </AccountingRowMenu>
                         </td>
                       </tr>
                       );
@@ -3017,26 +3022,28 @@ export function AccountingHub({
                         </td>
                         <td className="num">{money(row.amountMinor, row.currency, ar)}</td>
                         <td>
-                          <AccountingRecordActions
-                            locale={locale}
-                            kind="expense"
-                            id={row.id}
-                            status={row.status}
-                            sourceType="expense"
-                            archived={row.archived}
-                            disabled={busy}
-                            onDone={() => void refreshAll({ silent: true })}
-                            onError={(message) => setError(message)}
-                          />
-                          <AccountingFollowTask
-                            locale={locale}
-                            kind="expense"
-                            sourceId={row.id}
-                            title={`${row.reference} · ${textLabel(row.description)}`}
-                            detail={row.category}
-                            dueOn={row.issuedOn}
-                            status={row.status}
-                          />
+                          <AccountingRowMenu locale={locale}>
+                            <AccountingRecordActions
+                              locale={locale}
+                              kind="expense"
+                              id={row.id}
+                              status={row.status}
+                              sourceType="expense"
+                              archived={row.archived}
+                              disabled={busy}
+                              onDone={() => void refreshAll({ silent: true })}
+                              onError={(message) => setError(message)}
+                            />
+                            <AccountingFollowTask
+                              locale={locale}
+                              kind="expense"
+                              sourceId={row.id}
+                              title={`${row.reference} · ${textLabel(row.description)}`}
+                              detail={row.category}
+                              dueOn={row.issuedOn}
+                              status={row.status}
+                            />
+                          </AccountingRowMenu>
                         </td>
                       </tr>
                       );
@@ -3213,14 +3220,16 @@ export function AccountingHub({
                           {row.creditMinor !== '0' ? money(row.creditMinor, row.currency, ar) : '—'}
                         </td>
                         <td>
-                          <AccountingFollowTask
-                            locale={locale}
-                            kind="ledger"
-                            sourceId={`${row.reference}:${row.accountCode}:${row.occurredOn}`}
-                            title={`${row.reference} · ${row.accountCode}`}
-                            detail={row.description}
-                            dueOn={row.occurredOn}
-                          />
+                          <AccountingRowMenu locale={locale}>
+                            <AccountingFollowTask
+                              locale={locale}
+                              kind="ledger"
+                              sourceId={`${row.reference}:${row.accountCode}:${row.occurredOn}`}
+                              title={`${row.reference} · ${row.accountCode}`}
+                              detail={row.description}
+                              dueOn={row.occurredOn}
+                            />
+                          </AccountingRowMenu>
                         </td>
                       </tr>
                     ))

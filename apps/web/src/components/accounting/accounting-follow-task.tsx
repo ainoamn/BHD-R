@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AccountingWorkspace } from '@/components/accounting/accounting-workspace';
+import { ModalPortal } from '@/components/modal-portal';
 import { browserNextMutation } from '@/lib/api';
 import { accountingExpenseStatusLabel } from '@/lib/accounting-i18n';
 import { roleLabel } from '@/lib/team-shared';
@@ -331,6 +332,7 @@ export function AccountingFollowTask({
       {existing ? (
         <Link
           href={`/owner/tasks/${encodeURIComponent(existing.id)}`}
+          role="menuitem"
           className={
             TASK_OPEN.has(existing.status)
               ? 'accounting-act accounting-act--task-open'
@@ -348,11 +350,17 @@ export function AccountingFollowTask({
               : 'Closed task'}
         </Link>
       ) : (
-        <button type="button" className="accounting-act accounting-act--task" onClick={load}>
+        <button
+          type="button"
+          role="menuitem"
+          className="accounting-act accounting-act--task"
+          onClick={load}
+        >
           {ar ? 'مهمة' : 'Task'}
         </button>
       )}
       {open ? (
+        <ModalPortal onClose={() => setOpen(false)}>
         <div className="accounting-hub__modal" role="presentation" onClick={() => setOpen(false)}>
           <form
             className="accounting-hub__modal-card accounting-task"
@@ -616,6 +624,7 @@ export function AccountingFollowTask({
             </div>
           </form>
         </div>
+        </ModalPortal>
       ) : null}
     </>
   );
