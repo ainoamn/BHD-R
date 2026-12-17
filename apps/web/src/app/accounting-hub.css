@@ -2137,6 +2137,16 @@
   color: #0e7490;
   border-color: #67e8f9;
 }
+.accounting-hub__chip--rent {
+  background: #f5f3ff;
+  color: #6d28d9;
+  border-color: #c4b5fd;
+}
+.accounting-hub__chip--deposit {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fdba74;
+}
 
 .accounting-hub__table tbody tr[data-kind='invoice'] {
   background: #fffaf3;
