@@ -3883,29 +3883,34 @@
   display: none !important;
 }
 
-/* Accounting hub: denser KPIs, larger labels */
+/* Accounting hub: compact KPIs / metrics */
 .portal-layout[data-portal='owner'] .accounting-hub__kpis,
-.portal-layout[data-portal='owner'] .fin-dash__metrics {
-  gap: 0.4rem;
+.portal-layout[data-portal='owner'] .fin-dash__metrics,
+.portal-layout[data-portal='owner'] .fin-dash__secondary {
+  gap: 0.25rem;
 }
 
 .portal-layout[data-portal='owner'] .accounting-hub__kpi,
-.portal-layout[data-portal='owner'] .fin-dash__metrics > * {
-  padding: 0.45rem 0.65rem !important;
-  border-radius: 0.6rem !important;
+.portal-layout[data-portal='owner'] .fin-dash__metrics > *,
+.portal-layout[data-portal='owner'] .fin-dash__stat {
+  padding: 0.18rem 0.4rem !important;
+  border-radius: 0.35rem !important;
+  min-height: 0 !important;
 }
 
 .portal-layout[data-portal='owner'] .accounting-hub__kpi span,
-.portal-layout[data-portal='owner'] .fin-dash__metrics span {
-  font-size: 0.84rem !important;
-  font-weight: 650;
-  color: #334155 !important;
+.portal-layout[data-portal='owner'] .fin-dash__metrics span,
+.portal-layout[data-portal='owner'] .fin-dash__stat span {
+  font-size: 0.58rem !important;
+  font-weight: 600;
+  color: #64748b !important;
 }
 
 .portal-layout[data-portal='owner'] .accounting-hub__kpi strong,
-.portal-layout[data-portal='owner'] .fin-dash__metrics strong {
-  margin-top: 0.15rem !important;
-  font-size: 1.05rem !important;
+.portal-layout[data-portal='owner'] .fin-dash__metrics strong,
+.portal-layout[data-portal='owner'] .fin-dash__stat strong {
+  margin-top: 0 !important;
+  font-size: 0.72rem !important;
 }
 
 /* Daily stays dashboard stats */

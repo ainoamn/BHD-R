@@ -252,8 +252,8 @@
 }
 
 .accounting-hub__kpi {
-  padding: 1.05rem 1.1rem;
-  border-radius: 1rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.4rem;
   background: var(--gl-card);
   border: 1px solid var(--gl-line);
 }
@@ -269,16 +269,16 @@
 
 .accounting-hub__kpi span {
   display: block;
-  font-size: 0.8rem;
+  font-size: 0.58rem;
   color: var(--gl-muted);
 }
 
 .accounting-hub__kpi strong {
   display: block;
-  margin-top: 0.4rem;
-  font-size: 1.28rem;
+  margin-top: 0.1rem;
+  font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
 .accounting-hub__panel {
@@ -1361,12 +1361,13 @@
 .accounting-collect__card,
 .accounting-hub__kpi,
 .accounting-hub__stat {
-  padding: 0.4rem 0.55rem;
-  border-radius: 0.6rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.35rem;
 }
 
 .accounting-hub__kpi strong {
-  margin-top: 0.12rem;
+  margin-top: 0.08rem;
+  font-size: 0.78rem;
 }
 
 .accounting-collect__detail li,
@@ -2625,10 +2626,10 @@
   appearance: none;
   border: 0;
   text-align: start;
-  border-radius: 0.5rem;
-  padding: 0.35rem 0.5rem 0.4rem;
+  border-radius: 0.4rem;
+  padding: 0.25rem 0.4rem 0.28rem;
   color: #fff;
-  box-shadow: 0 2px 8px rgb(15 23 42 / 0.08);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.06);
   cursor: default;
   min-height: 0;
 }
@@ -2681,34 +2682,35 @@ button.fin-dash__metric {
 
 .fin-dash__metric-label {
   margin: 0;
-  font-size: 0.62rem;
-  line-height: 1.15;
+  font-size: 0.56rem;
+  line-height: 1.1;
   opacity: 0.9;
 }
 
 .fin-dash__metric-value {
-  margin: 0.08rem 0 0;
-  font-size: clamp(0.82rem, 1.2vw, 0.95rem);
+  margin: 0.04rem 0 0;
+  font-size: clamp(0.72rem, 1vw, 0.84rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1.1;
 }
 
 .fin-dash__secondary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.3rem;
+  gap: 0.25rem;
 }
 
 .fin-dash__stat {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.15rem 0.45rem;
-  padding: 0.28rem 0.45rem;
-  border-radius: 0.45rem;
+  gap: 0.2rem 0.35rem;
+  min-height: 0;
+  padding: 0.2rem 0.4rem;
+  border-radius: 0.35rem;
   background: #fff;
   border: 1px solid rgb(148 163 184 / 0.22);
   box-shadow: none;
@@ -2735,15 +2737,20 @@ button.fin-dash__stat:hover {
 
 .fin-dash__stat span {
   color: #64748b;
-  font-size: 0.62rem;
-  line-height: 1.2;
+  font-size: 0.58rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .fin-dash__stat strong {
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   color: #0f172a;
-  line-height: 1.2;
+  line-height: 1.15;
+  flex: none;
 }
 
 .fin-dash__section {
@@ -2772,31 +2779,33 @@ button.fin-dash__stat:hover {
   gap: 0.85rem;
 }
 
-/* Roomier stats so money values don't feel cramped on wide screens */
+/* Compact stats strip — one dense row across all accounting tabs */
 .fin-dash--workspace > .fin-dash__secondary {
   width: 100%;
-  gap: 0.45rem;
+  gap: 0.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(5.75rem, 1fr));
 }
 
 .fin-dash--workspace > .fin-dash__secondary .fin-dash__stat {
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 0.25rem;
-  min-height: 3.35rem;
-  padding: 0.55rem 0.75rem;
-  border-radius: 0.55rem;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.3rem;
+  min-height: 0;
+  padding: 0.18rem 0.4rem;
+  border-radius: 0.35rem;
 }
 
 .fin-dash--workspace > .fin-dash__secondary .fin-dash__stat span {
-  font-size: 0.74rem;
-  font-weight: 650;
+  font-size: 0.58rem;
+  font-weight: 600;
 }
 
 .fin-dash--workspace > .fin-dash__secondary .fin-dash__stat strong {
-  font-size: clamp(0.92rem, 1.15vw, 1.05rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
 }
 
 .fin-dash--workspace > .fin-dash__section--workspace {
@@ -2883,6 +2892,15 @@ button.fin-dash__stat:hover {
 }
 .fin-dash__secondary--5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.fin-dash__secondary--6 {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.fin-dash__secondary--7 {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.fin-dash__secondary--8 {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
 .fin-dash__section--workspace {
@@ -3228,8 +3246,14 @@ button.fin-dash__stat:hover {
   .fin-dash__secondary,
   .fin-dash__secondary--3,
   .fin-dash__secondary--5,
+  .fin-dash__secondary--6,
+  .fin-dash__secondary--7,
+  .fin-dash__secondary--8,
   .fin-dash__reports {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fin-dash--workspace > .fin-dash__secondary {
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   }
   .fin-dash__modules {
     grid-template-columns: repeat(2, minmax(0, 1fr));
