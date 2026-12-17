@@ -2163,6 +2163,12 @@
 .accounting-hub__table tbody tr[data-kind='cheque'] {
   background: #f3fcfd;
 }
+.accounting-hub__table tbody tr[data-kind='rent'] {
+  background: #faf8ff;
+}
+.accounting-hub__table tbody tr[data-kind='deposit'] {
+  background: #fffaf5;
+}
 
 .accounting-hub__table tbody tr[data-kind='invoice'] td:first-child {
   box-shadow: inset 3px 0 0 #ea580c;
