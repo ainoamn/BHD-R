@@ -2844,6 +2844,7 @@ button.fin-dash__stat:hover {
 .deposit-ledger {
   width: 100%;
   min-width: 0;
+  max-width: none;
 }
 
 .fin-dash__metrics--1 {
