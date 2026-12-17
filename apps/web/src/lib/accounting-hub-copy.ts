@@ -89,6 +89,10 @@ export function accountingHubCopy(locale: 'ar' | 'en') {
     chequesHint: ar
       ? 'تُجلب تلقائياً من جداول الشيكات في عقود الإيجار المعتمدة، مع الحالة وتاريخ الاستحقاق.'
       : 'Loaded automatically from cheque schedules on approved lease contracts, with status and due date.',
+    depositsTitle: ar ? 'أمانات التأمين' : 'Security deposits',
+    depositsHint: ar
+      ? 'حوّل الاستردادات المعتمدة هنا. المبالغ المحتجزة أمانة وليست دخلاً إلا ما يُخصم لصالح العقار.'
+      : 'Transfer approved refunds here. Held amounts stay in trust — only deductions become property income.',
     reportsTitle: ar ? 'التقارير المالية' : 'Financial reports',
     printReport: ar ? 'طباعة التقرير' : 'Print report',
     sendReport: ar ? 'إرسال التقرير' : 'Send report',

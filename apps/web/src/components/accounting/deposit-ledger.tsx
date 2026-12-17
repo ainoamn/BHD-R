@@ -1,13 +1,24 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Fragment,
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link } from '@/i18n/navigation';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
 import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { DepositClaimsAdmin } from '@/components/accounting/deposit-claims-admin';
 import { DepositReconciliation } from '@/components/accounting/deposit-receipts';
-import { AccountingWorkspace } from '@/components/accounting/accounting-workspace';
+import {
+  AccountingWorkspace,
+  type AccountingWorkspaceStat,
+} from '@/components/accounting/accounting-workspace';
+import { accountingHubCopy } from '@/lib/accounting-hub-copy';
 import { ModalPortal } from '@/components/modal-portal';
 import {
   DepositRefundCell,
@@ -247,46 +258,65 @@ export function DepositLedgerPanel({
 
   if (hidden) return null;
 
+  const ready = rows !== null;
   const all = rows ?? [];
   const held = all.filter((row) => row.status !== 'deposit_settled');
   const awaiting = all.filter((row) => row.status === 'awaiting_refund_transfer');
-  const cards: Array<{
-    label: string;
-    hint: string;
-    values: Array<[string, bigint]>;
-    tone: string;
-  }> = [
-    {
-      label: ar ? `محتجز (${held.length})` : `Held (${held.length})`,
-      hint: ar ? 'أمانة' : 'In trust',
-      values: totals(held, (row) => row.depositMinor),
-      tone: 'held',
-    },
-    {
-      label: ar ? `للتحويل (${awaiting.length})` : `To pay (${awaiting.length})`,
-      hint: ar ? 'معتمد' : 'Approved',
-      values: totals(awaiting, pendingRefund),
-      tone: 'pay',
-    },
-    {
-      label: ar ? 'حُوّل' : 'Paid out',
-      hint: ar ? 'للضيوف' : 'To guests',
-      values: totals(all, (row) => row.refundedMinor),
-      tone: 'paid',
-    },
-    {
-      label: ar ? 'مخصوم' : 'Kept',
-      hint: ar ? 'دخل العقار' : 'Property income',
-      values: totals(all, (row) => row.retainedMinor),
-      tone: 'kept',
-    },
-  ];
+  const copy = accountingHubCopy(locale);
   const filters: Array<[Filter, string]> = [
     ['open', ar ? 'تحتاج إجراء' : 'Needs action'],
     ['awaiting_refund_transfer', ar ? 'للتحويل' : 'To pay'],
     ['deposit_held', ar ? 'محتجزة' : 'Held'],
     ['deposit_settled', ar ? 'محوّلة' : 'Transferred'],
     ['all', ar ? 'الكل' : 'All'],
+  ];
+
+  function moneyValues(values: Array<[string, bigint]>) {
+    return values.length
+      ? values
+          .map(([currency, value]) => formatMoney(value.toString(), currency, locale))
+          .join(' · ')
+      : formatMoney('0', 'OMR', locale);
+  }
+
+  const workspaceStats: AccountingWorkspaceStat[] = [
+    {
+      key: 'all',
+      label: ar ? 'الأمانات' : 'Deposits',
+      value: ready ? String(all.length) : '—',
+      active: filter === 'all',
+      onClick: () => setFilter('all'),
+    },
+    {
+      key: 'held',
+      label: ar ? 'محتجز' : 'Held',
+      value: ready ? moneyValues(totals(held, (row) => row.depositMinor)) : '—',
+      title: ar ? 'أمانة' : 'In trust',
+      active: filter === 'deposit_held',
+      onClick: () => setFilter('deposit_held'),
+    },
+    {
+      key: 'pay',
+      label: ar ? 'للتحويل' : 'To pay',
+      value: ready ? moneyValues(totals(awaiting, pendingRefund)) : '—',
+      title: ar ? 'معتمد' : 'Approved',
+      active: filter === 'awaiting_refund_transfer',
+      onClick: () => setFilter('awaiting_refund_transfer'),
+    },
+    {
+      key: 'paid',
+      label: ar ? 'حُوّل' : 'Paid out',
+      value: ready ? moneyValues(totals(all, (row) => row.refundedMinor)) : '—',
+      title: ar ? 'للضيوف' : 'To guests',
+      active: filter === 'deposit_settled',
+      onClick: () => setFilter('deposit_settled'),
+    },
+    {
+      key: 'kept',
+      label: ar ? 'مخصوم' : 'Kept',
+      value: ready ? moneyValues(totals(all, (row) => row.retainedMinor)) : '—',
+      title: ar ? 'دخل العقار' : 'Property income',
+    },
   ];
 
   async function submitPayout(row: Row, value: RefundSubmit) {
@@ -345,23 +375,18 @@ export function DepositLedgerPanel({
     }
   }
 
-  function moneyValues(values: Array<[string, bigint]>) {
-    return values.length
-      ? values
-          .map(([currency, value]) => formatMoney(value.toString(), currency, locale))
-          .join(' · ')
-      : formatMoney('0', 'OMR', locale);
+  function kindLabel(kind: string | null | undefined) {
+    if (kind === 'reservation_deposit') return ar ? 'عربون' : 'Booking';
+    if (kind === 'stay_payment_refund') return ar ? 'إلغاء حجز' : 'Cancel payback';
+    return ar ? 'أمانة' : 'Deposit';
   }
 
   return (
-    <section className="deposit-ledger" id="deposits" aria-labelledby="deposit-ledger-title">
+    <div className="deposit-ledger" id="deposits">
       <AccountingWorkspace
-        title={ar ? 'أمانات التأمين' : 'Deposit trust'}
-        hint={
-          ar
-            ? 'حوّل الاستردادات المعتمدة هنا. المبالغ المحتجزة أمانة وليست دخلاً إلا ما يُخصم.'
-            : 'Transfer approved refunds here. Held amounts are in trust — only deductions become income.'
-        }
+        title={copy.depositsTitle}
+        hint={copy.depositsHint}
+        stats={workspaceStats}
         actions={
           awaiting.length ? (
             <span className="deposit-ledger__cue" role="status">
@@ -371,40 +396,6 @@ export function DepositLedgerPanel({
             </span>
           ) : null
         }
-        metrics={[
-          {
-            key: 'held',
-            label: cards[0]!.label,
-            value: moneyValues(cards[0]!.values),
-            tone: 'cash',
-            badge: cards[0]!.hint,
-            icon: '◈',
-          },
-          {
-            key: 'pay',
-            label: cards[1]!.label,
-            value: moneyValues(cards[1]!.values),
-            tone: 'expense',
-            badge: cards[1]!.hint,
-            icon: '↘',
-          },
-          {
-            key: 'paid',
-            label: cards[2]!.label,
-            value: moneyValues(cards[2]!.values),
-            tone: 'revenue',
-            badge: cards[2]!.hint,
-            icon: '↑',
-          },
-          {
-            key: 'kept',
-            label: cards[3]!.label,
-            value: moneyValues(cards[3]!.values),
-            tone: 'profit',
-            badge: cards[3]!.hint,
-            icon: 'Σ',
-          },
-        ]}
         beforeSection={
           claimOpen.size ? (
             <div className="deposit-ledger__alert" role="status">
@@ -415,28 +406,39 @@ export function DepositLedgerPanel({
               </strong>
               <p>
                 {ar
-                  ? 'افتح الصف ثم اقرأ ملاحظة الضيف: إمّا تأكيد عدم الوصول لإعادة التحويل، أو رفض البلاغ إن وصل المبلغ — مع ملاحظة إلزامية.'
-                  : 'Open the row and read the guest note: confirm not-received to re-transfer, or decline if the money arrived — a note is required.'}
+                  ? 'افتح التفاصيل من قائمة الإجراءات ثم راجع ملاحظة الضيف.'
+                  : 'Open details from the actions menu, then review the guest note.'}
               </p>
             </div>
           ) : null
         }
       >
-        <div className="deposit-ledger__filters" role="group" aria-label={ar ? 'تصفية' : 'Filter'}>
-          {filters.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={`deposit-ledger__chip${filter === key ? ' is-active' : ''}`}
-              aria-pressed={filter === key}
-              onClick={() => setFilter(key)}
-            >
-              {label}
-              {key === 'awaiting_refund_transfer' && awaiting.length ? (
-                <b dir="ltr">{awaiting.length}</b>
-              ) : null}
-            </button>
-          ))}
+        <div className="cheque-cms__status-rail" role="tablist" aria-label={ar ? 'تصفية' : 'Filter'}>
+          {filters.map(([key, label]) => {
+            const count =
+              key === 'all'
+                ? all.length
+                : key === 'open'
+                  ? all.filter(
+                      (row) =>
+                        row.status === 'awaiting_refund_transfer' ||
+                        row.status === 'awaiting_deposit_refund' ||
+                        claimOpen.has(row.id ?? ''),
+                    ).length
+                  : all.filter((row) => row.status === key).length;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`cheque-cms__status-chip${filter === key ? ' is-active' : ''}`}
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+              >
+                <span>{label}</span>
+                <em>{ready ? count : '—'}</em>
+              </button>
+            );
+          })}
         </div>
 
         {notice ? (
@@ -449,361 +451,360 @@ export function DepositLedgerPanel({
         ) : null}
 
         {failed ? (
-          <p className="notice notice--error" role="alert">
+          <p className="accounting-hub__error" role="alert">
             {ar ? 'تعذّر تحميل أمانات التأمين.' : 'Could not load the deposits.'}{' '}
             <button
               type="button"
-              className="button button--quiet"
+              className="button button--quiet button--sm"
               onClick={() => setReloadKey((key) => key + 1)}
             >
               {ar ? 'إعادة المحاولة' : 'Retry'}
             </button>
           </p>
-        ) : rows === null ? (
-        <p className="muted">{ar ? 'جارٍ التحميل…' : 'Loading…'}</p>
-      ) : !visible.length ? (
-        <p className="muted deposit-ledger__empty">
-          {all.length
-            ? ar
-              ? 'لا توجد مبالغ تأمين في هذا التصنيف.'
-              : 'No deposits in this view.'
-            : ar
-              ? 'لا توجد مبالغ تأمين أو عربون مسجّلة بعد. تظهر هنا تأمينات الإقامة المؤكدة والمستلمة وعربون حجوزات الموقع.'
-              : 'No stay deposits or booking deposits yet. Confirmed stay deposits and website booking deposits appear here.'}
-        </p>
-      ) : (
-        <ul className="deposit-ledger__list">
-          {visible.map((row) => {
-            const id = row.id ?? '';
-            const propertyId = row.propertyId ?? '';
-            const status = row.status ?? '';
-            const property = ar ? row.propertyName : row.propertyNameEn;
-            const propertyHref = `/${portal}/properties/${encodeURIComponent(propertyId)}`;
-            const currency = row.currency || 'OMR';
-            const split = settlementSplit(row);
-            const hasClaim = claimOpen.has(id);
-            const isOpen = expanded[id] ?? (hasClaim || focusId === id);
-            const detailsId = `deposit-details-${id}`;
-            const money = (value: string | null) =>
-              value === null ? '—' : formatMoney(value, currency, locale);
-            const claimKinds = (claims[id] ?? []).filter(
-              (claim) => claim.status === 'open' || claim.status === 'escalated',
-            );
-            const notReceivedClaim = claimKinds.some((claim) => claim.kind === 'not_received');
-            return (
-              <li
-                key={id}
-                id={`deposit-${id}`}
-                className={`deposit-ledger__item${focusId === id ? ' is-focus' : ''}${
-                  isOpen ? ' is-open' : ''
-                }${status === 'awaiting_refund_transfer' ? ' is-action' : ''}${
-                  hasClaim ? ' is-claim' : ''
-                }${notReceivedClaim ? ' is-objection' : ''}`}
-              >
-                <div
-                  className="deposit-ledger__row"
-                  title={
+        ) : null}
+
+        <div className="accounting-hub__table-wrap">
+          <table className="accounting-hub__table accounting-hub__table--interactive">
+            <thead>
+              <tr>
+                <th>{ar ? 'النوع' : 'Kind'}</th>
+                <th>{ar ? 'الحالة' : 'Status'}</th>
+                <th>{ar ? 'المرجع' : 'Ref'}</th>
+                <th>{ar ? 'العنوان' : 'Title'}</th>
+                <th>{ar ? 'الطرف / العقار' : 'Party / property'}</th>
+                <th>{ar ? 'ملاحظة' : 'Note'}</th>
+                <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                <th>{ar ? 'إجراءات' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!ready ? (
+                <tr>
+                  <td colSpan={8}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
+                </tr>
+              ) : !visible.length ? (
+                <tr>
+                  <td colSpan={8}>
+                    {all.length
+                      ? ar
+                        ? 'لا توجد مبالغ تأمين في هذا التصنيف.'
+                        : 'No deposits in this view.'
+                      : ar
+                        ? 'لا توجد مبالغ تأمين أو عربون مسجّلة بعد.'
+                        : 'No stay deposits or booking deposits yet.'}
+                  </td>
+                </tr>
+              ) : (
+                visible.map((row) => {
+                  const id = row.id ?? '';
+                  const propertyId = row.propertyId ?? '';
+                  const status = row.status ?? '';
+                  const property = ar ? row.propertyName : row.propertyNameEn;
+                  const propertyHref = `/${portal}/properties/${encodeURIComponent(propertyId)}`;
+                  const currency = row.currency || 'OMR';
+                  const split = settlementSplit(row);
+                  const hasClaim = claimOpen.has(id);
+                  const isOpen = expanded[id] ?? (hasClaim || focusId === id);
+                  const detailsId = `deposit-details-${id}`;
+                  const money = (value: string | null) =>
+                    value === null ? '—' : formatMoney(value, currency, locale);
+                  const claimKinds = (claims[id] ?? []).filter(
+                    (claim) => claim.status === 'open' || claim.status === 'escalated',
+                  );
+                  const notReceivedClaim = claimKinds.some((claim) => claim.kind === 'not_received');
+                  const party = [row.party || row.guestName, property, row.unitCode]
+                    .filter((part) => part && part !== '—')
+                    .join(' · ');
+                  const note = [
+                    row.refundRequestedAt
+                      ? `${ar ? 'طلب' : 'Asked'} ${formatDay(row.refundRequestedAt, ar)}`
+                      : null,
+                    split.refund && split.refund !== '0'
+                      ? `${ar ? 'يرد' : 'Refund'} ${money(split.refund)}`
+                      : null,
+                    split.deducted && split.deducted !== '0'
+                      ? `${ar ? 'خصم' : 'Keep'} ${money(split.deducted)}`
+                      : null,
                     hasClaim
                       ? notReceivedClaim
                         ? ar
                           ? 'اعتراض: لم يصل المبلغ'
-                          : 'Objection: amount not received'
+                          : 'Objection: not received'
                         : ar
                           ? 'اعتراض مفتوح'
                           : 'Open claim'
-                      : undefined
-                  }
-                >
-                  <div className="deposit-ledger__who">
-                    <strong className="deposit-ledger__ref" dir="ltr">
-                      {hasClaim ? (
-                        <span className="deposit-ledger__claim-mark" aria-hidden="true" />
-                      ) : null}
-                      {row.reference}
-                    </strong>
-                    <span className="deposit-ledger__guest-line">
-                      <bdi>{row.party || row.guestName || (ar ? 'ضيف' : 'Guest')}</bdi>
-                    </span>
-                    <span className="deposit-ledger__place">
-                      <bdi>{[property, row.unitCode].filter(Boolean).join(' · ') || '—'}</bdi>
-                    </span>
-                  </div>
-                  <dl className="deposit-ledger__facts">
-                    <div>
-                      <dt>{ar ? 'الطلب' : 'Asked'}</dt>
-                      <dd>{row.refundRequestedAt ? formatDay(row.refundRequestedAt, ar) : '—'}</dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'التأمين' : 'Deposit'}</dt>
-                      <dd dir="ltr">{money(row.depositMinor ?? null)}</dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'خصم' : 'Keep'}</dt>
-                      <dd
-                        dir="ltr"
-                        className={
-                          split.deducted && split.deducted !== '0' ? 'is-deducted' : undefined
-                        }
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const title = row.guestName || row.party || (ar ? 'تأمين إقامة' : 'Stay deposit');
+                  return (
+                    <Fragment key={id}>
+                      <tr
+                        id={`deposit-${id}`}
+                        data-kind={row.kind || 'deposit'}
+                        data-status={status}
+                        className={[
+                          `is-status-${TONE[status] ?? 'muted'}`,
+                          focusId === id ? 'is-focus' : '',
+                          hasClaim ? 'is-claim' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                       >
-                        {money(split.deducted)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{ar ? 'يرد' : 'Refund'}</dt>
-                      <dd dir="ltr" className="is-refund">
-                        {money(split.refund)}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="deposit-ledger__state">
-                    <span className={`pmh-badge pmh-badge--${TONE[status] ?? 'muted'}`}>
-                      {domainStatusLabel(status, locale)}
-                    </span>
-                    {row.kind === 'reservation_deposit' ? (
-                      <span className="pmh-badge pmh-badge--info">{ar ? 'عربون' : 'Booking'}</span>
-                    ) : null}
-                    {row.kind === 'stay_payment_refund' ? (
-                      <span className="pmh-badge pmh-badge--warn">
-                        {ar ? 'إلغاء حجز' : 'Cancel payback'}
-                      </span>
-                    ) : null}
-                    {hasClaim ? (
-                      <span className="pmh-badge pmh-badge--danger">
-                        {notReceivedClaim
-                          ? ar
-                            ? 'اعتراض: لم يصل المبلغ'
-                            : 'Objection: not received'
-                          : ar
-                            ? 'اعتراض'
-                            : 'Claim'}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="deposit-ledger__row-actions">
-                    <AccountingRowMenu locale={locale}>
-                      {row.kind !== 'reservation_deposit' &&
-                      status === 'awaiting_refund_transfer' &&
-                      viewer.canPayRefunds ? (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="accounting-act accounting-act--print"
-                          disabled={busyId === id}
-                          aria-expanded={payoutId === id}
-                          onClick={() => {
-                            setNotice(null);
-                            setPayoutId(payoutId === id ? null : id);
-                          }}
-                        >
-                          {ar ? 'حوّل' : 'Transfer'}
-                        </button>
-                      ) : null}
-                      {row.kind !== 'reservation_deposit' &&
-                      row.refundStatus === 'executed' &&
-                      row.reference ? (
-                        <>
-                          {row.refundReceipt ? (
-                            <a
-                              role="menuitem"
-                              className="accounting-act accounting-act--send"
-                              href={depositTransferReceiptHref(row.reference)}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {ar ? 'إيصال التحويل' : 'Transfer slip'}
-                            </a>
-                          ) : null}
-                          {row.refundReceiptNo ? (
-                            <Link
-                              role="menuitem"
-                              className="accounting-act"
-                              href={depositRefundDocHref(row.reference)}
-                              prefetch={false}
-                            >
-                              {ar ? 'مستند عكس المعاملة' : 'Reverse document'}
-                            </Link>
-                          ) : null}
-                        </>
-                      ) : null}
-                      <AccountingFollowTask
-                        locale={locale}
-                        kind="deposit"
-                        sourceId={id}
-                        title={`${row.reference ?? id} · ${property ?? ''}`.trim()}
-                        detail={[row.unitCode, row.guestName].filter(Boolean).join(' · ')}
-                        dueOn={row.refundRequestedAt?.slice(0, 10)}
-                      />
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="accounting-act accounting-act--archive"
-                        aria-expanded={isOpen}
-                        aria-controls={detailsId}
-                        onClick={() => setExpanded((map) => ({ ...map, [id]: !isOpen }))}
-                      >
-                        {isOpen ? (ar ? 'إخفاء التفاصيل' : 'Hide details') : ar ? 'تفاصيل' : 'Details'}
-                      </button>
-                    </AccountingRowMenu>
-                  </div>
-                </div>
-                {row.kind !== 'reservation_deposit' && payoutId === id ? (
-                  <ModalPortal onClose={() => !busyId && setPayoutId(null)}>
-                    <div
-                      className="ops-modal ops-modal--create deposit-payout-modal"
-                      role="presentation"
-                      onMouseDown={(event) => {
-                        if (event.target === event.currentTarget && !busyId) setPayoutId(null);
-                      }}
-                    >
-                      <section
-                        className="ops-modal__card deposit-payout-modal__card"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby={`deposit-payout-title-${id}`}
-                        dir={ar ? 'rtl' : 'ltr'}
-                      >
-                        <header>
-                          <div>
-                            <span className="ops-kicker" dir="ltr">
-                              {row.reference}
-                            </span>
-                            <h2 id={`deposit-payout-title-${id}`}>
-                              {row.kind === 'stay_payment_refund'
-                                ? ar
-                                  ? 'تحويل مبلغ الحجز'
-                                  : 'Transfer booking payment'
-                                : ar
-                                  ? 'تحويل التأمين'
-                                  : 'Transfer deposit'}
-                            </h2>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setPayoutId(null)}
-                            disabled={Boolean(busyId)}
-                            aria-label={ar ? 'إغلاق' : 'Close'}
+                        <td>
+                          <span
+                            className={`accounting-hub__chip accounting-hub__chip--${
+                              row.kind === 'reservation_deposit'
+                                ? 'deposit'
+                                : row.kind === 'stay_payment_refund'
+                                  ? 'expense'
+                                  : 'cash'
+                            }`}
                           >
-                            ×
-                          </button>
-                        </header>
-                        <div className="deposit-payout-modal__body">
-                          <DepositRefundForm
-                            mode="payout"
-                            row={{ ...row, kind: 'deposit_refund' }}
-                            locale={locale}
-                            busy={busyId === id}
-                            defaultAmount=""
-                            onSubmit={(value) => void submitPayout(row, value)}
-                            onCancel={() => setPayoutId(null)}
-                          />
-                        </div>
-                      </section>
-                    </div>
-                  </ModalPortal>
-                ) : null}
-                {isOpen ? (
-                  <div className="deposit-ledger__details" id={detailsId}>
-                    {row.party ? (
-                      <p className="deposit-ledger__guest">
-                        {ar ? 'الضيف: ' : 'Guest: '}
-                        <bdi>{row.party}</bdi>
-                      </p>
-                    ) : null}
-                    {row.kind === 'reservation_deposit' ? (
-                      <p className="muted">
-                        {row.refundDecisionNote ||
-                          (ar
-                            ? 'عربون مدفوع من موقع الحجز (إيجار/بيع).'
-                            : 'Deposit paid on the website booking (rent/sale).')}
-                      </p>
-                    ) : (
-                      <div className="deposit-ledger__item-body">
-                        <section className="deposit-ledger__panel">
-                          <h3 className="deposit-ledger__panel-title">
-                            {ar ? 'التسوية' : 'Settlement'}
-                          </h3>
-                          <DepositReconciliation
-                            row={row}
-                            locale={locale}
-                            hideNote={Boolean(row.refundStatus)}
-                            onError={(message) => setNotice({ tone: 'error', text: message })}
-                          />
-                        </section>
-                        {row.refundStatus ? (
-                          <section className="deposit-ledger__panel deposit-ledger__panel--refund">
-                            <h3 className="deposit-ledger__panel-title">
-                              {ar ? 'تفاصيل الاسترداد' : 'Refund details'}
-                            </h3>
-                            <DepositRefundCell
-                              row={{ ...row, kind: 'deposit_refund' }}
-                              locale={locale}
-                              receiptHref={
-                                row.refundReceipt && row.reference
-                                  ? depositTransferReceiptHref(row.reference)
-                                  : null
-                              }
-                            />
-                            {row.refundReceiptNo && row.reference ? (
-                              <p className="deposit-ledger__doc-links">
-                                <Link
-                                  className="button button--quiet"
-                                  href={depositRefundDocHref(row.reference)}
-                                  prefetch={false}
-                                >
-                                  {ar
-                                    ? `مستند عكس المعاملة · ${row.refundReceiptNo}`
-                                    : `Reverse document · ${row.refundReceiptNo}`}
-                                </Link>
-                              </p>
+                            <i aria-hidden="true" />
+                            {kindLabel(row.kind)}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`pmh-badge pmh-badge--${TONE[status] ?? 'muted'}`}>
+                            {domainStatusLabel(status, locale)}
+                          </span>
+                        </td>
+                        <td dir="ltr">{row.reference || '—'}</td>
+                        <td>{title}</td>
+                        <td>{party || '—'}</td>
+                        <td>{note || '—'}</td>
+                        <td className="num">{money(row.depositMinor ?? null)}</td>
+                        <td>
+                          <AccountingRowMenu locale={locale}>
+                            {row.kind !== 'reservation_deposit' &&
+                            status === 'awaiting_refund_transfer' &&
+                            viewer.canPayRefunds ? (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="accounting-act accounting-act--print"
+                                disabled={busyId === id}
+                                onClick={() => {
+                                  setNotice(null);
+                                  setPayoutId(payoutId === id ? null : id);
+                                }}
+                              >
+                                {ar ? 'حوّل' : 'Transfer'}
+                              </button>
                             ) : null}
-                          </section>
-                        ) : null}
-                        <DepositClaimsAdmin
-                          claims={claims[id] ?? []}
-                          currency={row.currency || 'OMR'}
-                          canRefer={viewer.canDecideRefunds}
-                          canDecide={viewer.canPayRefunds}
-                          locale={locale}
-                          preferOpen={focusId === id}
-                          onDone={(next, reload) => {
-                            setNotice(next);
-                            if (!reload) return;
-                            window.dispatchEvent(new Event(PENDING_APPROVALS_CHANGED_EVENT));
-                            setReloadKey((key) => key + 1);
-                          }}
-                        />
-                      </div>
-                    )}
-                    <div className="deposit-ledger__actions">
-                      {row.kind !== 'reservation_deposit' &&
-                      status === 'awaiting_deposit_refund' &&
-                      viewer.canDecideRefunds ? (
-                        <Link
-                          className="button button--quiet"
-                          href={`${propertyHref}?section=bookings&focus=${encodeURIComponent(id)}`}
-                          prefetch={false}
-                        >
-                          {ar ? 'قرار الاسترداد (المالك) ←' : 'Refund decision (owner) →'}
-                        </Link>
+                            {row.kind !== 'reservation_deposit' &&
+                            row.refundStatus === 'executed' &&
+                            row.reference ? (
+                              <>
+                                {row.refundReceipt ? (
+                                  <a
+                                    role="menuitem"
+                                    className="accounting-act accounting-act--send"
+                                    href={depositTransferReceiptHref(row.reference)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    {ar ? 'إيصال التحويل' : 'Transfer slip'}
+                                  </a>
+                                ) : null}
+                                {row.refundReceiptNo ? (
+                                  <Link
+                                    role="menuitem"
+                                    className="accounting-act"
+                                    href={depositRefundDocHref(row.reference)}
+                                    prefetch={false}
+                                  >
+                                    {ar ? 'مستند عكس المعاملة' : 'Reverse document'}
+                                  </Link>
+                                ) : null}
+                              </>
+                            ) : null}
+                            <AccountingFollowTask
+                              locale={locale}
+                              kind="deposit"
+                              sourceId={id}
+                              title={`${row.reference ?? id} · ${property ?? ''}`.trim()}
+                              detail={[row.unitCode, row.guestName].filter(Boolean).join(' · ')}
+                              dueOn={row.refundRequestedAt?.slice(0, 10)}
+                            />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="accounting-act accounting-act--archive"
+                              aria-expanded={isOpen}
+                              aria-controls={detailsId}
+                              onClick={() =>
+                                setExpanded((map) => ({ ...map, [id]: !isOpen }))
+                              }
+                            >
+                              {isOpen
+                                ? ar
+                                  ? 'إخفاء التفاصيل'
+                                  : 'Hide details'
+                                : ar
+                                  ? 'تفاصيل'
+                                  : 'Details'}
+                            </button>
+                            {row.kind !== 'reservation_deposit' &&
+                            status === 'awaiting_deposit_refund' &&
+                            viewer.canDecideRefunds ? (
+                              <Link
+                                role="menuitem"
+                                className="accounting-act"
+                                href={`${propertyHref}?section=bookings&focus=${encodeURIComponent(id)}`}
+                                prefetch={false}
+                              >
+                                {ar ? 'قرار الاسترداد (المالك)' : 'Refund decision (owner)'}
+                              </Link>
+                            ) : null}
+                            {propertyId ? (
+                              <Link
+                                role="menuitem"
+                                className="accounting-act"
+                                href={`${propertyHref}?section=accounting&focus=${encodeURIComponent(id)}`}
+                                prefetch={false}
+                              >
+                                {ar ? 'حسابات العقار' : 'Property accounting'}
+                              </Link>
+                            ) : null}
+                          </AccountingRowMenu>
+                        </td>
+                      </tr>
+                      {row.kind !== 'reservation_deposit' && payoutId === id ? (
+                        <tr>
+                          <td colSpan={8}>
+                            <ModalPortal onClose={() => !busyId && setPayoutId(null)}>
+                              <div
+                                className="ops-modal ops-modal--create deposit-payout-modal"
+                                role="presentation"
+                                onMouseDown={(event) => {
+                                  if (event.target === event.currentTarget && !busyId) {
+                                    setPayoutId(null);
+                                  }
+                                }}
+                              >
+                                <section
+                                  className="ops-modal__card deposit-payout-modal__card"
+                                  role="dialog"
+                                  aria-modal="true"
+                                  aria-labelledby={`deposit-payout-title-${id}`}
+                                  dir={ar ? 'rtl' : 'ltr'}
+                                >
+                                  <header>
+                                    <div>
+                                      <span className="ops-kicker" dir="ltr">
+                                        {row.reference}
+                                      </span>
+                                      <h2 id={`deposit-payout-title-${id}`}>
+                                        {row.kind === 'stay_payment_refund'
+                                          ? ar
+                                            ? 'تحويل مبلغ الحجز'
+                                            : 'Transfer booking payment'
+                                          : ar
+                                            ? 'تحويل التأمين'
+                                            : 'Transfer deposit'}
+                                      </h2>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setPayoutId(null)}
+                                      disabled={Boolean(busyId)}
+                                      aria-label={ar ? 'إغلاق' : 'Close'}
+                                    >
+                                      ×
+                                    </button>
+                                  </header>
+                                  <div className="deposit-payout-modal__body">
+                                    <DepositRefundForm
+                                      mode="payout"
+                                      row={{ ...row, kind: 'deposit_refund' }}
+                                      locale={locale}
+                                      busy={busyId === id}
+                                      defaultAmount=""
+                                      onSubmit={(value) => void submitPayout(row, value)}
+                                      onCancel={() => setPayoutId(null)}
+                                    />
+                                  </div>
+                                </section>
+                              </div>
+                            </ModalPortal>
+                          </td>
+                        </tr>
                       ) : null}
-                      {propertyId ? (
-                        <Link
-                          className="button button--quiet"
-                          href={`${propertyHref}?section=accounting&focus=${encodeURIComponent(id)}`}
-                          prefetch={false}
-                        >
-                          {ar ? 'حسابات العقار ←' : 'Property accounting →'}
-                        </Link>
+                      {isOpen ? (
+                        <tr className="deposit-ledger__detail-row">
+                          <td colSpan={8}>
+                            <div className="deposit-ledger__details" id={detailsId}>
+                              {row.kind === 'reservation_deposit' ? (
+                                <p className="accounting-hub__muted--soft">
+                                  {row.refundDecisionNote ||
+                                    (ar
+                                      ? 'عربون مدفوع من موقع الحجز (إيجار/بيع).'
+                                      : 'Deposit paid on the website booking (rent/sale).')}
+                                </p>
+                              ) : (
+                                <div className="deposit-ledger__item-body">
+                                  <section className="deposit-ledger__panel">
+                                    <h3 className="deposit-ledger__panel-title">
+                                      {ar ? 'التسوية' : 'Settlement'}
+                                    </h3>
+                                    <DepositReconciliation
+                                      row={row}
+                                      locale={locale}
+                                      hideNote={Boolean(row.refundStatus)}
+                                      onError={(message) =>
+                                        setNotice({ tone: 'error', text: message })
+                                      }
+                                    />
+                                  </section>
+                                  {row.refundStatus ? (
+                                    <section className="deposit-ledger__panel deposit-ledger__panel--refund">
+                                      <h3 className="deposit-ledger__panel-title">
+                                        {ar ? 'تفاصيل الاسترداد' : 'Refund details'}
+                                      </h3>
+                                      <DepositRefundCell
+                                        row={{ ...row, kind: 'deposit_refund' }}
+                                        locale={locale}
+                                        receiptHref={
+                                          row.refundReceipt && row.reference
+                                            ? depositTransferReceiptHref(row.reference)
+                                            : null
+                                        }
+                                      />
+                                    </section>
+                                  ) : null}
+                                  <DepositClaimsAdmin
+                                    claims={claims[id] ?? []}
+                                    currency={row.currency || 'OMR'}
+                                    canRefer={viewer.canDecideRefunds}
+                                    canDecide={viewer.canPayRefunds}
+                                    locale={locale}
+                                    preferOpen={focusId === id}
+                                    onDone={(next, reload) => {
+                                      setNotice(next);
+                                      if (!reload) return;
+                                      window.dispatchEvent(
+                                        new Event(PENDING_APPROVALS_CHANGED_EVENT),
+                                      );
+                                      setReloadKey((key) => key + 1);
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
                       ) : null}
-                    </div>
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </AccountingWorkspace>
-    </section>
+    </div>
   );
 }
