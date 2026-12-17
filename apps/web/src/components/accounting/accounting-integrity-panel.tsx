@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { startTransition, useEffect, useState } from 'react';
 import {
   AccountingWorkspace,
 } from '@/components/accounting/accounting-workspace';
@@ -42,7 +42,11 @@ export function AccountingIntegrityPanel({
           '/api/owner/accounting/integrity',
           { preferCache: board !== null, signal: controller.signal },
         );
-        setBoard(payload);
+        if (board !== null) {
+          startTransition(() => setBoard(payload));
+        } else {
+          setBoard(payload);
+        }
         setFailed(false);
       } catch {
         if (!controller.signal.aborted && board === null) setFailed(true);

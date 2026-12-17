@@ -6,7 +6,9 @@ import { useAccountingTrustConfirm } from '@/components/accounting/accounting-tr
 import {
   AccountingWorkspace,
   AccountingWorkspaceSection,
+  type AccountingWorkspaceStat,
 } from '@/components/accounting/accounting-workspace';
+import { accountingHubCopy } from '@/lib/accounting-hub-copy';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import { outstandingMinorOf, RentDocLinks } from '@/components/rent-doc-links';
 import {
@@ -865,101 +867,75 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   }
 
   const currency = summary?.currency || 'OMR';
-  const stripStats = summary
-    ? [
-        {
-          key: 'cleared',
-          label: ar ? 'محصّلة' : 'Cleared',
-          count: summary.paidCount ?? 0,
-          amount: formatMoney(summary.paidMinor ?? '0', currency, locale),
-          tone: 'revenue' as const,
-          filterId: 'cleared' as Filter,
+  const copy = accountingHubCopy(locale);
+  const workspaceStats: AccountingWorkspaceStat[] = [
+    {
+      key: 'all',
+      label: ar ? 'الشيكات' : 'Cheques',
+      value: ready ? String(rows.length) : '—',
+      active: filter === 'all',
+      onClick: () => setFilter('all'),
+    },
+    {
+      key: 'cleared',
+      label: ar ? 'محصّلة' : 'Cleared',
+      value: ready ? String(summary?.paidCount ?? 0) : '—',
+      ...(summary
+        ? { title: formatMoney(summary.paidMinor ?? '0', currency, locale) }
+        : {}),
+      active: filter === 'cleared',
+      onClick: () => setFilter('cleared'),
+    },
+    {
+      key: 'upcoming',
+      label: ar ? 'لاحقة' : 'Upcoming',
+      value: ready ? String(summary?.upcomingCount ?? 0) : '—',
+      ...(summary ? { title: formatMoney(summary.expectedMinor, currency, locale) } : {}),
+      active: filter === 'upcoming',
+      onClick: () => setFilter('upcoming'),
+    },
+    {
+      key: 'arrears',
+      label: ar ? 'متأخرات' : 'Arrears',
+      value: ready ? String(summary?.overdueCount ?? 0) : '—',
+      ...(summary ? { title: formatMoney(summary.arrearsMinor, currency, locale) } : {}),
+      active: filter === 'past',
+      onClick: () => setFilter('past'),
+    },
+    ...alerts.slice(0, 2).map(
+      (alert): AccountingWorkspaceStat => ({
+        key: alert.id,
+        label: (ar ? alert.labelAr : alert.labelEn).replace(/^شيكات\s*/, ''),
+        value: String(alert.count),
+        title: formatMoney(alert.amountMinor, currency, locale),
+        onClick: () => {
+          if (alert.code === 'bounced_open') setFilter('bounced');
+          else if (alert.code === 'on_hold') setFilter('on_hold');
+          else if (alert.code === 'awaiting_bank') setFilter('under_collection');
+          else if (alert.code === 'overdue_deposit' || alert.code === 'due_today') setFilter('in_hand');
+          else setFilter('upcoming');
         },
-        {
-          key: 'upcoming',
-          label: ar ? 'لاحقة' : 'Upcoming',
-          count: summary.upcomingCount,
-          amount: formatMoney(summary.expectedMinor, currency, locale),
-          tone: 'profit' as const,
-          filterId: 'upcoming' as Filter,
-        },
-        {
-          key: 'deposits',
-          label: ar ? 'تأمينات' : 'Deposits',
-          count: summary.depositCount ?? 0,
-          amount: formatMoney(summary.depositMinor ?? '0', currency, locale),
-          tone: 'cash' as const,
-          filterId: null as Filter | null,
-        },
-        {
-          key: 'arrears',
-          label: ar ? 'متأخرات' : 'Arrears',
-          count: summary.overdueCount,
-          amount: formatMoney(summary.arrearsMinor, currency, locale),
-          tone: 'expense' as const,
-          filterId: 'past' as Filter,
-        },
-      ]
-    : [];
+      }),
+    ),
+  ];
 
   return (
     <div className="cheque-lifecycle cheque-cms">
       {trust.gate}
       <AccountingWorkspace
-        className="fin-dash--cheques-compact fin-dash--cheques-dense"
-        title={ar ? 'سجل الشيكات' : 'Cheque register'}
-        hint={null}
+        title={copy.chequesTitle}
+        hint={copy.chequesHint}
+        stats={workspaceStats}
         actions={
-          <div className="cheque-cms__head-actions">
-            {stripStats.map((stat) => {
-              const active = stat.filterId !== null && filter === stat.filterId;
-              const className = `cheque-cms__pill cheque-cms__pill--${stat.tone}${active ? ' is-active' : ''}`;
-              const label = `${stat.label} ${stat.count}`;
-              return stat.filterId ? (
-                <button
-                  key={stat.key}
-                  type="button"
-                  className={className}
-                  title={stat.amount}
-                  onClick={() => setFilter(stat.filterId!)}
-                >
-                  {label}
-                </button>
-              ) : (
-                <span key={stat.key} className={className} title={stat.amount}>
-                  {label}
-                </span>
-              );
-            })}
-            {alerts.map((alert) => (
-              <button
-                key={alert.id}
-                type="button"
-                className={`cheque-cms__pill cheque-cms__pill--alert cheque-cms__pill--${alert.severity}`}
-                title={formatMoney(alert.amountMinor, currency, locale)}
-                onClick={() => {
-                  if (alert.code === 'bounced_open') setFilter('bounced');
-                  else if (alert.code === 'on_hold') setFilter('on_hold');
-                  else if (alert.code === 'awaiting_bank') setFilter('under_collection');
-                  else if (alert.code === 'overdue_deposit' || alert.code === 'due_today')
-                    setFilter('in_hand');
-                  else setFilter('upcoming');
-                }}
-              >
-                {(ar ? alert.labelAr : alert.labelEn).replace(/^شيكات\s*/, '')} {alert.count}
-              </button>
-            ))}
-            {canManage ? (
-              <button
-                type="button"
-                className="button button--primary button--sm cheque-cms__add-btn"
-                onClick={() => setManualAddOpen(true)}
-              >
-                <span aria-hidden="true">+</span>
-                {ar ? 'إضافة شيك' : 'Add cheque'}
-              </button>
-            ) : null}
-          </div>
+          canManage ? (
+            <button
+              type="button"
+              className="button button--primary button--sm"
+              onClick={() => setManualAddOpen(true)}
+            >
+              {ar ? '＋ إضافة شيك' : '+ Add cheque'}
+            </button>
+          ) : null
         }
         beforeSection={
           <>
@@ -1258,7 +1234,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
         {notice ? <p className="cheque-cms__notice">{notice}</p> : null}
 
         <div className="accounting-hub__table-wrap cheque-cms__table-wrap">
-          <table className="accounting-hub__table cheque-cms__table ops-table">
+          <table className="accounting-hub__table accounting-hub__table--interactive cheque-cms__table ops-table">
           <thead>
             <tr>
               {canManage ? <th aria-label={ar ? 'تحديد' : 'Select'} /> : null}

@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import {
+  startTransition,
   useCallback,
   useEffect,
   useMemo,
@@ -276,11 +277,16 @@ async function getJson<T>(path: string, preferCache = false): Promise<T> {
   }
 }
 
-/** Paint only fresh cache so stale numbers are not shown then overwritten seconds later. */
+/** Paint retained cache immediately (even if stale) so tabs never flash Loading on revisit. */
 function hydrateFromCache<T>(path: string, apply: (value: T) => void) {
-  if (!isAccountingCacheFresh(path)) return;
   const hit = getAccountingCache<T>(path);
   if (hit !== null) apply(hit);
+}
+
+function seedCacheList<T>(path: string, pick: (payload: Record<string, unknown>) => T | null | undefined): T | null {
+  const hit = getAccountingCache<Record<string, unknown>>(path);
+  if (!hit) return null;
+  return pick(hit) ?? null;
 }
 
 function tabFromSearchParams(
@@ -319,12 +325,24 @@ export function AccountingHub({
   const focusId = searchParams.get('focus');
   /** Local tab state so clicks paint instantly; URL is synced softly afterward. */
   const [tab, setTabState] = useState<AccountingHubTab>(() => tabFromSearchParams(searchParams));
-  const [dash, setDash] = useState<HubDash | null>(null);
-  const [accounts, setAccounts] = useState<Account[] | null>(null);
-  const [journals, setJournals] = useState<JournalRow[] | null>(null);
-  const [expenses, setExpenses] = useState<ExpenseRow[] | null>(null);
-  const [periods, setPeriods] = useState<PeriodRow[] | null>(null);
-  const [audit, setAudit] = useState<AuditRow[] | null>(null);
+  const [dash, setDash] = useState<HubDash | null>(
+    () => getAccountingCache<HubDash>('/api/owner/accounting/hub'),
+  );
+  const [accounts, setAccounts] = useState<Account[] | null>(() =>
+    seedCacheList('/api/owner/accounting/accounts', (payload) => payload.accounts as Account[]),
+  );
+  const [journals, setJournals] = useState<JournalRow[] | null>(() =>
+    seedCacheList('/api/owner/accounting/journals', (payload) => payload.journals as JournalRow[]),
+  );
+  const [expenses, setExpenses] = useState<ExpenseRow[] | null>(() =>
+    seedCacheList('/api/owner/accounting/expenses', (payload) => payload.expenses as ExpenseRow[]),
+  );
+  const [periods, setPeriods] = useState<PeriodRow[] | null>(() =>
+    seedCacheList('/api/owner/accounting/periods', (payload) => payload.periods as PeriodRow[]),
+  );
+  const [audit, setAudit] = useState<AuditRow[] | null>(() =>
+    seedCacheList('/api/owner/accounting/audit', (payload) => payload.events as AuditRow[]),
+  );
   const [reportKind, setReportKind] = useState('trial');
   const [fromDate, setFromDate] = useState(`${todayIso().slice(0, 4)}-01-01`);
   const [toDate, setToDate] = useState(todayIso());
@@ -407,8 +425,12 @@ export function AccountingHub({
     }>
   >([]);
   const [ledgerTotals, setLedgerTotals] = useState({ debitMinor: '0', creditMinor: '0' });
-  const [documents, setDocuments] = useState<DocRow[] | null>(null);
-  const [outlook, setOutlook] = useState<CollectionOutlook | null>(null);
+  const [documents, setDocuments] = useState<DocRow[] | null>(() =>
+    seedCacheList('/api/owner/accounting/documents', (payload) => payload.documents as DocRow[]),
+  );
+  const [outlook, setOutlook] = useState<CollectionOutlook | null>(() =>
+    getAccountingCache<CollectionOutlook>('/api/owner/accounting/cheques'),
+  );
   const [openJournalId, setOpenJournalId] = useState<string | null>(
     searchParams.get('open') && /^[0-9a-f-]{36}$/i.test(searchParams.get('open')!)
       ? searchParams.get('open')
@@ -621,28 +643,23 @@ export function AccountingHub({
         ]);
         if (gen !== refreshGen.current) return;
 
-        // Paint hub + cheques outlook first. Defer sibling-tab lists so the open
-        // register is not reconciled away while unrelated tables update.
-        setDash(hub);
-        if (collection) setOutlook(collection);
-        setListsEpoch((value) => value + 1);
-        warmedRef.current = true;
-        setWarming(false);
-
-        const applySiblingLists = () => {
+        // One soft paint wave for every tab list — keep previous UI until the batch commits.
+        const paintLists = () => {
           if (gen !== refreshGen.current) return;
+          setDash(hub);
+          if (collection) setOutlook(collection);
           if (docs) setDocuments(docs.documents);
           if (journalData) setJournals(journalData.journals);
           if (accountData) setAccounts(accountData.accounts);
           if (expenseData) setExpenses(expenseData.expenses);
           if (periodData) setPeriods(periodData.periods);
           if (auditData) setAudit(auditData.events);
+          setListsEpoch((value) => value + 1);
         };
-        if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
-          window.requestIdleCallback(applySiblingLists, { timeout: 1_200 });
-        } else {
-          globalThis.setTimeout(applySiblingLists, 0);
-        }
+        if (warmedRef.current) startTransition(paintLists);
+        else paintLists();
+        warmedRef.current = true;
+        setWarming(false);
 
         if (
           accountData &&

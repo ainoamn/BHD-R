@@ -1,7 +1,7 @@
 'use client';
 
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
 import { DepositClaimsAdmin } from '@/components/accounting/deposit-claims-admin';
@@ -16,7 +16,6 @@ import {
 import {
   fetchAccountingJson,
   getAccountingCache,
-  invalidateAccountingCache,
 } from '@/lib/accounting-client-cache';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -140,7 +139,6 @@ export function DepositLedgerPanel({
   useEffect(() => {
     const onLiveChange = () => {
       silentReload.current = true;
-      invalidateAccountingCache('/api/owner/accounting/deposits');
       setReloadKey((key) => key + 1);
     };
     window.addEventListener(LIVE_CHANGE_EVENT, onLiveChange);
@@ -166,19 +164,24 @@ export function DepositLedgerPanel({
       setViewer(cached.viewer ?? { canPayRefunds: false, canDecideRefunds: false });
     }
     const controller = new AbortController();
-    const silent = silentReload.current;
+    const silent = silentReload.current || rows !== null;
     silentReload.current = false;
+    const forceNetwork = reloadKey > 0;
     void (async () => {
       try {
         const payload = await fetchAccountingJson<DepositsPayload>(
           '/api/owner/accounting/deposits',
-          { preferCache: rows !== null, signal: controller.signal },
+          { preferCache: !forceNetwork && rows !== null, signal: controller.signal },
         );
-        setRows(payload.rows ?? []);
-        setClaims(payload.claims ?? {});
-        setViewer(payload.viewer ?? { canPayRefunds: false, canDecideRefunds: false });
-        setFailed(false);
-        setHidden(false);
+        const apply = () => {
+          setRows(payload.rows ?? []);
+          setClaims(payload.claims ?? {});
+          setViewer(payload.viewer ?? { canPayRefunds: false, canDecideRefunds: false });
+          setFailed(false);
+          setHidden(false);
+        };
+        if (silent) startTransition(apply);
+        else apply();
       } catch (error) {
         if (controller.signal.aborted) return;
         const message = error instanceof Error ? error.message : '';

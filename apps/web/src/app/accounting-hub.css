@@ -2587,6 +2587,25 @@ button.fin-dash__metric {
   box-shadow: none;
 }
 
+button.fin-dash__stat {
+  width: 100%;
+  margin: 0;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  color: inherit;
+  appearance: none;
+}
+
+button.fin-dash__stat:hover {
+  border-color: color-mix(in srgb, var(--bhd-teal, #08a39f) 35%, rgb(148 163 184 / 0.22));
+}
+
+.fin-dash__stat.is-active {
+  border-color: color-mix(in srgb, var(--bhd-teal, #08a39f) 55%, transparent);
+  background: color-mix(in srgb, var(--bhd-teal, #08a39f) 8%, #fff);
+}
+
 .fin-dash__stat span {
   color: #64748b;
   font-size: 0.62rem;

@@ -18,6 +18,9 @@ export type AccountingWorkspaceStat = {
   key: string;
   label: string;
   value: string;
+  title?: string;
+  active?: boolean;
+  onClick?: () => void;
 };
 
 type SectionProps = {
@@ -138,12 +141,33 @@ export function AccountingWorkspace({
             .filter(Boolean)
             .join(' ')}
         >
-          {stats!.map((stat) => (
-            <div key={stat.key} className="fin-dash__stat">
-              <span>{stat.label}</span>
-              <strong>{stat.value}</strong>
-            </div>
-          ))}
+          {stats!.map((stat) => {
+            const className = `fin-dash__stat${stat.active ? ' is-active' : ''}`;
+            const body = (
+              <>
+                <span>{stat.label}</span>
+                <strong>{stat.value}</strong>
+              </>
+            );
+            if (stat.onClick) {
+              return (
+                <button
+                  key={stat.key}
+                  type="button"
+                  className={className}
+                  title={stat.title}
+                  onClick={stat.onClick}
+                >
+                  {body}
+                </button>
+              );
+            }
+            return (
+              <div key={stat.key} className={className} title={stat.title}>
+                {body}
+              </div>
+            );
+          })}
         </div>
       ) : null}
       {beforeSection}
