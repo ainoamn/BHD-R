@@ -2966,10 +2966,19 @@ export function AccountingHub({
                                     ? 'طباعة'
                                     : 'Print'}
                             </button>
-                            {row.kind === 'invoice' ? (
+                            {row.kind === 'invoice' ||
+                            (row.kind === 'receipt' && row.sourceType === 'rent_payment') ? (
                               <CollectionEventLogButton
                                 locale={locale}
                                 kind="invoice"
+                                id={row.id}
+                                title={row.reference}
+                              />
+                            ) : null}
+                            {row.kind === 'receipt' && row.sourceType === 'cheque_clear' ? (
+                              <CollectionEventLogButton
+                                locale={locale}
+                                kind="cheque"
                                 id={row.id}
                                 title={row.reference}
                               />

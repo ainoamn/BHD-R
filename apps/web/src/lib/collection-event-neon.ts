@@ -2,8 +2,8 @@ import 'server-only';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
-import type { SessionClaims } from '@bhd-r/authz';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
   cheques,
   chequeOperations,
@@ -12,6 +12,7 @@ import {
   leases,
   mediaAssets,
   operationalRequests,
+  parties,
   payments,
   users,
   workflowEvents,
@@ -21,6 +22,8 @@ import {
   NOTE_ATTACHMENT_MAX_BYTES,
   NOTE_ATTACHMENT_MAX_FILES,
   chequeOperationEventType,
+  requestMediaView,
+  requestPhotoViews,
   type NoteAttachmentInput,
   type NoteAttachmentView,
 } from '@/lib/collection-event';
@@ -86,7 +89,10 @@ export async function storeNoteAttachments(
   files: NoteAttachmentInput[],
 ): Promise<NoteAttachmentView[]> {
   if (!files.length) return [];
-  if (!canReadAccounting(claims) || !claims.organizationId) {
+  if (
+    (!canReadAccounting(claims) && !hasPermission(claims, 'task.create')) ||
+    !claims.organizationId
+  ) {
     fail('forbidden');
   }
   const stored: NoteAttachmentView[] = [];
@@ -405,28 +411,77 @@ export async function loadCollectionHistory(
     : [];
 
   const unitIds = [...new Set(leaseRows.map((row) => row.unitId).filter(Boolean))];
-  const requestRows =
+  const requestFilter =
     scope.contractId && unitIds.length
-      ? await tx
-          .select({
-            id: operationalRequests.id,
-            reference: operationalRequests.reference,
-            subject: operationalRequests.subject,
-            type: operationalRequests.type,
-            status: operationalRequests.status,
-            description: operationalRequests.description,
-            createdAt: operationalRequests.createdAt,
-          })
-          .from(operationalRequests)
-          .where(
-            and(
-              eq(operationalRequests.organizationId, orgId),
-              inArray(operationalRequests.unitId, unitIds),
-            ),
-          )
-          .orderBy(asc(operationalRequests.createdAt))
-          .limit(80)
-      : [];
+      ? inArray(operationalRequests.unitId, unitIds)
+      : scope.chequeId
+        ? sql`${operationalRequests.metadata}->>'chequeId' = ${scope.chequeId}`
+        : null;
+  const requestRows = requestFilter
+    ? await tx
+        .select({
+          id: operationalRequests.id,
+          reference: operationalRequests.reference,
+          subject: operationalRequests.subject,
+          type: operationalRequests.type,
+          status: operationalRequests.status,
+          description: operationalRequests.description,
+          createdAt: operationalRequests.createdAt,
+          metadata: operationalRequests.metadata,
+          requesterPartyId: operationalRequests.requesterPartyId,
+        })
+        .from(operationalRequests)
+        .where(and(eq(operationalRequests.organizationId, orgId), requestFilter))
+        .orderBy(asc(operationalRequests.createdAt))
+        .limit(80)
+    : [];
+  const requestIds = requestRows.map((row) => row.id);
+  const requestById = new Map(requestRows.map((row) => [row.id, row]));
+  const requesterIds = [
+    ...new Set(
+      requestRows.map((row) => row.requesterPartyId).filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const requesterNames = requesterIds.length
+    ? new Map(
+        (
+          await tx
+            .select({ id: parties.id, name: parties.displayName })
+            .from(parties)
+            .where(inArray(parties.id, requesterIds))
+        ).map((row) => [row.id, row.name]),
+      )
+    : new Map<string, string>();
+  const requestEventRows = requestIds.length
+    ? await tx
+        .select({
+          id: workflowEvents.id,
+          occurredAt: workflowEvents.occurredAt,
+          eventType: workflowEvents.eventType,
+          fromStatus: workflowEvents.fromStatus,
+          toStatus: workflowEvents.toStatus,
+          note: workflowEvents.note,
+          metadata: workflowEvents.metadata,
+          actorName: users.displayName,
+          resourceId: workflowEvents.resourceId,
+        })
+        .from(workflowEvents)
+        .leftJoin(users, eq(users.id, workflowEvents.actorUserId))
+        .where(
+          and(
+            eq(workflowEvents.organizationId, orgId),
+            eq(workflowEvents.resourceType, 'operational_request'),
+            inArray(workflowEvents.resourceId, requestIds),
+          ),
+        )
+        .orderBy(asc(workflowEvents.occurredAt))
+        .limit(300)
+    : [];
+  const requestsWithCreated = new Set(
+    requestEventRows
+      .filter((row) => row.eventType === 'tenant_request.created')
+      .map((row) => row.resourceId),
+  );
 
   const coveredPayments = new Set(
     eventRows.flatMap((row) => {
@@ -487,16 +542,82 @@ export async function loadCollectionHistory(
         actorName: row.actorName,
         metadata: { subject: row.title, taskId: row.id },
       })),
-    ...requestRows.map((row) => ({
-      id: `request-${row.id}`,
-      at: row.createdAt.toISOString(),
-      eventType: 'request.opened',
-      fromStatus: null,
-      toStatus: row.status,
-      note: [row.reference, row.subject, row.description].filter(Boolean).join(' · '),
-      actorName: null,
-      metadata: { subject: row.subject, requestType: row.type },
-    })),
+    ...requestEventRows
+      .filter(
+        (row) =>
+          row.eventType !== 'tenant_request.replied' &&
+          row.eventType !== 'tenant_request.cancelled',
+      )
+      .map((row) => {
+        const request = requestById.get(row.resourceId);
+        const meta =
+          row.metadata && typeof row.metadata === 'object'
+            ? (row.metadata as Record<string, unknown>)
+            : {};
+        const attachments = [
+          ...requestPhotoViews(row.resourceId, meta.photos),
+          ...requestMediaView(row.resourceId, meta.mediaId, meta.fileName ?? meta.kind),
+        ];
+        return {
+          id: row.id,
+          at: row.occurredAt.toISOString(),
+          eventType: row.eventType,
+          fromStatus: row.fromStatus,
+          toStatus: row.toStatus,
+          note:
+            row.note ||
+            (row.eventType === 'tenant_request.created' ? (request?.description ?? null) : null),
+          actorName: row.actorName,
+          metadata: {
+            subject: request ? `${request.reference} · ${request.subject}` : null,
+            requestType: request?.type,
+            ...(attachments.length ? { attachments } : {}),
+          },
+        } satisfies ReservationActivityRow;
+      }),
+    ...requestRows.flatMap((row) => {
+      const meta =
+        row.metadata && typeof row.metadata === 'object'
+          ? (row.metadata as Record<string, unknown>)
+          : {};
+      const replies = Array.isArray(meta.replies) ? meta.replies : [];
+      const opened = requestsWithCreated.has(row.id)
+        ? []
+        : [
+            {
+              id: `request-${row.id}`,
+              at: row.createdAt.toISOString(),
+              eventType: 'tenant_request.created',
+              fromStatus: null,
+              toStatus: row.status,
+              note: [row.reference, row.subject, row.description].filter(Boolean).join(' · '),
+              actorName: row.requesterPartyId
+                ? (requesterNames.get(row.requesterPartyId) ?? null)
+                : null,
+              metadata: { subject: row.subject, requestType: row.type },
+            } satisfies ReservationActivityRow,
+          ];
+      const replyRows = replies.flatMap((item, index) => {
+        if (!item || typeof item !== 'object') return [];
+        const reply = item as Record<string, unknown>;
+        const at = typeof reply.at === 'string' ? reply.at : row.createdAt.toISOString();
+        const note = typeof reply.note === 'string' ? reply.note : null;
+        const name = typeof reply.name === 'string' ? reply.name : null;
+        return [
+          {
+            id: `request-reply-${row.id}-${index}`,
+            at,
+            eventType: 'tenant_request.replied',
+            fromStatus: null,
+            toStatus: typeof reply.status === 'string' ? reply.status : row.status,
+            note,
+            actorName: name,
+            metadata: { subject: `${row.reference} · ${row.subject}`, requestType: row.type },
+          } satisfies ReservationActivityRow,
+        ];
+      });
+      return [...opened, ...replyRows];
+    }),
   ];
 
   return rows;

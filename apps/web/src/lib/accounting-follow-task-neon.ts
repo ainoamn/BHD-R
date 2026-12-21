@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, like } from 'drizzle-orm';
 import type { SessionClaims } from '@bhd-r/authz';
 import { hasPermission, rolePermissions, type RoleKey } from '@bhd-r/authz';
-import { memberships, users, workflowEvents, workTasks, type Database } from '@bhd-r/db';
+import { cheques, invoices, memberships, users, workflowEvents, workTasks, type Database } from '@bhd-r/db';
 import { fail } from '@/lib/accounting-gl-neon';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { ensureAccountingPlace } from '@/lib/work-task-neon';
@@ -165,6 +165,7 @@ export async function createAccountingFollowTask(
     dueOn?: string | undefined;
     note?: string | undefined;
     attachments?: string[] | undefined;
+    files?: Array<{ id: string; fileName: string; mimeType: string; url: string }> | undefined;
     followers?: Array<{ userId: string; duty: string }> | undefined;
   },
 ): Promise<{ id: string; reference: string; existing: boolean }> {
@@ -201,7 +202,10 @@ export async function createAccountingFollowTask(
   const relatedId = UUID.test(sourceId) ? sourceId : null;
   const dueAt =
     input.dueOn && ISO_DATE.test(input.dueOn) ? new Date(`${input.dueOn}T16:00:00.000Z`) : null;
-  const attachments = (input.attachments ?? [])
+  const files = (input.files ?? []).slice(0, 4);
+  const attachments = (
+    files.length ? files.map((file) => file.fileName) : (input.attachments ?? [])
+  )
     .map((name) => name.trim())
     .filter(Boolean)
     .slice(0, 8);
@@ -295,15 +299,37 @@ export async function createAccountingFollowTask(
       },
     });
     if (relatedId) await ensureAccountingPlace(tx, orgId, claims.sub, row.id, kind, relatedId);
-    if (relatedId && (kind === 'invoice' || kind === 'cheque')) {
+    let logKind: 'invoice' | 'cheque' | null =
+      kind === 'invoice' || kind === 'cheque' ? kind : null;
+    if (!logKind && relatedId && (kind === 'receipt' || kind === 'payment')) {
+      const [invoice] = await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(and(eq(invoices.id, relatedId), eq(invoices.organizationId, orgId)))
+        .limit(1);
+      if (invoice) logKind = 'invoice';
+      else {
+        const [cheque] = await tx
+          .select({ id: cheques.id })
+          .from(cheques)
+          .where(and(eq(cheques.id, relatedId), eq(cheques.organizationId, orgId)))
+          .limit(1);
+        if (cheque) logKind = 'cheque';
+      }
+    }
+    if (relatedId && logKind) {
       const { recordCollectionEvent } = await import('@/lib/collection-event-neon');
       await recordCollectionEvent(tx, claims, {
-        resourceType: kind,
+        resourceType: logKind,
         resourceId: relatedId,
         eventType: 'collection.task',
         note: input.note?.trim() || row.reference,
         toStatus: row.status,
-        metadata: { taskId: row.id, reference: row.reference },
+        metadata: {
+          taskId: row.id,
+          reference: row.reference,
+          ...(files.length ? { attachments: files } : {}),
+        },
       });
     }
     return { id: row.id, reference: row.reference, existing: false };

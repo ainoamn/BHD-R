@@ -5,6 +5,7 @@ import {
   listAccountingFollowAssignees,
   listAccountingFollowLinks,
 } from '@/lib/accounting-follow-task-neon';
+import { parseNoteAttachments, storeNoteAttachments } from '@/lib/collection-event-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
 
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
       priority?: string;
       dueOn?: string;
       note?: string;
-      attachments?: string[];
+      attachments?: unknown;
       followers?: Array<{ userId?: string; duty?: string }>;
     } | null;
     const followers = (body?.followers ?? [])
@@ -61,6 +62,10 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
+    const uploaded = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
+    const attachmentNames = Array.isArray(body.attachments)
+      ? body.attachments.filter((item): item is string => typeof item === 'string')
+      : undefined;
     const task = await createAccountingFollowTask(claims, {
       kind: body.kind,
       sourceId: body.sourceId,
@@ -70,7 +75,8 @@ export async function POST(request: Request) {
       priority: body.priority,
       dueOn: body.dueOn,
       note: body.note,
-      attachments: Array.isArray(body.attachments) ? body.attachments : undefined,
+      attachments: attachmentNames,
+      files: uploaded,
       followers,
     });
     return NextResponse.json(task, { status: task.existing ? 200 : 201 });

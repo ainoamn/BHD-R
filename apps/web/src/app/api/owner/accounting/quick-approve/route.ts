@@ -177,19 +177,24 @@ export async function POST(request: Request) {
       }
 
       const remaining = BigInt(inv.totalMinor || 0) - BigInt(inv.paidMinor || 0);
+      let paymentId: string | null = null;
       if (remaining > 0n) {
-        await tx.insert(payments).values({
-          organizationId: orgId,
-          invoiceId: inv.id,
-          amountMinor: remaining,
-          currency: inv.currency,
-          minorUnit: inv.minorUnit ?? 3,
-          provider: 'manual',
-          providerReference: `ACC-${inv.invoiceNumber}-${Date.now()}`,
-          method: 'bank_transfer',
-          status: 'succeeded',
-          receivedAt: now,
-        });
+        const [payment] = await tx
+          .insert(payments)
+          .values({
+            organizationId: orgId,
+            invoiceId: inv.id,
+            amountMinor: remaining,
+            currency: inv.currency,
+            minorUnit: inv.minorUnit ?? 3,
+            provider: 'manual',
+            providerReference: `ACC-${inv.invoiceNumber}-${Date.now()}`,
+            method: 'bank_transfer',
+            status: 'succeeded',
+            receivedAt: now,
+          })
+          .returning({ id: payments.id });
+        paymentId = payment?.id ?? null;
         await tx
           .update(invoices)
           .set({
@@ -206,7 +211,10 @@ export async function POST(request: Request) {
         eventType: 'collection.received',
         note,
         toStatus: 'paid',
-        metadata: attachments.length ? { attachments } : {},
+        metadata: {
+          ...(attachments.length ? { attachments } : {}),
+          ...(paymentId ? { paymentId } : {}),
+        },
       });
 
       return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };

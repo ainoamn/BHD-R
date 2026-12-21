@@ -71,6 +71,33 @@ export function attachmentViews(value: unknown): NoteAttachmentView[] {
   });
 }
 
+/** Tenant-request photos stay on the request; the log links to the stored image. */
+export function requestPhotoViews(requestId: string, photos: unknown): NoteAttachmentView[] {
+  if (!requestId || !Array.isArray(photos)) return [];
+  return photos.slice(0, 8).map((_, index) => ({
+    id: `${requestId}-photo-${index}`,
+    fileName: `صورة ${index + 1}`,
+    mimeType: 'image/jpeg',
+    url: `/api/tenant/requests/${requestId}/photos/${index}`,
+  }));
+}
+
+export function requestMediaView(
+  requestId: string,
+  mediaId: unknown,
+  fileName?: unknown,
+): NoteAttachmentView[] {
+  if (!requestId || typeof mediaId !== 'string' || !mediaId) return [];
+  return [
+    {
+      id: mediaId,
+      fileName: typeof fileName === 'string' && fileName.trim() ? fileName.trim() : 'مرفق الطلب',
+      mimeType: 'application/octet-stream',
+      url: `/api/tenant/requests/${requestId}/media/${mediaId}`,
+    },
+  ];
+}
+
 export async function filesToNoteAttachments(
   files: FileList | File[],
 ): Promise<NoteAttachmentInput[]> {

@@ -3,6 +3,8 @@ import {
   attachmentViews,
   chequeOperationEventType,
   collectionEventLabel,
+  requestMediaView,
+  requestPhotoViews,
 } from '../../src/lib/collection-event';
 
 describe('collection event log', () => {
@@ -29,5 +31,15 @@ describe('collection event log', () => {
         url: '/api/owner/media/11111111-1111-1111-1111-111111111111',
       },
     ]);
+  });
+
+  it('links tenant request photos and media from the event log', () => {
+    expect(requestPhotoViews('req-1', ['a', 'b'])[0]?.url).toBe(
+      '/api/tenant/requests/req-1/photos/0',
+    );
+    expect(requestMediaView('req-1', 'media-9', 'فاتورة.pdf')[0]).toMatchObject({
+      fileName: 'فاتورة.pdf',
+      url: '/api/tenant/requests/req-1/media/media-9',
+    });
   });
 });

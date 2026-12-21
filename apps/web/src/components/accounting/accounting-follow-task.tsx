@@ -8,6 +8,8 @@ import { browserNextMutation } from '@/lib/api';
 import { accountingExpenseStatusLabel } from '@/lib/accounting-i18n';
 import { roleLabel } from '@/lib/team-shared';
 import { NoteTranslateBar } from '@/components/note-translate';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
+import { filesToNoteAttachments } from '@/lib/collection-event';
 
 type Assignee = { userId: string; name: string; roleKey: string };
 
@@ -269,7 +271,7 @@ export function AccountingFollowTask({
   const [priority, setPriority] = useState<(typeof PRIORITY)[number]['id']>('normal');
   const [due, setDue] = useState(dueOn && /^\d{4}-\d{2}-\d{2}$/.test(dueOn) ? dueOn : '');
   const [note, setNote] = useState('');
-  const [files, setFiles] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [doneRef, setDoneRef] = useState<string | null>(null);
@@ -380,6 +382,7 @@ export function AccountingFollowTask({
               setMessage(null);
               void (async () => {
                 try {
+                  const attachments = await filesToNoteAttachments(files);
                   const result = await browserNextMutation<{
                     reference: string;
                     existing: boolean;
@@ -394,7 +397,7 @@ export function AccountingFollowTask({
                       priority,
                       dueOn: due || undefined,
                       note: note.trim() || undefined,
-                      attachments: files,
+                      ...(attachments.length ? { attachments } : {}),
                       followers: seats,
                     }),
                   });
@@ -587,30 +590,7 @@ export function AccountingFollowTask({
               disabled={busy}
             />
 
-            <label className="accounting-task__files">
-              {ar
-                ? 'مرفقات (أسماء الملفات تُرفق مع المهمة)'
-                : 'Attachments (file names travel with the task)'}
-              <input
-                type="file"
-                multiple
-                onChange={(event) => {
-                  const names = [...(event.target.files ?? [])]
-                    .map((file) => file.name)
-                    .slice(0, 8);
-                  setFiles(names);
-                }}
-              />
-              {files.length ? (
-                <ul>
-                  {files.map((name) => (
-                    <li key={name}>{name}</li>
-                  ))}
-                </ul>
-              ) : (
-                <small>{ar ? 'اختياري — حتى ٨ ملفات' : 'Optional — up to 8 files'}</small>
-              )}
-            </label>
+            <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
 
             {message ? <p className="accounting-task__notice">{message}</p> : null}
             {doneRef ? (
