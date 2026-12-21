@@ -2,6 +2,7 @@ import 'server-only';
 import { and, asc, eq, or, type SQL } from 'drizzle-orm';
 import { users, workflowEvents } from '@bhd-r/db';
 import type { Tx } from '@/lib/public-booking-neon';
+import { loadCollectionHistory } from '@/lib/collection-event-neon';
 import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 
 const BLOB_EVENT_TYPES = new Set([
@@ -97,11 +98,19 @@ export async function loadContractActivityRows(
   organizationId: string,
   input: { contractId: string; reservationId?: string | null },
 ): Promise<ReservationActivityRow[]> {
+  const collection = await loadCollectionHistory(tx, organizationId, {
+    contractId: input.contractId,
+  }).catch((error: unknown) => {
+    console.error('contract collection history failed', error);
+    return [] as ReservationActivityRow[];
+  });
+
   if (input.reservationId && /^[0-9a-f-]{36}$/i.test(input.reservationId)) {
-    return loadBookingActivityRows(tx, organizationId, {
+    const booking = await loadBookingActivityRows(tx, organizationId, {
       reservationId: input.reservationId,
       contractId: input.contractId,
     });
+    return [...booking, ...collection];
   }
 
   const rows = await tx
@@ -127,5 +136,5 @@ export async function loadContractActivityRows(
     .orderBy(asc(workflowEvents.occurredAt))
     .limit(120);
 
-  return rows.map(mapRow);
+  return [...rows.map(mapRow), ...collection];
 }

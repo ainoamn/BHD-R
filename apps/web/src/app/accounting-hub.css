@@ -1528,6 +1528,40 @@
   padding-inline: 1.1rem;
 }
 
+.note-attachment-field {
+  display: grid;
+  gap: 0.4rem;
+  color: #0f2433;
+  font-size: 0.95rem;
+  font-weight: 750;
+}
+
+.note-attachment-field input[type='file'] {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.55rem 0.7rem;
+  border: 1.5px solid #7f97a8;
+  border-radius: 0.7rem;
+  background: #fff;
+  font-weight: 500;
+}
+
+.note-attachment-field ul,
+.collection-event-log__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collection-event-log__files a,
+.stay-timeline__detail a {
+  color: #0f766e;
+  font-weight: 700;
+}
+
 .accounting-hub__table th,
 .accounting-hub__table td {
   padding: 0.32rem 0.48rem;

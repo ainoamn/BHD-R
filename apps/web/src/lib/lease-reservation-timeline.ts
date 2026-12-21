@@ -71,6 +71,8 @@ function eventDetail(row: ReservationActivityRow, ar: boolean): string | null {
   const parts: string[] = [];
   const note = text(meta.note) ?? text(row.note);
   if (note) parts.push(note);
+  const subject = text(meta.subject);
+  if (subject) parts.push(subject);
 
   if (row.eventType === 'reservation.booking_docs_returned') {
     const rejected = identityLabels(meta.rejected, ar);

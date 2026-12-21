@@ -1,3 +1,4 @@
+import { attachmentViews } from '@/lib/collection-event';
 import {
   buildReservationActivityLog,
   type ReservationActivityRow,
@@ -45,18 +46,31 @@ export function ReservationActivityLog({
         <>
           <h3 className="stay-timeline__log-title">{ar ? 'الأحدث أولاً' : 'Newest first'}</h3>
           <ol className="stay-timeline__log">
-            {events.map((event) => (
-              <li key={event.key} className="stay-timeline__event" data-tone={event.tone}>
-                <time dateTime={event.at}>{formatStamp(event.at, ar)}</time>
-                <strong>{event.title}</strong>
-                {event.by ? (
-                  <span className="stay-timeline__by">
-                    {ar ? 'بواسطة' : 'By'} {event.by}
-                  </span>
-                ) : null}
-                {event.detail ? <p className="stay-timeline__detail">{event.detail}</p> : null}
-              </li>
-            ))}
+            {events.map((event) => {
+              const source = rows.find((row) => row.id === event.key);
+              const files = attachmentViews(source?.metadata.attachments);
+              return (
+                <li key={event.key} className="stay-timeline__event" data-tone={event.tone}>
+                  <time dateTime={event.at}>{formatStamp(event.at, ar)}</time>
+                  <strong>{event.title}</strong>
+                  {event.by ? (
+                    <span className="stay-timeline__by">
+                      {ar ? 'المدخل:' : 'Entered by'} {event.by}
+                    </span>
+                  ) : null}
+                  {event.detail ? <p className="stay-timeline__detail">{event.detail}</p> : null}
+                  {files.length ? (
+                    <p className="stay-timeline__detail">
+                      {files.map((file) => (
+                        <a key={file.id} href={file.url} target="_blank" rel="noreferrer">
+                          {file.fileName}
+                        </a>
+                      ))}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
           </ol>
         </>
       ) : (

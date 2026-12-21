@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { ModalPortal } from '@/components/modal-portal';
+import { filesToNoteAttachments } from '@/lib/collection-event';
 import {
   collectionActionLabel,
   type CollectionAction,
@@ -44,12 +46,14 @@ export function RenewalCollectionActions({
   const [action, setAction] = useState<CollectionAction | null>(null);
   const [note, setNote] = useState('');
   const [nextDate, setNextDate] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const inMenu = layout === 'menu';
 
   const open = (next: CollectionAction) => {
     setAction(next);
     setNote('');
+    setFiles([]);
     setNextDate(next === 'postpone' ? '' : dueOn);
   };
 
@@ -60,19 +64,23 @@ export function RenewalCollectionActions({
       return;
     }
     setBusy(true);
-    void browserNextMutation<{ dueOn?: string; status?: string; notes?: string }>(
-      '/api/owner/accounting/collection-action',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          kind,
-          id,
-          action,
-          ...(nextDate ? { dueOn: nextDate } : {}),
-          ...(note.trim() ? { note: note.trim() } : {}),
-        }),
-      },
-    )
+    void filesToNoteAttachments(files)
+      .then((attachments) =>
+        browserNextMutation<{ dueOn?: string; status?: string; notes?: string }>(
+          '/api/owner/accounting/collection-action',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              kind,
+              id,
+              action,
+              ...(nextDate ? { dueOn: nextDate } : {}),
+              ...(note.trim() ? { note: note.trim() } : {}),
+              ...(attachments.length ? { attachments } : {}),
+            }),
+          },
+        ),
+      )
       .then((result) => {
         onDone({
           action,
@@ -199,6 +207,7 @@ export function RenewalCollectionActions({
                   }
                 />
               </label>
+              <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
               <div className="accounting-hub__actions accounting-collection-dialog__actions">
                 <button
                   type="button"

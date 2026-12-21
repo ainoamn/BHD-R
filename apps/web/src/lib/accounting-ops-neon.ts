@@ -1794,6 +1794,7 @@ type ChequeOpOpts = {
   replacementBankName?: string;
   replacementAmountMinor?: string;
   replacementDueOn?: string;
+  attachments?: Array<{ id: string; fileName: string; mimeType: string; url: string }>;
 };
 
 /** Strict PDC register operation — one transition + optional journal + operations log. */
@@ -2308,6 +2309,20 @@ export async function applyChequeOperationInTx(
     bounceReason: opBounce,
     journalEntryId: journalId ?? null,
     actorUserId: claims.sub,
+  });
+
+  const { recordCollectionEvent } = await import('@/lib/collection-event-neon');
+  await recordCollectionEvent(tx, claims, {
+    resourceType: 'cheque',
+    resourceId: id,
+    eventType: `cheque.${operation}`,
+    note: opNotes,
+    fromStatus: current,
+    toStatus,
+    metadata: {
+      operationId,
+      ...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+    },
   });
 
   if (shouldOpenReturnCase) {

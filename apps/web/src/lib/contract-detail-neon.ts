@@ -698,7 +698,7 @@ export async function loadContractDetailFromNeon(
             ...leaseBookingAgreement(detail.booking),
             signaturePng: detail.booking.signature?.png ?? null,
           },
-    ...(detail.activityLog?.length ? { activityLog: detail.activityLog } : {}),
+    ...(portal !== 'tenant' ? { activityLog: detail.activityLog ?? [] } : {}),
     ...(portal === 'tenant' && bookingPhase
       ? {
           tenantDocsGate: {

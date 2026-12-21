@@ -145,12 +145,12 @@ export async function ContractDetailView({
           viewerName={viewer.displayName}
           badges={badges}
         />
-        {portal !== 'tenant' && (contract.activityLog?.length ?? 0) > 0 ? (
+        {portal !== 'tenant' ? (
           <div className="form-shell reservation-activity-log-wrap">
             <ReservationActivityLog
               rows={contract.activityLog ?? []}
               locale={currentLocale}
-              title={{ ar: 'سجل المعاملة', en: 'Transaction log' }}
+              title={{ ar: 'سجل الأحداث', en: 'Event log' }}
             />
           </div>
         ) : null}
@@ -402,6 +402,14 @@ function SimpleContractView({
 
       {contract.canSign ? (
         <SignatureForm contractId={contract.id} expectedName={viewer.displayName} />
+      ) : null}
+
+      {portal !== 'tenant' ? (
+        <ReservationActivityLog
+          rows={contract.activityLog ?? []}
+          locale={locale}
+          title={{ ar: 'سجل الأحداث', en: 'Event log' }}
+        />
       ) : null}
     </div>
   );

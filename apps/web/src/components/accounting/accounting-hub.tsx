@@ -13,6 +13,9 @@ import {
 import { BankReconPanel } from '@/components/accounting/accounting-bank-recon-panel';
 import { AccountingChequesPanel } from '@/components/accounting/accounting-cheques-panel';
 import { RenewalCollectionActions } from '@/components/accounting/renewal-collection-actions';
+import { CollectionEventLogButton } from '@/components/accounting/collection-event-log';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
+import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
@@ -371,6 +374,7 @@ export function AccountingHub({
     loading?: boolean;
   } | null>(null);
   const [chequeMatchNote, setChequeMatchNote] = useState('');
+  const [chequeMatchFiles, setChequeMatchFiles] = useState<File[]>([]);
   const [invoiceApproveModal, setInvoiceApproveModal] = useState<{
     id: string;
     invoiceNumber: string;
@@ -379,6 +383,7 @@ export function AccountingHub({
     currency: string;
   } | null>(null);
   const [invoiceApproveNote, setInvoiceApproveNote] = useState('');
+  const [invoiceApproveFiles, setInvoiceApproveFiles] = useState<File[]>([]);
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -1235,6 +1240,12 @@ export function AccountingHub({
                                               >
                                                 {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
                                               </button>
+                                              <CollectionEventLogButton
+                                                locale={locale}
+                                                kind="invoice"
+                                                id={inv.id}
+                                                title={inv.invoiceNumber}
+                                              />
                                               <RenewalCollectionActions
                                                 locale={locale}
                                                 kind="invoice"
@@ -1421,6 +1432,12 @@ export function AccountingHub({
                                               >
                                                 {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
                                               </button>
+                                              <CollectionEventLogButton
+                                                locale={locale}
+                                                kind="cheque"
+                                                id={chq.id}
+                                                title={chq.chequeNumber}
+                                              />
                                               <RenewalCollectionActions
                                                 locale={locale}
                                                 kind="cheque"
@@ -1656,6 +1673,11 @@ export function AccountingHub({
                         }
                       />
                     </label>
+                    <NoteAttachmentField
+                      locale={locale}
+                      files={invoiceApproveFiles}
+                      onChange={setInvoiceApproveFiles}
+                    />
                   </div>
 
                   <div className="accounting-hub__actions">
@@ -1671,12 +1693,14 @@ export function AccountingHub({
                           setBusyRowId(target.id);
                           setRenewalNotice(null);
                           try {
+                            const attachments = await filesToNoteAttachments(invoiceApproveFiles);
                             await browserNextMutation('/api/owner/accounting/quick-approve', {
                               method: 'POST',
                               body: JSON.stringify({
                                 kind: 'invoice',
                                 id: target.id,
                                 ...(note ? { note } : {}),
+                                ...(attachments.length ? { attachments } : {}),
                               }),
                             });
                             setRenewalReview((prev) =>
@@ -1691,6 +1715,7 @@ export function AccountingHub({
                             );
                             setInvoiceApproveModal(null);
                             setInvoiceApproveNote('');
+                            setInvoiceApproveFiles([]);
                             setRenewalNotice(
                               ar
                                 ? `تم اعتماد استلام الإيجار وتسوية الفاتورة ${target.invoiceNumber}.`
@@ -1900,6 +1925,11 @@ export function AccountingHub({
                           }
                         />
                       </label>
+                      <NoteAttachmentField
+                        locale={locale}
+                        files={chequeMatchFiles}
+                        onChange={setChequeMatchFiles}
+                      />
                     </div>
                   ) : null}
 
@@ -1917,12 +1947,14 @@ export function AccountingHub({
                             setBusyRowId(target.id);
                             setRenewalNotice(null);
                             try {
+                              const attachments = await filesToNoteAttachments(chequeMatchFiles);
                               await browserNextMutation('/api/owner/accounting/quick-approve', {
                                 method: 'POST',
                                 body: JSON.stringify({
                                   kind: 'cheque',
                                   id: target.id,
                                   ...(note ? { note } : {}),
+                                  ...(attachments.length ? { attachments } : {}),
                                 }),
                               });
                               setRenewalReview((prev) =>
@@ -1937,6 +1969,7 @@ export function AccountingHub({
                               );
                               setChequeMatchModal(null);
                               setChequeMatchNote('');
+                              setChequeMatchFiles([]);
                               setRenewalNotice(
                                 ar
                                   ? `تمت مطابقة واعتماد استلام الشيك ${target.chequeNumber}.`
@@ -2933,6 +2966,14 @@ export function AccountingHub({
                                     ? 'طباعة'
                                     : 'Print'}
                             </button>
+                            {row.kind === 'invoice' ? (
+                              <CollectionEventLogButton
+                                locale={locale}
+                                kind="invoice"
+                                id={row.id}
+                                title={row.reference}
+                              />
+                            ) : null}
                             <button
                               type="button"
                               role="menuitem"

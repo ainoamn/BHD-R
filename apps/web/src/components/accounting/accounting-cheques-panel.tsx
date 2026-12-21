@@ -2,7 +2,10 @@
 
 import { memo, startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { CollectionEventLogButton } from '@/components/accounting/collection-event-log';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
+import { filesToNoteAttachments, type NoteAttachmentInput } from '@/lib/collection-event';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
   AccountingWorkspace,
@@ -332,6 +335,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [dialogDueOn, setDialogDueOn] = useState('');
   const [dialogBounce, setDialogBounce] = useState('insufficient_funds');
   const [dialogNotes, setDialogNotes] = useState('');
+  const [dialogFiles, setDialogFiles] = useState<File[]>([]);
   const [dialogHoldUntil, setDialogHoldUntil] = useState('');
   const [dialogReplaceNumber, setDialogReplaceNumber] = useState('');
   const [dialogReplaceBank, setDialogReplaceBank] = useState('');
@@ -563,6 +567,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       collectAmountMinor?: string;
       bankChargeMinor?: string;
       nextFollowUpOn?: string;
+      attachments?: NoteAttachmentInput[];
     },
   ) {
     if (!isUuid(row.id)) {
@@ -627,6 +632,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
             : {}),
           ...(extra?.bankChargeMinor ? { bankChargeMinor: extra.bankChargeMinor } : {}),
           ...(extra?.nextFollowUpOn ? { nextFollowUpOn: extra.nextFollowUpOn } : {}),
+          ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
         }),
       });
       refreshChequesQuietly();
@@ -651,6 +657,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
     if (action.needs === 'dueOn') {
       setDialogDueOn(row.dueOn);
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
@@ -659,12 +666,14 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogBankCharge('');
       setDialogFollowUpOn('');
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
     if (action.needs === 'hold') {
       setDialogHoldUntil(row.dueOn);
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
@@ -674,6 +683,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogReplaceDueOn(row.dueOn);
       setDialogReplaceAmount(row.amountMinor);
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
@@ -683,12 +693,14 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogCollectAmount(remaining > 0n ? remaining.toString() : '');
       setDialogFollowUpOn('');
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
     if (action.needs === 'follow_up') {
       setDialogFollowUpOn('');
       setDialogNotes('');
+      setDialogFiles([]);
       setDialog({ row, action });
       return;
     }
@@ -1256,6 +1268,14 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                               ar={ar}
                             />
                           ) : null}
+                          {isUuid(row.id) ? (
+                            <CollectionEventLogButton
+                              locale={locale}
+                              kind="cheque"
+                              id={row.id}
+                              title={row.chequeNumber}
+                            />
+                          ) : null}
                           <AccountingFollowTask
                             locale={locale}
                             kind="cheque"
@@ -1608,6 +1628,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 onChange={(event) => setDialogNotes(event.target.value)}
               />
             </label>
+            <NoteAttachmentField locale={locale} files={dialogFiles} onChange={setDialogFiles} />
             <div className="cheque-lifecycle__dialog-actions">
               <button
                 type="button"
@@ -1621,72 +1642,90 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 className="button button--primary"
                 disabled={busyId === dialog.row.id}
                 onClick={() => {
-                  if (dialog.action.needs === 'dueOn') {
-                    if (!/^\d{4}-\d{2}-\d{2}$/.test(dialogDueOn)) return;
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      dueOn: dialogDueOn,
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                  const row = dialog.row;
+                  const action = dialog.action;
+                  void filesToNoteAttachments(dialogFiles)
+                    .then((attachments) => {
+                      const fileBit = attachments.length ? { attachments } : {};
+                      if (action.needs === 'dueOn') {
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(dialogDueOn)) return;
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          dueOn: dialogDueOn,
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (action.needs === 'bounce') {
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          bounceReason: dialogBounce,
+                          ...(dialogBankCharge.trim()
+                            ? { bankChargeMinor: dialogBankCharge.trim() }
+                            : {}),
+                          ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (action.needs === 'partial') {
+                        if (!/^[1-9]\d*$/.test(dialogCollectAmount.trim())) return;
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          collectAmountMinor: dialogCollectAmount.trim(),
+                          ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (action.needs === 'follow_up') {
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (action.needs === 'hold') {
+                        if (dialogHoldUntil && !/^\d{4}-\d{2}-\d{2}$/.test(dialogHoldUntil)) return;
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          ...(dialogHoldUntil ? { holdUntil: dialogHoldUntil } : {}),
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (action.needs === 'replace') {
+                        if (
+                          !dialogReplaceNumber.trim() ||
+                          !/^\d{4}-\d{2}-\d{2}$/.test(dialogReplaceDueOn)
+                        )
+                          return;
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          replacementChequeNumber: dialogReplaceNumber.trim(),
+                          replacementBankName: dialogReplaceBank.trim() || row.bankName,
+                          replacementDueOn: dialogReplaceDueOn,
+                          replacementAmountMinor: dialogReplaceAmount.trim() || row.amountMinor,
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...fileBit,
+                        });
+                      }
+                    })
+                    .catch((reason: unknown) => {
+                      setNotice(
+                        reason instanceof Error
+                          ? reason.message
+                          : ar
+                            ? 'تعذر قراءة المرفق'
+                            : 'Could not read the attachment',
+                      );
                     });
-                    return;
-                  }
-                  if (dialog.action.needs === 'bounce') {
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      bounceReason: dialogBounce,
-                      ...(dialogBankCharge.trim()
-                        ? { bankChargeMinor: dialogBankCharge.trim() }
-                        : {}),
-                      ...(dialogFollowUpOn
-                        ? { nextFollowUpOn: dialogFollowUpOn }
-                        : {}),
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
-                    });
-                    return;
-                  }
-                  if (dialog.action.needs === 'partial') {
-                    if (!/^[1-9]\d*$/.test(dialogCollectAmount.trim())) return;
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      collectAmountMinor: dialogCollectAmount.trim(),
-                      ...(dialogFollowUpOn
-                        ? { nextFollowUpOn: dialogFollowUpOn }
-                        : {}),
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
-                    });
-                    return;
-                  }
-                  if (dialog.action.needs === 'follow_up') {
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      ...(dialogFollowUpOn
-                        ? { nextFollowUpOn: dialogFollowUpOn }
-                        : {}),
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
-                    });
-                    return;
-                  }
-                  if (dialog.action.needs === 'hold') {
-                    if (dialogHoldUntil && !/^\d{4}-\d{2}-\d{2}$/.test(dialogHoldUntil)) return;
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      ...(dialogHoldUntil ? { holdUntil: dialogHoldUntil } : {}),
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
-                    });
-                    return;
-                  }
-                  if (dialog.action.needs === 'replace') {
-                    if (!dialogReplaceNumber.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dialogReplaceDueOn))
-                      return;
-                    setDialog(null);
-                    void runOperation(dialog.row, dialog.action, {
-                      replacementChequeNumber: dialogReplaceNumber.trim(),
-                      replacementBankName: dialogReplaceBank.trim() || dialog.row.bankName,
-                      replacementDueOn: dialogReplaceDueOn,
-                      replacementAmountMinor: dialogReplaceAmount.trim() || dialog.row.amountMinor,
-                      ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
-                    });
-                  }
                 }}
               >
                 {ar ? 'متابعة للمراجعة' : 'Continue to review'}

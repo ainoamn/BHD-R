@@ -12,6 +12,8 @@ import {
 } from '@/lib/accounting-collection-action';
 import { canManageAccounting, canPostAccounting, fail } from '@/lib/accounting-gl-neon';
 import { applyChequeOperationInTx } from '@/lib/accounting-ops-neon';
+import type { NoteAttachmentView } from '@/lib/collection-event';
+import { recordCollectionEvent } from '@/lib/collection-event-neon';
 import { muscatToday } from '@/lib/contract-list-facets';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 
@@ -26,6 +28,7 @@ export async function applyCollectionAction(
     action: string;
     dueOn?: string;
     note?: string;
+    attachments?: NoteAttachmentView[];
   },
 ): Promise<{
   ok: true;
@@ -54,6 +57,7 @@ export async function applyCollectionAction(
         const result = await applyChequeOperationInTx(tx, claims, input.id, 'postpone', {
           dueOn,
           ...(note ? { notes: note } : {}),
+          ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         });
         const [row] = await tx
           .select({ reviewNotes: cheques.reviewNotes })
@@ -94,6 +98,18 @@ export async function applyCollectionAction(
         .update(cheques)
         .set({ reviewNotes, updatedAt: new Date() })
         .where(and(eq(cheques.id, row.id), eq(cheques.organizationId, claims.organizationId!)));
+      await recordCollectionEvent(tx, claims, {
+        resourceType: 'cheque',
+        resourceId: row.id,
+        eventType: action === 'follow_up' ? 'collection.follow_up' : 'collection.not_received',
+        note: note,
+        fromStatus: row.reviewStatus,
+        toStatus: row.reviewStatus,
+        metadata: {
+          ...(dueOn ? { dueOn } : {}),
+          ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+        },
+      });
       return {
         ok: true as const,
         kind: 'cheque' as const,
@@ -138,6 +154,23 @@ export async function applyCollectionAction(
         updatedAt: new Date(),
       })
       .where(and(eq(invoices.id, row.id), eq(invoices.organizationId, claims.organizationId!)));
+    await recordCollectionEvent(tx, claims, {
+      resourceType: 'invoice',
+      resourceId: row.id,
+      eventType:
+        action === 'postpone'
+          ? 'collection.postpone'
+          : action === 'follow_up'
+            ? 'collection.follow_up'
+            : 'collection.not_received',
+      note,
+      fromStatus: row.status,
+      toStatus: nextStatus,
+      metadata: {
+        dueOn: nextDue,
+        ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+      },
+    });
     return {
       ok: true as const,
       kind: 'invoice' as const,

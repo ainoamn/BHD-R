@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { accountingErrorResponse } from '@/lib/accounting-gl-http';
 import { applyCollectionAction } from '@/lib/accounting-collection-action-neon';
+import { parseNoteAttachments, storeNoteAttachments } from '@/lib/collection-event-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
 
@@ -20,16 +21,19 @@ export async function POST(request: Request) {
       action?: string;
       dueOn?: string;
       note?: string;
+      attachments?: unknown;
     } | null;
     if ((body?.kind !== 'invoice' && body?.kind !== 'cheque') || !body.id || !body.action) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
+    const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
     const result = await applyCollectionAction(claims, {
       kind: body.kind,
       id: body.id,
       action: body.action,
       ...(body.dueOn ? { dueOn: body.dueOn } : {}),
       ...(body.note ? { note: body.note } : {}),
+      ...(attachments.length ? { attachments } : {}),
     });
     return NextResponse.json(result);
   } catch (error) {

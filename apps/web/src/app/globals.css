@@ -20379,6 +20379,12 @@ body:has(.guest-stay-detail) #main-content {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.86rem;
 }
+.stay-timeline__detail a {
+  display: inline-block;
+  margin-inline-end: 0.6rem;
+  color: #0f766e;
+  font-weight: 700;
+}
 .stay-timeline__log-title {
   margin: 0 0 0.45rem;
   font-size: 0.86rem;

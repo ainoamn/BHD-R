@@ -11,6 +11,7 @@ import {
   listAccountingCheques,
   syncAccountingChequesFromContracts,
 } from '@/lib/accounting-ops-neon';
+import { parseNoteAttachments, storeNoteAttachments } from '@/lib/collection-event-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
 
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
       replacementBankName?: string;
       replacementAmountMinor?: string;
       replacementDueOn?: string;
+      attachments?: unknown;
       depositBatch?: {
         chequeIds: string[];
         occurredOn?: string;
@@ -154,8 +156,10 @@ export async function POST(request: Request) {
       );
     }
     if (body?.id && body.operation) {
+      const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
       return NextResponse.json(
         await applyChequeOperation(claims, body.id, body.operation, {
+          ...(attachments.length ? { attachments } : {}),
           ...(body.occurredOn !== undefined ? { occurredOn: body.occurredOn } : {}),
           ...(body.dueOn !== undefined ? { dueOn: body.dueOn } : {}),
           ...(body.bounceReason !== undefined ? { bounceReason: body.bounceReason } : {}),

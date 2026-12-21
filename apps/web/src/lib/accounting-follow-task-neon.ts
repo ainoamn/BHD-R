@@ -295,6 +295,17 @@ export async function createAccountingFollowTask(
       },
     });
     if (relatedId) await ensureAccountingPlace(tx, orgId, claims.sub, row.id, kind, relatedId);
+    if (relatedId && (kind === 'invoice' || kind === 'cheque')) {
+      const { recordCollectionEvent } = await import('@/lib/collection-event-neon');
+      await recordCollectionEvent(tx, claims, {
+        resourceType: kind,
+        resourceId: relatedId,
+        eventType: 'collection.task',
+        note: input.note?.trim() || row.reference,
+        toStatus: row.status,
+        metadata: { taskId: row.id, reference: row.reference },
+      });
+    }
     return { id: row.id, reference: row.reference, existing: false };
   });
 }

@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
 import { cheques, invoices, payments } from '@bhd-r/db';
 import { canReadAccounting, syncOperationalGl } from '@/lib/accounting-gl-neon';
+import {
+  parseNoteAttachments,
+  recordCollectionEvent,
+  storeNoteAttachments,
+} from '@/lib/collection-event-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 
@@ -88,11 +93,13 @@ export async function POST(request: Request) {
       kind?: 'invoice' | 'cheque';
       id?: string;
       note?: string;
+      attachments?: unknown;
     };
 
     const kind = body.kind;
     const id = body.id?.trim();
     const note = body.note?.trim() || null;
+    const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
 
     if (!id || (kind !== 'invoice' && kind !== 'cheque')) {
       return NextResponse.json({ message: 'Invalid approval payload' }, { status: 400 });
@@ -135,6 +142,15 @@ export async function POST(request: Request) {
             updatedAt: now,
           })
           .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)));
+
+        await recordCollectionEvent(tx, claims, {
+          resourceType: 'cheque',
+          resourceId: id,
+          eventType: 'collection.received',
+          note,
+          toStatus: 'in_hand',
+          metadata: attachments.length ? { attachments } : {},
+        });
 
         return {
           status: 200 as const,
@@ -183,6 +199,15 @@ export async function POST(request: Request) {
           })
           .where(and(eq(invoices.id, inv.id), eq(invoices.organizationId, orgId)));
       }
+
+      await recordCollectionEvent(tx, claims, {
+        resourceType: 'invoice',
+        resourceId: inv.id,
+        eventType: 'collection.received',
+        note,
+        toStatus: 'paid',
+        metadata: attachments.length ? { attachments } : {},
+      });
 
       return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };
     });
