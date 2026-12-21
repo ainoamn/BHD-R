@@ -67,14 +67,28 @@ export function ReservationActivityLog({
       .join('');
     const frame = window.open('', '_blank');
     if (!frame) return;
+    const logoSrc = `${window.location.origin}/brand/bhd-official-symbol.svg`;
     frame.document
       .write(`<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${escapeHtml(heading)}</title>
-      <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#0f2433}h1{padding:10px 14px;border:2px solid #0f766e;border-radius:10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #c5d5cb;padding:7px;text-align:start} .print-meta{margin-top:16px;padding:10px;border:1.5px solid #7f97a8;border-radius:10px}</style>
-      </head><body><h1>${escapeHtml(heading)}</h1><table><thead><tr><th>#</th><th>${ar ? 'الحدث' : 'Event'}</th><th>${ar ? 'التاريخ' : 'Date'}</th><th>${ar ? 'الوقت' : 'Time'}</th><th>${ar ? 'المدخل' : 'Entered by'}</th><th>${ar ? 'التفاصيل' : 'Details'}</th><th>${ar ? 'المرفقات' : 'Attachments'}</th></tr></thead><tbody>${body}</tbody></table>
+      <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#0f2433}.letterhead{display:flex;align-items:center;gap:16px;margin:0 0 14px}.letterhead img{width:132px;height:auto;flex:0 0 auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}.letterhead div{flex:1;min-width:0}.letterhead p{margin:0;color:#174b70;font-weight:700}h1{margin:4px 0 0;padding:10px 14px;border:2px solid #0f766e;border-radius:10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #c5d5cb;padding:7px;text-align:start}.print-meta{margin-top:16px;padding:10px;border:1.5px solid #7f97a8;border-radius:10px}</style>
+      </head><body><header class="letterhead"><img src="${escapeHtml(logoSrc)}" alt="BHD" width="132" height="41"><div><p>BHD R · ${ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p><h1>${escapeHtml(heading)}</h1></div></header><table><thead><tr><th>#</th><th>${ar ? 'الحدث' : 'Event'}</th><th>${ar ? 'التاريخ' : 'Date'}</th><th>${ar ? 'الوقت' : 'Time'}</th><th>${ar ? 'المدخل' : 'Entered by'}</th><th>${ar ? 'التفاصيل' : 'Details'}</th><th>${ar ? 'المرفقات' : 'Attachments'}</th></tr></thead><tbody>${body}</tbody></table>
       <p class="print-meta">${ar ? 'طبع بواسطة' : 'Printed by'}: ${escapeHtml(viewerName || '—')} · ${ar ? 'تاريخ ووقت الطباعة' : 'Printed at'}: ${escapeHtml(printedAt)}</p></body></html>`);
     frame.document.close();
-    frame.focus();
-    frame.print();
+    const logo = frame.document.querySelector('img');
+    let printed = false;
+    const launch = () => {
+      if (printed) return;
+      printed = true;
+      frame.focus();
+      frame.print();
+    };
+    if (logo && !(logo.complete && logo.naturalWidth > 0)) {
+      logo.addEventListener('load', launch, { once: true });
+      logo.addEventListener('error', launch, { once: true });
+      window.setTimeout(launch, 1500);
+    } else {
+      launch();
+    }
   };
 
   return (

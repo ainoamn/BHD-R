@@ -218,10 +218,15 @@ function printEventLog(input: {
         `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`,
     )
     .join('');
+  const logoSrc = `${window.location.origin}/brand/bhd-official-symbol.svg`;
   const html = `<!doctype html><html lang="${input.ar ? 'ar' : 'en'}" dir="${input.ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>${escapeHtml(input.title)}</title>
     <style>
       body{font-family:Tahoma,Arial,sans-serif;color:#0f2433;margin:24px}
-      h1{margin:0 0 12px;padding:10px 14px;border:2px solid #0f766e;border-radius:10px;font-size:22px}
+      .letterhead{display:flex;align-items:center;gap:16px;margin:0 0 14px}
+      .letterhead img{width:132px;height:auto;flex:0 0 auto;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      .letterhead div{flex:1;min-width:0}
+      .letterhead p{margin:0;color:#174b70;font-weight:700}
+      h1{margin:4px 0 0;padding:10px 14px;border:2px solid #0f766e;border-radius:10px;font-size:22px}
       .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 16px;padding:12px;border:1.5px solid #7f97a8;border-radius:10px}
       .facts span{display:block;color:#4b635c;font-size:12px}
       table{width:100%;border-collapse:collapse}
@@ -229,7 +234,13 @@ function printEventLog(input: {
       th{background:#f4f8f8}
       .print-meta{margin-top:16px;padding:10px 12px;border:1.5px solid #7f97a8;border-radius:10px}
     </style></head><body>
-    <h1>${escapeHtml(input.title)}</h1>
+    <header class="letterhead">
+      <img src="${escapeHtml(logoSrc)}" alt="BHD" width="132" height="41">
+      <div>
+        <p>BHD R · ${input.ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p>
+        <h1>${escapeHtml(input.title)}</h1>
+      </div>
+    </header>
     <section class="facts">${factsHtml}</section>
     <table><thead><tr>
       <th>#</th><th>${input.ar ? 'الحدث' : 'Event'}</th><th>${input.ar ? 'التاريخ' : 'Date'}</th><th>${input.ar ? 'الوقت' : 'Time'}</th>
@@ -241,8 +252,21 @@ function printEventLog(input: {
   if (!frame) return;
   frame.document.write(html);
   frame.document.close();
-  frame.focus();
-  frame.print();
+  const logo = frame.document.querySelector('img');
+  let printed = false;
+  const launch = () => {
+    if (printed) return;
+    printed = true;
+    frame.focus();
+    frame.print();
+  };
+  if (logo && !(logo.complete && logo.naturalWidth > 0)) {
+    logo.addEventListener('load', launch, { once: true });
+    logo.addEventListener('error', launch, { once: true });
+    window.setTimeout(launch, 1500);
+  } else {
+    launch();
+  }
 }
 
 export function CollectionEventLogButton({
