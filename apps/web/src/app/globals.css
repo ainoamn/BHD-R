@@ -15108,15 +15108,17 @@ button.ops-row-key {
   font-weight: 700;
   color: #07543e;
 }
-.property-report-panel__preview td.tone-rented { color: #0f7a45; font-weight: 700; }
-.property-report-panel__preview td.tone-vacant { color: #0b7a74; font-weight: 700; }
-.property-report-panel__preview td.tone-reserved { color: #9a6b12; font-weight: 700; }
-.property-report-panel__preview td.tone-ended { color: #b45309; font-weight: 700; }
-.property-report-panel__preview td.tone-sold { color: #174b70; font-weight: 700; }
-.property-report-panel__preview td.tone-active { color: #07543e; font-weight: 700; }
-.property-report-panel__preview td.tone-draft { color: #5b6b64; font-weight: 700; }
-.property-report-panel__preview td.tone-inactive { color: #9a3412; font-weight: 700; }
-.property-report-panel__preview td.tone-archived { color: #6a7771; font-weight: 700; }
+.property-report-panel__preview tr td.tone-rented { color: #1d4ed8; font-weight: 700; }
+.property-report-panel__preview tr td.tone-vacant { color: #15803d; font-weight: 700; }
+.property-report-panel__preview tr td.tone-reserved { color: #c2410c; font-weight: 700; }
+.property-report-panel__preview tr td.tone-ended { color: #dc2626; font-weight: 700; }
+.property-report-panel__preview tr td.tone-sold { color: #6d28d9; font-weight: 700; }
+.property-report-panel__preview tr td.tone-active { color: #07543e; font-weight: 700; }
+.property-report-panel__preview tr td.tone-draft { color: #5b6b64; font-weight: 700; }
+.property-report-panel__preview tr td.tone-inactive { color: #9a3412; font-weight: 700; }
+.property-report-panel__preview tr td.tone-archived { color: #6a7771; font-weight: 700; }
+.property-report-kpis strong.kpi-rented { color: #1d4ed8; }
+.property-report-kpis strong.kpi-vacant { color: #15803d; }
 .property-report-panel__preview .muted {
   margin: 0;
   padding: 0.45rem 0.65rem 0.6rem;

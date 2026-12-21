@@ -338,11 +338,11 @@ export type PropertyReportTone =
   | 'archived';
 
 export const PROPERTY_REPORT_TONE_COLORS: Record<PropertyReportTone, string> = {
-  rented: '#0f7a45',
-  vacant: '#0b7a74',
-  reserved: '#9a6b12',
-  ended: '#b45309',
-  sold: '#174b70',
+  rented: '#1d4ed8',
+  vacant: '#15803d',
+  reserved: '#c2410c',
+  ended: '#dc2626',
+  sold: '#6d28d9',
   active: '#07543e',
   draft: '#5b6b64',
   inactive: '#9a3412',
@@ -351,7 +351,7 @@ export const PROPERTY_REPORT_TONE_COLORS: Record<PropertyReportTone, string> = {
 
 export function propertyReportTone(value: string): PropertyReportTone | null {
   const textValue = value.toLowerCase();
-  if (/مؤجر|rented|leased/.test(textValue)) return 'rented';
+  if (/مؤجر|مستأجر|مستاجر|rented|leased|tenant/.test(textValue)) return 'rented';
   if (/شاغر|vacant/.test(textValue)) return 'vacant';
   if (/محجوز|reserved/.test(textValue)) return 'reserved';
   if (/منته|ended|expired/.test(textValue)) return 'ended';
@@ -475,8 +475,8 @@ export function propertyReportPrintHtml(input: {
       ];
       const cls = `${line.level === 'unit' ? 'is-unit' : 'is-building'} is-${propertyReportZebra(index)}`;
       return `<tr class="${cls}">${cells
-        .map((cell) => {
-          const tone = propertyReportTone(cell);
+        .map((cell, column) => {
+          const tone = column === 5 || column === 6 ? propertyReportTone(cell) : null;
           return `<td${tone ? ` class="tone-${tone}"` : ''}>${escapeHtml(cell)}</td>`;
         })
         .join('')}</tr>`;
@@ -486,8 +486,8 @@ export function propertyReportPrintHtml(input: {
     ? `<div class="kpis">
         <div><span>${ar ? 'المباني' : 'Buildings'}</span><strong>${kpis.buildings}</strong></div>
         <div><span>${ar ? 'الوحدات' : 'Units'}</span><strong>${kpis.units}</strong></div>
-        <div><span>${ar ? 'مؤجر' : 'Rented'}</span><strong>${kpis.rented}</strong></div>
-        <div><span>${ar ? 'شاغر' : 'Vacant'}</span><strong>${kpis.vacant}</strong></div>
+        <div><span>${ar ? 'مؤجر' : 'Rented'}</span><strong class="kpi-rented">${kpis.rented}</strong></div>
+        <div><span>${ar ? 'شاغر' : 'Vacant'}</span><strong class="kpi-vacant">${kpis.vacant}</strong></div>
       </div>`
     : '';
   return `<!doctype html>
@@ -517,6 +517,8 @@ export function propertyReportPrintHtml(input: {
     .kpis div { background: #f7fbf9; border: 1px solid #dce8e2; border-radius: 10px; padding: 8px 10px; }
     .kpis span { display: block; color: #5b6b64; font-size: 11px; }
     .kpis strong { font-size: 18px; color: #07543e; }
+    .kpis strong.kpi-rented { color: #1d4ed8; }
+    .kpis strong.kpi-vacant { color: #15803d; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
     th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; }
     td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
@@ -526,15 +528,15 @@ export function propertyReportPrintHtml(input: {
     tr.is-light td { background: #f3faf6; }
     tr.is-dark td { background: #d5eadc; }
     tr.is-unit td:nth-child(3) { padding-inline-start: 18px; }
-    td.tone-rented { color: #0f7a45; font-weight: 700; }
-    td.tone-vacant { color: #0b7a74; font-weight: 700; }
-    td.tone-reserved { color: #9a6b12; font-weight: 700; }
-    td.tone-ended { color: #b45309; font-weight: 700; }
-    td.tone-sold { color: #174b70; font-weight: 700; }
-    td.tone-active { color: #07543e; font-weight: 700; }
-    td.tone-draft { color: #5b6b64; font-weight: 700; }
-    td.tone-inactive { color: #9a3412; font-weight: 700; }
-    td.tone-archived { color: #6a7771; font-weight: 700; }
+    tr td.tone-rented { color: #1d4ed8; font-weight: 700; }
+    tr td.tone-vacant { color: #15803d; font-weight: 700; }
+    tr td.tone-reserved { color: #c2410c; font-weight: 700; }
+    tr td.tone-ended { color: #dc2626; font-weight: 700; }
+    tr td.tone-sold { color: #6d28d9; font-weight: 700; }
+    tr td.tone-active { color: #07543e; font-weight: 700; }
+    tr td.tone-draft { color: #5b6b64; font-weight: 700; }
+    tr td.tone-inactive { color: #9a3412; font-weight: 700; }
+    tr td.tone-archived { color: #6a7771; font-weight: 700; }
     td:first-child { text-align: center; font-weight: 700; color: #07543e; }
     col.c-num { width: 5%; }
     col.c-serial { width: 16%; }

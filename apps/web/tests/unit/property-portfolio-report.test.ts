@@ -5,6 +5,7 @@ import {
   propertyReportKpis,
   propertyReportPrintHtml,
   propertyReportSheet,
+  PROPERTY_REPORT_TONE_COLORS,
   propertyReportTone,
   propertyReportVisualColumns,
   propertyReportVisualRows,
@@ -114,6 +115,11 @@ describe('property-portfolio-report', () => {
     expect(propertyReportVisualRows(lines)[0]?.[2]).toBe('مبنى النور');
     expect(propertyReportTone('نشط - شاغر')).toBe('vacant');
     expect(propertyReportTone('مؤجر 1')).toBe('rented');
+    expect(propertyReportTone('مستأجر')).toBe('rented');
+    expect(propertyReportTone('منتهي العقد')).toBe('ended');
+    expect(PROPERTY_REPORT_TONE_COLORS.vacant).toBe('#15803d');
+    expect(PROPERTY_REPORT_TONE_COLORS.rented).toBe('#1d4ed8');
+    expect(PROPERTY_REPORT_TONE_COLORS.ended).toBe('#dc2626');
     expect(propertyReportKpis(buildings)).toEqual({
       buildings: 2,
       units: 3,
@@ -143,6 +149,10 @@ describe('property-portfolio-report', () => {
     expect(html).toContain('is-dark');
     expect(html).toContain('tone-rented');
     expect(html).toContain('tone-vacant');
+    expect(html).toContain('#15803d');
+    expect(html).toContain('#1d4ed8');
+    expect(html).not.toMatch(/tone-vacant[^>]*>مبنى النور/);
+    expect(html).toContain('#dc2626');
   });
 
   it('colors excel rows with zebra fills and numbered lines', () => {
@@ -158,7 +168,8 @@ describe('property-portfolio-report', () => {
     const xml = new TextDecoder().decode(bytes);
     expect(xml).toContain('FFF3FAF6');
     expect(xml).toContain('FFD5EADC');
-    expect(xml).toContain('FF0F7A45');
+    expect(xml).toContain('FF15803D');
+    expect(xml).toContain('FF1D4ED8');
     expect(sheet.rows[1]?.[0]).toBe('2');
   });
 

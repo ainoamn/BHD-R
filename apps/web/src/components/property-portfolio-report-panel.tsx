@@ -647,11 +647,11 @@ export function PropertyPortfolioReportPanel({
                   </div>
                   <div>
                     <span>{ar ? 'مؤجر' : 'Rented'}</span>
-                    <strong>{kpis.rented}</strong>
+                    <strong className="kpi-rented">{kpis.rented}</strong>
                   </div>
                   <div>
                     <span>{ar ? 'شاغر' : 'Vacant'}</span>
-                    <strong>{kpis.vacant}</strong>
+                    <strong className="kpi-vacant">{kpis.vacant}</strong>
                   </div>
                 </div>
               </article>

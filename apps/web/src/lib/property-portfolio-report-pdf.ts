@@ -372,7 +372,10 @@ function buildPageSvg(input: {
             const x = ar ? colX[i]! + colW[i]! - pad : colX[i]! + pad;
             const blockH = row.cells[i]!.length * lineH;
             const startY = y + (row.height - blockH) / 2 + fontSize * 0.82;
-            const tone = propertyReportDataColor(row.values[i] ?? '');
+            const statusCol = doc.columns.length === 8 ? 5 : 4;
+            const activityCol = doc.columns.length === 8 ? 6 : 5;
+            const tone =
+              i === statusCol || i === activityCol ? propertyReportDataColor(row.values[i] ?? '') : null;
             const cellFill = i === 0 && doc.columns.length === 8 ? '#07543e' : tone ?? fill;
             const cellWeight = tone || i === 0 ? 700 : weight;
             return row.cells[i]!
@@ -457,8 +460,9 @@ function kpiText(
   return items
     .map((item, index) => {
       const cx = margin + slot * index + slot / 2;
+      const fill = index === 2 ? '#1d4ed8' : index === 3 ? '#15803d' : '#07543e';
       return `<text x="${cx}" y="${top + 16}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="10" fill="#5b6b64">${escapeXml(item[0]!)}</text>
-      <text x="${cx}" y="${top + 33}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="14" font-weight="700" fill="#07543e">${escapeXml(item[1]!)}</text>`;
+      <text x="${cx}" y="${top + 33}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="14" font-weight="700" fill="${fill}">${escapeXml(item[1]!)}</text>`;
     })
     .join('');
 }
