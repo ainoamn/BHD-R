@@ -29,9 +29,9 @@
     "postgres": "^3.4.7"
   },
   "devDependencies": {
-    "@types/node": "^26.4.1",
+    "@types/node": "^26.6.12",
     "drizzle-kit": "^0.31.11",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "vitest": "^4.0.15"
   }
 }
