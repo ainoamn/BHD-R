@@ -328,6 +328,7 @@ export async function loadCollectionHistory(
           note: workflowEvents.note,
           metadata: workflowEvents.metadata,
           actorName: users.displayName,
+          resourceId: workflowEvents.resourceId,
         })
         .from(workflowEvents)
         .leftJoin(users, eq(users.id, workflowEvents.actorUserId))
@@ -358,6 +359,7 @@ export async function loadCollectionHistory(
           createdAt: chequeOperations.createdAt,
           actorName: users.displayName,
           chequeNumber: cheques.chequeNumber,
+          chequeId: chequeOperations.chequeId,
         })
         .from(chequeOperations)
         .innerJoin(cheques, eq(cheques.id, chequeOperations.chequeId))
@@ -370,6 +372,22 @@ export async function loadCollectionHistory(
         )
         .orderBy(asc(chequeOperations.createdAt))
         .limit(300)
+    : [];
+
+  const chequeTrailRows = chequeIds.length
+    ? await tx
+        .select({
+          id: cheques.id,
+          chequeNumber: cheques.chequeNumber,
+          reviewStatus: cheques.reviewStatus,
+          reviewNotes: cheques.reviewNotes,
+          receivedOn: cheques.receivedOn,
+          reviewedAt: cheques.reviewedAt,
+          actorName: users.displayName,
+        })
+        .from(cheques)
+        .leftJoin(users, eq(users.id, cheques.reviewedByUserId))
+        .where(and(eq(cheques.organizationId, orgId), inArray(cheques.id, chequeIds)))
     : [];
 
   const paymentRows = invoiceIds.length
@@ -509,6 +527,46 @@ export async function loadCollectionHistory(
         actorName: row.actorName,
         metadata: { subject: `شيك ${row.chequeNumber}`, operationId: row.id },
       })),
+    ...chequeTrailRows.flatMap((row) => {
+      const received =
+        eventRows.some(
+          (event) =>
+            event.resourceId === row.id &&
+            (event.eventType === 'cheque.receive' || event.eventType === 'collection.received'),
+        ) || opRows.some((op) => op.chequeId === row.id && op.operation === 'receive');
+      const approved = eventRows.some(
+        (event) => event.resourceId === row.id && event.eventType === 'collection.received',
+      );
+      const receivedAt = row.receivedOn
+        ? new Date(`${String(row.receivedOn).slice(0, 10)}T12:00:00+04:00`).toISOString()
+        : (row.reviewedAt?.toISOString() ?? null);
+      const trail: ReservationActivityRow[] = [];
+      if (!received && receivedAt && row.reviewStatus !== 'pending') {
+        trail.push({
+          id: `cheque-received-${row.id}`,
+          at: receivedAt,
+          eventType: 'cheque.receive',
+          fromStatus: 'pending',
+          toStatus: 'in_hand',
+          note: row.reviewNotes,
+          actorName: row.actorName,
+          metadata: { subject: `شيك ${row.chequeNumber}` },
+        });
+      }
+      if (!approved && row.reviewedAt) {
+        trail.push({
+          id: `cheque-approved-${row.id}`,
+          at: row.reviewedAt.toISOString(),
+          eventType: 'collection.received',
+          fromStatus: null,
+          toStatus: row.reviewStatus,
+          note: row.reviewNotes,
+          actorName: row.actorName,
+          metadata: { subject: `شيك ${row.chequeNumber}` },
+        });
+      }
+      return trail;
+    }),
     ...paymentRows
       .filter((row) => !coveredPayments.has(row.id))
       .map((row) => ({

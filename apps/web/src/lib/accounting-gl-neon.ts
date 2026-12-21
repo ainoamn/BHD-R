@@ -2271,7 +2271,7 @@ export async function accountingDashboard(claims: SessionClaims) {
               and(
                 eq(invoices.organizationId, orgId),
                 inArray(invoices.leaseId, pendingLeaseIds),
-                inArray(invoices.status, ['issued', 'partially_paid', 'overdue']),
+                inArray(invoices.status, ['issued', 'partially_paid', 'overdue', 'paid']),
               ),
             )
             .orderBy(asc(invoices.dueOn))
@@ -2353,7 +2353,19 @@ export async function accountingDashboard(claims: SessionClaims) {
         unitCode: row.unitCode ?? null,
         waiveRequestRef: waiveReqByLease.get(row.leaseId) ?? null,
         openInvoices: renewalOpenInvoices
-          .filter((inv) => inv.leaseId === row.leaseId)
+          .filter((inv) => inv.leaseId === row.leaseId && inv.status !== 'paid')
+          .map((inv) => ({
+            id: inv.id,
+            invoiceNumber: inv.invoiceNumber,
+            status: inv.status,
+            dueOn: String(inv.dueOn),
+            totalMinor: inv.totalMinor.toString(),
+            paidMinor: inv.paidMinor.toString(),
+            currency: inv.currency,
+            notes: inv.notes ?? null,
+          })),
+        settledInvoices: renewalOpenInvoices
+          .filter((inv) => inv.leaseId === row.leaseId && inv.status === 'paid')
           .map((inv) => ({
             id: inv.id,
             invoiceNumber: inv.invoiceNumber,

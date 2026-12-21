@@ -147,6 +147,16 @@ type HubDash = {
       currency: string;
       notes?: string | null;
     }>;
+    settledInvoices?: Array<{
+      id: string;
+      invoiceNumber: string;
+      status: string;
+      dueOn: string;
+      totalMinor: string;
+      paidMinor: string;
+      currency: string;
+      notes?: string | null;
+    }>;
     cheques?: Array<{
       id: string;
       chequeNumber: string;
@@ -1298,6 +1308,51 @@ export function AccountingHub({
                               {ar ? 'لا توجد فواتير مفتوحة — جاهز لاعتماد المحاسب.' : 'No open invoices — ready for accountant clearance.'}
                             </p>
                           )}
+                          {renewalReview.settledInvoices?.length ? (
+                            <div className="accounting-hub__table-wrap">
+                              <table className="accounting-hub__table">
+                                <thead>
+                                  <tr>
+                                    <th>{ar ? 'فاتورة مسددة' : 'Settled invoice'}</th>
+                                    <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
+                                    <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                                    <th>{ar ? 'الحالة' : 'Status'}</th>
+                                    <th>{ar ? 'السجل' : 'Log'}</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {renewalReview.settledInvoices.map((inv) => (
+                                    <tr key={inv.id}>
+                                      <td style={{ whiteSpace: 'nowrap' }}>
+                                        <strong>{inv.invoiceNumber}</strong>
+                                      </td>
+                                      <td style={{ whiteSpace: 'nowrap' }}>{inv.dueOn}</td>
+                                      <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                        {money(inv.totalMinor, inv.currency, ar)}
+                                      </td>
+                                      <td>{invStatusAr(inv.status)}</td>
+                                      <td>
+                                        <AccountingRowMenu
+                                          locale={locale}
+                                          portal
+                                          glyph="lines"
+                                          zIndex={1100}
+                                          label={ar ? 'سجل الفاتورة' : 'Invoice log'}
+                                        >
+                                          <CollectionEventLogButton
+                                            locale={locale}
+                                            kind="invoice"
+                                            id={inv.id}
+                                            title={inv.invoiceNumber}
+                                          />
+                                        </AccountingRowMenu>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
                         </div>
 
                         <div className="accounting-form-section">
@@ -1480,8 +1535,30 @@ export function AccountingHub({
                                               />
                                             </AccountingRowMenu>
                                           ) : (
-                                            <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
-                                              {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
+                                            <span
+                                              style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '0.45rem',
+                                              }}
+                                            >
+                                              <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
+                                                {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
+                                              </span>
+                                              <AccountingRowMenu
+                                                locale={locale}
+                                                portal
+                                                glyph="lines"
+                                                zIndex={1100}
+                                                label={ar ? 'سجل الشيك' : 'Cheque log'}
+                                              >
+                                                <CollectionEventLogButton
+                                                  locale={locale}
+                                                  kind="cheque"
+                                                  id={chq.id}
+                                                  title={chq.chequeNumber}
+                                                />
+                                              </AccountingRowMenu>
                                             </span>
                                           )}
                                         </td>
@@ -1710,6 +1787,12 @@ export function AccountingHub({
                                     openInvoices: (prev.openInvoices ?? []).filter(
                                       (x) => x.id !== target.id,
                                     ),
+                                    settledInvoices: [
+                                      ...(prev.settledInvoices ?? []),
+                                      ...((prev.openInvoices ?? [])
+                                        .filter((x) => x.id === target.id)
+                                        .map((x) => ({ ...x, status: 'paid', paidMinor: x.totalMinor }))),
+                                    ],
                                   }
                                 : prev,
                             );
