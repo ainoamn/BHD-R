@@ -19,6 +19,7 @@ import {
 import { accountingChequeStatusLabel } from '@/lib/accounting-i18n';
 import { browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { ListReportButton } from '@/components/list-report-panel';
 
 type ChequeOp = {
   id: string;
@@ -803,15 +804,35 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
         hint={copy.chequesHint}
         stats={workspaceStats}
         actions={
-          canManage ? (
-            <button
-              type="button"
-              className="button button--primary button--sm"
-              onClick={() => setManualAddOpen(true)}
-            >
-              {ar ? '＋ إضافة شيك' : '+ Add cheque'}
-            </button>
-          ) : null
+          <>
+            <ListReportButton
+              locale={locale}
+              title={ar ? 'تقرير الشيكات' : 'Cheques report'}
+              subtitle={ar ? 'الشيكات الظاهرة في التصفية الحالية' : 'Cheques in the current filter'}
+              columns={
+                ar
+                  ? ['رقم الشيك', 'المستأجر', 'العقار', 'الاستحقاق', 'المبلغ', 'الحالة']
+                  : ['Cheque', 'Tenant', 'Property', 'Due', 'Amount', 'Status']
+              }
+              rows={visible.map((row) => [
+                row.chequeNumber,
+                row.tenantName || '—',
+                [row.propertyName, row.unitCode].filter(Boolean).join(' · ') || '—',
+                row.dueOn,
+                formatMoney(row.amountMinor, row.currency, locale),
+                accountingChequeStatusLabel(row.reviewStatus, locale),
+              ])}
+            />
+            {canManage ? (
+              <button
+                type="button"
+                className="button button--primary button--sm"
+                onClick={() => setManualAddOpen(true)}
+              >
+                {ar ? '＋ إضافة شيك' : '+ Add cheque'}
+              </button>
+            ) : null}
+          </>
         }
         beforeSection={
           <>

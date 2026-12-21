@@ -15119,6 +15119,11 @@ button.ops-row-key {
 .property-report-panel__preview tr td.tone-archived { color: #6a7771; font-weight: 700; }
 .property-report-kpis strong.kpi-rented { color: #1d4ed8; }
 .property-report-kpis strong.kpi-vacant { color: #15803d; }
+.stays-portal__report {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.75rem;
+}
 .property-report-panel__preview .muted {
   margin: 0;
   padding: 0.45rem 0.65rem 0.6rem;

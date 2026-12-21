@@ -32,6 +32,7 @@ import {
   type TenantMember,
 } from '@/lib/team-shared';
 import { renderWhatsAppMessage } from '@/lib/whatsapp-message';
+import { ListReportButton } from '@/components/list-report-panel';
 
 const ERRORS: Record<string, [string, string]> = {
   team_seat_limit: [
@@ -1658,7 +1659,21 @@ export function TeamManager({ locale, active }: { locale: 'ar' | 'en'; active: b
             <h2>
               {ar ? 'أعضاء الفريق' : 'Team members'} <small>({view.members.length})</small>
             </h2>
-            {canAdd && !adding ? addButton(ar ? 'إضافة عضو' : 'Add member') : null}
+            <span className="ops-inline-actions">
+              <ListReportButton
+                locale={locale}
+                title={ar ? 'تقرير الفريق' : 'Team report'}
+                subtitle={ar ? 'أعضاء الفريق وأدوارهم' : 'Team members and roles'}
+                columns={ar ? ['الاسم', 'البريد', 'الدور', 'الحالة'] : ['Name', 'Email', 'Role', 'Status']}
+                rows={view.members.map((member) => [
+                  member.displayName,
+                  member.email,
+                  member.roles.map((role) => roleLabel(role, ar)).join(' · ') || roleLabel(member.role, ar),
+                  member.status === 'active' ? (ar ? 'نشط' : 'Active') : ar ? 'موقوف' : 'Inactive',
+                ])}
+              />
+              {canAdd && !adding ? addButton(ar ? 'إضافة عضو' : 'Add member') : null}
+            </span>
           </div>
           <ul className="team-list">
             {view.members.map((member) => (

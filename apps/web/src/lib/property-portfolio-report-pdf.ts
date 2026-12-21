@@ -9,6 +9,7 @@ import {
   propertyReportZebra,
   type PropertyReportKpis,
 } from '@/lib/property-portfolio-report';
+import { listReportDataColor } from '@/lib/list-report';
 
 export type PropertyPdfOrientation = 'portrait' | 'landscape';
 
@@ -21,6 +22,9 @@ export type PropertyPdfDocument = {
   issuedAt: string;
   printedBy: string;
   kpis: PropertyReportKpis;
+  toneColumns?: number[];
+  kpiItems?: Array<[string, string, string?]>;
+  filenamePrefix?: string;
 };
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -374,9 +378,14 @@ function buildPageSvg(input: {
             const startY = y + (row.height - blockH) / 2 + fontSize * 0.82;
             const statusCol = doc.columns.length === 8 ? 5 : 4;
             const activityCol = doc.columns.length === 8 ? 6 : 5;
-            const tone =
-              i === statusCol || i === activityCol ? propertyReportDataColor(row.values[i] ?? '') : null;
-            const cellFill = i === 0 && doc.columns.length === 8 ? '#07543e' : tone ?? fill;
+            const toneCol = doc.toneColumns
+              ? doc.toneColumns.includes(i)
+              : i === statusCol || i === activityCol;
+            const tone = toneCol
+              ? (doc.toneColumns ? listReportDataColor : propertyReportDataColor)(row.values[i] ?? '')
+              : null;
+            const cellFill =
+              i === 0 && (doc.columns.length === 8 || Boolean(doc.toneColumns)) ? '#07543e' : tone ?? fill;
             const cellWeight = tone || i === 0 ? 700 : weight;
             return row.cells[i]!
               .map((line, lineIndex) => {
@@ -415,7 +424,7 @@ function buildPageSvg(input: {
   <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 44}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'طُبع بواسطة' : 'Printed by'}: ${escapeXml(truncate(printedBy, 28))}</text>
   <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 64}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${doc.rows.length} ${ar ? 'سجل' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</text>
   <rect x="${margin}" y="${margin + 86}" width="${contentW}" height="40" rx="8" fill="#f7fbf9" stroke="#dce8e2"/>
-  ${kpiText(doc.kpis, ar, margin, contentW, margin + 86, dir)}`
+  ${kpiText(doc.kpis, ar, margin, contentW, margin + 86, dir, doc.kpiItems)}`
     : `${logo}
   <text x="${titleX}" y="${margin + 26}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="16" font-weight="700" fill="#12201a">${escapeXml(truncate(doc.title, 42))}</text>
   <text x="${metaX}" y="${margin + 26}" text-anchor="${metaAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#4b5d55">${escapeXml(stamp(doc.issuedAt, ar))} · ${escapeXml(truncate(printedBy, 22))}</text>`;
@@ -449,18 +458,21 @@ function kpiText(
   contentW: number,
   top: number,
   dir: string,
+  kpiItems?: Array<[string, string, string?]>,
 ): string {
-  const items = [
-    [ar ? 'المباني' : 'Buildings', String(kpis.buildings)],
-    [ar ? 'الوحدات' : 'Units', String(kpis.units)],
-    [ar ? 'مؤجر' : 'Rented', String(kpis.rented)],
-    [ar ? 'شاغر' : 'Vacant', String(kpis.vacant)],
-  ];
+  const items = kpiItems?.length
+    ? kpiItems
+    : [
+        [ar ? 'المباني' : 'Buildings', String(kpis.buildings)],
+        [ar ? 'الوحدات' : 'Units', String(kpis.units)],
+        [ar ? 'مؤجر' : 'Rented', String(kpis.rented), '#1d4ed8'],
+        [ar ? 'شاغر' : 'Vacant', String(kpis.vacant), '#15803d'],
+      ];
   const slot = contentW / items.length;
   return items
     .map((item, index) => {
       const cx = margin + slot * index + slot / 2;
-      const fill = index === 2 ? '#1d4ed8' : index === 3 ? '#15803d' : '#07543e';
+      const fill = item[2] || (index === 2 ? '#1d4ed8' : index === 3 ? '#15803d' : '#07543e');
       return `<text x="${cx}" y="${top + 16}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="10" fill="#5b6b64">${escapeXml(item[0]!)}</text>
       <text x="${cx}" y="${top + 33}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="14" font-weight="700" fill="${fill}">${escapeXml(item[1]!)}</text>`;
     })
@@ -559,7 +571,7 @@ export async function renderPropertyPortfolioPdf(
   const stampDay = doc.issuedAt.slice(0, 10);
   return {
     bytes,
-    filename: `bhd-r-properties-${stampDay}-${orientation}.pdf`,
+    filename: `${doc.filenamePrefix || 'bhd-r-properties'}-${stampDay}-${orientation}.pdf`,
     mime: 'application/pdf',
   };
 }

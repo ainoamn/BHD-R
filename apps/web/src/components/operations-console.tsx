@@ -72,6 +72,8 @@ import { LeasingConvertPanel } from './leasing-convert-panel';
 import { OwnerBookingInvitePanel } from './owner-booking-invite-panel';
 import { ModalPortal } from './modal-portal';
 import { PropertyPortfolioReportPanel } from './property-portfolio-report-panel';
+import { ListReportPanel } from './list-report-panel';
+import { opsListReportColumns, opsListReportRows } from '@/lib/ops-list-report';
 import { NestReconnectButton } from './nest-reconnect-button';
 import { PropertyOpsRowKey } from './property-ops-row-key';
 import {
@@ -3111,6 +3113,7 @@ export function OperationsConsole({
   const [leasingIntroCollapsed, setLeasingIntroCollapsed] = useState(false);
   const [leasingReportOpen, setLeasingReportOpen] = useState(false);
   const [propertyReportOpen, setPropertyReportOpen] = useState(false);
+  const [listReportOpen, setListReportOpen] = useState(false);
   const [leasingReportBusy, setLeasingReportBusy] = useState(false);
   useEffect(() => {
     if (section === 'leasing') setLeasingIntroCollapsed(readLeasingIntroCollapsed());
@@ -5061,6 +5064,18 @@ export function OperationsConsole({
                   </button>
                 </span>
               ) : null}
+              {section !== 'properties' ? (
+                <span className="ops-inline-actions">
+                  <button
+                    type="button"
+                    className="button button--quiet button--sm"
+                    disabled={!tableRows.length}
+                    onClick={() => setListReportOpen(true)}
+                  >
+                    {ar ? 'تقرير / طباعة' : 'Report / print'}
+                  </button>
+                </span>
+              ) : null}
               {section === 'leasing' ? (
                 <span className="ops-inline-actions">
                   <button
@@ -5069,7 +5084,7 @@ export function OperationsConsole({
                     disabled={!tableRows.length || leasingReportBusy}
                     onClick={() => setLeasingReportOpen(true)}
                   >
-                    {ar ? 'تقرير / تنزيل' : 'Report / download'}
+                    {ar ? 'تقرير التأجير' : 'Leasing report'}
                   </button>
                 </span>
               ) : null}
@@ -6429,6 +6444,21 @@ export function OperationsConsole({
           offering={propertyOfferingFilter}
           records={propertyReportRecords}
           onClose={() => setPropertyReportOpen(false)}
+        />
+      ) : null}
+
+      {listReportOpen ? (
+        <ListReportPanel
+          locale={locale}
+          title={ar ? `تقرير ${definition.titleAr}` : `${definition.titleEn} report`}
+          subtitle={
+            ar
+              ? `القائمة الحالية بعد التصفية · ${tableRows.length} سجل`
+              : `Current filtered list · ${tableRows.length} rows`
+          }
+          columns={opsListReportColumns(definition.columns, locale)}
+          rows={opsListReportRows(tableRows, definition.columns, locale, context, definition.flow)}
+          onClose={() => setListReportOpen(false)}
         />
       ) : null}
 

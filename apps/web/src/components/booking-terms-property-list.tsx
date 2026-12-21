@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { ListReportButton } from '@/components/list-report-panel';
 import {
   BOOKING_TERMS_MODES,
   bookingTermsModeLabel,
@@ -131,6 +132,22 @@ export function BookingTermsPropertyList({
 
   return (
     <div className="booking-terms-list">
+      <ListReportButton
+        locale={locale}
+        title={ar ? 'تقرير الشروط والأحكام' : 'Terms report'}
+        subtitle={ar ? 'عقارات الشروط حسب التصفية الحالية' : 'Property terms in the current filter'}
+        columns={ar ? ['العقار', 'الرقم', 'المالك', 'الموقع', 'الحالة'] : ['Property', 'No.', 'Owner', 'Location', 'Status']}
+        rows={filtered.map((row) => {
+          const custom = BOOKING_TERMS_MODES.some((key) => row.versions[key]);
+          return [
+            (ar ? row.nameAr : row.nameEn) || row.nameAr,
+            row.serialNumber || '—',
+            row.ownerName || '—',
+            row.location || '—',
+            custom ? (ar ? 'مخصّصة' : 'Custom') : ar ? 'الصيغة الموحدة' : 'Standard',
+          ];
+        })}
+      />
       <div className="booking-terms-list__filters" role="search">
         <div className="field booking-terms-list__search">
           <label htmlFor="terms-list-query">{ar ? 'بحث' : 'Search'}</label>

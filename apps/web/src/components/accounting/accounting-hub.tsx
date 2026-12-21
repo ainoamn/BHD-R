@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { BankReconPanel } from '@/components/accounting/accounting-bank-recon-panel';
 import { AccountingChequesPanel } from '@/components/accounting/accounting-cheques-panel';
+import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
   AccountingCollectionBoard,
@@ -2585,6 +2586,26 @@ export function AccountingHub({
                 value: documents === null ? '—' : String(documents.length),
               },
             ]}
+            actions={
+              <ListReportButton
+                locale={locale}
+                title={ar ? 'تقرير المستندات المحاسبية' : 'Accounting documents report'}
+                subtitle={ar ? 'الفواتير والإيصالات والقيود' : 'Invoices, receipts, and journals'}
+                columns={
+                  ar
+                    ? ['النوع', 'الحالة', 'المرجع', 'العنوان', 'الطرف / العقار', 'المبلغ']
+                    : ['Kind', 'Status', 'Ref', 'Title', 'Party / property', 'Amount']
+                }
+                rows={(documents ?? []).map((row) => [
+                  row.kind === 'receipt' ? (ar ? 'إيصال' : 'Receipt') : row.kind === 'invoice' ? (ar ? 'فاتورة' : 'Invoice') : ar ? 'قيد' : 'Journal',
+                  accountingStatusChipLabel({ status: row.status }, locale),
+                  row.reference,
+                  row.title,
+                  [row.partyName, row.propertyLabel].filter(Boolean).join(' · ') || '—',
+                  money(row.amountMinor, row.currency, ar),
+                ])}
+              />
+            }
           >
             <div className="accounting-hub__table-wrap">
               <table className="accounting-hub__table accounting-hub__table--interactive">
@@ -2807,15 +2828,35 @@ export function AccountingHub({
               },
             ]}
             actions={
-              caps.manage ? (
-                <button
-                  type="button"
-                  className="button button--primary"
-                  onClick={() => setComposeOpen(true)}
-                >
-                  {t.newJournal}
-                </button>
-              ) : null
+              <>
+                <ListReportButton
+                  locale={locale}
+                  title={ar ? 'تقرير القيود المحاسبية' : 'Journal report'}
+                  subtitle={ar ? 'قيود اليومية الحالية' : 'Current journal entries'}
+                  columns={
+                    ar
+                      ? ['المرجع', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الحالة']
+                      : ['Reference', 'Date', 'Description', 'Debit', 'Credit', 'Status']
+                  }
+                  rows={(journals ?? []).map((row) => [
+                    row.reference,
+                    row.occurredOn,
+                    row.description,
+                    money(row.debitMinor, row.currency ?? 'OMR', ar),
+                    money(row.creditMinor, row.currency ?? 'OMR', ar),
+                    accountingJournalStatusLabel(row.status, locale),
+                  ])}
+                />
+                {caps.manage ? (
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    onClick={() => setComposeOpen(true)}
+                  >
+                    {t.newJournal}
+                  </button>
+                ) : null}
+              </>
             }
           >
             <AccountingJournalComposerModal

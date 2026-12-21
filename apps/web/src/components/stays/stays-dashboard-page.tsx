@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@/i18n/navigation';
 import { Icon, type IconName } from '@/components/pmh-icon';
 import { StaysPortalPage } from '@/components/stays/stays-portal-page';
+import { StaysDashboardReport } from '@/components/stays/stays-dashboard-report';
 import { staysSectionHref } from '@/components/stays/stays-portal-nav';
 import type { OpsStayBooking } from '@/components/stays/stay-ops-bookings-table';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
@@ -169,6 +170,7 @@ export async function StaysDashboardPage({
 
   return (
     <StaysPortalPage locale={locale} portal={portal} section="dashboard">
+      <StaysDashboardReport locale={locale} units={units} upcoming={upcoming} />
       <section className="pmh-stats" aria-label={ar ? 'حركة اليوم' : "Today's movements"}>
         {stats.map((stat) => (
           <article key={stat.label}>

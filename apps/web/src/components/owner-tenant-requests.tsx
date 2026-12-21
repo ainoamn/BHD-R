@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import type { CurrencyCode } from '@bhd-r/contracts';
+import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
 import { RequestInboxRow, RequestSummary } from '@/components/tenant-requests-list';
@@ -17,6 +18,7 @@ import {
   isTenantReport,
   requestNeedsCheque,
   tenantRequestErrorText,
+  tenantRequestStatusLabel,
   tenantRequestTypeLabel,
   type OwnerTenantRequest,
 } from '@/lib/tenant-requests-shared';
@@ -485,6 +487,24 @@ export function OwnerTenantRequests({
   return (
     <>
       <div className="tenant-requests__filter" role="tablist">
+        <ListReportButton
+          locale={locale}
+          title={ar ? 'تقرير طلبات المستأجرين' : 'Tenant requests report'}
+          subtitle={ar ? 'الطلبات الظاهرة في التصفية الحالية' : 'Requests in the current filter'}
+          columns={
+            ar
+              ? ['المرجع', 'الموضوع', 'النوع', 'المستأجر', 'العقار', 'الحالة']
+              : ['Reference', 'Subject', 'Type', 'Tenant', 'Property', 'Status']
+          }
+          rows={shown.map((request) => [
+            request.reference,
+            request.subject,
+            tenantRequestTypeLabel(request.type, ar),
+            request.tenantName || '—',
+            (ar ? request.propertyNameAr : request.propertyNameEn) || request.propertyNameAr || '—',
+            tenantRequestStatusLabel(request.status, ar),
+          ])}
+        />
         <button
           type="button"
           role="tab"

@@ -1,6 +1,7 @@
 /** Excel workbook for the owner property portfolio report, with letterhead rows. */
 
-import { propertyReportTone, propertyReportZebra } from '@/lib/property-portfolio-report';
+import { propertyReportZebra } from '@/lib/property-portfolio-report';
+import { isListReportStatusHeader, listReportTone } from '@/lib/list-report';
 import type { LeasingReportCell, LeasingReportSheet } from '@/lib/leasing-report-files';
 
 function xml(value: LeasingReportCell): string {
@@ -84,9 +85,9 @@ function colLetter(index: number): string {
 function excelBodyStyle(input: {
   stripe: 'light' | 'dark';
   building: boolean;
-  tone: ReturnType<typeof propertyReportTone>;
+  tone: ReturnType<typeof listReportTone>;
 }): number {
-  const toneOffset: Record<NonNullable<ReturnType<typeof propertyReportTone>>, number> = {
+  const toneOffset: Record<NonNullable<ReturnType<typeof listReportTone>>, number> = {
     rented: 0,
     vacant: 1,
     reserved: 2,
@@ -116,6 +117,7 @@ export function renderPropertyPortfolioXlsx(input: {
   issuedAt: string;
   printedBy: string;
   subtitle?: string;
+  plainRows?: boolean;
 }): Uint8Array {
   const ar = input.locale === 'ar';
   const issued = new Date(input.issuedAt).toLocaleString(ar ? 'ar-OM' : 'en-GB', {
@@ -152,16 +154,15 @@ export function renderPropertyPortfolioXlsx(input: {
   );
   input.sheet.rows.forEach((row, index) => {
     const r = headerRow + 1 + index;
-    const isBuilding = String(row[1] ?? row[0] ?? '') === 'مبنى' || String(row[1] ?? row[0] ?? '') === 'Building';
+    const isBuilding =
+      !input.plainRows &&
+      (String(row[1] ?? row[0] ?? '') === 'مبنى' || String(row[1] ?? row[0] ?? '') === 'Building');
     const stripe = propertyReportZebra(index);
     rowsXml.push(
       `<row r="${r}">${row
         .map((value, column) => {
           const header = String(input.sheet.columns[column] ?? '');
-          const tone =
-            header === 'الحالة' || header === 'النشاط' || header === 'Status' || header === 'Activity'
-              ? propertyReportTone(String(value ?? ''))
-              : null;
+          const tone = isListReportStatusHeader(header) ? listReportTone(String(value ?? '')) : null;
           const style = excelBodyStyle({ stripe, building: isBuilding, tone });
           return cell(r, column, value, style);
         })

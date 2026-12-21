@@ -6,6 +6,7 @@ import {
   type ApprovalPolicyKindState,
 } from '@/components/approval-policy-card';
 import { Link } from '@/i18n/navigation';
+import { ListReportButton } from '@/components/list-report-panel';
 import {
   CONTRACT_APPROVAL_KINDS,
   DEFAULT_APPROVAL_POLICY_BY_KIND,
@@ -160,6 +161,20 @@ export function ApprovalPolicyBuildingsPanel({
       ) : (
         <>
           <div className="approval-buildings__toolbar">
+            <ListReportButton
+              locale={locale}
+              title={t('تقرير ضبط المباني', 'Building settings report')}
+              subtitle={t('المباني الظاهرة في التصفية الحالية', 'Buildings in the current filter')}
+              columns={
+                locale === 'ar' ? ['المبنى', 'الحالة'] : ['Building', 'Status']
+              }
+              rows={filtered.map((row) => [
+                  (locale === 'ar' ? row.nameAr || row.nameEn : row.nameEn || row.nameAr) || row.id,
+                  row.overrideKinds.length
+                    ? t('مخصّص', 'Custom')
+                    : t('افتراضي', 'Inherited'),
+                ])}
+            />
             <input
               className="input"
               type="search"

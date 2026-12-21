@@ -11,6 +11,7 @@ import {
 import { ApiError, browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { currencyMinorUnits, type CurrencyCode } from '@bhd-r/contracts';
 import { formatMoney } from '@/lib/format';
+import { ListReportButton } from '@/components/list-report-panel';
 
 export type StayCalendarUnit = {
   unitId: string;
@@ -157,6 +158,17 @@ export function StayOpsCalendarPanel({
     <div className="stays-ops-calendar">
       <section className="pmh-card stays-ops-calendar__board">
         <div className="stays-ops-calendar__toolbar">
+          <ListReportButton
+            locale={ar ? 'ar' : 'en'}
+            title={ar ? 'تقرير تقويم الإقامات' : 'Stays calendar report'}
+            subtitle={ar ? 'وحدات الإيجار اليومي' : 'Daily-rental units'}
+            columns={ar ? ['الوحدة', 'العقار', 'الرمز'] : ['Unit', 'Property', 'Code']}
+            rows={items.map((unit) => [
+              unitLabel(unit, ar),
+              (ar ? unit.propertyNameAr || unit.propertyNameEn : unit.propertyNameEn || unit.propertyNameAr) || '—',
+              unit.unitCode,
+            ])}
+          />
           <StayUnitPicker
             locale={locale}
             units={items}

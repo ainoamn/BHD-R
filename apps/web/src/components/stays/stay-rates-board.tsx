@@ -5,6 +5,7 @@ import { Link } from '@/i18n/navigation';
 import { Icon } from '@/components/pmh-icon';
 import { UnitStaySettings } from '@/components/property-stay-settings-panel';
 import { formatMoney } from '@/lib/format';
+import { ListReportButton } from '@/components/list-report-panel';
 import type { PropertyStaySettingsUnit } from '@/lib/property-stay-settings';
 
 function publishBadge(status: string, ar: boolean): { text: string; tone: string } {
@@ -92,6 +93,25 @@ export function StayRatesBoard({
   return (
     <div className="stays-rates">
       <div className="stays-rates__toolbar">
+        <ListReportButton
+          locale={ar ? 'ar' : 'en'}
+          title={ar ? 'تقرير الأسعار والعروض' : 'Rates and offers report'}
+          subtitle={ar ? 'أسعار وحدات الإيجار اليومي' : 'Daily-rental unit rates'}
+          columns={
+            ar
+              ? ['الوحدة', 'العقار', 'سعر الليلة', 'سعر نهاية الأسبوع', 'الحالة']
+              : ['Unit', 'Property', 'Nightly', 'Weekend', 'Status']
+          }
+          rows={groups.flatMap((group) =>
+            group.units.map((unit) => [
+              (ar ? unit.unitNameAr || unit.unitNameEn : unit.unitNameEn || unit.unitNameAr) || unit.unitCode,
+              group.name,
+              money(unit, unit.baseNightlyMinor),
+              money(unit, unit.weekendNightlyMinor),
+              publishBadge(unit.publishStatus, ar).text,
+            ]),
+          )}
+        />
         <p className="stays-rates__tip">
           <Icon name="tag" />
           {ar
