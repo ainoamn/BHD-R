@@ -4072,6 +4072,13 @@
   padding: 0.3rem 0.75rem !important;
   font-size: 0.8rem !important;
 }
+.portal-layout[data-portal='owner'] .ops-notice-bell,
+.portal-layout[data-portal='tenant'] .ops-notice-bell {
+  min-height: 2.15rem !important;
+  padding: 0.28rem 0.7rem 0.28rem 0.55rem !important;
+  border-radius: 0.4rem !important;
+  font-size: 0.82rem !important;
+}
 .portal-layout[data-portal='owner'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar,
 .portal-layout[data-portal='tenant'] :is(.ops-workspace--leasing, .ops-workspace--sales, .ops-workspace--contracts) .ops-toolbar {
   padding: 0.55rem 0.75rem !important;

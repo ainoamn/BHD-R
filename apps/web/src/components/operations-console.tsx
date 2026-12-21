@@ -3139,12 +3139,14 @@ export function OperationsConsole({
   const [columnOpenFilter, setColumnOpenFilter] = useState<string | null>(null);
   const columnsFilterActive = opsColumnFilterActive(columnFilter);
   const [leasingIntroCollapsed, setLeasingIntroCollapsed] = useState(false);
+  const [opsNoticesOpen, setOpsNoticesOpen] = useState(false);
   const [leasingReportOpen, setLeasingReportOpen] = useState(false);
   const [propertyReportOpen, setPropertyReportOpen] = useState(false);
   const [listReportOpen, setListReportOpen] = useState(false);
   const [leasingReportBusy, setLeasingReportBusy] = useState(false);
   useEffect(() => {
     if (section === 'leasing') setLeasingIntroCollapsed(readLeasingIntroCollapsed());
+    setOpsNoticesOpen(false);
   }, [section]);
   useEffect(() => {
     const defaultSort =
@@ -3401,6 +3403,15 @@ export function OperationsConsole({
   }, [section, bookingPurposeTab, filtered]);
 
   const isDailyBookings = section === 'bookings' && bookingPurposeTab === 'daily';
+  const leasingNoticeCount =
+    cancelRequestedLeases.length +
+    clearancePendingLeases.length +
+    renewalPendingLeases.length +
+    leasingDrafts.length;
+  const bookingNoticeCount =
+    (!isDailyBookings ? pendingDeposits.length : 0) + bookingDrafts.length;
+  const opsNoticeCount =
+    section === 'leasing' ? leasingNoticeCount : section === 'bookings' ? bookingNoticeCount : 0;
   const bookingApprovalCount =
     section === 'bookings'
       ? records.filter((row) => {
@@ -3416,6 +3427,10 @@ export function OperationsConsole({
           );
         }).length
       : 0;
+
+  useEffect(() => {
+    if (!opsNoticeCount) setOpsNoticesOpen(false);
+  }, [opsNoticeCount]);
 
   function setBookingTab(tab: BookingPurposeTab) {
     setBookingPurposeTab(tab);
@@ -4214,6 +4229,29 @@ export function OperationsConsole({
           ) : null}
         </div>
         <div className="ops-header__actions">
+          {opsNoticeCount ? (
+            <button
+              type="button"
+              className="ops-notice-bell"
+              aria-haspopup="dialog"
+              aria-expanded={opsNoticesOpen}
+              aria-label={
+                ar
+                  ? `ملاحظات تحتاج إجراء (${opsNoticeCount})`
+                  : `Notes that need action (${opsNoticeCount})`
+              }
+              onClick={() => setOpsNoticesOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M12 3a6 6 0 0 0-6 6v2.3L4.4 14.1A1 1 0 0 0 5.2 16h13.6a1 1 0 0 0 .8-1.9L18 11.3V9a6 6 0 0 0-6-6Zm0 18a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 21Z"
+                />
+              </svg>
+              <span>{ar ? 'ملاحظات' : 'Notes'}</span>
+              <strong>{opsNoticeCount}</strong>
+            </button>
+          ) : null}
           {section === 'leasing' ? (
             <button
               type="button"
@@ -4481,6 +4519,59 @@ export function OperationsConsole({
         </div>
       ) : null}
 
+      {opsNoticesOpen && opsNoticeCount ? (
+        <ModalPortal onClose={() => setOpsNoticesOpen(false)}>
+          <div
+            className="ops-modal ops-modal--notices"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setOpsNoticesOpen(false);
+            }}
+          >
+            <section
+              className="ops-modal__card ops-modal__card--wide ops-notices-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ops-notices-title"
+            >
+              <header className="ops-notices-modal__head">
+                <div>
+                  <span className="ops-kicker">{ar ? 'ملاحظات تحتاج إجراء' : 'Notes that need action'}</span>
+                  <h2 id="ops-notices-title">
+                    {section === 'bookings'
+                      ? ar
+                        ? 'ملاحظات الحجوزات'
+                        : 'Booking notes'
+                      : ar
+                        ? 'ملاحظات التأجير'
+                        : 'Leasing notes'}
+                  </h2>
+                  <p>
+                    {ar
+                      ? `${opsNoticeCount} ملاحظة. راجعها واتخذ الإجراء من هنا.`
+                      : `${opsNoticeCount} notes. Review and act from here.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setOpsNoticesOpen(false)}
+                >
+                  {ar ? 'إغلاق' : 'Close'}
+                </button>
+              </header>
+              <div
+                className="ops-alerts"
+                aria-label={
+                  section === 'bookings'
+                    ? ar
+                      ? 'ملاحظات الحجوزات'
+                      : 'Booking notes'
+                    : ar
+                      ? 'ملاحظات التأجير'
+                      : 'Leasing notes'
+                }
+              >
       {section === 'bookings' && !isDailyBookings && pendingDeposits.length ? (
         <OpsNoticeList
           ar={ar}
@@ -4535,12 +4626,8 @@ export function OperationsConsole({
         />
       ) : null}
 
-      {section === 'leasing' &&
-      (cancelRequestedLeases.length ||
-        clearancePendingLeases.length ||
-        renewalPendingLeases.length ||
-        leasingDrafts.length) ? (
-        <div className="ops-alerts" aria-label={ar ? 'تنبيهات التأجير' : 'Leasing alerts'}>
+      {section === 'leasing' ? (
+        <>
           {cancelRequestedLeases.length ? (
             <OpsNoticeList
               ar={ar}
@@ -4716,7 +4803,7 @@ export function OperationsConsole({
               }))}
             />
           ) : null}
-        </div>
+        </>
       ) : null}
 
       {section === 'bookings' && bookingDrafts.length ? (
@@ -4754,6 +4841,11 @@ export function OperationsConsole({
               ) : null,
           }))}
         />
+      ) : null}
+              </div>
+            </section>
+          </div>
+        </ModalPortal>
       ) : null}
 
       {beforeList}
