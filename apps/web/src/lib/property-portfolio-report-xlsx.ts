@@ -1,7 +1,7 @@
 /** Excel workbook for the owner property portfolio report, with letterhead rows. */
 
 import { propertyReportZebra } from '@/lib/property-portfolio-report';
-import { isListReportStatusHeader, listReportTone } from '@/lib/list-report';
+import { isListReportStatusHeader, listReportColumnWeights, listReportTone } from '@/lib/list-report';
 import type { LeasingReportCell, LeasingReportSheet } from '@/lib/leasing-report-files';
 
 function xml(value: LeasingReportCell): string {
@@ -171,13 +171,20 @@ export function renderPropertyPortfolioXlsx(input: {
   });
 
   const rtl = ar ? ' rightToLeft="1"' : '';
+  const colWeights = listReportColumnWeights(input.sheet.columns);
+  const colsXml = `<cols>${colWeights
+    .map((weight, index) => {
+      const width = Math.max(10, Math.min(42, Math.round(weight * 140)));
+      return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`;
+    })
+    .join('')}</cols>`;
   const files: Record<string, string> = {
     '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="BHD R" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="13"><font/><font><b/><color rgb="FFFFFFFF"/></font><font><b/><sz val="14"/><color rgb="FF07543E"/></font><font><b/></font><font><b/><color rgb="FF1D4ED8"/></font><font><b/><color rgb="FF15803D"/></font><font><b/><color rgb="FFC2410C"/></font><font><b/><color rgb="FFDC2626"/></font><font><b/><color rgb="FF6D28D9"/></font><font><b/><color rgb="FF07543E"/></font><font><b/><color rgb="FF5B6B64"/></font><font><b/><color rgb="FF9A3412"/></font><font><b/><color rgb="FF6A7771"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF07543E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3FAF6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD5EADC"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="27"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="2" applyFont="1"/><xf fontId="0" applyFont="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="4" fillId="4" applyFont="1" applyFill="1"/><xf fontId="5" fillId="4" applyFont="1" applyFill="1"/><xf fontId="6" fillId="4" applyFont="1" applyFill="1"/><xf fontId="7" fillId="4" applyFont="1" applyFill="1"/><xf fontId="8" fillId="4" applyFont="1" applyFill="1"/><xf fontId="9" fillId="4" applyFont="1" applyFill="1"/><xf fontId="10" fillId="4" applyFont="1" applyFill="1"/><xf fontId="11" fillId="4" applyFont="1" applyFill="1"/><xf fontId="12" fillId="4" applyFont="1" applyFill="1"/><xf fontId="4" fillId="5" applyFont="1" applyFill="1"/><xf fontId="5" fillId="5" applyFont="1" applyFill="1"/><xf fontId="6" fillId="5" applyFont="1" applyFill="1"/><xf fontId="7" fillId="5" applyFont="1" applyFill="1"/><xf fontId="8" fillId="5" applyFont="1" applyFill="1"/><xf fontId="9" fillId="5" applyFont="1" applyFill="1"/><xf fontId="10" fillId="5" applyFont="1" applyFill="1"/><xf fontId="11" fillId="5" applyFont="1" applyFill="1"/><xf fontId="12" fillId="5" applyFont="1" applyFill="1"/><xf fontId="3" fillId="4" applyFont="1" applyFill="1"/><xf fontId="3" fillId="5" applyFont="1" applyFill="1"/><xf fontId="0" fillId="4" applyFill="1"/><xf fontId="0" fillId="5" applyFill="1"/></cellXfs></styleSheet>`,
-    'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${rtl}/></sheetViews><sheetData>${rowsXml.join('')}</sheetData></worksheet>`,
+    'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${rtl}/></sheetViews>${colsXml}<sheetData>${rowsXml.join('')}</sheetData></worksheet>`,
   };
   const enc = new TextEncoder();
   return zip(Object.entries(files).map(([name, body]) => ({ name, body: enc.encode(body) })));

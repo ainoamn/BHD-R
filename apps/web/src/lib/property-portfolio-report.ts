@@ -521,8 +521,9 @@ export function propertyReportPrintHtml(input: {
     .kpis strong.kpi-vacant { color: #15803d; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
     th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; }
-    td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
-    td:nth-child(2) { font-variant-numeric: tabular-nums; font-size: 13px; word-break: break-all; }
+    td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: top; line-height: 1.45; overflow-wrap: break-word; word-break: normal; }
+    td:nth-child(1), td:nth-child(2) { font-variant-numeric: tabular-nums; white-space: nowrap; word-break: keep-all; }
+    td:nth-child(2) { font-size: 13px; }
     tr.is-building td { font-weight: 700; }
     tr.is-unit td { color: #33443c; font-weight: 400; }
     tr.is-light td { background: #f3faf6; }

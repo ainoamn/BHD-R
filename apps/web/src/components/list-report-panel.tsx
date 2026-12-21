@@ -5,6 +5,9 @@ import { ModalPortal } from '@/components/modal-portal';
 import { browserNextDownload } from '@/lib/api';
 import {
   isListReportStatusHeader,
+  listReportCleanCell,
+  listReportKeepHeader,
+  listReportKeepTogether,
   listReportKpis,
   listReportPrintHtml,
   listReportSheet,
@@ -242,7 +245,7 @@ export function ListReportPanel({
                 </div>
               </article>
               <div className="property-report-panel__preview">
-                <table>
+                <table style={{ minWidth: `${Math.max(42, (columns.length + 1) * 7.2)}rem` }}>
                   <thead>
                     <tr>
                       <th>{ar ? 'م' : '#'}</th>
@@ -257,10 +260,13 @@ export function ListReportPanel({
                         <tr key={`${index}-${row[0] ?? ''}`} className={`${index % 2 === 0 ? 'is-light' : 'is-dark'}`}>
                           <td className="is-num">{index + 1}</td>
                           {row.map((cell, column) => {
-                            const tone = isListReportStatusHeader(columns[column] ?? '') ? listReportTone(cell) : null;
+                            const value = listReportCleanCell(cell) || cell;
+                            const tone = isListReportStatusHeader(columns[column] ?? '') ? listReportTone(value) : null;
+                            const keep = listReportKeepHeader(columns[column] ?? '') || listReportKeepTogether(value);
+                            const cls = [tone ? `tone-${tone}` : '', keep ? 'is-keep' : ''].filter(Boolean).join(' ');
                             return (
-                              <td key={`${index}-${column}`} className={tone ? `tone-${tone}` : undefined}>
-                                {cell}
+                              <td key={`${index}-${column}`} className={cls || undefined}>
+                                {value}
                               </td>
                             );
                           })}

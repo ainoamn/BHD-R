@@ -61,6 +61,47 @@ export function isListReportStatusHeader(header: string): boolean {
   return STATUS_HEADERS.has(header.trim());
 }
 
+const DIGIT = /[\d\u0660-\u0669\u06F0-\u06F9]/;
+
+export function listReportLooksLikeMoney(value: string): boolean {
+  const text = value.replace(/[\u200e\u200f]/g, '').trim();
+  return DIGIT.test(text) && /(ر\.ع|OMR|USD|EUR|٫|\.\d)/.test(text);
+}
+
+export function listReportLooksLikeSerial(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9._\-\/]{3,}$/.test(value.trim());
+}
+
+export function listReportLooksLikeDate(value: string): boolean {
+  return /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(value.trim());
+}
+
+export function listReportKeepTogether(value: string): boolean {
+  const text = value.trim();
+  return listReportLooksLikeMoney(text) || listReportLooksLikeSerial(text) || listReportLooksLikeDate(text);
+}
+
+/** Strip bidi marks and keep currency amounts as one readable token. */
+export function listReportCleanCell(value: string): string {
+  const stripped = String(value ?? '')
+    .replace(/[\u200e\u200f\u202a-\u202e]/g, '')
+    .trim();
+  if (!stripped) return '';
+  if (listReportLooksLikeMoney(stripped)) return stripped.replace(/[\u00a0\u202f\s]+/g, '\u00a0');
+  return stripped;
+}
+
+export function listReportKeepHeader(header: string): boolean {
+  const text = header.trim();
+  return (
+    text === 'م' ||
+    text === '#' ||
+    /عقد|مرجع|رقم|فاتورة|شيك|صفقة|بداية|نهاية|تاريخ|استحقاق|إيجار|مبلغ|سعر|إجمالي|مدفوع|مدين|دائن|تقدير|فعلي|مطالبة|Reference|Date|Amount|Rent|Price|Total|Paid|Debit|Credit|Cheque|Invoice|Deal/i.test(
+      text,
+    )
+  );
+}
+
 export function listReportToneColumns(columns: string[]): number[] {
   return columns.flatMap((header, index) => (isListReportStatusHeader(header) ? [index] : []));
 }
@@ -121,15 +162,37 @@ export function listReportKpis(locale: string, columns: string[], rows: string[]
   }
   return [
     { label: ar ? 'السجلات' : 'Rows', value: String(rows.length) },
-    { label: ar ? 'إيجابي / متاح' : 'Ready / available', value: String(counts.vacant), tone: 'vacant' },
-    { label: ar ? 'جارٍ / ساري' : 'Active / in force', value: String(counts.rented), tone: 'rented' },
-    { label: ar ? 'منتهٍ / متعثر' : 'Ended / blocked', value: String(counts.ended), tone: 'ended' },
+    { label: ar ? 'متاح' : 'Ready', value: String(counts.vacant), tone: 'vacant' },
+    { label: ar ? 'ساري' : 'Active', value: String(counts.rented), tone: 'rented' },
+    { label: ar ? 'منتهٍ' : 'Ended', value: String(counts.ended), tone: 'ended' },
   ];
+}
+
+/** Wider columns for serials, dates, and money so values stay on one readable line. */
+export function listReportColumnWeights(columns: string[]): number[] {
+  const raw = columns.map((header) => {
+    const text = header.trim();
+    if (text === 'م' || text === '#') return 0.42;
+    if (/عقد|مرجع|رقم|فاتورة|شيك|صفقة|Cheque|Reference|Invoice|^No\.$|Contract|Deal/i.test(text)) return 1.55;
+    if (/بداية|نهاية|تاريخ|استحقاق|Date|Starts|Ends|Due|Received|Signed/i.test(text)) return 1.08;
+    if (/إيجار|مبلغ|سعر|إجمالي|مدفوع|مدين|دائن|تقدير|فعلي|مطالبة|Rent|Amount|Price|Total|Paid|Debit|Credit|Estimate|Claim/i.test(text))
+      return 1.5;
+    if (/حالة|Status|Stage|Decision|Priority|النشاط|Activity/i.test(text)) return 0.82;
+    if (/وحدة|Unit/i.test(text)) return 0.72;
+    return 1.32;
+  });
+  const sum = raw.reduce((total, value) => total + value, 0) || 1;
+  return raw.map((value) => value / sum);
+}
+
+export function listReportPrintColumns(locale: string, columns: string[]): string[] {
+  return [localeOf(locale) === 'ar' ? 'م' : '#', ...columns];
 }
 
 export function listReportPrintHtml(input: ListReportInput): string {
   const ar = localeOf(input.locale) === 'ar';
-  const columns = [ar ? 'م' : '#', ...input.columns];
+  const columns = listReportPrintColumns(input.locale, input.columns);
+  const weights = listReportColumnWeights(columns);
   const toneCols = new Set(listReportToneColumns(columns));
   const issued = propertyReportStamp(input.issuedAt || new Date().toISOString(), input.locale);
   const printedBy = (input.printedBy || '').trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
@@ -137,12 +200,14 @@ export function listReportPrintHtml(input: ListReportInput): string {
   const kpis = input.kpis ?? listReportKpis(input.locale, input.columns, input.rows);
   const body = input.rows
     .map((row, index) => {
-      const cells = [String(index + 1), ...row];
+      const cells = [String(index + 1), ...row.map((cell) => listReportCleanCell(cell))];
       const cls = `is-building is-${propertyReportZebra(index)}`;
       return `<tr class="${cls}">${cells
         .map((cell, column) => {
           const tone = toneCols.has(column) ? listReportTone(cell) : null;
-          return `<td${tone ? ` class="tone-${tone}"` : ''}>${escapeHtml(cell)}</td>`;
+          const keep = listReportKeepHeader(columns[column] ?? '') || listReportKeepTogether(cell);
+          const clsName = [tone ? `tone-${tone}` : '', keep ? 'keep' : ''].filter(Boolean).join(' ');
+          return `<td${clsName ? ` class="${clsName}"` : ''}>${escapeHtml(cell)}</td>`;
         })
         .join('')}</tr>`;
     })
@@ -182,9 +247,10 @@ export function listReportPrintHtml(input: ListReportInput): string {
     .kpis strong.kpi-vacant { color: #15803d; }
     .kpis strong.kpi-ended { color: #dc2626; }
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: auto; }
-    th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; }
-    td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
+    table { width: 100%; border-collapse: collapse; font-size: ${columns.length > 8 ? 12 : 13}px; table-layout: fixed; }
+    th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+    td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: top; line-height: 1.45; overflow-wrap: break-word; word-break: normal; white-space: normal; }
+    td.keep { overflow-wrap: normal; word-break: keep-all; white-space: normal; }
     tr.is-building td { font-weight: 700; }
     tr.is-light td { background: #f3faf6; }
     tr.is-dark td { background: #d5eadc; }
@@ -226,6 +292,7 @@ export function listReportPrintHtml(input: ListReportInput): string {
     ${kpiHtml}
     <div class="table-wrap">
       <table>
+        <colgroup>${weights.map((weight) => `<col style="width:${(weight * 100).toFixed(2)}%"/>`).join('')}</colgroup>
         <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
         <tbody>${body || `<tr><td colspan="${columns.length}">${ar ? 'لا توجد نتائج.' : 'No rows.'}</td></tr>`}</tbody>
       </table>

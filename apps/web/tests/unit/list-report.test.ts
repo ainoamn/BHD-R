@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { listReportPrintHtml, listReportSheet, listReportTone } from '@/lib/list-report';
+import {
+  listReportCleanCell,
+  listReportColumnWeights,
+  listReportPrintHtml,
+  listReportSheet,
+  listReportTone,
+} from '@/lib/list-report';
 import { renderPropertyPortfolioXlsx } from '@/lib/property-portfolio-report-xlsx';
 
 describe('list-report', () => {
@@ -33,7 +39,15 @@ describe('list-report', () => {
     expect(html).toContain('tone-ended');
     expect(html).toContain('#15803d');
     expect(html).toContain('#dc2626');
+    expect(html).toContain('td.keep');
+    expect(html).not.toContain('overflow-wrap: anywhere');
     expect(html).not.toMatch(/tone-ended[^>]*>شقة منتهية/);
+  });
+
+  it('keeps Arabic money intact for reports', () => {
+    const cleaned = listReportCleanCell('\u200f١٠٠٫٠٠٠ ر.ع.\u200f');
+    expect(cleaned).toBe('١٠٠٫٠٠٠\u00a0ر.ع.');
+    expect(cleaned.includes('\u200f')).toBe(false);
   });
 
   it('writes excel with letterhead and status colors', () => {
@@ -52,5 +66,13 @@ describe('list-report', () => {
     );
     expect(xml).toContain('FF15803D');
     expect(xml).toContain('FF1D4ED8');
+    expect(xml).toContain('<cols>');
+  });
+
+  it('gives serial and date columns more width than the row number', () => {
+    const weights = listReportColumnWeights(['م', 'العقد', 'المبنى', 'الوحدة', 'الحالة', 'البداية', 'الإيجار']);
+    expect(weights[0]!).toBeLessThan(weights[1]!);
+    expect(weights[1]!).toBeGreaterThan(weights[3]!);
+    expect(weights.reduce((sum, value) => sum + value, 0)).toBeCloseTo(1, 5);
   });
 });

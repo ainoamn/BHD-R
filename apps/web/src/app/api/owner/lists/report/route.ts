@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { users } from '@bhd-r/db';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { elevatedTx } from '@/lib/elevated-db';
-import { listReportKpis, listReportToneColumns } from '@/lib/list-report';
+import { listReportCleanCell, listReportKpis, listReportToneColumns } from '@/lib/list-report';
 import { renderPropertyPortfolioPdf } from '@/lib/property-portfolio-report-pdf';
 import { renderPropertyPortfolioXlsx } from '@/lib/property-portfolio-report-xlsx';
 import type { LeasingReportSheet } from '@/lib/leasing-report-files';
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
   const sheet: LeasingReportSheet = {
     title: parsed.data.title,
     columns: parsed.data.columns,
-    rows: parsed.data.rows,
+    rows: parsed.data.rows.map((row) => row.map((cell) => (cell == null ? '' : listReportCleanCell(String(cell)) || String(cell)))),
   };
   const stamp = issuedAt.slice(0, 10);
   try {

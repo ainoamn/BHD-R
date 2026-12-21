@@ -9,7 +9,14 @@ import {
   propertyReportZebra,
   type PropertyReportKpis,
 } from '@/lib/property-portfolio-report';
-import { listReportDataColor } from '@/lib/list-report';
+import {
+  listReportCleanCell,
+  listReportColumnWeights,
+  listReportDataColor,
+  listReportKeepHeader,
+  listReportKeepTogether,
+  listReportLooksLikeMoney,
+} from '@/lib/list-report';
 
 export type PropertyPdfOrientation = 'portrait' | 'landscape';
 
@@ -126,43 +133,103 @@ function truncate(value: string, max: number): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
-function charsThatFit(sample: string, colW: number, fontSize: number): number {
+function charFactor(sample: string): number {
   const arabic = /[\u0600-\u06FF]/.test(sample);
-  const factor = arabic ? 0.92 : 0.56;
-  return Math.max(6, Math.floor((colW - 18) / (fontSize * factor)));
+  const digits = (sample.match(/[\d\u0660-\u0669\u06F0-\u06F9]/g) ?? []).length;
+  if (arabic && digits < sample.length / 2) return 1.02;
+  if (arabic) return 0.78;
+  return 0.58;
+}
+
+function charsThatFit(sample: string, colW: number, fontSize: number): number {
+  return Math.max(3, Math.floor((colW - 22) / (fontSize * charFactor(sample))));
+}
+
+function estimateWidth(sample: string, fontSize: number, pad = 20): number {
+  const text = sample.trim() || '—';
+  return Math.ceil(text.length * fontSize * charFactor(text) + pad);
+}
+
+function moneyParts(value: string): string[] | null {
+  if (!listReportLooksLikeMoney(value)) return null;
+  const parts = value.split(/[\s\u00a0]+/).filter(Boolean);
+  return parts.length >= 2 ? parts : null;
 }
 
 function wrapBreak(rest: string, max: number): number {
-  const window = rest.slice(0, max + 1);
-  const marks = [' ', '·', '-', '/', '—'];
+  const window = rest.slice(0, Math.max(1, max + 1));
+  const marks = [' ', '\u00a0', '·', '—'];
   let cut = -1;
   for (const mark of marks) {
     cut = Math.max(cut, window.lastIndexOf(mark));
   }
-  if (cut < Math.floor(max * 0.35)) return max;
-  return cut + (rest[cut] === '-' ? 1 : 0);
+  if (cut > 0) return cut;
+  const next = rest.search(/[ \u00a0·—]/);
+  if (next > 0) return next;
+  return rest.length;
 }
 
-function wrapLines(value: string, max: number, maxLines: number): string[] {
-  const text = value.trim() || '—';
+function wrapLines(value: string, max: number): string[] {
+  const text = listReportCleanCell(value) || value.trim() || '—';
+  if (listReportKeepTogether(text)) {
+    if (text.length <= max) return [text];
+    const parts = moneyParts(text);
+    if (parts?.every((part) => part.length <= Math.max(max, 4))) return parts;
+    return [text];
+  }
   if (text.length <= max) return [text];
   const lines: string[] = [];
   let rest = text;
-  while (rest && lines.length < maxLines) {
+  while (rest) {
     if (rest.length <= max) {
       lines.push(rest);
       break;
     }
-    if (lines.length === maxLines - 1) {
-      lines.push(rest.length <= max + 2 ? rest : truncate(rest, max));
-      break;
-    }
     const cut = wrapBreak(rest, max);
-    const piece = rest.slice(0, cut).replace(/[·\s]+$/g, '').trim();
+    const piece = rest.slice(0, cut).replace(/[\s\u00a0]+$/g, '').trim();
     lines.push(piece || rest.slice(0, max));
-    rest = rest.slice(cut).replace(/^[·\s\-]+/g, '').trim();
+    rest = rest.slice(Math.max(cut, 1)).replace(/^[\s\u00a0]+/g, '').trim();
   }
   return lines.length ? lines : ['—'];
+}
+
+function longestWord(value: string): string {
+  return value.split(/[\s\u00a0·]+/).filter(Boolean).sort((a, b) => b.length - a.length)[0] ?? value;
+}
+
+function fitColumnWidths(
+  columns: string[],
+  rows: string[][],
+  contentW: number,
+  fontSize: number,
+  headerFont: number,
+  orientation: PropertyPdfOrientation,
+  listLayout: boolean,
+): number[] {
+  const weights = columnWeights(columns, orientation, listLayout);
+  const mins = columns.map((header, index) => {
+    const headerMin = estimateWidth(longestWord(header), headerFont, 18);
+    let min = Math.max(header.trim() === 'م' || header.trim() === '#' ? 34 : 48, headerMin);
+    for (const row of rows) {
+      const value = listReportCleanCell(String(row[index] ?? '')) || '—';
+      if (listReportKeepTogether(value) || listReportKeepHeader(header)) {
+        const parts = moneyParts(value);
+        const token = parts?.[0] && estimateWidth(value, fontSize) > contentW * 0.28 ? parts[0] : value;
+        min = Math.max(min, estimateWidth(token, fontSize, 22));
+      } else {
+        min = Math.max(min, Math.min(estimateWidth(longestWord(value), fontSize, 20), contentW * 0.24));
+      }
+    }
+    return min;
+  });
+  const minSum = mins.reduce((sum, value) => sum + value, 0);
+  if (minSum <= contentW) {
+    const extra = contentW - minSum;
+    const weightSum = weights.reduce((sum, value) => sum + value, 0) || 1;
+    return mins.map((min, index) => min + extra * ((weights[index] ?? 0) / weightSum));
+  }
+  const scale = contentW / minSum;
+  return mins.map((min) => min * scale);
 }
 
 function buildPdfFromJpegs(
@@ -230,7 +297,13 @@ function buildPdfFromJpegs(
   return Buffer.concat(parts);
 }
 
-function columnWeights(count: number, orientation: PropertyPdfOrientation): number[] {
+function columnWeights(
+  columns: string[],
+  orientation: PropertyPdfOrientation,
+  listLayout = false,
+): number[] {
+  const count = columns.length;
+  if (listLayout) return listReportColumnWeights(columns);
   if (count === 8) {
     return orientation === 'landscape'
       ? [0.05, 0.16, 0.15, 0.14, 0.12, 0.12, 0.1, 0.16]
@@ -242,8 +315,7 @@ function columnWeights(count: number, orientation: PropertyPdfOrientation): numb
       : [0.2, 0.18, 0.15, 0.14, 0.12, 0.09, 0.12];
   }
   if (count <= 0) return [];
-  const even = 1 / count;
-  return Array.from({ length: count }, () => even);
+  return listReportColumnWeights(columns);
 }
 
 type LaidRow = {
@@ -264,9 +336,9 @@ function layoutRows(
 ): LaidRow[] {
   return rows.map((row, index) => {
     const cells = row.map((value, col) => {
-      const text = String(value ?? '');
+      const text = listReportCleanCell(String(value ?? '')) || String(value ?? '');
       const max = charsThatFit(text, colW[col] ?? 80, fontSize);
-      return wrapLines(text, max, 3);
+      return wrapLines(text, max);
     });
     const lines = Math.max(1, ...cells.map((item) => item.length));
     return {
@@ -320,6 +392,10 @@ function buildPageSvg(input: {
   colW: number[];
   tableTop: number;
   margin: number;
+  fontSize: number;
+  headerFont: number;
+  headerH: number;
+  lineH: number;
 }): string {
   const {
     ar,
@@ -336,13 +412,14 @@ function buildPageSvg(input: {
     colW,
     tableTop,
     margin,
+    fontSize,
+    headerFont,
+    headerH,
+    lineH,
   } = input;
   const contentW = widthPx - margin * 2;
   const dir = ar ? 'rtl' : 'ltr';
-  const fontSize = orientation === 'landscape' ? 18 : 16;
-  const headerFont = orientation === 'landscape' ? 16 : 15;
-  const rowH = orientation === 'landscape' ? 40 : 38;
-  const lineH = orientation === 'landscape' ? 22 : 20;
+  const rowH = headerH;
   const firstPage = pageIndex === 0;
   const printedBy = doc.printedBy.trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
 
@@ -353,7 +430,15 @@ function buildPageSvg(input: {
     .map((label, i) => {
       const pad = 8;
       const x = ar ? colX[i]! + colW[i]! - pad : colX[i]! + pad;
-      return `<rect x="${colX[i]}" y="${tableTop}" width="${colW[i]}" height="${rowH}" fill="#07543E"/><text clip-path="url(#h${pageIndex}-${i})" x="${x}" y="${tableTop + rowH * 0.68}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${headerFont}" font-weight="700" fill="#ffffff">${escapeXml(label)}</text>`;
+      const headerLines = wrapLines(label, charsThatFit(label, colW[i] ?? 80, headerFont));
+      const startY = tableTop + (headerLines.length > 1 ? rowH * 0.42 : rowH * 0.68);
+      const texts = headerLines
+        .map(
+          (line, lineIndex) =>
+            `<text clip-path="url(#h${pageIndex}-${i})" x="${x}" y="${startY + lineIndex * (headerFont + 2)}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${headerFont}" font-weight="700" fill="#ffffff">${escapeXml(line)}</text>`,
+        )
+        .join('');
+      return `<rect x="${colX[i]}" y="${tableTop}" width="${colW[i]}" height="${rowH}" fill="#07543E"/>${texts}`;
     })
     .join('');
 
@@ -473,8 +558,8 @@ function kpiText(
     .map((item, index) => {
       const cx = margin + slot * index + slot / 2;
       const fill = item[2] || (index === 2 ? '#1d4ed8' : index === 3 ? '#15803d' : '#07543e');
-      return `<text x="${cx}" y="${top + 16}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="10" fill="#5b6b64">${escapeXml(item[0]!)}</text>
-      <text x="${cx}" y="${top + 33}" text-anchor="middle" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="14" font-weight="700" fill="${fill}">${escapeXml(item[1]!)}</text>`;
+      return `<text x="${cx}" y="${top + 16}" text-anchor="middle" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#5b6b64">${escapeXml(item[0]!)}</text>
+      <text x="${cx}" y="${top + 33}" text-anchor="middle" font-family="${REPORT_FONT_STACK}" font-size="14" font-weight="700" fill="${fill}">${escapeXml(item[1]!)}</text>`;
     })
     .join('');
 }
@@ -497,42 +582,61 @@ export async function renderPropertyPortfolioPdf(
   const firstHeaderH = orientation === 'landscape' ? 150 : 162;
   const nextHeaderH = 56;
   const footerH = 44;
-  const rowH = orientation === 'landscape' ? 40 : 38;
   const lineH = orientation === 'landscape' ? 22 : 20;
   const padY = 10;
   const contentW = widthPx - margin * 2;
-  const weights = columnWeights(doc.columns.length, orientation);
+  const cleanedRows = doc.rows.map((row) => row.map((cell) => listReportCleanCell(cell == null ? '' : String(cell))));
+  const listLayout = Boolean(doc.toneColumns) || (doc.columns.length !== 7 && doc.columns.length !== 8);
+  let fontSize = orientation === 'landscape' ? 18 : 16;
+  let headerFont = orientation === 'landscape' ? 16 : 15;
+  let colW = fitColumnWidths(doc.columns, cleanedRows, contentW, fontSize, headerFont, orientation, listLayout);
+  const keepFits = (value: string, width: number, size: number) => {
+    if (estimateWidth(value, size) <= width - 8) return true;
+    const parts = moneyParts(value);
+    return Boolean(parts?.every((part) => estimateWidth(part, size) <= width - 8));
+  };
+  for (let step = 0; step < 5; step += 1) {
+    const overflow = doc.columns.some((header, index) => {
+      const width = colW[index] ?? 0;
+      if (estimateWidth(longestWord(header), headerFont, 18) > width - 6) return true;
+      return cleanedRows.some((row) => {
+        const value = row[index] ?? '';
+        if (listReportKeepTogether(value)) return !keepFits(value, width, fontSize);
+        return estimateWidth(longestWord(value), fontSize, 20) > width - 6;
+      });
+    });
+    if (!overflow || fontSize <= 13) break;
+    fontSize -= 1;
+    headerFont = Math.max(13, headerFont - 1);
+    colW = fitColumnWidths(doc.columns, cleanedRows, contentW, fontSize, headerFont, orientation, listLayout);
+  }
   const colX: number[] = [];
-  const colW: number[] = [];
   if (ar) {
     let cursor = widthPx - margin;
-    for (let i = 0; i < weights.length; i += 1) {
-      const w = contentW * weights[i]!;
-      cursor -= w;
+    for (let i = 0; i < colW.length; i += 1) {
+      cursor -= colW[i]!;
       colX.push(cursor);
-      colW.push(w);
     }
   } else {
     let x = margin;
-    for (let i = 0; i < weights.length; i += 1) {
-      const w = contentW * weights[i]!;
+    for (let i = 0; i < colW.length; i += 1) {
       colX.push(x);
-      colW.push(w);
-      x += w;
+      x += colW[i]!;
     }
   }
-  const fontSize = orientation === 'landscape' ? 18 : 16;
-  const laid = layoutRows(
-    doc.rows.map((row) => row.map((cell) => (cell == null ? '' : String(cell)))),
-    doc.rowKinds,
-    colW,
-    fontSize,
-    lineH,
-    padY,
+  const headerH = Math.max(
+    orientation === 'landscape' ? 40 : 38,
+    ...doc.columns.map((label, i) => {
+      const lines = wrapLines(label, charsThatFit(label, colW[i] ?? 80, headerFont)).length;
+      return 16 + lines * (headerFont + 6);
+    }),
   );
-  const firstUsable = heightPx - margin * 2 - firstHeaderH - footerH - rowH;
-  const nextUsable = heightPx - margin * 2 - nextHeaderH - footerH - rowH;
-  const pages = paginate(laid, firstUsable, nextUsable).map(unifyRowHeights);
+  const laid = layoutRows(cleanedRows, doc.rowKinds, colW, fontSize, lineH, padY);
+  const firstUsable = heightPx - margin * 2 - firstHeaderH - footerH - headerH;
+  const nextUsable = heightPx - margin * 2 - nextHeaderH - footerH - headerH;
+  const pages = paginate(laid, firstUsable, nextUsable).map((page) =>
+    doc.toneColumns ? page : unifyRowHeights(page),
+  );
 
   const jpegPages: Array<{ jpeg: Buffer; widthPx: number; heightPx: number }> = [];
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
@@ -552,6 +656,10 @@ export async function renderPropertyPortfolioPdf(
       colW,
       tableTop,
       margin,
+      fontSize,
+      headerFont,
+      headerH,
+      lineH,
     });
     const png = new Resvg(svg, {
       fitTo: { mode: 'width', value: widthPx },

@@ -6,6 +6,7 @@ import {
   PROPERTY_USAGE_LABELS,
 } from '@/lib/contract-list-facets';
 import { formatMoney } from '@/lib/format';
+import { listReportCleanCell } from '@/lib/list-report';
 import { formatPropertyOpsStatus } from '@/lib/property-ops-status';
 import { offeringChannelLabel, type PropertyOfferingChannel } from '@/lib/property-offering-channels';
 import { domainStatusLabel } from '@/lib/ui-labels';
@@ -112,13 +113,17 @@ export function opsListReportCell(
   const value = scalar(row, column);
   if (value === null) return '—';
   if (column.format === 'count') return Array.isArray(value) ? String(value.length) : text(value) || '—';
-  if (column.format === 'money') return moneyFromRecord(row, column.key, locale);
+  if (column.format === 'money') {
+    return listReportCleanCell(moneyFromRecord(row, column.key, locale)) || '—';
+  }
   if (column.format === 'date') {
     const raw = text(value);
     const date = new Date(raw);
     if (Number.isNaN(date.valueOf())) return raw || '—';
-    return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-OM' : 'en-OM', {
-      dateStyle: 'medium',
+    return new Intl.DateTimeFormat('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
       timeZone: /^\d{4}-\d{2}-\d{2}$/.test(raw) ? 'UTC' : 'Asia/Muscat',
     }).format(date);
   }

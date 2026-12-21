@@ -15074,15 +15074,26 @@ button.ops-row-key {
 }
 .property-report-panel__preview table {
   width: 100%;
-  min-width: 28rem;
+  min-width: 42rem;
   border-collapse: collapse;
   font-size: 0.84rem;
+  table-layout: auto;
 }
 .property-report-panel__preview th,
 .property-report-panel__preview td {
   padding: 0.48rem 0.6rem;
   text-align: start;
   border-bottom: 1px solid #e5eaee;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+.property-report-panel__preview td.is-keep,
+.property-report-panel__preview td.is-num {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .property-report-panel__preview th {
   background: #07543e;
@@ -15219,7 +15230,7 @@ button.ops-row-key {
     max-height: min(18rem, 46dvh);
   }
   .property-report-panel__preview table {
-    min-width: 0;
+    min-width: 42rem;
     font-size: 0.78rem;
   }
   .property-report-panel__preview th,
