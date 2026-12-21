@@ -71,6 +71,7 @@ import type { OperationsSection } from './operations-workspace';
 import { LeasingConvertPanel } from './leasing-convert-panel';
 import { OwnerBookingInvitePanel } from './owner-booking-invite-panel';
 import { ModalPortal } from './modal-portal';
+import { PropertyPortfolioReportPanel } from './property-portfolio-report-panel';
 import { NestReconnectButton } from './nest-reconnect-button';
 import { PropertyOpsRowKey } from './property-ops-row-key';
 import {
@@ -3109,6 +3110,7 @@ export function OperationsConsole({
   const columnsFilterActive = opsColumnFilterActive(columnFilter);
   const [leasingIntroCollapsed, setLeasingIntroCollapsed] = useState(false);
   const [leasingReportOpen, setLeasingReportOpen] = useState(false);
+  const [propertyReportOpen, setPropertyReportOpen] = useState(false);
   const [leasingReportBusy, setLeasingReportBusy] = useState(false);
   useEffect(() => {
     if (section === 'leasing') setLeasingIntroCollapsed(readLeasingIntroCollapsed());
@@ -3269,6 +3271,27 @@ export function OperationsConsole({
       vacancyFollowUps.expenses
     : 0;
   const sourceRecords = section === 'properties' && archiveMode ? (archiveRecords ?? []) : records;
+  const propertyReportRecords = useMemo(() => {
+    if (section !== 'properties') return [] as DataRow[];
+    const ownerByProperty = new Map<string, string>();
+    for (const unit of context.vacantUnits ?? []) {
+      if (unit.propertyId && unit.ownerName) ownerByProperty.set(unit.propertyId, unit.ownerName);
+    }
+    return sourceRecords
+      .filter((row) => {
+        const status = safeString(row.status);
+        if (archiveMode) {
+          if (status !== 'archived') return false;
+        } else if (status === 'archived') {
+          return false;
+        }
+        return rowMatchesOfferingFilter(row.channels, propertyOfferingFilter);
+      })
+      .map((row) => {
+        const ownerName = safeString(row.ownerName) || ownerByProperty.get(safeString(row.id)) || '';
+        return ownerName ? { ...row, ownerName } : row;
+      });
+  }, [section, sourceRecords, archiveMode, propertyOfferingFilter, context.vacantUnits]);
   const filtered = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     const unitIdsForProperty = propertyFilter
@@ -4246,6 +4269,14 @@ export function OperationsConsole({
                         ? 'الأرشيف'
                         : 'Archive'}
                   </button>
+                  <button
+                    type="button"
+                    className="button button--quiet"
+                    disabled={!propertyReportRecords.length}
+                    onClick={() => setPropertyReportOpen(true)}
+                  >
+                    {ar ? 'تقارير / طباعة' : 'Reports / print'}
+                  </button>
                   {!archiveMode ? (
                     <Link
                       className="button button--primary"
@@ -5017,6 +5048,18 @@ export function OperationsConsole({
                 >
                   {ar ? 'مسح التصفية' : 'Clear filters'}
                 </button>
+              ) : null}
+              {section === 'properties' ? (
+                <span className="ops-inline-actions">
+                  <button
+                    type="button"
+                    className="button button--quiet button--sm"
+                    disabled={!propertyReportRecords.length}
+                    onClick={() => setPropertyReportOpen(true)}
+                  >
+                    {ar ? 'تقرير / تنزيل' : 'Report / download'}
+                  </button>
+                </span>
               ) : null}
               {section === 'leasing' ? (
                 <span className="ops-inline-actions">
@@ -6378,6 +6421,15 @@ export function OperationsConsole({
             </section>
           </div>
         </ModalPortal>
+      ) : null}
+
+      {propertyReportOpen ? (
+        <PropertyPortfolioReportPanel
+          locale={locale}
+          offering={propertyOfferingFilter}
+          records={propertyReportRecords}
+          onClose={() => setPropertyReportOpen(false)}
+        />
       ) : null}
 
       {leasingReportOpen ? (

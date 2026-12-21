@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildPropertyReportLines,
+  filterPortfolioRows,
+  propertyReportSheet,
+} from '@/lib/property-portfolio-report';
+
+const buildings = [
+  {
+    id: 'b1',
+    nameAr: 'مبنى النور',
+    serialNumber: 'P-1',
+    location: 'مطرح',
+    kind: 'multi_unit',
+    status: 'active',
+    occupancy: 'rented',
+    ownerName: 'أحمد',
+    units: 2,
+    channels: ['rent'],
+    childUnits: [
+      { id: 'u1', nameAr: 'U-01', serialNumber: 'U-01', occupancy: 'rented', bedrooms: 2, bathrooms: 1 },
+      { id: 'u2', nameAr: 'U-02', serialNumber: 'U-02', occupancy: 'vacant', bedrooms: 1, bathrooms: 1 },
+    ],
+  },
+  {
+    id: 'b2',
+    nameAr: 'بيت السيب',
+    serialNumber: 'P-2',
+    location: 'السيب',
+    kind: 'single_unit',
+    status: 'active',
+    occupancy: 'vacant',
+    ownerName: 'سارة',
+    units: 1,
+    channels: ['rent'],
+    childUnits: [],
+  },
+];
+
+describe('property-portfolio-report', () => {
+  it('filters by building, owner, and status', () => {
+    expect(
+      filterPortfolioRows(buildings, {
+        scope: 'property',
+        propertyId: 'b2',
+        ownerName: '',
+        lifecycle: '',
+        occupancy: '',
+      }).map((row) => row.id),
+    ).toEqual(['b2']);
+    expect(
+      filterPortfolioRows(buildings, {
+        scope: 'owner',
+        propertyId: '',
+        ownerName: 'أحمد',
+        lifecycle: '',
+        occupancy: '',
+      }).map((row) => row.id),
+    ).toEqual(['b1']);
+    expect(
+      filterPortfolioRows(buildings, {
+        scope: 'status',
+        propertyId: '',
+        ownerName: '',
+        lifecycle: 'active',
+        occupancy: 'vacant',
+      }).map((row) => row.id),
+    ).toEqual(['b2']);
+  });
+
+  it('includes unit activity rows under each building', () => {
+    const lines = buildPropertyReportLines(buildings, 'ar');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]?.level).toBe('building');
+    expect(lines[1]?.level).toBe('unit');
+    expect(lines[0]?.activity).toContain('مؤجر');
+    const sheet = propertyReportSheet(lines, 'ar', 'تقرير');
+    expect(sheet.columns).toContain('النشاط');
+    expect(sheet.rows[0]?.[2]).toBe('مبنى النور');
+  });
+});

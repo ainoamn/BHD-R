@@ -477,6 +477,55 @@ export async function browserNextMutation<T>(path: string, init: RequestInit): P
   }
 }
 
+/** Authenticated Next POST that returns a file blob (Excel / PDF). */
+export async function browserNextDownload(
+  path: string,
+  body: unknown,
+): Promise<{ blob: Blob; filename: string }> {
+  if (!path.startsWith('/api/')) {
+    throw new Error('Next download path must begin with /api/');
+  }
+  const run = async (csrfToken: string): Promise<{ blob: Blob; filename: string }> => {
+    const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
+    const response = await fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: tabBoundAuthHeaders({
+        accept: '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': csrfToken,
+        'idempotency-key': crypto.randomUUID(),
+      }),
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as {
+        error?: { code?: string; message?: string; messageAr?: string };
+      } | null;
+      throw new ApiError(
+        response.status,
+        payload?.error?.code ?? 'download_failed',
+        payload?.error?.messageAr ?? payload?.error?.message ?? 'تعذر تنزيل الملف.',
+      );
+    }
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const matched = /filename="([^"]+)"/.exec(disposition);
+    return { blob: await response.blob(), filename: matched?.[1] ?? 'download' };
+  };
+  const token = await getNextCsrfToken(false);
+  try {
+    return await run(token);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    const csrfish = error.status === 403 && /csrf/i.test(`${error.code} ${error.message}`);
+    if (!csrfish) throw error;
+    clearBrowserCsrfCache();
+    return run(await getNextCsrfToken(true));
+  }
+}
+
 /** PUT file to Nest media ingress (same-origin rewrite first, absolute Nest URL fallback). */
 export async function browserMediaPut(
   intent: { uploadUrl: string; uploadPath?: string; requiredHeaders?: Record<string, string> },

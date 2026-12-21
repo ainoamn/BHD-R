@@ -14816,6 +14816,81 @@ button.ops-row-key {
 .ops-modal__card--wide {
   width: min(100%, 58rem);
 }
+.property-report-panel header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+  margin-bottom: 0.9rem;
+}
+.property-report-panel header h2 {
+  margin: 0.15rem 0 0.25rem;
+}
+.property-report-panel header p {
+  margin: 0;
+  color: #4b5d55;
+}
+.property-report-panel__scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.property-report-panel__scopes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #cfd6dd;
+  border-radius: 0.35rem;
+  background: #fff;
+  cursor: pointer;
+}
+.property-report-panel__scopes label.is-active {
+  border-color: #0d7a6d;
+  background: #eef8f6;
+  font-weight: 700;
+}
+.property-report-panel__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 0.7rem;
+}
+.property-report-panel__filters label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+}
+.property-report-panel__meta {
+  margin: 0 0 0.55rem;
+  color: #4b5d55;
+  font-size: 0.86rem;
+}
+.property-report-panel__preview {
+  overflow: auto;
+  border: 1px solid #d7dde5;
+  border-radius: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+.property-report-panel__preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+.property-report-panel__preview th,
+.property-report-panel__preview td {
+  padding: 0.45rem 0.55rem;
+  text-align: start;
+  border-bottom: 1px solid #e5eaee;
+}
+.property-report-panel__preview th {
+  background: #f3f6f9;
+}
+.property-report-panel__preview tr.is-unit td {
+  background: #f7fbf9;
+  color: #3d4f47;
+}
 .accounting-detail-modal--voucher {
   width: min(100%, 54rem);
   max-height: min(94vh, 58rem);
