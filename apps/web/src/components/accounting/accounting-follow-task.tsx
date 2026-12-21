@@ -356,12 +356,17 @@ export function AccountingFollowTask({
           className="accounting-act accounting-act--task"
           onClick={load}
         >
-          {ar ? 'مهمة' : 'Task'}
+          {ar ? 'تحويل إلى المهام' : 'Turn into a task'}
         </button>
       )}
       {open ? (
         <ModalPortal onClose={() => setOpen(false)}>
-        <div className="accounting-hub__modal" role="presentation" onClick={() => setOpen(false)}>
+        <div
+          className="accounting-hub__modal"
+          role="presentation"
+          style={{ zIndex: 1300 }}
+          onClick={() => setOpen(false)}
+        >
           <form
             className="accounting-hub__modal-card accounting-task"
             role="dialog"

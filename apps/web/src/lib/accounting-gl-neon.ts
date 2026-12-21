@@ -2264,6 +2264,7 @@ export async function accountingDashboard(claims: SessionClaims) {
               totalMinor: invoices.totalMinor,
               paidMinor: invoices.paidMinor,
               currency: invoices.currency,
+              notes: invoices.notes,
             })
             .from(invoices)
             .where(
@@ -2285,6 +2286,7 @@ export async function accountingDashboard(claims: SessionClaims) {
               amountMinor: cheques.amountMinor,
               currency: cheques.currency,
               reviewStatus: cheques.reviewStatus,
+              reviewNotes: cheques.reviewNotes,
             })
             .from(cheques)
             .where(
@@ -2360,6 +2362,7 @@ export async function accountingDashboard(claims: SessionClaims) {
             totalMinor: inv.totalMinor.toString(),
             paidMinor: inv.paidMinor.toString(),
             currency: inv.currency,
+            notes: inv.notes ?? null,
           })),
         cheques: renewalCheques
           .filter((chq) => chq.leaseId === row.leaseId)
@@ -2371,6 +2374,7 @@ export async function accountingDashboard(claims: SessionClaims) {
             amountMinor: chq.amountMinor.toString(),
             currency: chq.currency,
             reviewStatus: chq.reviewStatus,
+            reviewNotes: chq.reviewNotes ?? null,
           })),
       })),
       needsSetup: accounts === 0 || posted === 0,

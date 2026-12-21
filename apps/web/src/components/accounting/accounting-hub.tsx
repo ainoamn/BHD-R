@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { BankReconPanel } from '@/components/accounting/accounting-bank-recon-panel';
 import { AccountingChequesPanel } from '@/components/accounting/accounting-cheques-panel';
+import { RenewalCollectionActions } from '@/components/accounting/renewal-collection-actions';
 import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
@@ -141,6 +142,7 @@ type HubDash = {
       totalMinor: string;
       paidMinor: string;
       currency: string;
+      notes?: string | null;
     }>;
     cheques?: Array<{
       id: string;
@@ -150,6 +152,7 @@ type HubDash = {
       amountMinor: string;
       currency: string;
       reviewStatus: string;
+      reviewNotes?: string | null;
     }>;
   }>;
   capabilities: Caps;
@@ -1199,27 +1202,70 @@ export function AccountingHub({
                                         </td>
                                         <td style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 600 }}>
                                           {invStatusAr(inv.status)}
+                                          {inv.notes ? (
+                                            <div className="accounting-hub__muted" style={{ whiteSpace: 'normal', fontWeight: 500 }}>
+                                              {inv.notes}
+                                            </div>
+                                          ) : null}
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td>
                                           {caps.manage || caps.post ? (
-                                            <button
-                                              type="button"
-                                              className="button button--primary button--sm"
-                                              style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
-                                              disabled={busyRowId === inv.id}
-                                              onClick={() => {
-                                                setInvoiceApproveNote('');
-                                                setInvoiceApproveModal({
-                                                  id: inv.id,
-                                                  invoiceNumber: inv.invoiceNumber,
-                                                  dueOn: inv.dueOn,
-                                                  leftMinor: left,
-                                                  currency: inv.currency,
-                                                });
-                                              }}
-                                            >
-                                              {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
-                                            </button>
+                                            <div className="accounting-hub__row-actions">
+                                              <button
+                                                type="button"
+                                                className="button button--primary button--sm"
+                                                style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
+                                                disabled={busyRowId === inv.id}
+                                                onClick={() => {
+                                                  setInvoiceApproveNote('');
+                                                  setInvoiceApproveModal({
+                                                    id: inv.id,
+                                                    invoiceNumber: inv.invoiceNumber,
+                                                    dueOn: inv.dueOn,
+                                                    leftMinor: left,
+                                                    currency: inv.currency,
+                                                  });
+                                                }}
+                                              >
+                                                {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
+                                              </button>
+                                              <RenewalCollectionActions
+                                                locale={locale}
+                                                kind="invoice"
+                                                id={inv.id}
+                                                title={`${inv.invoiceNumber} · ${renewalReview.tenantName || ''}`}
+                                                detail={renewalReview.contractRef}
+                                                dueOn={inv.dueOn}
+                                                status={inv.status}
+                                                disabled={busyRowId === inv.id}
+                                                onError={(message) => setRenewalNotice(message)}
+                                                onDone={(result) => {
+                                                  setRenewalReview((prev) =>
+                                                    prev
+                                                      ? {
+                                                          ...prev,
+                                                          openInvoices: (prev.openInvoices ?? []).map((row) =>
+                                                            row.id === inv.id
+                                                              ? {
+                                                                  ...row,
+                                                                  dueOn: result.dueOn ?? row.dueOn,
+                                                                  status: result.status ?? row.status,
+                                                                  notes: result.notes ?? row.notes ?? null,
+                                                                }
+                                                              : row,
+                                                          ),
+                                                        }
+                                                      : prev,
+                                                  );
+                                                  setRenewalNotice(
+                                                    ar
+                                                      ? `تم تسجيل الإجراء على الفاتورة ${inv.invoiceNumber}.`
+                                                      : `Saved the action on invoice ${inv.invoiceNumber}.`,
+                                                  );
+                                                  void refreshAll({ silent: true, force: true });
+                                                }}
+                                              />
+                                            </div>
                                           ) : (
                                             '—'
                                           )}
@@ -1316,47 +1362,94 @@ export function AccountingHub({
                                           }}
                                         >
                                           {chqStatusAr(chq.reviewStatus)}
+                                          {chq.reviewNotes ? (
+                                            <div className="accounting-hub__muted" style={{ whiteSpace: 'normal', fontWeight: 500 }}>
+                                              {chq.reviewNotes}
+                                            </div>
+                                          ) : null}
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td>
                                           {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
-                                            <button
-                                              type="button"
-                                              className="button button--primary button--sm"
-                                              style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
-                                              onClick={() => {
-                                                setChequeMatchNote(renewalNote);
-                                                setChequeMatchModal({
-                                                  ...chq,
-                                                  imageUrl: null,
-                                                  loading: true,
-                                                });
-                                                void fetch(
-                                                  `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
-                                                  { credentials: 'include' },
-                                                )
-                                                  .then((res) => (res.ok ? res.json() : null))
-                                                  .then((data) => {
-                                                    setChequeMatchModal((prev) =>
-                                                      prev && prev.id === chq.id
-                                                        ? {
-                                                            ...prev,
-                                                            imageUrl: data?.imageUrl ?? null,
-                                                            loading: false,
-                                                          }
-                                                        : prev,
-                                                    );
-                                                  })
-                                                  .catch(() => {
-                                                    setChequeMatchModal((prev) =>
-                                                      prev && prev.id === chq.id
-                                                        ? { ...prev, loading: false }
-                                                        : prev,
-                                                    );
+                                            <div className="accounting-hub__row-actions">
+                                              <button
+                                                type="button"
+                                                className="button button--primary button--sm"
+                                                style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
+                                                onClick={() => {
+                                                  setChequeMatchNote(renewalNote);
+                                                  setChequeMatchModal({
+                                                    ...chq,
+                                                    imageUrl: null,
+                                                    loading: true,
                                                   });
-                                              }}
-                                            >
-                                              {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
-                                            </button>
+                                                  void fetch(
+                                                    `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
+                                                    { credentials: 'include' },
+                                                  )
+                                                    .then((res) => (res.ok ? res.json() : null))
+                                                    .then((data) => {
+                                                      setChequeMatchModal((prev) =>
+                                                        prev && prev.id === chq.id
+                                                          ? {
+                                                              ...prev,
+                                                              imageUrl: data?.imageUrl ?? null,
+                                                              loading: false,
+                                                            }
+                                                          : prev,
+                                                      );
+                                                    })
+                                                    .catch(() => {
+                                                      setChequeMatchModal((prev) =>
+                                                        prev && prev.id === chq.id
+                                                          ? { ...prev, loading: false }
+                                                          : prev,
+                                                      );
+                                                    });
+                                                }}
+                                              >
+                                                {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
+                                              </button>
+                                              <RenewalCollectionActions
+                                                locale={locale}
+                                                kind="cheque"
+                                                id={chq.id}
+                                                title={`${chq.chequeNumber} · ${renewalReview.tenantName || ''}`}
+                                                detail={[renewalReview.contractRef, chq.bankName]
+                                                  .filter(Boolean)
+                                                  .join(' · ')}
+                                                dueOn={chq.dueOn}
+                                                status={chq.reviewStatus}
+                                                disabled={busyRowId === chq.id}
+                                                onError={(message) => setRenewalNotice(message)}
+                                                onDone={(result) => {
+                                                  setRenewalReview((prev) =>
+                                                    prev
+                                                      ? {
+                                                          ...prev,
+                                                          cheques: (prev.cheques ?? []).map((row) =>
+                                                            row.id === chq.id
+                                                              ? {
+                                                                  ...row,
+                                                                  dueOn: result.dueOn ?? row.dueOn,
+                                                                  reviewStatus:
+                                                                    result.status ?? row.reviewStatus,
+                                                                  reviewNotes:
+                                                                    result.notes ?? row.reviewNotes ?? null,
+                                                                }
+                                                              : row,
+                                                          ),
+                                                        }
+                                                      : prev,
+                                                  );
+                                                  setRenewalNotice(
+                                                    ar
+                                                      ? `تم تسجيل الإجراء على الشيك ${chq.chequeNumber}.`
+                                                      : `Saved the action on cheque ${chq.chequeNumber}.`,
+                                                  );
+                                                  void refreshAll({ silent: true, force: true });
+                                                }}
+                                              />
+                                            </div>
                                           ) : (
                                             <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
                                               {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
@@ -1614,6 +1707,43 @@ export function AccountingHub({
                           ? 'تأكيد اعتماد استلام الإيجار'
                           : 'Confirm rent receipt approval'}
                     </button>
+                    <RenewalCollectionActions
+                      locale={locale}
+                      kind="invoice"
+                      id={invoiceApproveModal.id}
+                      title={`${invoiceApproveModal.invoiceNumber} · ${renewalReview.tenantName || ''}`}
+                      detail={renewalReview.contractRef}
+                      dueOn={invoiceApproveModal.dueOn}
+                      status="issued"
+                      disabled={busyRowId === invoiceApproveModal.id}
+                      onError={(message) => setRenewalNotice(message)}
+                      onDone={(result) => {
+                        setRenewalReview((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                openInvoices: (prev.openInvoices ?? []).map((row) =>
+                                  row.id === invoiceApproveModal.id
+                                    ? {
+                                        ...row,
+                                        dueOn: result.dueOn ?? row.dueOn,
+                                        status: result.status ?? row.status,
+                                        notes: result.notes ?? row.notes ?? null,
+                                      }
+                                    : row,
+                                ),
+                              }
+                            : prev,
+                        );
+                        setInvoiceApproveModal(null);
+                        setRenewalNotice(
+                          ar
+                            ? `تم تسجيل الإجراء على الفاتورة ${invoiceApproveModal.invoiceNumber}.`
+                            : `Saved the action on invoice ${invoiceApproveModal.invoiceNumber}.`,
+                        );
+                        void refreshAll({ silent: true, force: true });
+                      }}
+                    />
                     <button
                       type="button"
                       className="button button--quiet"
@@ -1815,6 +1945,45 @@ export function AccountingHub({
                             : 'Confirm match & approve receipt'}
                       </button>
                     ) : null}
+                    <RenewalCollectionActions
+                      locale={locale}
+                      kind="cheque"
+                      id={chequeMatchModal.id}
+                      title={`${chequeMatchModal.chequeNumber} · ${renewalReview.tenantName || ''}`}
+                      detail={[renewalReview.contractRef, chequeMatchModal.bankName]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      dueOn={chequeMatchModal.dueOn}
+                      status={chequeMatchModal.reviewStatus}
+                      disabled={busyRowId === chequeMatchModal.id}
+                      onError={(message) => setRenewalNotice(message)}
+                      onDone={(result) => {
+                        setRenewalReview((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                cheques: (prev.cheques ?? []).map((row) =>
+                                  row.id === chequeMatchModal.id
+                                    ? {
+                                        ...row,
+                                        dueOn: result.dueOn ?? row.dueOn,
+                                        reviewStatus: result.status ?? row.reviewStatus,
+                                        reviewNotes: result.notes ?? row.reviewNotes ?? null,
+                                      }
+                                    : row,
+                                ),
+                              }
+                            : prev,
+                        );
+                        setChequeMatchModal(null);
+                        setRenewalNotice(
+                          ar
+                            ? `تم تسجيل الإجراء على الشيك ${chequeMatchModal.chequeNumber}.`
+                            : `Saved the action on cheque ${chequeMatchModal.chequeNumber}.`,
+                        );
+                        void refreshAll({ silent: true, force: true });
+                      }}
+                    />
                     <button
                       type="button"
                       className="button button--quiet"

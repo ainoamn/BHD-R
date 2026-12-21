@@ -1,0 +1,195 @@
+'use client';
+
+import { useState } from 'react';
+import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import {
+  collectionActionLabel,
+  type CollectionAction,
+  type CollectionKind,
+} from '@/lib/accounting-collection-action';
+import { browserNextMutation } from '@/lib/api';
+
+export function RenewalCollectionActions({
+  locale,
+  kind,
+  id,
+  title,
+  detail,
+  dueOn,
+  status,
+  disabled,
+  onDone,
+  onError,
+}: {
+  locale: 'ar' | 'en';
+  kind: CollectionKind;
+  id: string;
+  title: string;
+  detail?: string;
+  dueOn: string;
+  status: string;
+  disabled?: boolean;
+  onDone: (result: {
+    action: CollectionAction;
+    dueOn?: string;
+    status?: string;
+    notes?: string;
+  }) => void;
+  onError: (message: string) => void;
+}) {
+  const ar = locale === 'ar';
+  const [action, setAction] = useState<CollectionAction | null>(null);
+  const [note, setNote] = useState('');
+  const [nextDate, setNextDate] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const open = (next: CollectionAction) => {
+    setAction(next);
+    setNote('');
+    setNextDate(next === 'postpone' ? '' : dueOn);
+  };
+
+  const submit = () => {
+    if (!action || busy) return;
+    if (action === 'postpone' && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      onError(ar ? 'حدد تاريخ التأجيل.' : 'Choose the postponed date.');
+      return;
+    }
+    setBusy(true);
+    void browserNextMutation<{ dueOn?: string; status?: string; notes?: string }>(
+      '/api/owner/accounting/collection-action',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          kind,
+          id,
+          action,
+          ...(nextDate ? { dueOn: nextDate } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        }),
+      },
+    )
+      .then((result) => {
+        onDone({
+          action,
+          ...(result.dueOn ? { dueOn: result.dueOn } : {}),
+          ...(result.status ? { status: result.status } : {}),
+          ...(result.notes ? { notes: result.notes } : {}),
+        });
+        setAction(null);
+      })
+      .catch((error: unknown) => {
+        onError(
+          error instanceof Error
+            ? error.message
+            : ar
+              ? 'تعذر حفظ الإجراء'
+              : 'Could not save the action',
+        );
+      })
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <>
+      <div className="accounting-hub__row-actions accounting-renewal-actions">
+        {(['postpone', 'not_received', 'follow_up'] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            className="button button--quiet button--sm"
+            disabled={disabled || busy}
+            onClick={() => open(item)}
+          >
+            {collectionActionLabel(item, kind, ar)}
+          </button>
+        ))}
+        <AccountingFollowTask
+          locale={locale}
+          kind={kind}
+          sourceId={id}
+          title={title}
+          detail={detail}
+          dueOn={dueOn}
+          status={status}
+        />
+      </div>
+      {action ? (
+        <div
+          className="accounting-hub__modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={collectionActionLabel(action, kind, ar)}
+          style={{ zIndex: 1200 }}
+        >
+          <div className="accounting-hub__modal-card accounting-hub__modal-card--narrow">
+            <div className="accounting-hub__modal-head">
+              <h2>{collectionActionLabel(action, kind, ar)}</h2>
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() => setAction(null)}
+              >
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+            <p className="accounting-hub__muted">{title}</p>
+            {action === 'postpone' || action === 'follow_up' ? (
+              <label>
+                {action === 'postpone'
+                  ? ar
+                    ? 'التاريخ الجديد'
+                    : 'New date'
+                  : ar
+                    ? 'موعد المتابعة'
+                    : 'Follow-up date'}
+                <input
+                  type="date"
+                  value={nextDate}
+                  onChange={(event) => setNextDate(event.target.value)}
+                  required={action === 'postpone'}
+                />
+              </label>
+            ) : null}
+            <label>
+              {ar ? 'ملاحظة' : 'Note'}
+              <input
+                type="text"
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder={
+                  action === 'not_received'
+                    ? ar
+                      ? kind === 'cheque'
+                        ? 'مثال: لم يُسلَّم الشيك في الموعد'
+                        : 'مثال: لم يصل التحويل'
+                      : 'e.g. Payment was not received'
+                    : ar
+                      ? 'اختياري'
+                      : 'Optional'
+                }
+              />
+            </label>
+            <div className="accounting-hub__actions">
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={busy}
+                onClick={submit}
+              >
+                {busy ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : ar ? 'حفظ الإجراء' : 'Save action'}
+              </button>
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() => setAction(null)}
+              >
+                {ar ? 'إلغاء' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}

@@ -644,6 +644,16 @@
   min-width: 0;
 }
 
+.accounting-renewal-actions {
+  width: 100%;
+}
+
+.accounting-renewal-actions .accounting-act--task,
+.accounting-renewal-actions .accounting-act--task-open,
+.accounting-renewal-actions .accounting-act--task-done {
+  min-height: 2rem;
+}
+
 .accounting-row-menu {
   position: relative;
   display: inline-flex;
