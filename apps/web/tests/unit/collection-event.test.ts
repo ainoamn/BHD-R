@@ -3,6 +3,7 @@ import {
   attachmentViews,
   chequeOperationEventType,
   collectionEventLabel,
+  humanizeCollectionNote,
   requestMediaView,
   requestPhotoViews,
 } from '../../src/lib/collection-event';
@@ -41,5 +42,12 @@ describe('collection event log', () => {
       fileName: 'فاتورة.pdf',
       url: '/api/tenant/requests/req-1/media/media-9',
     });
+  });
+
+  it('turns internal cheque notes into readable Arabic', () => {
+    expect(humanizeCollectionNote('undo:collect', true)).toBe('تراجع عن تحصيل الشيك');
+    expect(humanizeCollectionNote('auto_receive_before_deposit', true)).toBe(
+      'استلام تلقائي قبل الإيداع',
+    );
   });
 });

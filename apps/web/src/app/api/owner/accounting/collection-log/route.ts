@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { accountingErrorResponse } from '@/lib/accounting-gl-http';
-import { loadCollectionHistoryForViewer } from '@/lib/collection-event-neon';
+import { loadCollectionLogForViewer } from '@/lib/collection-event-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
 
@@ -20,12 +20,12 @@ export async function GET(request: Request) {
     if ((kind !== 'contract' && kind !== 'invoice' && kind !== 'cheque') || !id) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
-    const rows = await loadCollectionHistoryForViewer(claims, {
+    const log = await loadCollectionLogForViewer(claims, {
       ...(kind === 'contract' ? { contractId: id } : {}),
       ...(kind === 'invoice' ? { invoiceId: id } : {}),
       ...(kind === 'cheque' ? { chequeId: id } : {}),
     });
-    return NextResponse.json({ rows }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return NextResponse.json(log, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return accountingErrorResponse(error, 'GET /api/owner/accounting/collection-log');
   }

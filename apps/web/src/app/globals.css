@@ -20375,6 +20375,20 @@ body:has(.guest-stay-detail) #main-content {
 .reservation-activity-log-wrap {
   margin-top: 1.25rem;
 }
+.reservation-activity-log__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 2px solid #0f766e;
+  border-radius: 0.85rem;
+  background: #f4fbf9;
+}
+.reservation-activity-log__title h2 {
+  margin: 0;
+}
 .reservation-activity-log__hint {
   margin: 0.25rem 0 0.75rem;
   font-size: 0.86rem;

@@ -14,6 +14,8 @@ import {
   operationalRequests,
   parties,
   payments,
+  properties,
+  units,
   users,
   workflowEvents,
   workTasks,
@@ -24,6 +26,7 @@ import {
   chequeOperationEventType,
   requestMediaView,
   requestPhotoViews,
+  type CollectionLogRecord,
   type NoteAttachmentInput,
   type NoteAttachmentView,
 } from '@/lib/collection-event';
@@ -681,6 +684,137 @@ export async function loadCollectionHistory(
   return rows;
 }
 
+async function leaseFacts(tx: Tx, orgId: string, leaseId: string | null) {
+  if (!leaseId) {
+    return {
+      partyName: null as string | null,
+      propertyName: null as string | null,
+      unitCode: null as string | null,
+      contractRef: null as string | null,
+    };
+  }
+  const [row] = await tx
+    .select({
+      partyName: parties.displayName,
+      propertyName: properties.nameAr,
+      unitCode: units.code,
+      contractRef: contracts.reference,
+    })
+    .from(leases)
+    .innerJoin(parties, eq(parties.id, leases.tenantPartyId))
+    .innerJoin(units, eq(units.id, leases.unitId))
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .leftJoin(contracts, eq(contracts.id, leases.contractId))
+    .where(and(eq(leases.id, leaseId), eq(leases.organizationId, orgId)))
+    .limit(1);
+  return {
+    partyName: row?.partyName ?? null,
+    propertyName: row?.propertyName ?? null,
+    unitCode: row?.unitCode ?? null,
+    contractRef: row?.contractRef ?? null,
+  };
+}
+
+async function loadCollectionRecord(
+  tx: Tx,
+  orgId: string,
+  scope: { contractId?: string; invoiceId?: string; chequeId?: string },
+): Promise<CollectionLogRecord | null> {
+  if (scope.chequeId) {
+    const [row] = await tx
+      .select({
+        reference: cheques.chequeNumber,
+        status: cheques.reviewStatus,
+        amountMinor: cheques.amountMinor,
+        currency: cheques.currency,
+        dueOn: cheques.dueOn,
+        bankName: cheques.bankName,
+        receivedOn: cheques.receivedOn,
+        leaseId: cheques.leaseId,
+      })
+      .from(cheques)
+      .where(and(eq(cheques.id, scope.chequeId), eq(cheques.organizationId, orgId)))
+      .limit(1);
+    if (!row) return null;
+    const facts = await leaseFacts(tx, orgId, row.leaseId);
+    return {
+      kind: 'cheque',
+      reference: row.reference,
+      status: row.status,
+      amountMinor: row.amountMinor.toString(),
+      currency: row.currency,
+      dueOn: String(row.dueOn),
+      bankName: row.bankName,
+      receivedOn: row.receivedOn ? String(row.receivedOn) : null,
+      ...facts,
+    };
+  }
+  if (scope.invoiceId) {
+    const [row] = await tx
+      .select({
+        reference: invoices.invoiceNumber,
+        status: invoices.status,
+        amountMinor: invoices.totalMinor,
+        currency: invoices.currency,
+        dueOn: invoices.dueOn,
+        leaseId: invoices.leaseId,
+      })
+      .from(invoices)
+      .where(and(eq(invoices.id, scope.invoiceId), eq(invoices.organizationId, orgId)))
+      .limit(1);
+    if (!row) return null;
+    const facts = await leaseFacts(tx, orgId, row.leaseId);
+    return {
+      kind: 'invoice',
+      reference: row.reference,
+      status: row.status,
+      amountMinor: row.amountMinor.toString(),
+      currency: row.currency,
+      dueOn: String(row.dueOn),
+      bankName: null,
+      receivedOn: null,
+      ...facts,
+    };
+  }
+  if (scope.contractId) {
+    const [row] = await tx
+      .select({ reference: contracts.reference, status: contracts.status })
+      .from(contracts)
+      .where(and(eq(contracts.id, scope.contractId), eq(contracts.organizationId, orgId)))
+      .limit(1);
+    if (!row) return null;
+    const [lease] = await tx
+      .select({ id: leases.id })
+      .from(leases)
+      .where(and(eq(leases.contractId, scope.contractId), eq(leases.organizationId, orgId)))
+      .limit(1);
+    const parentLease = lease
+      ? lease
+      : (
+          await tx
+            .select({ id: leases.id, parentContractId: contracts.parentContractId })
+            .from(contracts)
+            .innerJoin(leases, eq(leases.contractId, contracts.parentContractId))
+            .where(and(eq(contracts.id, scope.contractId), eq(contracts.organizationId, orgId)))
+            .limit(1)
+        )[0];
+    const facts = await leaseFacts(tx, orgId, parentLease?.id ?? null);
+    return {
+      kind: 'contract',
+      reference: row.reference ?? scope.contractId,
+      status: row.status,
+      amountMinor: null,
+      currency: null,
+      dueOn: null,
+      bankName: null,
+      receivedOn: null,
+      ...facts,
+      contractRef: row.reference ?? facts.contractRef,
+    };
+  }
+  return null;
+}
+
 export async function loadCollectionHistoryForViewer(
   claims: SessionClaims,
   scope: { contractId?: string; invoiceId?: string; chequeId?: string },
@@ -692,4 +826,31 @@ export async function loadCollectionHistoryForViewer(
   return withinViewerTenant(claims, (tx) =>
     loadCollectionHistory(tx, claims.organizationId!, scope),
   );
+}
+
+export async function loadCollectionLogForViewer(
+  claims: SessionClaims,
+  scope: { contractId?: string; invoiceId?: string; chequeId?: string },
+): Promise<{
+  rows: ReservationActivityRow[];
+  record: CollectionLogRecord | null;
+  viewerName: string | null;
+}> {
+  if (!canReadAccounting(claims) || !claims.organizationId) fail('forbidden');
+  if (scope.invoiceId && !UUID.test(scope.invoiceId)) fail('invalid_input');
+  if (scope.chequeId && !UUID.test(scope.chequeId)) fail('invalid_input');
+  if (scope.contractId && !UUID.test(scope.contractId)) fail('invalid_input');
+  return withinViewerTenant(claims, async (tx) => {
+    const [rows, record, viewer] = await Promise.all([
+      loadCollectionHistory(tx, claims.organizationId!, scope),
+      loadCollectionRecord(tx, claims.organizationId!, scope),
+      tx
+        .select({ name: users.displayName })
+        .from(users)
+        .where(eq(users.id, claims.sub))
+        .limit(1)
+        .then((found) => found[0]?.name ?? null),
+    ]);
+    return { rows, record, viewerName: viewer };
+  });
 }

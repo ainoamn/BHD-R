@@ -14,6 +14,21 @@ export type NoteAttachmentView = {
   url: string;
 };
 
+export type CollectionLogRecord = {
+  kind: 'contract' | 'invoice' | 'cheque';
+  reference: string;
+  status: string | null;
+  amountMinor: string | null;
+  currency: string | null;
+  dueOn: string | null;
+  bankName: string | null;
+  partyName: string | null;
+  propertyName: string | null;
+  unitCode: string | null;
+  contractRef: string | null;
+  receivedOn: string | null;
+};
+
 const CHEQUE_OP_LABEL: Record<string, [string, string]> = {
   receive: ['استلام الشيك', 'Cheque received'],
   deposit: ['إيداع الشيك', 'Cheque deposited'],
@@ -32,6 +47,23 @@ const CHEQUE_OP_LABEL: Record<string, [string, string]> = {
 
 export function chequeOperationEventType(operation: string): string {
   return `cheque.${operation}`;
+}
+
+export function humanizeCollectionNote(
+  note: string | null | undefined,
+  ar: boolean,
+): string | null {
+  const raw = note?.trim();
+  if (!raw) return null;
+  if (raw === 'auto_receive_before_deposit') {
+    return ar ? 'استلام تلقائي قبل الإيداع' : 'Received automatically before deposit';
+  }
+  const undo = raw.match(/^undo:(.+)$/);
+  if (undo?.[1]) {
+    const label = collectionEventLabel(`cheque.${undo[1]}`, ar) ?? undo[1];
+    return ar ? `تراجع عن ${label}` : `Undid ${label}`;
+  }
+  return raw;
 }
 
 export function collectionEventLabel(eventType: string, ar: boolean): string | null {

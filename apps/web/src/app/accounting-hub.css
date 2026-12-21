@@ -1562,6 +1562,115 @@
   font-weight: 700;
 }
 
+.collection-event-dialog {
+  width: min(52rem, calc(100vw - 1.5rem));
+  max-height: min(88vh, 52rem);
+  overflow: auto;
+}
+
+.collection-event-dialog__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 2px solid #0f766e;
+  border-radius: 0.85rem;
+  background: #f4fbf9;
+}
+
+.collection-event-dialog__title h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.collection-event-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.collection-event-dialog__record {
+  padding: 0.9rem 1rem;
+  border: 1.5px solid #7f97a8;
+  border-radius: 0.85rem;
+  background: #fff;
+}
+
+.collection-event-dialog__record h3 {
+  margin: 0 0 0.7rem;
+  font-size: 1rem;
+}
+
+.collection-event-dialog__record dl,
+.collection-event-log__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.9rem;
+  margin: 0;
+}
+
+.collection-event-dialog__record dt,
+.collection-event-log__facts dt {
+  color: #4b635c;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.collection-event-dialog__record dd,
+.collection-event-log__facts dd {
+  margin: 0.1rem 0 0;
+  font-weight: 750;
+}
+
+.collection-event-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.collection-event-log__item {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 0.95rem;
+  border: 1.5px solid #c5d5cb;
+  border-radius: 0.85rem;
+  background: #fafcfb;
+}
+
+.collection-event-log__item-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.collection-event-log__index {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.collection-event-log__detail {
+  margin: 0;
+  line-height: 1.55;
+}
+
+@media (max-width: 720px) {
+  .collection-event-dialog__record dl,
+  .collection-event-log__facts {
+    grid-template-columns: 1fr;
+  }
+}
+
 .accounting-hub__table th,
 .accounting-hub__table td {
   padding: 0.32rem 0.48rem;

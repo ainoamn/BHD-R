@@ -151,6 +151,7 @@ export async function ContractDetailView({
               rows={contract.activityLog ?? []}
               locale={currentLocale}
               title={{ ar: 'سجل الأحداث', en: 'Event log' }}
+              viewerName={viewer.displayName}
             />
           </div>
         ) : null}
@@ -409,6 +410,7 @@ function SimpleContractView({
           rows={contract.activityLog ?? []}
           locale={locale}
           title={{ ar: 'سجل الأحداث', en: 'Event log' }}
+          viewerName={viewer.displayName}
         />
       ) : null}
     </div>
