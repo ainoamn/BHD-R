@@ -79,8 +79,17 @@ export async function loadOpsContextExtras(
         cancellationEffectiveOn: leases.cancellationEffectiveOn,
         renewalPendingContractId: leases.renewalPendingContractId,
         renewalPendingEndsOn: leases.renewalPendingEndsOn,
+        reference: contracts.reference,
+        propertyNameAr: properties.nameAr,
+        propertyNameEn: properties.nameEn,
+        unitCode: units.code,
+        tenantName: parties.displayName,
       })
       .from(leases)
+      .leftJoin(contracts, eq(contracts.id, leases.contractId))
+      .innerJoin(units, eq(units.id, leases.unitId))
+      .innerJoin(properties, eq(properties.id, units.propertyId))
+      .innerJoin(parties, eq(parties.id, leases.tenantPartyId))
       .where(eq(leases.organizationId, orgId))
       .orderBy(desc(leases.createdAt))
       .limit(CONTEXT_ROW_LIMIT),
@@ -113,8 +122,15 @@ export async function loadOpsContextExtras(
         tenantPartyId: reservations.tenantPartyId,
         status: reservations.status,
         depositPaidAt: sql<string | null>`${reservations.termsSnapshot}->>'depositPaidAt'`,
+        propertyNameAr: properties.nameAr,
+        propertyNameEn: properties.nameEn,
+        unitCode: units.code,
+        tenantName: parties.displayName,
       })
       .from(reservations)
+      .leftJoin(units, eq(units.id, reservations.unitId))
+      .leftJoin(properties, eq(properties.id, units.propertyId))
+      .leftJoin(parties, eq(parties.id, reservations.tenantPartyId))
       .where(
         and(
           eq(reservations.organizationId, orgId),
@@ -218,8 +234,15 @@ export async function loadOpsContextExtras(
     rentMinor: row.rentMinor.toString(),
     depositMinor: row.depositMinor?.toString() ?? null,
   }));
-  const labelled = (rows: typeof leaseItems, label: string) =>
-    rows.map((row) => ({ ...row, name: `${row.id.slice(0, 8)} · ${label}` }));
+  const leaseAlertName = (row: (typeof leaseItems)[number]) =>
+    [row.reference, row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName]
+      .filter(Boolean)
+      .join(' · ');
+  const reservationAlertName = (row: (typeof reservationRows)[number]) =>
+    [row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName].filter(Boolean).join(' · ') ||
+    row.id.slice(0, 8);
+  const labelled = (rows: typeof leaseItems) =>
+    rows.map((row) => ({ ...row, name: leaseAlertName(row) || row.id.slice(0, 8) }));
   const [vacancyTasks, vacancyMaintenance, vacancyLegal, vacancyExpenses] = vacancyCounts;
 
   return {
@@ -227,18 +250,9 @@ export async function loadOpsContextExtras(
     vendors: vendorRows,
     maintenanceTickets: ticketRows,
     leases: leaseItems,
-    cancelRequestedLeases: labelled(
-      leaseItems.filter((row) => row.status === 'cancel_requested'),
-      'cancel requested',
-    ),
-    clearancePendingLeases: labelled(
-      leaseItems.filter((row) => row.status === 'clearance_pending'),
-      'clearance pending',
-    ),
-    renewalPendingLeases: labelled(
-      leaseItems.filter((row) => Boolean(row.renewalPendingContractId)),
-      'renewal pending clearance',
-    ),
+    cancelRequestedLeases: labelled(leaseItems.filter((row) => row.status === 'cancel_requested')),
+    clearancePendingLeases: labelled(leaseItems.filter((row) => row.status === 'clearance_pending')),
+    renewalPendingLeases: labelled(leaseItems.filter((row) => Boolean(row.renewalPendingContractId))),
     /** Incomplete transactions the owner can resume (renewals + unpaid booking holds). */
     transactionDrafts: [
       ...incompleteRenewalRows.map((row) => ({
@@ -264,7 +278,7 @@ export async function loadOpsContextExtras(
           leaseId: null as string | null,
           unitId: row.unitId,
           updatedAt: null as string | null,
-          name: `${row.id.slice(0, 8)} · booking draft`,
+          name: reservationAlertName(row),
           href: `/owner/bookings?focus=${row.id}`,
           resumeHref: `/owner/bookings?focus=${row.id}`,
         })),
@@ -273,16 +287,16 @@ export async function loadOpsContextExtras(
     contractTemplates: templateRows,
     reservations: reservationRows.map((row) => ({
       ...row,
-      name: `${row.id.slice(0, 8)} · ${row.status}`,
+      name: reservationAlertName(row),
     })),
     // Accountant queue: deposit already paid by the guest, still pending owner/accountant confirm.
     // Unpaid owner invites stay out of this queue (they wait on the tenant payment link).
     pendingDepositReservations: reservationRows
       .filter((row) => row.status === 'pending' && Boolean(row.depositPaidAt))
-      .map((row) => ({ ...row, name: `${row.id.slice(0, 8)} · pending deposit` })),
+      .map((row) => ({ ...row, name: reservationAlertName(row) })),
     confirmedReservations: reservationRows
       .filter((row) => row.status === 'confirmed')
-      .map((row) => ({ ...row, name: `${row.id.slice(0, 8)} · confirmed` })),
+      .map((row) => ({ ...row, name: reservationAlertName(row) })),
     ledgerAccounts: accountRows,
     vacancyFollowUps: {
       tasks: Number(vacancyTasks[0]?.value ?? 0),

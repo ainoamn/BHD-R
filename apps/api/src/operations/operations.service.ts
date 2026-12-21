@@ -34,6 +34,34 @@ import {
 } from '@bhd-r/db';
 import { DatabaseService, type DatabaseTransaction } from '../database/database.service.js';
 
+function leaseAlertName(row: {
+  id: string;
+  reference?: string | null;
+  propertyNameAr?: string | null;
+  propertyNameEn?: string | null;
+  unitCode?: string | null;
+  tenantName?: string | null;
+}): string {
+  return (
+    [row.reference, row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName]
+      .filter(Boolean)
+      .join(' · ') || row.id.slice(0, 8)
+  );
+}
+
+function reservationAlertName(row: {
+  id: string;
+  propertyNameAr?: string | null;
+  propertyNameEn?: string | null;
+  unitCode?: string | null;
+  tenantName?: string | null;
+}): string {
+  return (
+    [row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName].filter(Boolean).join(' · ') ||
+    row.id.slice(0, 8)
+  );
+}
+
 type Priority = 'low' | 'normal' | 'high' | 'urgent';
 type WorkflowStatus =
   | 'draft'
@@ -354,8 +382,17 @@ export class OperationsService {
             cancellationEffectiveOn: leases.cancellationEffectiveOn,
             renewalPendingContractId: leases.renewalPendingContractId,
             renewalPendingEndsOn: leases.renewalPendingEndsOn,
+            reference: contracts.reference,
+            propertyNameAr: properties.nameAr,
+            propertyNameEn: properties.nameEn,
+            unitCode: units.code,
+            tenantName: parties.displayName,
           })
           .from(leases)
+          .leftJoin(contracts, eq(contracts.id, leases.contractId))
+          .innerJoin(units, eq(units.id, leases.unitId))
+          .innerJoin(properties, eq(properties.id, units.propertyId))
+          .innerJoin(parties, eq(parties.id, leases.tenantPartyId))
           .where(eq(leases.organizationId, claims.organizationId!))
           .orderBy(desc(leases.createdAt)),
         transaction
@@ -390,8 +427,15 @@ export class OperationsService {
             unitId: reservations.unitId,
             tenantPartyId: reservations.tenantPartyId,
             status: reservations.status,
+            propertyNameAr: properties.nameAr,
+            propertyNameEn: properties.nameEn,
+            unitCode: units.code,
+            tenantName: parties.displayName,
           })
           .from(reservations)
+          .leftJoin(units, eq(units.id, reservations.unitId))
+          .leftJoin(properties, eq(properties.id, units.propertyId))
+          .leftJoin(parties, eq(parties.id, reservations.tenantPartyId))
           .where(
             and(
               eq(reservations.organizationId, claims.organizationId!),
@@ -552,7 +596,7 @@ export class OperationsService {
             ...row,
             rentMinor: row.rentMinor.toString(),
             depositMinor: row.depositMinor?.toString() ?? null,
-            name: `${row.id.slice(0, 8)} · cancel requested`,
+            name: leaseAlertName(row),
           })),
         clearancePendingLeases: leaseRows
           .filter((row) => row.status === 'clearance_pending')
@@ -560,7 +604,7 @@ export class OperationsService {
             ...row,
             rentMinor: row.rentMinor.toString(),
             depositMinor: row.depositMinor?.toString() ?? null,
-            name: `${row.id.slice(0, 8)} · clearance pending`,
+            name: leaseAlertName(row),
           })),
         renewalPendingLeases: leaseRows
           .filter((row) => Boolean(row.renewalPendingContractId))
@@ -568,7 +612,7 @@ export class OperationsService {
             ...row,
             rentMinor: row.rentMinor.toString(),
             depositMinor: row.depositMinor?.toString() ?? null,
-            name: `${row.id.slice(0, 8)} · renewal pending clearance`,
+            name: leaseAlertName(row),
           })),
         invoices: invoiceRows.map((row) => ({
           ...row,
@@ -577,19 +621,19 @@ export class OperationsService {
         contractTemplates: templateRows,
         reservations: reservationRows.map((row) => ({
           ...row,
-          name: `${row.id.slice(0, 8)} · ${row.status}`,
+          name: reservationAlertName(row),
         })),
         pendingDepositReservations: reservationRows
           .filter((row) => row.status === 'pending')
           .map((row) => ({
             ...row,
-            name: `${row.id.slice(0, 8)} · pending deposit`,
+            name: reservationAlertName(row),
           })),
         confirmedReservations: reservationRows
           .filter((row) => row.status === 'confirmed')
           .map((row) => ({
             ...row,
-            name: `${row.id.slice(0, 8)} · confirmed`,
+            name: reservationAlertName(row),
           })),
         ledgerAccounts: accountRows,
         vacancyFollowUps: {

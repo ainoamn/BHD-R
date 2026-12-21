@@ -153,13 +153,27 @@ export interface OperationsContext {
   maintenanceTickets?: OptionRow[];
   leases?: OptionRow[];
   reservations?: Array<OptionRow & { unitId?: string; tenantPartyId?: string }>;
-  pendingDepositReservations?: Array<OptionRow & { unitId?: string; tenantPartyId?: string }>;
+  pendingDepositReservations?: Array<
+    OptionRow & {
+      unitId?: string;
+      tenantPartyId?: string;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
+    }
+  >;
   confirmedReservations?: Array<OptionRow & { unitId?: string; tenantPartyId?: string }>;
   cancelRequestedLeases?: Array<
     OptionRow & {
       unitId?: string;
       cancellationProposedOn?: string;
       depositMinor?: string | null;
+      reference?: string | null;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
     }
   >;
   clearancePendingLeases?: Array<
@@ -168,6 +182,11 @@ export interface OperationsContext {
       cancellationEffectiveOn?: string;
       depositMinor?: string | null;
       exitKind?: string | null;
+      reference?: string | null;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
     }
   >;
   renewalPendingLeases?: Array<
@@ -176,6 +195,11 @@ export interface OperationsContext {
       renewalPendingContractId?: string | null;
       renewalPendingEndsOn?: string | null;
       depositMinor?: string | null;
+      reference?: string | null;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
     }
   >;
   transactionDrafts?: Array<
@@ -188,6 +212,10 @@ export interface OperationsContext {
       updatedAt?: string | null;
       href?: string;
       resumeHref?: string;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
     }
   >;
   invoices?: OptionRow[];
@@ -934,6 +962,28 @@ function labelForOption(option: OptionRow, locale: 'ar' | 'en'): string {
   );
 }
 
+function leaseAlertLabel(
+  row: OptionRow & {
+    reference?: string | null;
+    propertyNameAr?: string | null;
+    propertyNameEn?: string | null;
+    unitCode?: string | null;
+    tenantName?: string | null;
+  },
+  locale: 'ar' | 'en',
+): string {
+  const property =
+    locale === 'ar' ? row.propertyNameAr || row.propertyNameEn : row.propertyNameEn || row.propertyNameAr;
+  const parts = [row.reference, property, row.unitCode, row.tenantName].filter(Boolean);
+  if (parts.length) return parts.join(' · ');
+  const fallback = labelForOption(row, locale);
+  return /·\s*(renewal pending clearance|cancel requested|clearance pending|booking draft|pending deposit|confirmed)\b/i.test(
+    fallback,
+  )
+    ? fallback.split('·')[0]!.trim()
+    : fallback;
+}
+
 function text(value: FormDataEntryValue | null): string {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -1317,9 +1367,7 @@ function OpsNoticeList({
   lead,
   label,
   count,
-  ar,
   tone = 'attention',
-  columns,
   rows,
 }: {
   title: string;
@@ -1346,37 +1394,17 @@ function OpsNoticeList({
         </h2>
         <p>{lead}</p>
       </header>
-      <div className="ops-notice-list__wrap">
-        <table className="ops-notice-list__table">
-          <thead>
-            <tr>
-              {columns.map((column) => (
-                <th key={column.key} scope="col">
-                  {ar ? column.ar : column.en}
-                </th>
-              ))}
-              <th scope="col">
-                <span className="sr-only">{ar ? 'إجراء' : 'Action'}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                {row.cells.map((cell, index) => (
-                  <td
-                    key={`${row.id}:${columns[index]?.key ?? index}`}
-                    data-label={ar ? columns[index]?.ar : columns[index]?.en}
-                  >
-                    {cell}
-                  </td>
-                ))}
-                <td className="ops-notice-list__actions">{row.actions}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="ops-notice-list__rows">
+        {rows.map((row) => (
+          <li key={row.id} className="ops-notice-list__row">
+            <div className="ops-notice-list__main">
+              <div className="ops-notice-list__title">{row.cells[0]}</div>
+              {row.cells[1] ? <div className="ops-notice-list__meta">{row.cells[1]}</div> : null}
+            </div>
+            {row.actions ? <div className="ops-notice-list__actions">{row.actions}</div> : null}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -4472,7 +4500,7 @@ export function OperationsConsole({
           rows={pendingDeposits.slice(0, 12).map((row) => ({
             id: row.id,
             cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
+              <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
               <span key="status" className="ops-notice-pill ops-notice-pill--warning">
                 {ar ? 'بانتظار العربون' : 'Awaiting deposit'}
               </span>,
@@ -4532,7 +4560,7 @@ export function OperationsConsole({
               rows={cancelRequestedLeases.slice(0, 12).map((row) => ({
                 id: safeString(row.id),
                 cells: [
-                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
                   <span key="status" className="ops-notice-pill ops-notice-pill--urgent">
                     {ar ? 'طلب إلغاء' : 'Cancel requested'}
                   </span>,
@@ -4570,7 +4598,7 @@ export function OperationsConsole({
               rows={clearancePendingLeases.slice(0, 12).map((row) => ({
                 id: safeString(row.id),
                 cells: [
-                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
                   <span key="status" className="ops-notice-pill ops-notice-pill--warning">
                     {ar ? 'بانتظار التصفية' : 'Clearance pending'}
                   </span>,
@@ -4608,7 +4636,7 @@ export function OperationsConsole({
               rows={renewalPendingLeases.slice(0, 12).map((row) => ({
                 id: safeString(row.id),
                 cells: [
-                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
                   <span key="status" className="ops-notice-pill ops-notice-pill--attention">
                     {ar ? 'بانتظار اعتماد المحاسب' : 'Awaiting accountant'}
                   </span>,
@@ -4654,7 +4682,7 @@ export function OperationsConsole({
               rows={leasingDrafts.slice(0, 12).map((row) => ({
                 id: safeString(row.id),
                 cells: [
-                  <strong key="item">{labelForOption(row, locale)}</strong>,
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
                   <span key="status" className="ops-notice-pill ops-notice-pill--draft">
                     {row.status === 'draft'
                       ? ar
@@ -4710,7 +4738,7 @@ export function OperationsConsole({
           rows={bookingDrafts.slice(0, 12).map((row) => ({
             id: safeString(row.id),
             cells: [
-              <strong key="item">{labelForOption(row, locale)}</strong>,
+              <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
               <span key="status" className="ops-notice-pill ops-notice-pill--draft">
                 {ar ? 'مسودة' : 'Draft'}
               </span>,
