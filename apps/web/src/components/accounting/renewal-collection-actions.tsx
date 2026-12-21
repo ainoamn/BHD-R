@@ -147,7 +147,7 @@ export function RenewalCollectionActions({
             onClick={() => setAction(null)}
           >
             <div
-              className="accounting-hub__modal-card accounting-hub__modal-card--narrow"
+              className="accounting-hub__modal-card accounting-collection-dialog"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="accounting-hub__modal-head">
@@ -160,16 +160,18 @@ export function RenewalCollectionActions({
                   {ar ? 'إغلاق' : 'Close'}
                 </button>
               </div>
-              <p className="accounting-hub__muted">{title}</p>
+              <p className="accounting-collection-dialog__meta">{title}</p>
               {action === 'postpone' || action === 'follow_up' ? (
                 <label>
-                  {action === 'postpone'
-                    ? ar
-                      ? 'التاريخ الجديد'
-                      : 'New date'
-                    : ar
-                      ? 'موعد المتابعة'
-                      : 'Follow-up date'}
+                  <span>
+                    {action === 'postpone'
+                      ? ar
+                        ? 'التاريخ الجديد'
+                        : 'New date'
+                      : ar
+                        ? 'موعد المتابعة'
+                        : 'Follow-up date'}
+                  </span>
                   <input
                     type="date"
                     value={nextDate}
@@ -179,9 +181,9 @@ export function RenewalCollectionActions({
                 </label>
               ) : null}
               <label>
-                {ar ? 'ملاحظة' : 'Note'}
-                <input
-                  type="text"
+                <span>{ar ? 'ملاحظة' : 'Note'}</span>
+                <textarea
+                  rows={5}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder={
@@ -192,12 +194,12 @@ export function RenewalCollectionActions({
                           : 'مثال: لم يصل التحويل'
                         : 'e.g. Payment was not received'
                       : ar
-                        ? 'اختياري'
-                        : 'Optional'
+                        ? 'اكتب الملاحظة هنا'
+                        : 'Write the note here'
                   }
                 />
               </label>
-              <div className="accounting-hub__actions">
+              <div className="accounting-hub__actions accounting-collection-dialog__actions">
                 <button
                   type="button"
                   className="button button--primary"

@@ -1453,6 +1453,81 @@
   padding: 0.28rem 0.45rem;
 }
 
+.accounting-collection-dialog {
+  width: min(42rem, calc(100vw - 1.5rem));
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem 1.4rem;
+}
+
+.accounting-collection-dialog .accounting-hub__modal-head {
+  margin-bottom: 0;
+}
+
+.accounting-collection-dialog .accounting-hub__modal-head h2 {
+  font-size: 1.15rem;
+}
+
+.accounting-collection-dialog__meta {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid #c5d5cb;
+  border-radius: 0.7rem;
+  background: #f4f8f8;
+  color: #174b70;
+  font-weight: 700;
+}
+
+.accounting-collection-dialog label {
+  display: grid;
+  gap: 0.4rem;
+  color: #0f2433;
+  font-size: 0.95rem;
+  font-weight: 750;
+}
+
+.accounting-collection-dialog input,
+.accounting-collection-dialog textarea,
+.accounting-hub__modal-card.accounting-collection-dialog input,
+.accounting-hub__modal-card.accounting-collection-dialog textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.8rem;
+  padding: 0.7rem 0.85rem;
+  border: 1.5px solid #7f97a8;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: #0f2433;
+  font: inherit;
+  font-size: 0.98rem;
+}
+
+.accounting-collection-dialog textarea,
+.accounting-hub__modal-card.accounting-collection-dialog textarea {
+  min-height: 8rem;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.accounting-collection-dialog input:focus,
+.accounting-collection-dialog textarea:focus {
+  outline: 2px solid #08a39f;
+  outline-offset: 1px;
+  border-color: #08a39f;
+}
+
+.accounting-collection-dialog__actions {
+  justify-content: flex-start;
+  gap: 0.65rem;
+  margin-top: 0.15rem;
+}
+
+.accounting-collection-dialog__actions .button {
+  min-height: 2.6rem;
+  padding-inline: 1.1rem;
+}
+
 .accounting-hub__table th,
 .accounting-hub__table td {
   padding: 0.32rem 0.48rem;
