@@ -661,6 +661,10 @@
   width: 100%;
 }
 
+.accounting-row-menu.is-compact {
+  width: auto;
+}
+
 .accounting-row-menu__trigger {
   appearance: none;
   display: inline-flex;
@@ -701,6 +705,21 @@
   background: currentColor;
 }
 
+.accounting-row-menu__glyph.is-lines {
+  flex-direction: column;
+  width: 14px;
+  height: 12px;
+}
+
+.accounting-row-menu__glyph.is-lines i {
+  width: 100%;
+  height: 2px;
+}
+
+.accounting-row-menu__panel[hidden] {
+  display: none !important;
+}
+
 .accounting-row-menu__panel {
   position: absolute;
   top: calc(100% + 0.25rem);
@@ -715,6 +734,28 @@
   border: 1px solid rgb(148 163 184 / 0.28);
   background: #fff;
   box-shadow: 0 10px 28px rgb(15 23 42 / 0.12);
+}
+
+.accounting-row-menu__panel.is-portal {
+  position: fixed;
+  inset-inline-end: auto;
+  min-width: 13.5rem;
+  max-width: min(18rem, calc(100vw - 1rem));
+}
+
+.accounting-row-menu__panel .accounting-act--approve {
+  background: #0f766e;
+  color: #fff;
+}
+
+.accounting-row-menu__panel .accounting-act--match {
+  background: #d97706;
+  color: #fff;
+}
+
+.accounting-row-menu__panel .accounting-act:not([class*='accounting-act--']) {
+  background: #f8fafc;
+  color: #174b70;
 }
 
 .accounting-row-menu__panel .accounting-act,

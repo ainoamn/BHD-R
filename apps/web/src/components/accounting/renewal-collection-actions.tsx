@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { ModalPortal } from '@/components/modal-portal';
 import {
   collectionActionLabel,
   type CollectionAction,
@@ -18,6 +19,7 @@ export function RenewalCollectionActions({
   dueOn,
   status,
   disabled,
+  layout = 'menu',
   onDone,
   onError,
 }: {
@@ -29,6 +31,7 @@ export function RenewalCollectionActions({
   dueOn: string;
   status: string;
   disabled?: boolean;
+  layout?: 'menu' | 'stack';
   onDone: (result: {
     action: CollectionAction;
     dueOn?: string;
@@ -42,6 +45,7 @@ export function RenewalCollectionActions({
   const [note, setNote] = useState('');
   const [nextDate, setNextDate] = useState('');
   const [busy, setBusy] = useState(false);
+  const inMenu = layout === 'menu';
 
   const open = (next: CollectionAction) => {
     setAction(next);
@@ -90,20 +94,38 @@ export function RenewalCollectionActions({
       .finally(() => setBusy(false));
   };
 
+  const buttons = (['postpone', 'not_received', 'follow_up'] as const).map((item) => (
+    <button
+      key={item}
+      type="button"
+      role={inMenu ? 'menuitem' : undefined}
+      className={inMenu ? 'accounting-act' : 'button button--quiet button--sm'}
+      disabled={disabled || busy}
+      onClick={() => open(item)}
+    >
+      {collectionActionLabel(item, kind, ar)}
+    </button>
+  ));
+
   return (
     <>
-      <div className="accounting-hub__row-actions accounting-renewal-actions">
-        {(['postpone', 'not_received', 'follow_up'] as const).map((item) => (
-          <button
-            key={item}
-            type="button"
-            className="button button--quiet button--sm"
-            disabled={disabled || busy}
-            onClick={() => open(item)}
-          >
-            {collectionActionLabel(item, kind, ar)}
-          </button>
-        ))}
+      {inMenu ? (
+        buttons
+      ) : (
+        <div className="accounting-hub__row-actions accounting-renewal-actions">
+          {buttons}
+          <AccountingFollowTask
+            locale={locale}
+            kind={kind}
+            sourceId={id}
+            title={title}
+            detail={detail}
+            dueOn={dueOn}
+            status={status}
+          />
+        </div>
+      )}
+      {inMenu ? (
         <AccountingFollowTask
           locale={locale}
           kind={kind}
@@ -113,82 +135,88 @@ export function RenewalCollectionActions({
           dueOn={dueOn}
           status={status}
         />
-      </div>
+      ) : null}
       {action ? (
-        <div
-          className="accounting-hub__modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={collectionActionLabel(action, kind, ar)}
-          style={{ zIndex: 1200 }}
-        >
-          <div className="accounting-hub__modal-card accounting-hub__modal-card--narrow">
-            <div className="accounting-hub__modal-head">
-              <h2>{collectionActionLabel(action, kind, ar)}</h2>
-              <button
-                type="button"
-                className="button button--quiet"
-                onClick={() => setAction(null)}
-              >
-                {ar ? 'إغلاق' : 'Close'}
-              </button>
-            </div>
-            <p className="accounting-hub__muted">{title}</p>
-            {action === 'postpone' || action === 'follow_up' ? (
+        <ModalPortal onClose={() => setAction(null)}>
+          <div
+            className="accounting-hub__modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={collectionActionLabel(action, kind, ar)}
+            style={{ zIndex: 1200 }}
+            onClick={() => setAction(null)}
+          >
+            <div
+              className="accounting-hub__modal-card accounting-hub__modal-card--narrow"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="accounting-hub__modal-head">
+                <h2>{collectionActionLabel(action, kind, ar)}</h2>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setAction(null)}
+                >
+                  {ar ? 'إغلاق' : 'Close'}
+                </button>
+              </div>
+              <p className="accounting-hub__muted">{title}</p>
+              {action === 'postpone' || action === 'follow_up' ? (
+                <label>
+                  {action === 'postpone'
+                    ? ar
+                      ? 'التاريخ الجديد'
+                      : 'New date'
+                    : ar
+                      ? 'موعد المتابعة'
+                      : 'Follow-up date'}
+                  <input
+                    type="date"
+                    value={nextDate}
+                    onChange={(event) => setNextDate(event.target.value)}
+                    required={action === 'postpone'}
+                  />
+                </label>
+              ) : null}
               <label>
-                {action === 'postpone'
-                  ? ar
-                    ? 'التاريخ الجديد'
-                    : 'New date'
-                  : ar
-                    ? 'موعد المتابعة'
-                    : 'Follow-up date'}
+                {ar ? 'ملاحظة' : 'Note'}
                 <input
-                  type="date"
-                  value={nextDate}
-                  onChange={(event) => setNextDate(event.target.value)}
-                  required={action === 'postpone'}
+                  type="text"
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  placeholder={
+                    action === 'not_received'
+                      ? ar
+                        ? kind === 'cheque'
+                          ? 'مثال: لم يُسلَّم الشيك في الموعد'
+                          : 'مثال: لم يصل التحويل'
+                        : 'e.g. Payment was not received'
+                      : ar
+                        ? 'اختياري'
+                        : 'Optional'
+                  }
                 />
               </label>
-            ) : null}
-            <label>
-              {ar ? 'ملاحظة' : 'Note'}
-              <input
-                type="text"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder={
-                  action === 'not_received'
-                    ? ar
-                      ? kind === 'cheque'
-                        ? 'مثال: لم يُسلَّم الشيك في الموعد'
-                        : 'مثال: لم يصل التحويل'
-                      : 'e.g. Payment was not received'
-                    : ar
-                      ? 'اختياري'
-                      : 'Optional'
-                }
-              />
-            </label>
-            <div className="accounting-hub__actions">
-              <button
-                type="button"
-                className="button button--primary"
-                disabled={busy}
-                onClick={submit}
-              >
-                {busy ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : ar ? 'حفظ الإجراء' : 'Save action'}
-              </button>
-              <button
-                type="button"
-                className="button button--quiet"
-                onClick={() => setAction(null)}
-              >
-                {ar ? 'إلغاء' : 'Cancel'}
-              </button>
+              <div className="accounting-hub__actions">
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={busy}
+                  onClick={submit}
+                >
+                  {busy ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : ar ? 'حفظ الإجراء' : 'Save action'}
+                </button>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setAction(null)}
+                >
+                  {ar ? 'إلغاء' : 'Cancel'}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       ) : null}
     </>
   );

@@ -1210,11 +1210,17 @@ export function AccountingHub({
                                         </td>
                                         <td>
                                           {caps.manage || caps.post ? (
-                                            <div className="accounting-hub__row-actions">
+                                            <AccountingRowMenu
+                                              locale={locale}
+                                              portal
+                                              glyph="lines"
+                                              zIndex={1100}
+                                              label={ar ? 'إجراءات الفاتورة' : 'Invoice actions'}
+                                            >
                                               <button
                                                 type="button"
-                                                className="button button--primary button--sm"
-                                                style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
+                                                role="menuitem"
+                                                className="accounting-act accounting-act--approve"
                                                 disabled={busyRowId === inv.id}
                                                 onClick={() => {
                                                   setInvoiceApproveNote('');
@@ -1265,7 +1271,7 @@ export function AccountingHub({
                                                   void refreshAll({ silent: true, force: true });
                                                 }}
                                               />
-                                            </div>
+                                            </AccountingRowMenu>
                                           ) : (
                                             '—'
                                           )}
@@ -1370,11 +1376,17 @@ export function AccountingHub({
                                         </td>
                                         <td>
                                           {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
-                                            <div className="accounting-hub__row-actions">
+                                            <AccountingRowMenu
+                                              locale={locale}
+                                              portal
+                                              glyph="lines"
+                                              zIndex={1100}
+                                              label={ar ? 'إجراءات الشيك' : 'Cheque actions'}
+                                            >
                                               <button
                                                 type="button"
-                                                className="button button--primary button--sm"
-                                                style={{ background: '#d97706', borderColor: '#b45309', color: '#fff' }}
+                                                role="menuitem"
+                                                className="accounting-act accounting-act--match"
                                                 onClick={() => {
                                                   setChequeMatchNote(renewalNote);
                                                   setChequeMatchModal({
@@ -1449,7 +1461,7 @@ export function AccountingHub({
                                                   void refreshAll({ silent: true, force: true });
                                                 }}
                                               />
-                                            </div>
+                                            </AccountingRowMenu>
                                           ) : (
                                             <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
                                               {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
@@ -1707,43 +1719,52 @@ export function AccountingHub({
                           ? 'تأكيد اعتماد استلام الإيجار'
                           : 'Confirm rent receipt approval'}
                     </button>
-                    <RenewalCollectionActions
+                    <AccountingRowMenu
                       locale={locale}
-                      kind="invoice"
-                      id={invoiceApproveModal.id}
-                      title={`${invoiceApproveModal.invoiceNumber} · ${renewalReview.tenantName || ''}`}
-                      detail={renewalReview.contractRef}
-                      dueOn={invoiceApproveModal.dueOn}
-                      status="issued"
-                      disabled={busyRowId === invoiceApproveModal.id}
-                      onError={(message) => setRenewalNotice(message)}
-                      onDone={(result) => {
-                        setRenewalReview((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                openInvoices: (prev.openInvoices ?? []).map((row) =>
-                                  row.id === invoiceApproveModal.id
-                                    ? {
-                                        ...row,
-                                        dueOn: result.dueOn ?? row.dueOn,
-                                        status: result.status ?? row.status,
-                                        notes: result.notes ?? row.notes ?? null,
-                                      }
-                                    : row,
-                                ),
-                              }
-                            : prev,
-                        );
-                        setInvoiceApproveModal(null);
-                        setRenewalNotice(
-                          ar
-                            ? `تم تسجيل الإجراء على الفاتورة ${invoiceApproveModal.invoiceNumber}.`
-                            : `Saved the action on invoice ${invoiceApproveModal.invoiceNumber}.`,
-                        );
-                        void refreshAll({ silent: true, force: true });
-                      }}
-                    />
+                      portal
+                      compact
+                      glyph="lines"
+                      zIndex={1180}
+                      label={ar ? 'إجراءات أخرى للفاتورة' : 'Other invoice actions'}
+                    >
+                      <RenewalCollectionActions
+                        locale={locale}
+                        kind="invoice"
+                        id={invoiceApproveModal.id}
+                        title={`${invoiceApproveModal.invoiceNumber} · ${renewalReview.tenantName || ''}`}
+                        detail={renewalReview.contractRef}
+                        dueOn={invoiceApproveModal.dueOn}
+                        status="issued"
+                        disabled={busyRowId === invoiceApproveModal.id}
+                        onError={(message) => setRenewalNotice(message)}
+                        onDone={(result) => {
+                          setRenewalReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  openInvoices: (prev.openInvoices ?? []).map((row) =>
+                                    row.id === invoiceApproveModal.id
+                                      ? {
+                                          ...row,
+                                          dueOn: result.dueOn ?? row.dueOn,
+                                          status: result.status ?? row.status,
+                                          notes: result.notes ?? row.notes ?? null,
+                                        }
+                                      : row,
+                                  ),
+                                }
+                              : prev,
+                          );
+                          setInvoiceApproveModal(null);
+                          setRenewalNotice(
+                            ar
+                              ? `تم تسجيل الإجراء على الفاتورة ${invoiceApproveModal.invoiceNumber}.`
+                              : `Saved the action on invoice ${invoiceApproveModal.invoiceNumber}.`,
+                          );
+                          void refreshAll({ silent: true, force: true });
+                        }}
+                      />
+                    </AccountingRowMenu>
                     <button
                       type="button"
                       className="button button--quiet"
@@ -1945,6 +1966,14 @@ export function AccountingHub({
                             : 'Confirm match & approve receipt'}
                       </button>
                     ) : null}
+                    <AccountingRowMenu
+                      locale={locale}
+                      portal
+                      compact
+                      glyph="lines"
+                      zIndex={1180}
+                      label={ar ? 'إجراءات أخرى للشيك' : 'Other cheque actions'}
+                    >
                     <RenewalCollectionActions
                       locale={locale}
                       kind="cheque"
@@ -1984,6 +2013,7 @@ export function AccountingHub({
                         void refreshAll({ silent: true, force: true });
                       }}
                     />
+                    </AccountingRowMenu>
                     <button
                       type="button"
                       className="button button--quiet"
