@@ -14816,9 +14816,14 @@ button.ops-row-key {
 .ops-modal__card--wide {
   width: min(100%, 58rem);
 }
+.ops-modal:has(.property-report-panel) {
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
+    max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+}
 .ops-modal__card.property-report-panel {
   width: min(100%, 74rem);
-  max-height: calc(100svh - 1.5rem);
+  max-width: 100%;
+  max-height: calc(100dvh - 1rem);
   padding: 0;
   overflow: hidden;
   display: flex;
@@ -14828,25 +14833,31 @@ button.ops-row-key {
 .property-report-panel__head {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
   align-items: flex-start;
-  padding: 1rem 1.15rem 0.9rem;
+  padding: 0.85rem 1rem 0.75rem;
   background: #fff;
   border-bottom: 1px solid #e1eae5;
+  min-width: 0;
+}
+.property-report-panel__head > .button {
+  flex: 0 0 auto;
 }
 .property-report-panel__brand {
   display: flex;
-  gap: 0.8rem;
+  gap: 0.7rem;
   align-items: flex-start;
+  min-width: 0;
 }
 .property-report-panel__brand img {
-  width: 6.6rem;
+  width: clamp(4.4rem, 12vw, 6.6rem);
   height: auto;
   margin-top: 0.15rem;
+  flex: 0 0 auto;
 }
 .property-report-panel__head h2 {
   margin: 0.12rem 0 0.2rem;
-  font-size: 1.28rem;
+  font-size: clamp(1.05rem, 2.4vw, 1.28rem);
 }
 .property-report-panel__head p {
   margin: 0;
@@ -14855,11 +14866,13 @@ button.ops-row-key {
 }
 .property-report-panel__layout {
   display: grid;
-  grid-template-columns: minmax(16.5rem, 20rem) minmax(0, 1fr);
-  gap: 0.9rem;
-  padding: 0.9rem 1.15rem;
+  grid-template-columns: minmax(15.5rem, 19rem) minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 0.85rem 1rem;
   overflow: auto;
   min-height: 0;
+  flex: 1 1 auto;
+  -webkit-overflow-scrolling: touch;
 }
 .property-report-panel__setup,
 .property-report-panel__stage {
@@ -14998,16 +15011,13 @@ button.ops-row-key {
   padding: 0.8rem 0.9rem 0.7rem;
   border-top: 5px solid #07543e;
 }
-.property-report-letterhead__brand {
-  display: flex;
-  gap: 0.65rem;
-  align-items: flex-start;
-  min-width: 0;
+.property-report-letterhead__scope {
+  margin: 0 0 0.2rem;
+  font-weight: 700;
+  color: #12201a;
+  overflow-wrap: anywhere;
 }
-.property-report-letterhead h3 {
-  margin: 0.1rem 0 0.15rem;
-  font-size: 1.02rem;
-}
+.property-report-letterhead__note,
 .property-report-letterhead p {
   margin: 0;
   color: #4b5d55;
@@ -15015,7 +15025,7 @@ button.ops-row-key {
 }
 .property-report-letterhead dl {
   margin: 0;
-  min-width: 12.5rem;
+  min-width: min(12.5rem, 100%);
   background: #f4faf6;
   border: 1px solid #dce8e2;
   border-radius: 0.65rem;
@@ -15059,10 +15069,12 @@ button.ops-row-key {
   border: 1px solid #d7dde5;
   border-radius: 0.7rem;
   background: #fff;
-  max-height: 16.5rem;
+  max-height: min(16.5rem, 42dvh);
+  -webkit-overflow-scrolling: touch;
 }
 .property-report-panel__preview table {
   width: 100%;
+  min-width: 28rem;
   border-collapse: collapse;
   font-size: 0.84rem;
 }
@@ -15127,14 +15139,90 @@ button.ops-row-key {
   opacity: 0.55;
   cursor: not-allowed;
 }
-@media (max-width: 860px) {
-  .property-report-panel__layout,
-  .property-report-panel__actions,
-  .property-report-kpis {
+@media (max-width: 980px) {
+  .property-report-panel__layout {
     grid-template-columns: 1fr;
   }
   .property-report-letterhead__top {
     flex-direction: column;
+  }
+}
+@media (max-width: 720px) {
+  .ops-modal:has(.property-report-panel) {
+    padding: 0;
+    place-items: stretch;
+  }
+  .ops-modal__card.property-report-panel {
+    width: 100%;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .property-report-panel__head {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-inline: 0.8rem;
+  }
+  .property-report-panel__layout {
+    padding-inline: 0.8rem;
+  }
+  .property-report-panel__scopes,
+  .property-report-panel__orient {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .property-report-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .property-report-panel__actions {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0.6rem 0.8rem max(0.7rem, env(safe-area-inset-bottom));
+  }
+  .property-report-action {
+    padding: 0.55rem 0.45rem;
+    text-align: center;
+  }
+  .property-report-action span {
+    font-size: 0.68rem;
+  }
+  .property-report-action,
+  .property-report-panel__scopes button,
+  .property-report-panel__chips button,
+  .property-report-panel__orient button {
+    min-height: 2.6rem;
+  }
+  .property-report-panel__preview {
+    max-height: min(18rem, 46dvh);
+  }
+  .property-report-panel__preview table {
+    min-width: 0;
+    font-size: 0.78rem;
+  }
+  .property-report-panel__preview th,
+  .property-report-panel__preview td {
+    padding: 0.4rem 0.38rem;
+  }
+}
+@media (max-width: 480px) {
+  .property-report-panel__scopes,
+  .property-report-panel__orient,
+  .property-report-panel__actions {
+    grid-template-columns: 1fr;
+  }
+  .property-report-panel__head p {
+    display: none;
+  }
+  .property-report-letterhead__top,
+  .property-report-kpis {
+    padding-inline: 0.7rem;
+  }
+}
+@media (max-height: 540px) {
+  .property-report-panel__head p,
+  .property-report-letterhead__note,
+  .property-report-action span {
+    display: none;
+  }
+  .property-report-panel__preview {
+    max-height: min(12rem, 36dvh);
   }
 }
 .accounting-detail-modal--voucher {

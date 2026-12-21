@@ -7,7 +7,6 @@ import { offeringFilterLabel, type PropertyOfferingFilter } from '@/lib/property
 import { occupancyLabel, type PropertyOpsOccupancy } from '@/lib/property-ops-status';
 import {
   catalogFromBuildings,
-  insightForSelection,
   rulesPropertyReportIntent,
   type PropertyReportIntent,
 } from '@/lib/property-portfolio-report-intent';
@@ -223,7 +222,6 @@ export function PropertyPortfolioReportPanel({
   const title = defaultPropertyReportTitle(loc, offeringText);
   const printerLabel = printedBy || (ar ? 'سيُدرج اسم حسابك عند الإصدار' : 'Your account name is added on issue');
   const issuedLabel = propertyReportStamp(issuedAt, loc);
-  const liveInsight = insightForSelection({ locale: loc, buildings: selected, unitOccupancy });
   const subtitle = useMemo(() => {
     const unitBit = unitOccupancy
       ? occupancyLabel(unitOccupancy as PropertyOpsOccupancy, loc)
@@ -615,17 +613,16 @@ export function PropertyPortfolioReportPanel({
             </aside>
 
             <div className="property-report-panel__stage">
-              <p className="property-report-panel__step">{ar ? '5 · معاينة الترويسة' : '5 · Letterhead preview'}</p>
+              <p className="property-report-panel__step">{ar ? '5 · معاينة التقرير' : '5 · Report preview'}</p>
               <article className="property-report-letterhead">
                 <div className="property-report-letterhead__top">
-                  <div className="property-report-letterhead__brand">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/brand/bhd-official-symbol.svg" alt="" width={96} height={30} />
-                    <div>
-                      <p className="ops-kicker">BHD R · {ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p>
-                      <h3>{title}</h3>
-                      <p>{subtitle}</p>
-                    </div>
+                  <div>
+                    <p className="property-report-letterhead__scope">{subtitle}</p>
+                    <p className="property-report-letterhead__note">
+                      {ar
+                        ? 'الشعار الرسمي يظهر على نسخة الطباعة وملف PDF.'
+                        : 'The official logo appears on the printed copy and PDF.'}
+                    </p>
                   </div>
                   <dl>
                     <div>
@@ -658,20 +655,22 @@ export function PropertyPortfolioReportPanel({
                 </div>
               </article>
 
-              <p className="property-report-panel__insight" role="status">
-                {aiInsight || liveInsight}
-                {aiEngine ? (
-                  <span>
-                    {aiEngine === 'ai'
-                      ? ar
-                        ? ' · بالذكاء الاصطناعي'
-                        : ' · by AI'
-                      : ar
-                        ? ' · بمطابقة ذكية'
-                        : ' · smart match'}
-                  </span>
-                ) : null}
-              </p>
+              {aiInsight ? (
+                <p className="property-report-panel__insight" role="status">
+                  {aiInsight}
+                  {aiEngine ? (
+                    <span>
+                      {aiEngine === 'ai'
+                        ? ar
+                          ? ' · بالذكاء الاصطناعي'
+                          : ' · by AI'
+                        : ar
+                          ? ' · بمطابقة ذكية'
+                          : ' · smart match'}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
 
               <div className="property-report-panel__preview">
                 <table>
