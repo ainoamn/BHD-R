@@ -461,12 +461,20 @@ export function propertyReportPrintHtml(input: {
     .kpis div { background: #f7fbf9; border: 1px solid #dce8e2; border-radius: 10px; padding: 8px 10px; }
     .kpis span { display: block; color: #5b6b64; font-size: 11px; }
     .kpis strong { font-size: 18px; color: #07543e; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th { background: #07543e; color: #fff; padding: 8px 7px; text-align: start; font-weight: 700; }
-    td { border-bottom: 1px solid #d5e0da; padding: 7px; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+    th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; }
+    td { border-bottom: 1px solid #d5e0da; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
+    td:first-child { font-variant-numeric: tabular-nums; font-size: 13px; word-break: break-all; }
     tr.is-building td { background: #eef6f1; font-weight: 700; }
     tr.is-unit td { background: #fff; color: #33443c; font-weight: 400; }
     tr.is-unit td:nth-child(2) { padding-inline-start: 18px; }
+    col.c-serial { width: 18%; }
+    col.c-name { width: 16%; }
+    col.c-loc { width: 15%; }
+    col.c-owner { width: 13%; }
+    col.c-status { width: 12%; }
+    col.c-activity { width: 10%; }
+    col.c-detail { width: 16%; }
     footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #d5e0da; color: #6a7771; font-size: 11px; display: flex; justify-content: space-between; gap: 12px; }
     @media (max-width: 820px) {
       header.letterhead, .kpis { grid-template-columns: 1fr; }
@@ -495,6 +503,9 @@ export function propertyReportPrintHtml(input: {
     ${kpiHtml}
     <div class="table-wrap">
     <table>
+      <colgroup>
+        <col class="c-serial"/><col class="c-name"/><col class="c-loc"/><col class="c-owner"/><col class="c-status"/><col class="c-activity"/><col class="c-detail"/>
+      </colgroup>
       <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${columns.length}">${ar ? 'لا توجد سجلات.' : 'No records.'}</td></tr>`}</tbody>
     </table>

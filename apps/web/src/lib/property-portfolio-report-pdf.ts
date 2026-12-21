@@ -118,20 +118,41 @@ function truncate(value: string, max: number): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
+function charsThatFit(sample: string, colW: number, fontSize: number): number {
+  const arabic = /[\u0600-\u06FF]/.test(sample);
+  const factor = arabic ? 0.92 : 0.56;
+  return Math.max(6, Math.floor((colW - 18) / (fontSize * factor)));
+}
+
+function wrapBreak(rest: string, max: number): number {
+  const window = rest.slice(0, max + 1);
+  const marks = [' ', '·', '-', '/', '—'];
+  let cut = -1;
+  for (const mark of marks) {
+    cut = Math.max(cut, window.lastIndexOf(mark));
+  }
+  if (cut < Math.floor(max * 0.35)) return max;
+  return cut + (rest[cut] === '-' ? 1 : 0);
+}
+
 function wrapLines(value: string, max: number, maxLines: number): string[] {
   const text = value.trim() || '—';
   if (text.length <= max) return [text];
   const lines: string[] = [];
   let rest = text;
   while (rest && lines.length < maxLines) {
-    if (rest.length <= max || lines.length === maxLines - 1) {
-      lines.push(lines.length === maxLines - 1 ? truncate(rest, max) : rest);
+    if (rest.length <= max) {
+      lines.push(rest);
       break;
     }
-    let cut = rest.lastIndexOf(' ', max);
-    if (cut < Math.floor(max * 0.45)) cut = max;
-    lines.push(rest.slice(0, cut).trim());
-    rest = rest.slice(cut).trim();
+    if (lines.length === maxLines - 1) {
+      lines.push(rest.length <= max + 2 ? rest : truncate(rest, max));
+      break;
+    }
+    const cut = wrapBreak(rest, max);
+    const piece = rest.slice(0, cut).replace(/[·\s]+$/g, '').trim();
+    lines.push(piece || rest.slice(0, max));
+    rest = rest.slice(cut).replace(/^[·\s\-]+/g, '').trim();
   }
   return lines.length ? lines : ['—'];
 }
@@ -204,8 +225,8 @@ function buildPdfFromJpegs(
 function columnWeights(count: number, orientation: PropertyPdfOrientation): number[] {
   if (count === 7) {
     return orientation === 'landscape'
-      ? [0.08, 0.2, 0.13, 0.15, 0.13, 0.16, 0.15]
-      : [0.1, 0.22, 0.13, 0.15, 0.13, 0.14, 0.13];
+      ? [0.18, 0.16, 0.15, 0.13, 0.12, 0.1, 0.16]
+      : [0.2, 0.18, 0.15, 0.14, 0.12, 0.09, 0.12];
   }
   if (count <= 0) return [];
   const even = 1 / count;
@@ -223,21 +244,28 @@ function layoutRows(
   rowKinds: Array<'building' | 'unit'>,
   colW: number[],
   fontSize: number,
-  baseH: number,
+  lineH: number,
+  padY: number,
 ): LaidRow[] {
   return rows.map((row, index) => {
     const cells = row.map((value, col) => {
-      const max = Math.max(8, Math.floor((colW[col] ?? 80) / (fontSize * 0.62)));
-      const wrap = col === 1 || col === 2 || col === 3 || col === 5 || col === 6;
-      return wrap ? wrapLines(String(value ?? ''), max, 2) : [truncate(String(value ?? ''), max)];
+      const text = String(value ?? '');
+      const max = charsThatFit(text, colW[col] ?? 80, fontSize);
+      return wrapLines(text, max, 3);
     });
     const lines = Math.max(1, ...cells.map((item) => item.length));
     return {
       cells,
       kind: rowKinds[index] ?? 'building',
-      height: lines > 1 ? baseH + 14 : baseH,
+      height: padY * 2 + lines * lineH,
     };
   });
+}
+
+function unifyRowHeights(rows: LaidRow[]): LaidRow[] {
+  if (!rows.length) return rows;
+  const height = Math.max(...rows.map((row) => row.height));
+  return rows.map((row) => ({ ...row, height }));
 }
 
 function paginate(rows: LaidRow[], firstUsable: number, nextUsable: number): LaidRow[][] {
@@ -294,9 +322,10 @@ function buildPageSvg(input: {
   } = input;
   const contentW = widthPx - margin * 2;
   const dir = ar ? 'rtl' : 'ltr';
-  const fontSize = orientation === 'landscape' ? 12 : 11;
-  const headerFont = orientation === 'landscape' ? 12 : 11;
-  const rowH = orientation === 'landscape' ? 28 : 30;
+  const fontSize = orientation === 'landscape' ? 18 : 16;
+  const headerFont = orientation === 'landscape' ? 16 : 15;
+  const rowH = orientation === 'landscape' ? 40 : 38;
+  const lineH = orientation === 'landscape' ? 22 : 20;
   const firstPage = pageIndex === 0;
   const printedBy = doc.printedBy.trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
 
@@ -325,11 +354,13 @@ function buildPageSvg(input: {
             bodyClip.push(
               `<clipPath id="b${pageIndex}-${rowIndex}-${i}"><rect x="${colX[i]}" y="${y}" width="${colW[i]}" height="${row.height}"/></clipPath>`,
             );
-            const pad = i === 1 && row.kind === 'unit' ? 18 : 8;
+            const pad = i === 1 && row.kind === 'unit' ? 20 : 10;
             const x = ar ? colX[i]! + colW[i]! - pad : colX[i]! + pad;
+            const blockH = row.cells[i]!.length * lineH;
+            const startY = y + (row.height - blockH) / 2 + fontSize * 0.82;
             return row.cells[i]!
               .map((line, lineIndex) => {
-                const ty = y + 18 + lineIndex * 14;
+                const ty = startY + lineIndex * lineH;
                 return `<text clip-path="url(#b${pageIndex}-${rowIndex}-${i})" x="${x}" y="${ty}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${fontSize}" font-weight="${weight}" fill="${fill}">${escapeXml(line)}</text>`;
               })
               .join('');
@@ -360,9 +391,9 @@ function buildPageSvg(input: {
   <text x="${titleX}" y="${margin + 48}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${orientation === 'landscape' ? 22 : 18}" font-weight="700" fill="#12201a">${escapeXml(truncate(doc.title, orientation === 'landscape' ? 48 : 32))}</text>
   <text x="${titleX}" y="${margin + 70}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="12" font-weight="400" fill="#4b5d55">${escapeXml(truncate(doc.subtitle, orientation === 'landscape' ? 70 : 42))}</text>
   <rect x="${ar ? margin : widthPx - margin - 250}" y="${margin + 4}" width="250" height="70" rx="8" fill="#f4faf6" stroke="#d5e0da"/>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 24}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#33443c">${ar ? 'تاريخ الإصدار' : 'Issued'}: ${escapeXml(stamp(doc.issuedAt, ar))}</text>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 44}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#33443c">${ar ? 'طُبع بواسطة' : 'Printed by'}: ${escapeXml(truncate(printedBy, 28))}</text>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 64}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#33443c">${doc.rows.length} ${ar ? 'سجل' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</text>
+  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 24}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'تاريخ الإصدار' : 'Issued'}: ${escapeXml(stamp(doc.issuedAt, ar))}</text>
+  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 44}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'طُبع بواسطة' : 'Printed by'}: ${escapeXml(truncate(printedBy, 28))}</text>
+  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 64}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${doc.rows.length} ${ar ? 'سجل' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</text>
   <rect x="${margin}" y="${margin + 86}" width="${contentW}" height="40" rx="8" fill="#f7fbf9" stroke="#dce8e2"/>
   ${kpiText(doc.kpis, ar, margin, contentW, margin + 86, dir)}`
     : `${logo}
@@ -430,10 +461,12 @@ export async function renderPropertyPortfolioPdf(
   }
   const logoUri = await logoPngDataUri();
   const margin = orientation === 'landscape' ? 28 : 32;
-  const firstHeaderH = orientation === 'landscape' ? 146 : 158;
-  const nextHeaderH = 52;
+  const firstHeaderH = orientation === 'landscape' ? 150 : 162;
+  const nextHeaderH = 56;
   const footerH = 44;
-  const rowH = orientation === 'landscape' ? 28 : 30;
+  const rowH = orientation === 'landscape' ? 40 : 38;
+  const lineH = orientation === 'landscape' ? 22 : 20;
+  const padY = 10;
   const contentW = widthPx - margin * 2;
   const weights = columnWeights(doc.columns.length, orientation);
   const colX: number[] = [];
@@ -455,17 +488,18 @@ export async function renderPropertyPortfolioPdf(
       x += w;
     }
   }
-  const fontSize = orientation === 'landscape' ? 12 : 11;
+  const fontSize = orientation === 'landscape' ? 18 : 16;
   const laid = layoutRows(
     doc.rows.map((row) => row.map((cell) => (cell == null ? '' : String(cell)))),
     doc.rowKinds,
     colW,
     fontSize,
-    rowH,
+    lineH,
+    padY,
   );
   const firstUsable = heightPx - margin * 2 - firstHeaderH - footerH - rowH;
   const nextUsable = heightPx - margin * 2 - nextHeaderH - footerH - rowH;
-  const pages = paginate(laid, firstUsable, nextUsable);
+  const pages = paginate(laid, firstUsable, nextUsable).map(unifyRowHeights);
 
   const jpegPages: Array<{ jpeg: Buffer; widthPx: number; heightPx: number }> = [];
   for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
