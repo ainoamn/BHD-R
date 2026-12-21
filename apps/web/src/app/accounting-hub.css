@@ -4581,3 +4581,216 @@ button.cheque-cms__pill:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* Renewal review: wide on desktop, full-height sheet on phones and tablets. */
+.accounting-renewal-overlay {
+  padding: max(0.55rem, env(safe-area-inset-top)) max(0.55rem, env(safe-area-inset-right))
+    max(0.55rem, env(safe-area-inset-bottom)) max(0.55rem, env(safe-area-inset-left));
+  place-items: center;
+}
+
+.accounting-hub__modal-card.accounting-renewal-review,
+.accounting-renewal-review *,
+.accounting-renewal-review *::before,
+.accounting-renewal-review *::after {
+  box-sizing: border-box;
+}
+
+.accounting-hub__modal-card.accounting-renewal-review {
+  width: min(94vw, 86rem);
+  max-width: none;
+  height: min(94dvh, 58rem);
+  max-height: min(94dvh, 58rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.95rem 1.05rem 1rem;
+  overflow: hidden;
+}
+
+.accounting-renewal-review .accounting-hub__modal-head {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: 0;
+  gap: 0.65rem 1rem;
+}
+
+.accounting-renewal-review .accounting-hub__modal-head h2 {
+  flex: 1 1 14rem;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.accounting-renewal-review__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 0.7rem;
+  padding-inline-end: 0.15rem;
+}
+
+.accounting-renewal-review__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem 0.8rem;
+  margin: 0.15rem 0 0.35rem;
+}
+
+.accounting-renewal-review__facts div {
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--bhd-navy, #174b70) 14%, transparent);
+  border-radius: 0.65rem;
+  background: #f8fafc;
+}
+
+.accounting-renewal-review__facts dt {
+  margin: 0 0 0.15rem;
+  color: var(--gl-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.accounting-renewal-review__facts dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.accounting-renewal-review__kind {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.accounting-renewal-review .accounting-hub__table-wrap {
+  overflow-x: auto;
+}
+
+.accounting-renewal-review .accounting-form-section .accounting-hub__table-wrap + .accounting-hub__table-wrap {
+  margin-top: 0.55rem;
+}
+
+.accounting-renewal-review__table {
+  min-width: 48rem;
+}
+
+.accounting-renewal-review__table th,
+.accounting-renewal-review__table td {
+  vertical-align: middle;
+}
+
+.accounting-renewal-review .accounting-hub__form input {
+  width: 100%;
+}
+
+.accounting-renewal-review .accounting-hub__actions {
+  flex: 0 0 auto;
+  padding-top: 0.15rem;
+  background: #fff;
+}
+
+@media (max-width: 1100px) {
+  .accounting-hub__modal-card.accounting-renewal-review {
+    width: min(98vw, 100%);
+    height: min(96dvh, 100%);
+    max-height: min(96dvh, 100%);
+  }
+}
+
+@media (max-width: 860px) {
+  .accounting-renewal-overlay {
+    padding: 0;
+  }
+
+  .accounting-hub__modal-card.accounting-renewal-review {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .accounting-renewal-review__facts {
+    grid-template-columns: 1fr;
+  }
+
+  .accounting-renewal-review__table {
+    min-width: 0;
+  }
+
+  .accounting-renewal-review .accounting-hub__table,
+  .accounting-renewal-review .accounting-hub__table tbody,
+  .accounting-renewal-review .accounting-hub__table tr,
+  .accounting-renewal-review .accounting-hub__table td {
+    display: block;
+    width: 100%;
+  }
+
+  .accounting-renewal-review .accounting-hub__table thead {
+    display: none;
+  }
+
+  .accounting-renewal-review .accounting-hub__table tbody tr {
+    margin-bottom: 0.55rem;
+    padding: 0.4rem 0.55rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--bhd-navy, #174b70) 14%, transparent);
+    border-radius: 0.75rem;
+    background: #fff;
+  }
+
+  .accounting-renewal-review .accounting-hub__table td {
+    display: grid;
+    grid-template-columns: minmax(6.4rem, 36%) minmax(0, 1fr);
+    gap: 0.25rem 0.55rem;
+    align-items: start;
+    white-space: normal !important;
+    text-align: start;
+    border-bottom: 1px solid color-mix(in srgb, var(--bhd-navy, #174b70) 8%, transparent);
+    padding: 0.4rem 0.1rem;
+  }
+
+  .accounting-renewal-review .accounting-hub__table td:last-child {
+    border-bottom: 0;
+  }
+
+  .accounting-renewal-review .accounting-hub__table td.num {
+    text-align: start;
+  }
+
+  .accounting-renewal-review .accounting-hub__table td::before {
+    content: attr(data-label);
+    color: var(--gl-muted);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  .accounting-renewal-review .accounting-hub__table td button {
+    width: auto;
+    min-width: 2.4rem;
+    justify-self: start;
+  }
+
+  .accounting-renewal-review .accounting-hub__actions .button {
+    flex: 1 1 12rem;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 520px) {
+  .accounting-renewal-review .accounting-hub__table td {
+    grid-template-columns: 1fr;
+  }
+
+  .accounting-renewal-review .accounting-hub__actions .button {
+    flex: 1 1 100%;
+  }
+}

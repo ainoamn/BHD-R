@@ -1004,20 +1004,12 @@ export function AccountingHub({
 
             {renewalReview ? (
               <div
-                className="accounting-hub__modal"
+                className="accounting-hub__modal accounting-renewal-overlay"
                 role="dialog"
                 aria-modal="true"
                 aria-label={ar ? 'مراجعة اعتماد تجديد العقد' : 'Review lease renewal approval'}
               >
-                <div
-                  className="accounting-hub__modal-card accounting-hub__modal-card--form"
-                  style={{
-                    width: 'min(960px, 95vw)',
-                    maxWidth: '960px',
-                    maxHeight: '90vh',
-                    overflowY: 'auto',
-                  }}
-                >
+                <div className="accounting-hub__modal-card accounting-renewal-review">
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {ar
@@ -1032,6 +1024,7 @@ export function AccountingHub({
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
+                  <div className="accounting-renewal-review__scroll">
 
                   {(() => {
                     const openInvCount = renewalReview.openInvoices?.length ?? 0;
@@ -1114,12 +1107,23 @@ export function AccountingHub({
 
                         <div className="accounting-form-section">
                           <h3>{ar ? 'تفاصيل العقد' : 'Contract details'}</h3>
-                          <p className="accounting-hub__muted">
-                            <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}{' '}
-                            · <strong>{ar ? 'العقار:' : 'Property:'}</strong>{' '}
-                            {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') || '—'}{' '}
-                            · <strong>{ar ? 'نهاية التجديد:' : 'New end:'}</strong> {renewalReview.endsOn || '—'}
-                          </p>
+                          <dl className="accounting-renewal-review__facts">
+                            <div>
+                              <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+                              <dd>{renewalReview.tenantName || '—'}</dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'العقار' : 'Property'}</dt>
+                              <dd>
+                                {[renewalReview.propertyName, renewalReview.unitCode].filter(Boolean).join(' · ') ||
+                                  '—'}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>{ar ? 'نهاية التجديد' : 'New end'}</dt>
+                              <dd>{renewalReview.endsOn || '—'}</dd>
+                            </div>
+                          </dl>
                           {renewalReview.contractId ? (
                             <p>
                               <button
@@ -1171,7 +1175,7 @@ export function AccountingHub({
                           </h3>
                           {renewalReview.openInvoices?.length ? (
                             <div className="accounting-hub__table-wrap">
-                              <table className="accounting-hub__table">
+                              <table className="accounting-hub__table accounting-renewal-review__table">
                                 <thead>
                                   <tr>
                                     <th>{ar ? 'نوع المعاملة' : 'Type'}</th>
@@ -1190,7 +1194,7 @@ export function AccountingHub({
                                     ).toString();
                                     return (
                                       <tr key={inv.id} style={{ background: '#fff5f5' }}>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'نوع المعاملة' : 'Type'} style={{ whiteSpace: 'nowrap' }}>
                                           <span
                                             style={{
                                               display: 'inline-block',
@@ -1205,17 +1209,26 @@ export function AccountingHub({
                                             {ar ? 'إيجار / فاتورة' : 'Rent / Invoice'}
                                           </span>
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'رقم الفاتورة' : 'Invoice'} style={{ whiteSpace: 'nowrap' }}>
                                           <strong>{inv.invoiceNumber}</strong>
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>{inv.dueOn}</td>
-                                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'تاريخ الاستحقاق' : 'Due'} style={{ whiteSpace: 'nowrap' }}>
+                                          {inv.dueOn}
+                                        </td>
+                                        <td className="num" data-label={ar ? 'الإجمالي' : 'Total'} style={{ whiteSpace: 'nowrap' }}>
                                           {money(inv.totalMinor, inv.currency, ar)}
                                         </td>
-                                        <td className="num" style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 700 }}>
+                                        <td
+                                          className="num"
+                                          data-label={ar ? 'المبلغ المتبقي' : 'Open'}
+                                          style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 700 }}
+                                        >
                                           {money(left, inv.currency, ar)}
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 600 }}>
+                                        <td
+                                          data-label={ar ? 'الحالة' : 'Status'}
+                                          style={{ whiteSpace: 'nowrap', color: '#991b1b', fontWeight: 600 }}
+                                        >
                                           {invStatusAr(inv.status)}
                                           {inv.notes ? (
                                             <div className="accounting-hub__muted" style={{ whiteSpace: 'normal', fontWeight: 500 }}>
@@ -1223,7 +1236,7 @@ export function AccountingHub({
                                             </div>
                                           ) : null}
                                         </td>
-                                        <td>
+                                        <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
                                           {caps.manage || caps.post ? (
                                             <AccountingRowMenu
                                               locale={locale}
@@ -1310,45 +1323,62 @@ export function AccountingHub({
                           )}
                           {renewalReview.settledInvoices?.length ? (
                             <div className="accounting-hub__table-wrap">
-                              <table className="accounting-hub__table">
+                              <table className="accounting-hub__table accounting-renewal-review__table">
                                 <thead>
                                   <tr>
-                                    <th>{ar ? 'فاتورة مسددة' : 'Settled invoice'}</th>
+                                    <th>{ar ? 'نوع المعاملة' : 'Type'}</th>
+                                    <th>{ar ? 'رقم الفاتورة' : 'Invoice'}</th>
                                     <th>{ar ? 'تاريخ الاستحقاق' : 'Due'}</th>
-                                    <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
+                                    <th className="num">{ar ? 'الإجمالي' : 'Total'}</th>
+                                    <th className="num">{ar ? 'المبلغ المتبقي' : 'Open'}</th>
                                     <th>{ar ? 'الحالة' : 'Status'}</th>
-                                    <th>{ar ? 'السجل' : 'Log'}</th>
+                                    <th>{ar ? 'إجراء الاعتماد' : 'Approval action'}</th>
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {renewalReview.settledInvoices.map((inv) => (
-                                    <tr key={inv.id}>
-                                      <td style={{ whiteSpace: 'nowrap' }}>
-                                        <strong>{inv.invoiceNumber}</strong>
-                                      </td>
-                                      <td style={{ whiteSpace: 'nowrap' }}>{inv.dueOn}</td>
-                                      <td className="num" style={{ whiteSpace: 'nowrap' }}>
-                                        {money(inv.totalMinor, inv.currency, ar)}
-                                      </td>
-                                      <td>{invStatusAr(inv.status)}</td>
-                                      <td>
-                                        <AccountingRowMenu
-                                          locale={locale}
-                                          portal
-                                          glyph="lines"
-                                          zIndex={1100}
-                                          label={ar ? 'سجل الفاتورة' : 'Invoice log'}
-                                        >
-                                          <CollectionEventLogButton
+                                  {renewalReview.settledInvoices.map((inv) => {
+                                    const left = (
+                                      BigInt(inv.totalMinor || '0') - BigInt(inv.paidMinor || '0')
+                                    ).toString();
+                                    return (
+                                      <tr key={inv.id}>
+                                        <td data-label={ar ? 'نوع المعاملة' : 'Type'} style={{ whiteSpace: 'nowrap' }}>
+                                          <span className="accounting-renewal-review__kind accounting-renewal-review__kind--settled">
+                                            {ar ? 'فاتورة مسددة' : 'Settled invoice'}
+                                          </span>
+                                        </td>
+                                        <td data-label={ar ? 'رقم الفاتورة' : 'Invoice'} style={{ whiteSpace: 'nowrap' }}>
+                                          <strong>{inv.invoiceNumber}</strong>
+                                        </td>
+                                        <td data-label={ar ? 'تاريخ الاستحقاق' : 'Due'} style={{ whiteSpace: 'nowrap' }}>
+                                          {inv.dueOn}
+                                        </td>
+                                        <td className="num" data-label={ar ? 'الإجمالي' : 'Total'} style={{ whiteSpace: 'nowrap' }}>
+                                          {money(inv.totalMinor, inv.currency, ar)}
+                                        </td>
+                                        <td className="num" data-label={ar ? 'المبلغ المتبقي' : 'Open'} style={{ whiteSpace: 'nowrap' }}>
+                                          {money(left, inv.currency, ar)}
+                                        </td>
+                                        <td data-label={ar ? 'الحالة' : 'Status'}>{invStatusAr(inv.status)}</td>
+                                        <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
+                                          <AccountingRowMenu
                                             locale={locale}
-                                            kind="invoice"
-                                            id={inv.id}
-                                            title={inv.invoiceNumber}
-                                          />
-                                        </AccountingRowMenu>
-                                      </td>
-                                    </tr>
-                                  ))}
+                                            portal
+                                            glyph="lines"
+                                            zIndex={1100}
+                                            label={ar ? 'سجل الفاتورة' : 'Invoice log'}
+                                          >
+                                            <CollectionEventLogButton
+                                              locale={locale}
+                                              kind="invoice"
+                                              id={inv.id}
+                                              title={inv.invoiceNumber}
+                                            />
+                                          </AccountingRowMenu>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
                                 </tbody>
                               </table>
                             </div>
@@ -1363,7 +1393,7 @@ export function AccountingHub({
                           </h3>
                           {renewalReview.cheques?.length ? (
                             <div className="accounting-hub__table-wrap">
-                              <table className="accounting-hub__table">
+                              <table className="accounting-hub__table accounting-renewal-review__table">
                                 <thead>
                                   <tr>
                                     <th>{ar ? 'نوع المعاملة' : 'Type'}</th>
@@ -1388,7 +1418,7 @@ export function AccountingHub({
                                             : undefined
                                         }
                                       >
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'نوع المعاملة' : 'Type'} style={{ whiteSpace: 'nowrap' }}>
                                           <span
                                             style={{
                                               display: 'inline-block',
@@ -1413,15 +1443,18 @@ export function AccountingHub({
                                                   : 'Cheque'}
                                           </span>
                                         </td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'رقم الشيك' : 'Cheque #'} style={{ whiteSpace: 'nowrap' }}>
                                           <strong>{chq.chequeNumber}</strong>
                                         </td>
-                                        <td>{chq.bankName}</td>
-                                        <td style={{ whiteSpace: 'nowrap' }}>{chq.dueOn}</td>
-                                        <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                                        <td data-label={ar ? 'البنك' : 'Bank'}>{chq.bankName}</td>
+                                        <td data-label={ar ? 'تاريخ الاستحقاق' : 'Due'} style={{ whiteSpace: 'nowrap' }}>
+                                          {chq.dueOn}
+                                        </td>
+                                        <td className="num" data-label={ar ? 'المبلغ' : 'Amount'} style={{ whiteSpace: 'nowrap' }}>
                                           {money(chq.amountMinor, chq.currency, ar)}
                                         </td>
                                         <td
+                                          data-label={ar ? 'الحالة' : 'Status'}
                                           style={{
                                             whiteSpace: 'nowrap',
                                             fontWeight: 600,
@@ -1440,7 +1473,7 @@ export function AccountingHub({
                                             </div>
                                           ) : null}
                                         </td>
-                                        <td>
+                                        <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
                                           {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
                                             <AccountingRowMenu
                                               locale={locale}
@@ -1595,6 +1628,7 @@ export function AccountingHub({
                   </div>
 
                   {renewalNotice ? <p className="notice notice--info">{renewalNotice}</p> : null}
+                  </div>
 
                   <div className="accounting-hub__actions">
                     {caps.manage || caps.post ? (
