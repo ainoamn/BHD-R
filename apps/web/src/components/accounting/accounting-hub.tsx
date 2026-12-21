@@ -1238,6 +1238,7 @@ export function AccountingHub({
                                         </td>
                                         <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
                                           {caps.manage || caps.post ? (
+                                            <div className="accounting-renewal-review__action">
                                             <AccountingRowMenu
                                               locale={locale}
                                               portal
@@ -1306,6 +1307,7 @@ export function AccountingHub({
                                                 }}
                                               />
                                             </AccountingRowMenu>
+                                            </div>
                                           ) : (
                                             '—'
                                           )}
@@ -1361,20 +1363,22 @@ export function AccountingHub({
                                         </td>
                                         <td data-label={ar ? 'الحالة' : 'Status'}>{invStatusAr(inv.status)}</td>
                                         <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
-                                          <AccountingRowMenu
-                                            locale={locale}
-                                            portal
-                                            glyph="lines"
-                                            zIndex={1100}
-                                            label={ar ? 'سجل الفاتورة' : 'Invoice log'}
-                                          >
-                                            <CollectionEventLogButton
+                                          <div className="accounting-renewal-review__action">
+                                            <AccountingRowMenu
                                               locale={locale}
-                                              kind="invoice"
-                                              id={inv.id}
-                                              title={inv.invoiceNumber}
-                                            />
-                                          </AccountingRowMenu>
+                                              portal
+                                              glyph="lines"
+                                              zIndex={1100}
+                                              label={ar ? 'سجل الفاتورة' : 'Invoice log'}
+                                            >
+                                              <CollectionEventLogButton
+                                                locale={locale}
+                                                kind="invoice"
+                                                id={inv.id}
+                                                title={inv.invoiceNumber}
+                                              />
+                                            </AccountingRowMenu>
+                                          </div>
                                         </td>
                                       </tr>
                                     );
@@ -1475,6 +1479,7 @@ export function AccountingHub({
                                         </td>
                                         <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
                                           {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
+                                            <div className="accounting-renewal-review__action">
                                             <AccountingRowMenu
                                               locale={locale}
                                               portal
@@ -1567,15 +1572,10 @@ export function AccountingHub({
                                                 }}
                                               />
                                             </AccountingRowMenu>
+                                            </div>
                                           ) : (
-                                            <span
-                                              style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '0.45rem',
-                                              }}
-                                            >
-                                              <span style={{ color: '#166534', fontSize: '0.85rem', fontWeight: 600 }}>
+                                            <div className="accounting-renewal-review__action">
+                                              <span className="accounting-renewal-review__action-status">
                                                 {ar ? 'تمت المطابقة ✓' : 'Matched ✓'}
                                               </span>
                                               <AccountingRowMenu
@@ -1592,7 +1592,7 @@ export function AccountingHub({
                                                   title={chq.chequeNumber}
                                                 />
                                               </AccountingRowMenu>
-                                            </span>
+                                            </div>
                                           )}
                                         </td>
                                       </tr>

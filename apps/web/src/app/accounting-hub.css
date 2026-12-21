@@ -4692,6 +4692,27 @@ button.cheque-cms__pill:hover {
   width: 100%;
 }
 
+.accounting-renewal-review__action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  width: 100%;
+}
+
+.accounting-renewal-review__action-status {
+  color: #166534;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.accounting-renewal-review .accounting-row-menu {
+  width: auto;
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
 .accounting-renewal-review .accounting-hub__actions {
   flex: 0 0 auto;
   padding-top: 0.15rem;
