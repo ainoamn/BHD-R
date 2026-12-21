@@ -4,7 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 import sharp from 'sharp';
-import type { PropertyReportKpis } from '@/lib/property-portfolio-report';
+import {
+  propertyReportDataColor,
+  propertyReportZebra,
+  type PropertyReportKpis,
+} from '@/lib/property-portfolio-report';
 
 export type PropertyPdfOrientation = 'portrait' | 'landscape';
 
@@ -223,6 +227,11 @@ function buildPdfFromJpegs(
 }
 
 function columnWeights(count: number, orientation: PropertyPdfOrientation): number[] {
+  if (count === 8) {
+    return orientation === 'landscape'
+      ? [0.05, 0.16, 0.15, 0.14, 0.12, 0.12, 0.1, 0.16]
+      : [0.06, 0.18, 0.16, 0.14, 0.13, 0.12, 0.09, 0.12];
+  }
   if (count === 7) {
     return orientation === 'landscape'
       ? [0.18, 0.16, 0.15, 0.13, 0.12, 0.1, 0.16]
@@ -235,7 +244,9 @@ function columnWeights(count: number, orientation: PropertyPdfOrientation): numb
 
 type LaidRow = {
   cells: string[][];
+  values: string[];
   kind: 'building' | 'unit';
+  stripe: 'light' | 'dark';
   height: number;
 };
 
@@ -256,7 +267,9 @@ function layoutRows(
     const lines = Math.max(1, ...cells.map((item) => item.length));
     return {
       cells,
+      values: row.map((value) => String(value ?? '')),
       kind: rowKinds[index] ?? 'building',
+      stripe: propertyReportZebra(index),
       height: padY * 2 + lines * lineH,
     };
   });
@@ -344,9 +357,10 @@ function buildPageSvg(input: {
   const bodyClip: string[] = [];
   const bodyRows = rows
     .map((row, rowIndex) => {
-      const bg = row.kind === 'building' ? '#e7f3ec' : '#ffffff';
+      const bg = row.stripe === 'dark' ? '#d5eadc' : '#f3faf6';
       const weight = row.kind === 'building' ? 700 : 400;
       const fill = row.kind === 'building' ? '#12201a' : '#33443c';
+      const nameCol = doc.columns.length === 8 ? 2 : 1;
       const block =
         `<rect x="${margin}" y="${y}" width="${contentW}" height="${row.height}" fill="${bg}"/>` +
         doc.columns
@@ -354,14 +368,17 @@ function buildPageSvg(input: {
             bodyClip.push(
               `<clipPath id="b${pageIndex}-${rowIndex}-${i}"><rect x="${colX[i]}" y="${y}" width="${colW[i]}" height="${row.height}"/></clipPath>`,
             );
-            const pad = i === 1 && row.kind === 'unit' ? 20 : 10;
+            const pad = i === nameCol && row.kind === 'unit' ? 20 : 10;
             const x = ar ? colX[i]! + colW[i]! - pad : colX[i]! + pad;
             const blockH = row.cells[i]!.length * lineH;
             const startY = y + (row.height - blockH) / 2 + fontSize * 0.82;
+            const tone = propertyReportDataColor(row.values[i] ?? '');
+            const cellFill = i === 0 && doc.columns.length === 8 ? '#07543e' : tone ?? fill;
+            const cellWeight = tone || i === 0 ? 700 : weight;
             return row.cells[i]!
               .map((line, lineIndex) => {
                 const ty = startY + lineIndex * lineH;
-                return `<text clip-path="url(#b${pageIndex}-${rowIndex}-${i})" x="${x}" y="${ty}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${fontSize}" font-weight="${weight}" fill="${fill}">${escapeXml(line)}</text>`;
+                return `<text clip-path="url(#b${pageIndex}-${rowIndex}-${i})" x="${x}" y="${ty}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${fontSize}" font-weight="${cellWeight}" fill="${cellFill}">${escapeXml(line)}</text>`;
               })
               .join('');
           })

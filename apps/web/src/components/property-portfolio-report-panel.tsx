@@ -20,6 +20,7 @@ import {
   propertyReportPrintHtml,
   propertyReportSheet,
   propertyReportStamp,
+  propertyReportTone,
   propertyReportVisualColumns,
   propertyReportVisualRows,
   uniqueOwners,
@@ -676,6 +677,7 @@ export function PropertyPortfolioReportPanel({
                 <table>
                   <thead>
                     <tr>
+                      <th>{ar ? 'م' : '#'}</th>
                       <th>{ar ? 'المبنى / الوحدة' : 'Building / unit'}</th>
                       <th>{ar ? 'المالك' : 'Owner'}</th>
                       <th>{ar ? 'الحالة' : 'Status'}</th>
@@ -687,20 +689,25 @@ export function PropertyPortfolioReportPanel({
                       lines.slice(0, 14).map((line, index) => (
                         <tr
                           key={`${line.serial}-${index}`}
-                          className={line.level === 'unit' ? 'is-unit' : 'is-building'}
+                          className={`${line.level === 'unit' ? 'is-unit' : 'is-building'} ${index % 2 === 0 ? 'is-light' : 'is-dark'}`}
                         >
+                          <td className="is-num">{index + 1}</td>
                           <td>
                             {line.level === 'unit' ? '↳ ' : ''}
                             {line.name}
                           </td>
                           <td>{line.owner}</td>
-                          <td>{line.status}</td>
-                          <td>{line.activity}</td>
+                          <td className={propertyReportTone(line.status) ? `tone-${propertyReportTone(line.status)}` : undefined}>
+                            {line.status}
+                          </td>
+                          <td className={propertyReportTone(line.activity) ? `tone-${propertyReportTone(line.activity)}` : undefined}>
+                            {line.activity}
+                          </td>
                         </tr>
                       ))
                     ) : (
                       <tr>
-                        <td colSpan={4}>{ar ? 'لا توجد نتائج لهذا النطاق.' : 'No rows for this scope.'}</td>
+                        <td colSpan={5}>{ar ? 'لا توجد نتائج لهذا النطاق.' : 'No rows for this scope.'}</td>
                       </tr>
                     )}
                   </tbody>

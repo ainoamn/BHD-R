@@ -1,5 +1,6 @@
 /** Excel workbook for the owner property portfolio report, with letterhead rows. */
 
+import { propertyReportTone, propertyReportZebra } from '@/lib/property-portfolio-report';
 import type { LeasingReportCell, LeasingReportSheet } from '@/lib/leasing-report-files';
 
 function xml(value: LeasingReportCell): string {
@@ -80,6 +81,30 @@ function colLetter(index: number): string {
   return String.fromCharCode(65 + (index % 26));
 }
 
+function excelBodyStyle(input: {
+  stripe: 'light' | 'dark';
+  building: boolean;
+  tone: ReturnType<typeof propertyReportTone>;
+}): number {
+  const toneOffset: Record<NonNullable<ReturnType<typeof propertyReportTone>>, number> = {
+    rented: 0,
+    vacant: 1,
+    reserved: 2,
+    ended: 3,
+    sold: 4,
+    active: 5,
+    draft: 6,
+    inactive: 7,
+    archived: 8,
+  };
+  if (input.tone) {
+    const base = input.stripe === 'dark' ? 14 : 5;
+    return base + toneOffset[input.tone];
+  }
+  if (input.building) return input.stripe === 'dark' ? 24 : 23;
+  return input.stripe === 'dark' ? 26 : 25;
+}
+
 function cell(row: number, column: number, value: LeasingReportCell, style?: number): string {
   const styleAttr = style != null ? ` s="${style}"` : '';
   return `<c r="${colLetter(column)}${row}" t="inlineStr"${styleAttr}><is><t>${xml(value)}</t></is></c>`;
@@ -127,10 +152,15 @@ export function renderPropertyPortfolioXlsx(input: {
   );
   input.sheet.rows.forEach((row, index) => {
     const r = headerRow + 1 + index;
-    const isBuilding = String(row[0] ?? '') === 'مبنى' || String(row[0] ?? '') === 'Building';
+    const isBuilding = String(row[1] ?? row[0] ?? '') === 'مبنى' || String(row[1] ?? row[0] ?? '') === 'Building';
+    const stripe = propertyReportZebra(index);
     rowsXml.push(
       `<row r="${r}">${row
-        .map((value, column) => cell(r, column, value, isBuilding ? 4 : undefined))
+        .map((value, column) => {
+          const tone = propertyReportTone(String(value ?? ''));
+          const style = excelBodyStyle({ stripe, building: isBuilding, tone });
+          return cell(r, column, value, style);
+        })
         .join('')}</row>`,
     );
   });
@@ -141,7 +171,7 @@ export function renderPropertyPortfolioXlsx(input: {
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="BHD R" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-    'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font/><font><b/><color rgb="FFFFFFFF"/></font><font><b/><sz val="14"/><color rgb="FF07543E"/></font><font><b/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF07543E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F1"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="2" applyFont="1"/><xf fontId="0" applyFont="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/></cellXfs></styleSheet>`,
+    'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="13"><font/><font><b/><color rgb="FFFFFFFF"/></font><font><b/><sz val="14"/><color rgb="FF07543E"/></font><font><b/></font><font><b/><color rgb="FF0F7A45"/></font><font><b/><color rgb="FF0B7A74"/></font><font><b/><color rgb="FF9A6B12"/></font><font><b/><color rgb="FFB45309"/></font><font><b/><color rgb="FF174B70"/></font><font><b/><color rgb="FF07543E"/></font><font><b/><color rgb="FF5B6B64"/></font><font><b/><color rgb="FF9A3412"/></font><font><b/><color rgb="FF6A7771"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF07543E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3FAF6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD5EADC"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="27"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="2" applyFont="1"/><xf fontId="0" applyFont="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="4" fillId="4" applyFont="1" applyFill="1"/><xf fontId="5" fillId="4" applyFont="1" applyFill="1"/><xf fontId="6" fillId="4" applyFont="1" applyFill="1"/><xf fontId="7" fillId="4" applyFont="1" applyFill="1"/><xf fontId="8" fillId="4" applyFont="1" applyFill="1"/><xf fontId="9" fillId="4" applyFont="1" applyFill="1"/><xf fontId="10" fillId="4" applyFont="1" applyFill="1"/><xf fontId="11" fillId="4" applyFont="1" applyFill="1"/><xf fontId="12" fillId="4" applyFont="1" applyFill="1"/><xf fontId="4" fillId="5" applyFont="1" applyFill="1"/><xf fontId="5" fillId="5" applyFont="1" applyFill="1"/><xf fontId="6" fillId="5" applyFont="1" applyFill="1"/><xf fontId="7" fillId="5" applyFont="1" applyFill="1"/><xf fontId="8" fillId="5" applyFont="1" applyFill="1"/><xf fontId="9" fillId="5" applyFont="1" applyFill="1"/><xf fontId="10" fillId="5" applyFont="1" applyFill="1"/><xf fontId="11" fillId="5" applyFont="1" applyFill="1"/><xf fontId="12" fillId="5" applyFont="1" applyFill="1"/><xf fontId="3" fillId="4" applyFont="1" applyFill="1"/><xf fontId="3" fillId="5" applyFont="1" applyFill="1"/><xf fontId="0" fillId="4" applyFill="1"/><xf fontId="0" fillId="5" applyFill="1"/></cellXfs></styleSheet>`,
     'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${rtl}/></sheetViews><sheetData>${rowsXml.join('')}</sheetData></worksheet>`,
   };
   const enc = new TextEncoder();

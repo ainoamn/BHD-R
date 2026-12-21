@@ -297,6 +297,7 @@ export function propertyReportKpis(
 export function propertyReportColumns(locale: string): string[] {
   return localeOf(locale) === 'ar'
     ? [
+        'م',
         'المستوى',
         'الرقم',
         'المبنى / الوحدة',
@@ -310,6 +311,7 @@ export function propertyReportColumns(locale: string): string[] {
         'التفاصيل',
       ]
     : [
+        '#',
         'Level',
         'No.',
         'Building / unit',
@@ -324,15 +326,62 @@ export function propertyReportColumns(locale: string): string[] {
       ];
 }
 
+export type PropertyReportTone =
+  | 'rented'
+  | 'vacant'
+  | 'reserved'
+  | 'ended'
+  | 'sold'
+  | 'active'
+  | 'draft'
+  | 'inactive'
+  | 'archived';
+
+export const PROPERTY_REPORT_TONE_COLORS: Record<PropertyReportTone, string> = {
+  rented: '#0f7a45',
+  vacant: '#0b7a74',
+  reserved: '#9a6b12',
+  ended: '#b45309',
+  sold: '#174b70',
+  active: '#07543e',
+  draft: '#5b6b64',
+  inactive: '#9a3412',
+  archived: '#6a7771',
+};
+
+export function propertyReportTone(value: string): PropertyReportTone | null {
+  const textValue = value.toLowerCase();
+  if (/مؤجر|rented|leased/.test(textValue)) return 'rented';
+  if (/شاغر|vacant/.test(textValue)) return 'vacant';
+  if (/محجوز|reserved/.test(textValue)) return 'reserved';
+  if (/منته|ended|expired/.test(textValue)) return 'ended';
+  if (/مباع|sold/.test(textValue)) return 'sold';
+  if (/نشط|active/.test(textValue)) return 'active';
+  if (/مسودة|draft/.test(textValue)) return 'draft';
+  if (/متوقف|inactive/.test(textValue)) return 'inactive';
+  if (/مؤرشف|archived/.test(textValue)) return 'archived';
+  return null;
+}
+
+export function propertyReportDataColor(value: string): string | null {
+  const tone = propertyReportTone(value);
+  return tone ? PROPERTY_REPORT_TONE_COLORS[tone] : null;
+}
+
+export function propertyReportZebra(index: number): 'light' | 'dark' {
+  return index % 2 === 0 ? 'light' : 'dark';
+}
+
 /** Readable columns for print and PDF — building vs unit is shown by row style. */
 export function propertyReportVisualColumns(locale: string): string[] {
   return localeOf(locale) === 'ar'
-    ? ['الرقم', 'المبنى / الوحدة', 'الموقع', 'المالك', 'الحالة', 'النشاط', 'التفاصيل']
-    : ['No.', 'Building / unit', 'Location', 'Owner', 'Status', 'Activity', 'Details'];
+    ? ['م', 'الرقم', 'المبنى / الوحدة', 'الموقع', 'المالك', 'الحالة', 'النشاط', 'التفاصيل']
+    : ['#', 'No.', 'Building / unit', 'Location', 'Owner', 'Status', 'Activity', 'Details'];
 }
 
 export function propertyReportVisualRows(lines: PropertyReportLine[]): string[][] {
-  return lines.map((line) => [
+  return lines.map((line, index) => [
+    String(index + 1),
     line.serial,
     line.name,
     line.location,
@@ -352,7 +401,8 @@ export function propertyReportSheet(
   return {
     title,
     columns: propertyReportColumns(locale),
-    rows: lines.map((line) => [
+    rows: lines.map((line, index) => [
+      String(index + 1),
       line.level === 'building' ? (ar ? 'مبنى' : 'Building') : ar ? 'وحدة' : 'Unit',
       line.serial,
       line.name,
@@ -412,8 +462,9 @@ export function propertyReportPrintHtml(input: {
   const kpis = input.kpis;
   const landscape = input.orientation !== 'portrait';
   const body = input.lines
-    .map((line) => {
+    .map((line, index) => {
       const cells = [
+        String(index + 1),
         line.serial,
         `${line.level === 'unit' ? (ar ? '↳ ' : '↳ ') : ''}${line.name}`,
         line.location,
@@ -422,8 +473,13 @@ export function propertyReportPrintHtml(input: {
         line.activity,
         line.detail,
       ];
-      const cls = line.level === 'unit' ? 'is-unit' : 'is-building';
-      return `<tr class="${cls}">${cells.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`;
+      const cls = `${line.level === 'unit' ? 'is-unit' : 'is-building'} is-${propertyReportZebra(index)}`;
+      return `<tr class="${cls}">${cells
+        .map((cell) => {
+          const tone = propertyReportTone(cell);
+          return `<td${tone ? ` class="tone-${tone}"` : ''}>${escapeHtml(cell)}</td>`;
+        })
+        .join('')}</tr>`;
     })
     .join('');
   const kpiHtml = kpis
@@ -441,7 +497,7 @@ export function propertyReportPrintHtml(input: {
   <title>${escapeHtml(input.title)}</title>
   <style>
     @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { font-family: "Segoe UI", Tahoma, sans-serif; color: #12201a; margin: 0; background: #fff; }
     .sheet { padding: 8px 4px 16px; }
     .brandbar { height: 6px; background: #07543e; margin: 0 0 14px; }
@@ -463,18 +519,31 @@ export function propertyReportPrintHtml(input: {
     .kpis strong { font-size: 18px; color: #07543e; }
     table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
     th { background: #07543e; color: #fff; padding: 10px 8px; text-align: start; font-weight: 700; }
-    td { border-bottom: 1px solid #d5e0da; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
-    td:first-child { font-variant-numeric: tabular-nums; font-size: 13px; word-break: break-all; }
-    tr.is-building td { background: #eef6f1; font-weight: 700; }
-    tr.is-unit td { background: #fff; color: #33443c; font-weight: 400; }
-    tr.is-unit td:nth-child(2) { padding-inline-start: 18px; }
-    col.c-serial { width: 18%; }
-    col.c-name { width: 16%; }
-    col.c-loc { width: 15%; }
+    td { border-bottom: 1px solid #c5d8cc; padding: 10px 8px; vertical-align: middle; line-height: 1.35; word-break: break-word; }
+    td:nth-child(2) { font-variant-numeric: tabular-nums; font-size: 13px; word-break: break-all; }
+    tr.is-building td { font-weight: 700; }
+    tr.is-unit td { color: #33443c; font-weight: 400; }
+    tr.is-light td { background: #f3faf6; }
+    tr.is-dark td { background: #d5eadc; }
+    tr.is-unit td:nth-child(3) { padding-inline-start: 18px; }
+    td.tone-rented { color: #0f7a45; font-weight: 700; }
+    td.tone-vacant { color: #0b7a74; font-weight: 700; }
+    td.tone-reserved { color: #9a6b12; font-weight: 700; }
+    td.tone-ended { color: #b45309; font-weight: 700; }
+    td.tone-sold { color: #174b70; font-weight: 700; }
+    td.tone-active { color: #07543e; font-weight: 700; }
+    td.tone-draft { color: #5b6b64; font-weight: 700; }
+    td.tone-inactive { color: #9a3412; font-weight: 700; }
+    td.tone-archived { color: #6a7771; font-weight: 700; }
+    td:first-child { text-align: center; font-weight: 700; color: #07543e; }
+    col.c-num { width: 5%; }
+    col.c-serial { width: 16%; }
+    col.c-name { width: 15%; }
+    col.c-loc { width: 14%; }
     col.c-owner { width: 13%; }
     col.c-status { width: 12%; }
     col.c-activity { width: 10%; }
-    col.c-detail { width: 16%; }
+    col.c-detail { width: 15%; }
     footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #d5e0da; color: #6a7771; font-size: 11px; display: flex; justify-content: space-between; gap: 12px; }
     @media (max-width: 820px) {
       header.letterhead, .kpis { grid-template-columns: 1fr; }
@@ -504,7 +573,7 @@ export function propertyReportPrintHtml(input: {
     <div class="table-wrap">
     <table>
       <colgroup>
-        <col class="c-serial"/><col class="c-name"/><col class="c-loc"/><col class="c-owner"/><col class="c-status"/><col class="c-activity"/><col class="c-detail"/>
+        <col class="c-num"/><col class="c-serial"/><col class="c-name"/><col class="c-loc"/><col class="c-owner"/><col class="c-status"/><col class="c-activity"/><col class="c-detail"/>
       </colgroup>
       <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
       <tbody>${body || `<tr><td colspan="${columns.length}">${ar ? 'لا توجد سجلات.' : 'No records.'}</td></tr>`}</tbody>

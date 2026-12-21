@@ -15091,13 +15091,32 @@ button.ops-row-key {
   top: 0;
 }
 .property-report-panel__preview tr.is-building td {
-  background: #eef6f1;
   font-weight: 700;
 }
 .property-report-panel__preview tr.is-unit td {
-  background: #fff;
   color: #3d4f47;
 }
+.property-report-panel__preview tr.is-light td {
+  background: #f3faf6;
+}
+.property-report-panel__preview tr.is-dark td {
+  background: #d5eadc;
+}
+.property-report-panel__preview td.is-num {
+  width: 2.2rem;
+  text-align: center;
+  font-weight: 700;
+  color: #07543e;
+}
+.property-report-panel__preview td.tone-rented { color: #0f7a45; font-weight: 700; }
+.property-report-panel__preview td.tone-vacant { color: #0b7a74; font-weight: 700; }
+.property-report-panel__preview td.tone-reserved { color: #9a6b12; font-weight: 700; }
+.property-report-panel__preview td.tone-ended { color: #b45309; font-weight: 700; }
+.property-report-panel__preview td.tone-sold { color: #174b70; font-weight: 700; }
+.property-report-panel__preview td.tone-active { color: #07543e; font-weight: 700; }
+.property-report-panel__preview td.tone-draft { color: #5b6b64; font-weight: 700; }
+.property-report-panel__preview td.tone-inactive { color: #9a3412; font-weight: 700; }
+.property-report-panel__preview td.tone-archived { color: #6a7771; font-weight: 700; }
 .property-report-panel__preview .muted {
   margin: 0;
   padding: 0.45rem 0.65rem 0.6rem;

@@ -5,9 +5,11 @@ import {
   propertyReportKpis,
   propertyReportPrintHtml,
   propertyReportSheet,
+  propertyReportTone,
   propertyReportVisualColumns,
   propertyReportVisualRows,
 } from '@/lib/property-portfolio-report';
+import { renderPropertyPortfolioXlsx } from '@/lib/property-portfolio-report-xlsx';
 import { rulesPropertyReportIntent } from '@/lib/property-portfolio-report-intent';
 
 const buildings = [
@@ -103,10 +105,15 @@ describe('property-portfolio-report', () => {
     expect(lines[1]?.level).toBe('unit');
     expect(lines[0]?.activity).toContain('مؤجر');
     const sheet = propertyReportSheet(lines, 'ar', 'تقرير');
+    expect(sheet.columns[0]).toBe('م');
     expect(sheet.columns).toContain('النشاط');
-    expect(sheet.rows[0]?.[2]).toBe('مبنى النور');
-    expect(propertyReportVisualColumns('ar')).toHaveLength(7);
-    expect(propertyReportVisualRows(lines)[0]?.[1]).toBe('مبنى النور');
+    expect(sheet.rows[0]?.[0]).toBe('1');
+    expect(sheet.rows[0]?.[3]).toBe('مبنى النور');
+    expect(propertyReportVisualColumns('ar')).toHaveLength(8);
+    expect(propertyReportVisualRows(lines)[0]?.[0]).toBe('1');
+    expect(propertyReportVisualRows(lines)[0]?.[2]).toBe('مبنى النور');
+    expect(propertyReportTone('نشط - شاغر')).toBe('vacant');
+    expect(propertyReportTone('مؤجر 1')).toBe('rented');
     expect(propertyReportKpis(buildings)).toEqual({
       buildings: 2,
       units: 3,
@@ -131,6 +138,28 @@ describe('property-portfolio-report', () => {
     expect(html).toContain('أحمد الرواحي');
     expect(html).toContain('طُبع بواسطة');
     expect(html).toContain('تاريخ الإصدار');
+    expect(html).toContain('>م</th>');
+    expect(html).toContain('is-light');
+    expect(html).toContain('is-dark');
+    expect(html).toContain('tone-rented');
+    expect(html).toContain('tone-vacant');
+  });
+
+  it('colors excel rows with zebra fills and numbered lines', () => {
+    const lines = buildPropertyReportLines(buildings, 'ar');
+    const sheet = propertyReportSheet(lines, 'ar', 'تقرير');
+    const bytes = renderPropertyPortfolioXlsx({
+      sheet,
+      locale: 'ar',
+      issuedAt: '2026-12-21T08:00:00.000Z',
+      printedBy: 'أحمد الرواحي',
+      subtitle: 'المحفظة كاملة',
+    });
+    const xml = new TextDecoder().decode(bytes);
+    expect(xml).toContain('FFF3FAF6');
+    expect(xml).toContain('FFD5EADC');
+    expect(xml).toContain('FF0F7A45');
+    expect(sheet.rows[1]?.[0]).toBe('2');
   });
 
   it('understands a vacant-units print request for a named building', () => {
