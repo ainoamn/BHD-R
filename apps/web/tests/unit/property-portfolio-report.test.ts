@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPropertyReportLines,
   filterPortfolioRows,
+  propertyReportKpis,
+  propertyReportPrintHtml,
   propertyReportSheet,
+  propertyReportVisualColumns,
+  propertyReportVisualRows,
 } from '@/lib/property-portfolio-report';
 
 const buildings = [
@@ -77,5 +81,31 @@ describe('property-portfolio-report', () => {
     const sheet = propertyReportSheet(lines, 'ar', 'تقرير');
     expect(sheet.columns).toContain('النشاط');
     expect(sheet.rows[0]?.[2]).toBe('مبنى النور');
+    expect(propertyReportVisualColumns('ar')).toHaveLength(7);
+    expect(propertyReportVisualRows(lines)[0]?.[1]).toBe('مبنى النور');
+    expect(propertyReportKpis(buildings)).toEqual({
+      buildings: 2,
+      units: 3,
+      rented: 1,
+      vacant: 2,
+      reserved: 0,
+    });
+  });
+
+  it('prints letterhead with logo, date, and printer name', () => {
+    const lines = buildPropertyReportLines(buildings, 'ar');
+    const html = propertyReportPrintHtml({
+      locale: 'ar',
+      title: 'تقرير',
+      subtitle: 'المحفظة كاملة',
+      lines,
+      issuedAt: '2026-12-21T08:00:00.000Z',
+      printedBy: 'أحمد الرواحي',
+      kpis: propertyReportKpis(buildings),
+    });
+    expect(html).toContain('/brand/bhd-official-symbol.svg');
+    expect(html).toContain('أحمد الرواحي');
+    expect(html).toContain('طُبع بواسطة');
+    expect(html).toContain('تاريخ الإصدار');
   });
 });

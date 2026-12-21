@@ -35,6 +35,14 @@ export type PropertyReportLine = {
   detail: string;
 };
 
+export type PropertyReportKpis = {
+  buildings: number;
+  units: number;
+  rented: number;
+  vacant: number;
+  reserved: number;
+};
+
 export type PropertyReportSourceRow = Record<string, unknown>;
 
 const LIFECYCLE_LABELS: Record<string, { ar: string; en: string }> = {
@@ -230,6 +238,26 @@ export function buildPropertyReportLines(
   return lines;
 }
 
+export function propertyReportKpis(buildings: PropertyReportSourceRow[]): PropertyReportKpis {
+  let units = 0;
+  let rented = 0;
+  let vacant = 0;
+  let reserved = 0;
+  for (const building of buildings) {
+    const children = childUnitsOf(building);
+    const codes = children.length
+      ? children.map((unit) => asOccupancy(unit.occupancy) ?? 'vacant')
+      : [asOccupancy(building.occupancy) ?? 'vacant'];
+    units += codes.length;
+    for (const code of codes) {
+      if (code === 'rented') rented += 1;
+      else if (code === 'reserved') reserved += 1;
+      else if (code === 'vacant') vacant += 1;
+    }
+  }
+  return { buildings: buildings.length, units, rented, vacant, reserved };
+}
+
 export function propertyReportColumns(locale: string): string[] {
   return localeOf(locale) === 'ar'
     ? [
@@ -258,6 +286,25 @@ export function propertyReportColumns(locale: string): string[] {
         'Activity',
         'Details',
       ];
+}
+
+/** Readable columns for print and PDF — building vs unit is shown by row style. */
+export function propertyReportVisualColumns(locale: string): string[] {
+  return localeOf(locale) === 'ar'
+    ? ['الرقم', 'المبنى / الوحدة', 'الموقع', 'المالك', 'الحالة', 'النشاط', 'التفاصيل']
+    : ['No.', 'Building / unit', 'Location', 'Owner', 'Status', 'Activity', 'Details'];
+}
+
+export function propertyReportVisualRows(lines: PropertyReportLine[]): string[][] {
+  return lines.map((line) => [
+    line.serial,
+    line.name,
+    line.location,
+    line.owner,
+    line.status,
+    line.activity,
+    line.detail,
+  ]);
 }
 
 export function propertyReportSheet(
@@ -291,6 +338,14 @@ export function defaultPropertyReportTitle(locale: string, offeringLabelText: st
     : `Property portfolio report — ${offeringLabelText}`;
 }
 
+export function propertyReportStamp(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(localeOf(locale) === 'ar' ? 'ar-OM' : 'en-GB', {
+    timeZone: 'Asia/Muscat',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[<>&"']/g, (character) => {
     const map: Record<string, string> = {
@@ -309,25 +364,24 @@ export function propertyReportPrintHtml(input: {
   title: string;
   subtitle: string;
   lines: PropertyReportLine[];
+  issuedAt?: string;
+  printedBy?: string;
+  kpis?: PropertyReportKpis;
+  orientation?: 'portrait' | 'landscape';
 }): string {
   const ar = localeOf(input.locale) === 'ar';
-  const columns = propertyReportColumns(input.locale);
-  const issued = new Date().toLocaleString(ar ? 'ar-OM' : 'en-GB', {
-    timeZone: 'Asia/Muscat',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  const columns = propertyReportVisualColumns(input.locale);
+  const issued = propertyReportStamp(input.issuedAt || new Date().toISOString(), input.locale);
+  const printedBy = (input.printedBy || '').trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
+  const kpis = input.kpis;
+  const landscape = input.orientation !== 'portrait';
   const body = input.lines
     .map((line) => {
       const cells = [
-        line.level === 'building' ? (ar ? 'مبنى' : 'Building') : ar ? 'وحدة' : 'Unit',
         line.serial,
-        line.name,
+        `${line.level === 'unit' ? (ar ? '↳ ' : '↳ ') : ''}${line.name}`,
         line.location,
-        line.kind,
-        line.offering,
         line.owner,
-        line.units,
         line.status,
         line.activity,
         line.detail,
@@ -336,31 +390,84 @@ export function propertyReportPrintHtml(input: {
       return `<tr class="${cls}">${cells.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`;
     })
     .join('');
+  const kpiHtml = kpis
+    ? `<div class="kpis">
+        <div><span>${ar ? 'المباني' : 'Buildings'}</span><strong>${kpis.buildings}</strong></div>
+        <div><span>${ar ? 'الوحدات' : 'Units'}</span><strong>${kpis.units}</strong></div>
+        <div><span>${ar ? 'مؤجر' : 'Rented'}</span><strong>${kpis.rented}</strong></div>
+        <div><span>${ar ? 'شاغر' : 'Vacant'}</span><strong>${kpis.vacant}</strong></div>
+      </div>`
+    : '';
   return `<!doctype html>
 <html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}">
 <head>
   <meta charset="utf-8"/>
   <title>${escapeHtml(input.title)}</title>
   <style>
-    body { font-family: "Segoe UI", Tahoma, sans-serif; color: #12201a; margin: 24px; }
-    h1 { margin: 0 0 4px; font-size: 22px; }
-    p { margin: 0 0 16px; color: #4b5d55; }
+    @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "Segoe UI", Tahoma, sans-serif; color: #12201a; margin: 0; background: #fff; }
+    .sheet { padding: 8px 4px 16px; }
+    .brandbar { height: 6px; background: #07543e; margin: 0 0 14px; }
+    header.letterhead { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 18px; align-items: start; padding-bottom: 12px; border-bottom: 1px solid #d5e0da; }
+    .brand { display: flex; gap: 12px; align-items: center; min-width: 0; }
+    .brand img { width: 118px; height: 38px; object-fit: contain; flex: 0 0 auto; }
+    .brand > div { min-width: 0; }
+    .kicker { margin: 0; color: #0b7a74; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+    h1 { margin: 4px 0 0; font-size: 22px; line-height: 1.25; }
+    .subtitle { margin: 4px 0 0; color: #4b5d55; font-size: 13px; }
+    .meta { background: #f4faf6; border: 1px solid #d5e0da; border-radius: 10px; padding: 10px 12px; font-size: 12px; }
+    .table-wrap { overflow-x: auto; }
+    .meta p { margin: 0 0 4px; color: #33443c; }
+    .meta p:last-child { margin: 0; }
+    .meta strong { color: #12201a; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 14px 0; }
+    .kpis div { background: #f7fbf9; border: 1px solid #dce8e2; border-radius: 10px; padding: 8px 10px; }
+    .kpis span { display: block; color: #5b6b64; font-size: 11px; }
+    .kpis strong { font-size: 18px; color: #07543e; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th { background: #07543e; color: #fff; padding: 8px 6px; text-align: start; }
-    td { border-bottom: 1px solid #d5e0da; padding: 7px 6px; vertical-align: top; }
-    tr.is-unit td { background: #f4faf6; color: #33443c; }
-    .meta { font-size: 12px; margin-bottom: 12px; }
-    @media print { body { margin: 12px; } }
+    th { background: #07543e; color: #fff; padding: 8px 7px; text-align: start; font-weight: 700; }
+    td { border-bottom: 1px solid #d5e0da; padding: 7px; vertical-align: top; }
+    tr.is-building td { background: #eef6f1; font-weight: 700; }
+    tr.is-unit td { background: #fff; color: #33443c; font-weight: 400; }
+    tr.is-unit td:nth-child(2) { padding-inline-start: 18px; }
+    footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #d5e0da; color: #6a7771; font-size: 11px; display: flex; justify-content: space-between; gap: 12px; }
+    @media (max-width: 820px) {
+      header.letterhead, .kpis { grid-template-columns: 1fr; }
+    }
+    @media print { .sheet { padding: 0; } header.letterhead { grid-template-columns: minmax(0, 1fr) 240px; } .kpis { grid-template-columns: repeat(4, 1fr); } }
   </style>
 </head>
 <body>
-  <h1>${escapeHtml(input.title)}</h1>
-  <p>${escapeHtml(input.subtitle)}</p>
-  <p class="meta">${ar ? 'تاريخ الإصدار' : 'Issued'}: ${escapeHtml(issued)} · ${input.lines.length} ${ar ? 'سطراً' : 'rows'}</p>
-  <table>
-    <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
-    <tbody>${body || `<tr><td colspan="${columns.length}">${ar ? 'لا توجد سجلات.' : 'No records.'}</td></tr>`}</tbody>
-  </table>
+  <div class="sheet">
+    <div class="brandbar"></div>
+    <header class="letterhead">
+      <div class="brand">
+        <img src="/brand/bhd-official-symbol.svg" alt="BHD"/>
+        <div>
+          <p class="kicker">BHD R · ${ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p>
+          <h1>${escapeHtml(input.title)}</h1>
+          <p class="subtitle">${escapeHtml(input.subtitle)}</p>
+        </div>
+      </div>
+      <div class="meta">
+        <p>${ar ? 'تاريخ الإصدار' : 'Issued'}: <strong>${escapeHtml(issued)}</strong></p>
+        <p>${ar ? 'طُبع بواسطة' : 'Printed by'}: <strong>${escapeHtml(printedBy)}</strong></p>
+        <p>${input.lines.length} ${ar ? 'سطراً' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</p>
+      </div>
+    </header>
+    ${kpiHtml}
+    <div class="table-wrap">
+    <table>
+      <thead><tr>${columns.map((column) => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
+      <tbody>${body || `<tr><td colspan="${columns.length}">${ar ? 'لا توجد سجلات.' : 'No records.'}</td></tr>`}</tbody>
+    </table>
+    </div>
+    <footer>
+      <span>${ar ? 'صدر إلكترونياً من منصة BHD R.' : 'Issued electronically by BHD R.'}</span>
+      <span>${escapeHtml(issued)}</span>
+    </footer>
+  </div>
 </body>
 </html>`;
 }
