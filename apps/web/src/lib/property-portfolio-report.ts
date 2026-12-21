@@ -19,6 +19,7 @@ export type PropertyReportFilters = {
   ownerName: string;
   lifecycle: string;
   occupancy: string;
+  unitOccupancy: string;
 };
 
 export type PropertyReportLine = {
@@ -108,6 +109,29 @@ function childUnitsOf(row: PropertyReportSourceRow): PropertyReportSourceRow[] {
     : [];
 }
 
+export function unitOccupancyCode(row: PropertyReportSourceRow): PropertyOpsOccupancy {
+  return asOccupancy(row.occupancy) ?? 'vacant';
+}
+
+export function buildingHasUnitOccupancy(
+  row: PropertyReportSourceRow,
+  occupancy: string,
+): boolean {
+  if (!occupancy) return true;
+  const children = childUnitsOf(row);
+  if (!children.length) return unitOccupancyCode(row) === occupancy;
+  return children.some((unit) => unitOccupancyCode(unit) === occupancy);
+}
+
+function matchingChildUnits(
+  row: PropertyReportSourceRow,
+  unitOccupancy: string,
+): PropertyReportSourceRow[] {
+  const children = childUnitsOf(row);
+  if (!unitOccupancy) return children;
+  return children.filter((unit) => unitOccupancyCode(unit) === unitOccupancy);
+}
+
 function occupancyBreakdown(row: PropertyReportSourceRow, locale: 'ar' | 'en'): string {
   const children = childUnitsOf(row);
   const values = children.length
@@ -166,6 +190,9 @@ export function filterPortfolioRows(
     if (filters.scope === 'status') {
       if (filters.lifecycle && text(row.status) !== filters.lifecycle) return false;
       if (filters.occupancy && text(row.occupancy) !== filters.occupancy) return false;
+    }
+    if (filters.unitOccupancy && !buildingHasUnitOccupancy(row, filters.unitOccupancy)) {
+      return false;
     }
     return true;
   });
@@ -226,28 +253,37 @@ function unitLine(
 export function buildPropertyReportLines(
   buildings: PropertyReportSourceRow[],
   locale: string,
+  unitOccupancy = '',
 ): PropertyReportLine[] {
   const loc = localeOf(locale);
   const lines: PropertyReportLine[] = [];
   for (const building of buildings) {
+    const units = matchingChildUnits(building, unitOccupancy);
+    if (unitOccupancy && childUnitsOf(building).length && !units.length) continue;
     lines.push(buildingLine(building, loc));
-    for (const unit of childUnitsOf(building)) {
+    for (const unit of units) {
       lines.push(unitLine(unit, building, loc));
     }
   }
   return lines;
 }
 
-export function propertyReportKpis(buildings: PropertyReportSourceRow[]): PropertyReportKpis {
+export function propertyReportKpis(
+  buildings: PropertyReportSourceRow[],
+  unitOccupancy = '',
+): PropertyReportKpis {
   let units = 0;
   let rented = 0;
   let vacant = 0;
   let reserved = 0;
+  let keptBuildings = 0;
   for (const building of buildings) {
     const children = childUnitsOf(building);
     const codes = children.length
-      ? children.map((unit) => asOccupancy(unit.occupancy) ?? 'vacant')
-      : [asOccupancy(building.occupancy) ?? 'vacant'];
+      ? matchingChildUnits(building, unitOccupancy).map((unit) => unitOccupancyCode(unit))
+      : [unitOccupancyCode(building)].filter((code) => !unitOccupancy || code === unitOccupancy);
+    if (!codes.length) continue;
+    keptBuildings += 1;
     units += codes.length;
     for (const code of codes) {
       if (code === 'rented') rented += 1;
@@ -255,7 +291,7 @@ export function propertyReportKpis(buildings: PropertyReportSourceRow[]): Proper
       else if (code === 'vacant') vacant += 1;
     }
   }
-  return { buildings: buildings.length, units, rented, vacant, reserved };
+  return { buildings: keptBuildings, units, rented, vacant, reserved };
 }
 
 export function propertyReportColumns(locale: string): string[] {

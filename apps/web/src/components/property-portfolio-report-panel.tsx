@@ -2,9 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { ModalPortal } from '@/components/modal-portal';
-import { browserNextDownload } from '@/lib/api';
+import { browserNextDownload, browserNextMutation } from '@/lib/api';
 import { offeringFilterLabel, type PropertyOfferingFilter } from '@/lib/property-offering-channels';
 import { occupancyLabel, type PropertyOpsOccupancy } from '@/lib/property-ops-status';
+import {
+  catalogFromBuildings,
+  insightForSelection,
+  rulesPropertyReportIntent,
+  type PropertyReportIntent,
+} from '@/lib/property-portfolio-report-intent';
 import {
   buildPropertyReportLines,
   defaultPropertyReportTitle,
@@ -36,6 +42,13 @@ const OCCUPANCY_OPTIONS: PropertyOpsOccupancy[] = [
   'vacant',
   'contract_ended',
   'sold',
+];
+
+const UNIT_CHIPS: Array<{ value: string; ar: string; en: string }> = [
+  { value: '', ar: 'الجميع', en: 'All units' },
+  { value: 'vacant', ar: 'الشاغرة', en: 'Vacant' },
+  { value: 'rented', ar: 'المؤجرة', en: 'Rented' },
+  { value: 'contract_ended', ar: 'المنتهية', en: 'Ended' },
 ];
 
 const SCOPES: Array<{
@@ -75,6 +88,13 @@ const SCOPES: Array<{
   },
 ];
 
+const AI_PROMPTS = [
+  { ar: 'اطبع الوحدات الشاغرة', en: 'Print vacant units' },
+  { ar: 'الوحدات المؤجرة', en: 'Rented units' },
+  { ar: 'العقود المنتهية', en: 'Ended contracts' },
+  { ar: 'كل وحدات هذا المبنى', en: 'All units in this building' },
+];
+
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -108,6 +128,20 @@ async function loadLetterhead(): Promise<{ printedBy: string; issuedAt: string }
   }
 }
 
+function catalogPayload(buildings: PropertyReportSourceRow[], locale: string) {
+  return catalogFromBuildings(buildings, locale).map((item, index) => {
+    const row = buildings[index]!;
+    return {
+      id: item.id,
+      nameAr: (typeof row.nameAr === 'string' ? row.nameAr : item.name).slice(0, 160),
+      nameEn: (typeof row.nameEn === 'string' ? row.nameEn : item.name).slice(0, 160),
+      ownerName: (item.owner === '—' ? '' : item.owner).slice(0, 160),
+      occupancy: item.occupancy,
+      childUnits: item.units,
+    };
+  });
+}
+
 export function PropertyPortfolioReportPanel({
   locale,
   offering,
@@ -132,12 +166,17 @@ export function PropertyPortfolioReportPanel({
   const [ownerName, setOwnerName] = useState(owners[0] ?? '');
   const [lifecycle, setLifecycle] = useState('');
   const [occupancy, setOccupancy] = useState('');
+  const [unitOccupancy, setUnitOccupancy] = useState('');
   const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
-  const [busy, setBusy] = useState<'xlsx' | 'pdf' | 'print' | null>(null);
+  const [busy, setBusy] = useState<'xlsx' | 'pdf' | 'print' | 'ai' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [printedBy, setPrintedBy] = useState('');
   const [issuedAt, setIssuedAt] = useState(() => new Date().toISOString());
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [aiInsight, setAiInsight] = useState('');
+  const [aiEngine, setAiEngine] = useState<'ai' | 'rules' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'print' | 'pdf' | 'xlsx' | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -172,23 +211,35 @@ export function PropertyPortfolioReportPanel({
     ownerName,
     lifecycle,
     occupancy,
+    unitOccupancy,
   };
   const selected = useMemo(() => filterPortfolioRows(buildings, filters), [buildings, filters]);
-  const lines = useMemo(() => buildPropertyReportLines(selected, loc), [selected, loc]);
-  const kpis = useMemo(() => propertyReportKpis(selected), [selected]);
+  const lines = useMemo(
+    () => buildPropertyReportLines(selected, loc, unitOccupancy),
+    [selected, loc, unitOccupancy],
+  );
+  const kpis = useMemo(() => propertyReportKpis(selected, unitOccupancy), [selected, unitOccupancy]);
   const offeringText = offeringFilterLabel(offering, loc);
   const title = defaultPropertyReportTitle(loc, offeringText);
   const printerLabel = printedBy || (ar ? 'سيُدرج اسم حسابك عند الإصدار' : 'Your account name is added on issue');
   const issuedLabel = propertyReportStamp(issuedAt, loc);
+  const liveInsight = insightForSelection({ locale: loc, buildings: selected, unitOccupancy });
   const subtitle = useMemo(() => {
+    const unitBit = unitOccupancy
+      ? occupancyLabel(unitOccupancy as PropertyOpsOccupancy, loc)
+      : ar
+        ? 'كل الوحدات'
+        : 'All units';
     if (scope === 'property') {
       const hit = buildings.find((row) => String(row.id ?? '') === propertyId);
       return ar
-        ? `مبنى محدد: ${hit ? propertyDisplayName(hit, loc) : '—'}`
-        : `Building: ${hit ? propertyDisplayName(hit, loc) : '—'}`;
+        ? `مبنى محدد: ${hit ? propertyDisplayName(hit, loc) : '—'} · ${unitBit}`
+        : `Building: ${hit ? propertyDisplayName(hit, loc) : '—'} · ${unitBit}`;
     }
     if (scope === 'owner') {
-      return ar ? `مالك محدد: ${ownerName || '—'}` : `Owner: ${ownerName || '—'}`;
+      return ar
+        ? `مالك محدد: ${ownerName || '—'} · ${unitBit}`
+        : `Owner: ${ownerName || '—'} · ${unitBit}`;
     }
     if (scope === 'status') {
       const life = LIFECYCLE_OPTIONS.find((item) => item.value === lifecycle);
@@ -198,11 +249,61 @@ export function PropertyPortfolioReportPanel({
           ? 'كل الأنشطة'
           : 'All activity';
       return ar
-        ? `حالة: ${life ? life.ar : 'كل الحالات'} · ${occ}`
-        : `Status: ${life ? life.en : 'All statuses'} · ${occ}`;
+        ? `حالة: ${life ? life.ar : 'كل الحالات'} · ${occ} · ${unitBit}`
+        : `Status: ${life ? life.en : 'All statuses'} · ${occ} · ${unitBit}`;
     }
-    return ar ? 'المحفظة كاملة حسب عرض الصفحة الحالي' : 'Full portfolio for the current offering view';
-  }, [ar, buildings, lifecycle, loc, occupancy, ownerName, propertyId, scope]);
+    return ar
+      ? `المحفظة كاملة حسب عرض الصفحة الحالي · ${unitBit}`
+      : `Full portfolio for the current offering view · ${unitBit}`;
+  }, [ar, buildings, lifecycle, loc, occupancy, ownerName, propertyId, scope, unitOccupancy]);
+
+  function applyIntent(intent: PropertyReportIntent) {
+    setScope(intent.scope);
+    if (intent.propertyId) setPropertyId(intent.propertyId);
+    if (intent.ownerName) setOwnerName(intent.ownerName);
+    setLifecycle(intent.lifecycle);
+    setOccupancy(intent.occupancy);
+    setUnitOccupancy(intent.unitOccupancy);
+    setOrientation(intent.orientation);
+    setAiInsight(intent.insight);
+    setAiEngine(intent.engine);
+    if (intent.action !== 'preview') setPendingAction(intent.action);
+  }
+
+  async function askAssistant(prompt: string) {
+    const text = prompt.trim();
+    if (!text) return;
+    setBusy('ai');
+    setError(null);
+    setDone(null);
+    const local = rulesPropertyReportIntent({
+      locale: loc,
+      prompt: text,
+      buildings,
+      current: { scope, propertyId, ownerName, lifecycle, occupancy, unitOccupancy },
+    });
+    applyIntent({ ...local, action: 'preview' });
+    try {
+      const intent = await browserNextMutation<PropertyReportIntent>(
+        '/api/owner/properties/report/assist',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            locale: loc,
+            prompt: text,
+            buildings: catalogPayload(buildings, loc),
+            current: { scope, propertyId, ownerName, lifecycle, occupancy, unitOccupancy },
+          }),
+        },
+      );
+      applyIntent(intent);
+    } catch {
+      setAiInsight(local.insight);
+      setAiEngine('rules');
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function download(format: 'xlsx' | 'pdf') {
     if (!lines.length) return;
@@ -290,6 +391,21 @@ export function PropertyPortfolioReportPanel({
     }
   }
 
+  useEffect(() => {
+    if (!pendingAction || busy === 'ai') return;
+    if (!lines.length) {
+      setPendingAction(null);
+      setError(ar ? 'لا توجد وحدات مطابقة لهذا الطلب.' : 'No matching units for this request.');
+      return;
+    }
+    const action = pendingAction;
+    setPendingAction(null);
+    if (action === 'print') printReport();
+    else void download(action);
+    // Run only when an assistant action is queued after filters settle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAction, lines.length, busy]);
+
   return (
     <ModalPortal onClose={() => !busy && onClose()}>
       <div
@@ -316,8 +432,8 @@ export function PropertyPortfolioReportPanel({
                 </h2>
                 <p>
                   {ar
-                    ? 'اختر النطاق، راجع المعاينة، ثم اطبع أو نزّل ملفاً يحمل الشعار والتاريخ واسم المستخدم.'
-                    : 'Choose the scope, review the preview, then print or download a file with logo, date, and printer name.'}
+                    ? 'اختر المبنى ونوع الوحدات، أو اكتب طلبك للمساعد الذكي، ثم اطبع أو نزّل التقرير.'
+                    : 'Choose the building and unit type, or ask the assistant, then print or download.'}
                 </p>
               </div>
             </div>
@@ -418,7 +534,68 @@ export function PropertyPortfolioReportPanel({
                 ) : null}
               </div>
 
-              <p className="property-report-panel__step">{ar ? '2 · شكل الصفحة' : '2 · Page layout'}</p>
+              <p className="property-report-panel__step">{ar ? '2 · وحدات التقرير' : '2 · Units to include'}</p>
+              <div className="property-report-panel__chips" role="radiogroup" aria-label={ar ? 'وحدات التقرير' : 'Units to include'}>
+                {UNIT_CHIPS.map((chip) => (
+                  <button
+                    key={chip.value || 'all'}
+                    type="button"
+                    className={unitOccupancy === chip.value ? 'is-active' : undefined}
+                    onClick={() => setUnitOccupancy(chip.value)}
+                  >
+                    {ar ? chip.ar : chip.en}
+                  </button>
+                ))}
+              </div>
+
+              <p className="property-report-panel__step">{ar ? '3 · المساعد الذكي' : '3 · Smart assistant'}</p>
+              <div className="property-report-panel__ai">
+                <label>
+                  {ar ? 'اكتب طلبك' : 'Ask in your words'}
+                  <textarea
+                    value={aiPrompt}
+                    onChange={(event) => setAiPrompt(event.target.value)}
+                    rows={3}
+                    placeholder={
+                      ar
+                        ? 'مثال: اطبع الوحدات الشاغرة في منزل فاخر للإيجار'
+                        : 'Example: print vacant units in the luxury rental house'
+                    }
+                  />
+                </label>
+                <div className="property-report-panel__chips">
+                  {AI_PROMPTS.map((item) => (
+                    <button
+                      key={item.ar}
+                      type="button"
+                      disabled={Boolean(busy)}
+                      onClick={() => {
+                        const prompt = ar ? item.ar : item.en;
+                        setAiPrompt(prompt);
+                        void askAssistant(prompt);
+                      }}
+                    >
+                      {ar ? item.ar : item.en}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  disabled={!aiPrompt.trim() || Boolean(busy)}
+                  onClick={() => void askAssistant(aiPrompt)}
+                >
+                  {busy === 'ai'
+                    ? ar
+                      ? 'جارٍ فهم الطلب…'
+                      : 'Reading the request…'
+                    : ar
+                      ? 'تطبيق بالذكاء الاصطناعي'
+                      : 'Apply with AI'}
+                </button>
+              </div>
+
+              <p className="property-report-panel__step">{ar ? '4 · شكل الصفحة' : '4 · Page layout'}</p>
               <div className="property-report-panel__orient" role="radiogroup" aria-label={ar ? 'اتجاه الصفحة' : 'Page orientation'}>
                 <button
                   type="button"
@@ -438,7 +615,7 @@ export function PropertyPortfolioReportPanel({
             </aside>
 
             <div className="property-report-panel__stage">
-              <p className="property-report-panel__step">{ar ? '3 · معاينة الترويسة' : '3 · Letterhead preview'}</p>
+              <p className="property-report-panel__step">{ar ? '5 · معاينة الترويسة' : '5 · Letterhead preview'}</p>
               <article className="property-report-letterhead">
                 <div className="property-report-letterhead__top">
                   <div className="property-report-letterhead__brand">
@@ -480,6 +657,21 @@ export function PropertyPortfolioReportPanel({
                   </div>
                 </div>
               </article>
+
+              <p className="property-report-panel__insight" role="status">
+                {aiInsight || liveInsight}
+                {aiEngine ? (
+                  <span>
+                    {aiEngine === 'ai'
+                      ? ar
+                        ? ' · بالذكاء الاصطناعي'
+                        : ' · by AI'
+                      : ar
+                        ? ' · بمطابقة ذكية'
+                        : ' · smart match'}
+                  </span>
+                ) : null}
+              </p>
 
               <div className="property-report-panel__preview">
                 <table>

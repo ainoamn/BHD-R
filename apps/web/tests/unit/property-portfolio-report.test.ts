@@ -8,6 +8,7 @@ import {
   propertyReportVisualColumns,
   propertyReportVisualRows,
 } from '@/lib/property-portfolio-report';
+import { rulesPropertyReportIntent } from '@/lib/property-portfolio-report-intent';
 
 const buildings = [
   {
@@ -50,6 +51,7 @@ describe('property-portfolio-report', () => {
         ownerName: '',
         lifecycle: '',
         occupancy: '',
+        unitOccupancy: '',
       }).map((row) => row.id),
     ).toEqual(['b2']);
     expect(
@@ -59,6 +61,7 @@ describe('property-portfolio-report', () => {
         ownerName: 'أحمد',
         lifecycle: '',
         occupancy: '',
+        unitOccupancy: '',
       }).map((row) => row.id),
     ).toEqual(['b1']);
     expect(
@@ -68,8 +71,29 @@ describe('property-portfolio-report', () => {
         ownerName: '',
         lifecycle: 'active',
         occupancy: 'vacant',
+        unitOccupancy: '',
       }).map((row) => row.id),
     ).toEqual(['b2']);
+  });
+
+  it('keeps only matching units when a building occupancy chip is set', () => {
+    const selected = filterPortfolioRows(buildings, {
+      scope: 'property',
+      propertyId: 'b1',
+      ownerName: '',
+      lifecycle: '',
+      occupancy: '',
+      unitOccupancy: 'vacant',
+    });
+    const lines = buildPropertyReportLines(selected, 'ar', 'vacant');
+    expect(lines.map((line) => line.name)).toEqual(['مبنى النور', 'U-02']);
+    expect(propertyReportKpis(selected, 'vacant')).toEqual({
+      buildings: 1,
+      units: 1,
+      rented: 0,
+      vacant: 1,
+      reserved: 0,
+    });
   });
 
   it('includes unit activity rows under each building', () => {
@@ -107,5 +131,17 @@ describe('property-portfolio-report', () => {
     expect(html).toContain('أحمد الرواحي');
     expect(html).toContain('طُبع بواسطة');
     expect(html).toContain('تاريخ الإصدار');
+  });
+
+  it('understands a vacant-units print request for a named building', () => {
+    const intent = rulesPropertyReportIntent({
+      locale: 'ar',
+      prompt: 'اطبع الوحدات الشاغرة في مبنى النور',
+      buildings,
+    });
+    expect(intent.scope).toBe('property');
+    expect(intent.propertyId).toBe('b1');
+    expect(intent.unitOccupancy).toBe('vacant');
+    expect(intent.action).toBe('print');
   });
 });
