@@ -2112,15 +2112,18 @@ export async function completeTenantRenewalPackageOnNeon(
       orgId,
       aggregateType: 'contract',
       aggregateId: contract.id,
-      audience: { parties: [contract.ownerPartyId] },
+      audience: {
+        parties: [contract.ownerPartyId],
+        managersOf: { orgId, propertyId: null },
+      },
       content: () => ({
         tone: 'contract',
         subject: `📎 ملحق تجديد موثّق — راجع المستندات · ${reference}`,
         title: 'تجديد موثّق إلكترونياً — مراجعة المستندات',
         intro:
-          'أكمل المستأجر الحزمة ووثّق النظام الملحق آلياً. راجع المرفقات؛ يمكنك إلغاء الملحق إن اختلفت المستندات.',
+          'أكمل المستأجر الحزمة ووثّق النظام الملحق آلياً. راجع المستندات واعتمد الطلب، أو ألغِ الملحق إن اختلفت المستندات. بعد الاعتماد ينتقل طلب مطابقة الشيك واستلامه إلى المحاسب.',
         cta: {
-          label: 'فتح الملحق',
+          label: 'مراجعة المستندات واعتماد الطلب',
           url: appLink(`/ar/owner/contracts/${contract.id}`),
         },
       }),
@@ -2275,5 +2278,166 @@ export async function voidRenewalForDocumentMismatchOnNeon(
     });
 
     return { contractId: contract.id, status: 'void' as const };
+  });
+}
+
+function canReviewRenewalPackage(claims: SessionClaims): boolean {
+  return (
+    hasPermission(claims, 'lease.update') ||
+    hasPermission(claims, 'contract.sign') ||
+    hasPermission(claims, 'cheque.review')
+  );
+}
+
+type StoredRenewalUpload = {
+  code?: string;
+  fileName?: string;
+  contentType?: string;
+  objectKey?: string | null;
+  note?: string | null;
+};
+
+/** Staff opens one uploaded renewal document or cheque photo. */
+export async function readRenewalDocumentOnNeon(
+  claims: SessionClaims,
+  contractId: string,
+  code: string,
+): Promise<{ bytes: Buffer; contentType: string; fileName: string }> {
+  const orgId = claims.organizationId ?? fail('organization_required');
+  if (!canReviewRenewalPackage(claims)) fail('forbidden');
+  const normalized = code.trim().toLowerCase();
+  if (!/^[a-z0-9_]{2,40}$/.test(normalized)) fail('validation_failed');
+
+  return withinViewerTenant(claims, async (tx) => {
+    const contract = await tx.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, contractId),
+        eq(contracts.organizationId, orgId),
+        eq(contracts.kind, 'renewal'),
+      ),
+    });
+    if (!contract) fail('contract_not_found');
+    const snapshot = (contract.payloadSnapshot ?? {}) as Record<string, unknown>;
+    const uploads = Array.isArray(snapshot.renewalDocuments)
+      ? (snapshot.renewalDocuments as StoredRenewalUpload[])
+      : [];
+    const found = uploads.find((row) => row.code === normalized);
+    if (!found) fail('not_found');
+
+    const fileName = found.fileName?.trim() || `${normalized}.bin`;
+    if (found.objectKey) {
+      const { readPrivateObject } = await import('@/lib/upload-property-media-neon');
+      const bytes = await readPrivateObject(found.objectKey);
+      if (!bytes) fail('renewal_document_storage');
+      return {
+        bytes,
+        contentType: found.contentType || 'application/octet-stream',
+        fileName,
+      };
+    }
+    const note = typeof found.note === 'string' ? found.note : '';
+    const match = note.match(/^data:([^;]+);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) fail('not_found');
+    return {
+      bytes: Buffer.from(match[2]!, 'base64'),
+      contentType: match[1] || found.contentType || 'application/octet-stream',
+      fileName,
+    };
+  });
+}
+
+/**
+ * Management accepts the tenant's renewal documents.
+ * Accountant cheque matching starts only after this approval.
+ */
+export async function approveRenewalDocumentsOnNeon(
+  claims: SessionClaims,
+  contractId: string,
+): Promise<{ contractId: string; docsPendingAdminReview: false }> {
+  const orgId = claims.organizationId ?? fail('organization_required');
+  if (!hasPermission(claims, 'lease.update') && !hasPermission(claims, 'contract.sign')) {
+    fail('forbidden');
+  }
+
+  return withinViewerTenant(claims, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
+    const contract = await tx.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, contractId),
+        eq(contracts.organizationId, orgId),
+        eq(contracts.kind, 'renewal'),
+      ),
+    });
+    if (!contract) fail('contract_not_found');
+    if (contract.status !== 'signed') fail('renewal_not_deliverable');
+    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
+    const documentation =
+      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
+        ? ({ ...(snapshot.electronicDocumentation as Record<string, unknown>) } as Record<
+            string,
+            unknown
+          >)
+        : null;
+    if (!documentation || documentation.docsPendingAdminReview !== true) {
+      return { contractId: contract.id, docsPendingAdminReview: false as const };
+    }
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    documentation.docsPendingAdminReview = false;
+    documentation.docsReviewedAt = nowIso;
+    documentation.docsReviewedByUserId = claims.sub;
+    snapshot.electronicDocumentation = documentation;
+    snapshot.approval = {
+      ...(typeof snapshot.approval === 'object' && snapshot.approval ? snapshot.approval : {}),
+      docsPendingAdminReview: false,
+      docsReviewedAt: nowIso,
+    };
+
+    await tx
+      .update(contracts)
+      .set({ payloadSnapshot: snapshot, updatedAt: now })
+      .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+
+    await tx.insert(workflowEvents).values({
+      organizationId: orgId,
+      actorUserId: claims.sub,
+      resourceType: 'contract',
+      resourceId: contract.id,
+      eventType: 'contract.renewal_documents_approved',
+      fromStatus: contract.status,
+      toStatus: contract.status,
+      metadata: { docsReviewedAt: nowIso },
+    });
+
+    const unit = contract.unitId
+      ? await tx.query.units.findFirst({
+          where: and(eq(units.id, contract.unitId), eq(units.organizationId, orgId)),
+        })
+      : null;
+    const reference = contract.reference ?? contract.id.slice(0, 8).toUpperCase();
+    await notifyInTx(tx, {
+      orgId,
+      aggregateType: 'contract',
+      aggregateId: contract.id,
+      audience: {
+        parties: [contract.ownerPartyId],
+        managersOf: { orgId, propertyId: unit?.propertyId ?? null },
+        rolesOf: { orgId, roles: ['finance_manager'] },
+      },
+      content: () => ({
+        tone: 'contract',
+        subject: `✅ اعتُمدت مستندات التجديد ${reference} — طابق الشيكات`,
+        title: 'مستندات التجديد معتمدة',
+        intro:
+          'راجعت الإدارة مستندات المستأجر واعتمدت الطلب. على المحاسب مطابقة شيكات الإيجار وتأكيد استلامها.',
+        cta: {
+          label: 'فتح المحاسبة',
+          url: appLink('/ar/owner/accounting'),
+        },
+      }),
+    });
+
+    return { contractId: contract.id, docsPendingAdminReview: false as const };
   });
 }

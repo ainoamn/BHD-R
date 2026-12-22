@@ -359,6 +359,10 @@ const WORKFLOW_EVENTS: Record<string, { ar: string; en: string }> = {
     ar: 'تجديد بانتظار المخالصة',
     en: 'Lease renewal pending clearance',
   },
+  'contract.renewal_documents_approved': {
+    ar: 'اعتُمدت مستندات التجديد',
+    en: 'Renewal documents approved',
+  },
   'contract.termination_issued': {
     ar: 'إصدار ملحق فسخ / إنهاء عقد',
     en: 'Contract termination issued',

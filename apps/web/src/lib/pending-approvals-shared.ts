@@ -12,6 +12,7 @@ export type PendingApprovalItem = {
   kind:
     | 'contract'
     | 'renewal_term'
+    | 'renewal_docs'
     | 'stay_booking'
     | 'lease_reservation'
     | 'deposit_refund'
@@ -98,7 +99,7 @@ export function pendingApprovalHref(portal: string, item: PendingApprovalItem): 
     return `/${portal}/bookings/viewings/${encodeURIComponent(item.id)}`;
   }
   const base = `/${portal}/properties/${encodeURIComponent(item.propertyId)}`;
-  if (item.kind === 'renewal_term') {
+  if (item.kind === 'renewal_term' || item.kind === 'renewal_docs') {
     return `/owner/contracts/${encodeURIComponent(item.id)}`;
   }
   if (item.kind === 'contract') {
@@ -275,6 +276,11 @@ export function pendingApprovalTitle(item: PendingApprovalItem, ar: boolean): st
     return ar
       ? 'طلب تعديل مدة التجديد بانتظار قرارك'
       : 'Renewal term change awaiting your decision';
+  }
+  if (item.kind === 'renewal_docs') {
+    return ar
+      ? 'مستندات التجديد بانتظار مراجعتك واعتماد الطلب'
+      : 'Renewal documents awaiting your review and approval';
   }
   if (item.contractType === 'sale') {
     return ar ? 'عقد بيع بانتظار اعتمادك' : 'Sale contract awaiting your approval';

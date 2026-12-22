@@ -167,6 +167,7 @@ type HubDash = {
       reviewStatus: string;
       reviewNotes?: string | null;
     }>;
+    chequePhotos?: Array<{ code: string; fileName: string | null }>;
   }>;
   capabilities: Caps;
 };
@@ -893,7 +894,7 @@ export function AccountingHub({
             {dash?.pendingRenewals?.length ? (
               <section
                 className="fin-dash__section"
-                aria-label={ar ? 'تجديدات بانتظار اعتماد المحاسب' : 'Renewals awaiting accountant'}
+                aria-label={ar ? 'طلبات مطابقة شيك التجديد واستلامه' : 'Renewal cheque matching and receipt'}
                 style={{
                   border: '2px solid #dc2626',
                   background: '#fef2f2',
@@ -921,8 +922,8 @@ export function AccountingHub({
                     !
                   </span>
                   {ar
-                    ? `تجديد موقّع بانتظار اعتماد المحاسب (${dash.pendingRenewals.length})`
-                    : `Signed renewal awaiting accountant (${dash.pendingRenewals.length})`}
+                    ? `طلب مطابقة الشيك واستلامه بعد اعتماد الإدارة (${dash.pendingRenewals.length})`
+                    : `Match the cheque and confirm receipt after management approval (${dash.pendingRenewals.length})`}
                 </h2>
                 <div className="accounting-hub__table-wrap">
                   <table className="accounting-hub__table">
@@ -977,7 +978,7 @@ export function AccountingHub({
                                   setRenewalNotice(null);
                                 }}
                               >
-                                {ar ? 'عرض ومراجعة' : 'Review'}
+                                {ar ? 'مطابقة الشيك واستلامه' : 'Match cheque and confirm receipt'}
                               </button>
                               {row.waiveRequestRef ? (
                                 <span
@@ -1096,8 +1097,8 @@ export function AccountingHub({
                               <strong>{ar ? 'الشيكات:' : 'Cheques:'}</strong>{' '}
                               {pendingChqCount > 0
                                 ? ar
-                                  ? `يوجد (${pendingChqCount}) شيك بحالة «بانتظار الاستلام والمطابقة» يُرجى مراجعتها في قسم الشيكات.`
-                                  : `${pendingChqCount} cheque(s) awaiting receipt & matching in Cheques.`
+                                  ? `يوجد (${pendingChqCount}) شيك بحالة «بانتظار الاستلام والمطابقة». طابق الصورة مع الشيك ثم أكّد الاستلام.`
+                                  : `${pendingChqCount} cheque(s) awaiting matching and receipt.`
                                 : ar
                                   ? 'جميع الشيكات المسجّلة تمت مراجعتها/استلامها.'
                                   : 'All registered cheques are received/reviewed.'}
@@ -1395,6 +1396,22 @@ export function AccountingHub({
                               ? `الشيكات المسجّلة على العقد (${renewalReview.cheques?.length ?? 0})`
                               : `Lease cheques (${renewalReview.cheques?.length ?? 0})`}
                           </h3>
+                          {renewalReview.contractId && renewalReview.chequePhotos?.length ? (
+                            <p style={{ margin: '0 0 0.55rem' }}>
+                              {renewalReview.chequePhotos.map((photo) => (
+                                <a
+                                  key={photo.code}
+                                  className="button button--secondary"
+                                  href={`/api/owner/contracts/${encodeURIComponent(renewalReview.contractId!)}/renewal-documents/${encodeURIComponent(photo.code)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{ marginInlineEnd: '0.4rem' }}
+                                >
+                                  {ar ? 'عرض صورة الشيك المرفوعة' : 'View uploaded cheque photo'}
+                                </a>
+                              ))}
+                            </p>
+                          ) : null}
                           {renewalReview.cheques?.length ? (
                             <div className="accounting-hub__table-wrap">
                               <table className="accounting-hub__table accounting-renewal-review__table">

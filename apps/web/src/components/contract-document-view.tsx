@@ -37,7 +37,7 @@ import {
   OwnerRenewalTermDecisionPanel,
   TenantRenewalTermPanel,
 } from './renewal-term-panels';
-import { VoidRenewalDocsButton } from './void-renewal-docs-button';
+import { RenewalDocsReviewPanel } from './renewal-docs-review-panel';
 import { ELECTRONIC_RENEWAL_NOTICE } from '@/lib/electronic-renewal-notice';
 import { DOCUMENT_ANTI_FORGERY, shortSeal } from '@/lib/document-authenticity';
 import { DocumentAuthenticityStrip } from './document-authenticity-strip';
@@ -413,7 +413,11 @@ export function ContractDocumentView({
           {portal !== 'tenant' &&
           contract.status === 'signed' &&
           contract.docsPendingAdminReview ? (
-            <VoidRenewalDocsButton contractId={contract.id} locale={locale} />
+            <RenewalDocsReviewPanel
+              contractId={contract.id}
+              requirements={contract.renewalRequirements ?? []}
+              locale={locale}
+            />
           ) : null}
         </div>
       ) : null}

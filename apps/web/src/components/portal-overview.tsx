@@ -45,6 +45,8 @@ function alertCopy(
       return t('Portal.alertNewContractsApproval', { count });
     case 'contracts_approval_renewal':
       return t('Portal.alertRenewalContractsApproval', { count });
+    case 'renewal_docs_review':
+      return t('Portal.alertRenewalDocsReview', { count });
     case 'booking_requests':
       return t('Portal.alertBookingRequests', { count });
     case 'viewing_requests':
@@ -142,10 +144,12 @@ export async function PortalOverview({ locale, portal }: { locale: string; porta
   const contractItems = approvals.items.filter((item) => item.kind === 'contract');
   const renewalTermItems = approvals.items.filter((item) => item.kind === 'renewal_term');
   const newContractItems = contractItems.filter((item) => item.contractKind !== 'renewal');
+  const renewalDocsItems = approvals.items.filter((item) => item.kind === 'renewal_docs');
   const renewalContractItems = [
     ...contractItems.filter((item) => item.contractKind === 'renewal'),
     ...renewalTermItems,
   ];
+  const firstRenewalDocs = renewalDocsItems[0] ?? null;
   const firstNewContract = newContractItems[0] ?? null;
   const firstRenewalContract = renewalContractItems[0] ?? null;
   const firstReservation = approvals.items.find((item) => item.kind === 'lease_reservation');
@@ -178,6 +182,18 @@ export async function PortalOverview({ locale, portal }: { locale: string; porta
             href:
               renewalContractItems.length === 1
                 ? pendingApprovalHref(portal, firstRenewalContract)
+                : `/${portal}#pending-approvals`,
+          },
+        ]
+      : []),
+    ...(renewalDocsItems.length && firstRenewalDocs
+      ? [
+          {
+            code: 'renewal_docs_review',
+            count: renewalDocsItems.length,
+            href:
+              renewalDocsItems.length === 1
+                ? pendingApprovalHref(portal, firstRenewalDocs)
                 : `/${portal}#pending-approvals`,
           },
         ]
@@ -287,9 +303,12 @@ export async function PortalOverview({ locale, portal }: { locale: string; porta
   // Approvals panel already lists actionable items — keep operational alerts only here.
   const operationalAlerts = alerts.filter(
     (alert) =>
-      !['contracts_approval', 'contracts_approval_new', 'contracts_approval_renewal'].includes(
-        alert.code,
-      ),
+      ![
+        'contracts_approval',
+        'contracts_approval_new',
+        'contracts_approval_renewal',
+        'renewal_docs_review',
+      ].includes(alert.code),
   );
   const hasAttention =
     (managesProperties && approvals.total > 0) ||
@@ -595,7 +614,8 @@ export async function PortalOverview({ locale, portal }: { locale: string; porta
                   tone:
                     alert.code === 'contracts_approval_new'
                       ? ('contract-new' as const)
-                      : alert.code === 'contracts_approval_renewal'
+                      : alert.code === 'contracts_approval_renewal' ||
+                          alert.code === 'renewal_docs_review'
                         ? ('contract-renewal' as const)
                         : ('approval' as const),
                 })),

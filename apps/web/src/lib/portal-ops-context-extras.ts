@@ -229,10 +229,32 @@ export async function loadOpsContextExtras(
       .limit(40),
   ]);
 
+  const pendingRenewalIds = [
+    ...new Set(
+      leaseRows
+        .map((row) => row.renewalPendingContractId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const pendingRenewalDocs = pendingRenewalIds.length
+    ? await transaction
+        .select({
+          id: contracts.id,
+          docsPending: sql<boolean>`coalesce((${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview')::boolean, false)`,
+        })
+        .from(contracts)
+        .where(and(eq(contracts.organizationId, orgId), inArray(contracts.id, pendingRenewalIds)))
+    : [];
+  const docsPendingByContract = new Map(
+    pendingRenewalDocs.map((row) => [row.id, Boolean(row.docsPending)]),
+  );
   const leaseItems = leaseRows.map((row) => ({
     ...row,
     rentMinor: row.rentMinor.toString(),
     depositMinor: row.depositMinor?.toString() ?? null,
+    renewalDocsPendingAdminReview: row.renewalPendingContractId
+      ? Boolean(docsPendingByContract.get(row.renewalPendingContractId))
+      : false,
   }));
   const leaseAlertName = (row: (typeof leaseItems)[number]) =>
     [row.reference, row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName]
@@ -252,7 +274,16 @@ export async function loadOpsContextExtras(
     leases: leaseItems,
     cancelRequestedLeases: labelled(leaseItems.filter((row) => row.status === 'cancel_requested')),
     clearancePendingLeases: labelled(leaseItems.filter((row) => row.status === 'clearance_pending')),
-    renewalPendingLeases: labelled(leaseItems.filter((row) => Boolean(row.renewalPendingContractId))),
+    renewalDocsReviewLeases: labelled(
+      leaseItems.filter(
+        (row) => Boolean(row.renewalPendingContractId) && row.renewalDocsPendingAdminReview,
+      ),
+    ),
+    renewalPendingLeases: labelled(
+      leaseItems.filter(
+        (row) => Boolean(row.renewalPendingContractId) && !row.renewalDocsPendingAdminReview,
+      ),
+    ),
     /** Incomplete transactions the owner can resume (renewals + unpaid booking holds). */
     transactionDrafts: [
       ...incompleteRenewalRows.map((row) => ({

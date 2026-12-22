@@ -1946,6 +1946,24 @@ export async function listAccountingAudit(claims: SessionClaims, limit = 80) {
   });
 }
 
+function renewalChequePhotos(snapshot: unknown): Array<{ code: string; fileName: string | null }> {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const uploads = (snapshot as { renewalDocuments?: unknown }).renewalDocuments;
+  if (!Array.isArray(uploads)) return [];
+  return uploads
+    .filter(
+      (row): row is { code: string; fileName?: string | null } =>
+        Boolean(row) &&
+        typeof row === 'object' &&
+        typeof (row as { code?: unknown }).code === 'string' &&
+        String((row as { code: string }).code).startsWith('rent_cheque_'),
+    )
+    .map((row) => ({
+      code: row.code,
+      fileName: typeof row.fileName === 'string' ? row.fileName : null,
+    }));
+}
+
 function addMinor(
   map: Map<
     string,
@@ -2178,6 +2196,7 @@ export async function accountingDashboard(claims: SessionClaims) {
           propertyNameAr: properties.nameAr,
           propertyNameEn: properties.nameEn,
           unitCode: units.code,
+          payloadSnapshot: contracts.payloadSnapshot,
         })
         .from(leases)
         .leftJoin(contracts, eq(contracts.id, leases.renewalPendingContractId))
@@ -2185,7 +2204,11 @@ export async function accountingDashboard(claims: SessionClaims) {
         .leftJoin(units, eq(units.id, leases.unitId))
         .leftJoin(properties, eq(properties.id, units.propertyId))
         .where(
-          and(eq(leases.organizationId, orgId), isNotNull(leases.renewalPendingContractId)),
+          and(
+            eq(leases.organizationId, orgId),
+            isNotNull(leases.renewalPendingContractId),
+            sql`coalesce(${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview', 'false') <> 'true'`,
+          ),
         )
         .limit(20),
     ]);
@@ -2352,6 +2375,7 @@ export async function accountingDashboard(claims: SessionClaims) {
         propertyName: row.propertyNameAr || row.propertyNameEn || null,
         unitCode: row.unitCode ?? null,
         waiveRequestRef: waiveReqByLease.get(row.leaseId) ?? null,
+        chequePhotos: renewalChequePhotos(row.payloadSnapshot),
         openInvoices: renewalOpenInvoices
           .filter((inv) => inv.leaseId === row.leaseId && inv.status !== 'paid')
           .map((inv) => ({

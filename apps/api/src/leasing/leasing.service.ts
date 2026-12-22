@@ -2047,6 +2047,23 @@ export class LeasingService {
         if (!current.renewalPendingContractId || !current.renewalPendingEndsOn) {
           throw new ConflictException('No signed renewal is awaiting accountant confirmation');
         }
+        const pendingRenewal = await transaction.query.contracts.findFirst({
+          where: and(
+            eq(contracts.id, current.renewalPendingContractId),
+            eq(contracts.organizationId, claims.organizationId!),
+          ),
+        });
+        const pendingSnapshot =
+          pendingRenewal?.payloadSnapshot && typeof pendingRenewal.payloadSnapshot === 'object'
+            ? (pendingRenewal.payloadSnapshot as {
+                electronicDocumentation?: { docsPendingAdminReview?: boolean };
+              })
+            : null;
+        if (pendingSnapshot?.electronicDocumentation?.docsPendingAdminReview) {
+          throw new ConflictException(
+            'Review and approve the renewal documents before accountant confirmation',
+          );
+        }
         if (input.action === 'confirm_renewal') {
           await this.assertLeaseClearanceReady(transaction, claims.organizationId!, id);
           const leaseCheques = await transaction

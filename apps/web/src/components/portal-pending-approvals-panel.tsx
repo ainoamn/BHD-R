@@ -91,9 +91,12 @@ export function PortalPendingApprovalsPanel({
       <ul className="dash-approvals__rows">
         {visible.map((item) => {
           const kindTone =
-            item.kind === 'contract' || item.kind === 'renewal_term'
+            item.kind === 'contract' || item.kind === 'renewal_term' || item.kind === 'renewal_docs'
               ? contractKindTone(
-                  item.contractKind ?? (item.kind === 'renewal_term' ? 'renewal' : 'initial'),
+                  item.contractKind ??
+                    (item.kind === 'renewal_term' || item.kind === 'renewal_docs'
+                      ? 'renewal'
+                      : 'initial'),
                 )
               : null;
           const linkTone =

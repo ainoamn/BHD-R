@@ -189,11 +189,26 @@ export interface OperationsContext {
       tenantName?: string | null;
     }
   >;
+  renewalDocsReviewLeases?: Array<
+    OptionRow & {
+      unitId?: string;
+      renewalPendingContractId?: string | null;
+      renewalPendingEndsOn?: string | null;
+      renewalDocsPendingAdminReview?: boolean;
+      depositMinor?: string | null;
+      reference?: string | null;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
+    }
+  >;
   renewalPendingLeases?: Array<
     OptionRow & {
       unitId?: string;
       renewalPendingContractId?: string | null;
       renewalPendingEndsOn?: string | null;
+      renewalDocsPendingAdminReview?: boolean;
       depositMinor?: string | null;
       reference?: string | null;
       propertyNameAr?: string | null;
@@ -3292,6 +3307,7 @@ export function OperationsConsole({
   const pendingDeposits = context.pendingDepositReservations ?? [];
   const cancelRequestedLeases = context.cancelRequestedLeases ?? [];
   const clearancePendingLeases = context.clearancePendingLeases ?? [];
+  const renewalDocsReviewLeases = context.renewalDocsReviewLeases ?? [];
   const renewalPendingLeases = context.renewalPendingLeases ?? [];
   const transactionDrafts = context.transactionDrafts ?? [];
   const leasingDrafts = transactionDrafts.filter((row) => row.kind === 'renewal' || !row.kind);
@@ -3406,6 +3422,7 @@ export function OperationsConsole({
   const leasingNoticeCount =
     cancelRequestedLeases.length +
     clearancePendingLeases.length +
+    renewalDocsReviewLeases.length +
     renewalPendingLeases.length +
     leasingDrafts.length;
   const bookingNoticeCount =
@@ -4700,6 +4717,42 @@ export function OperationsConsole({
                     {ar ? 'تصفية محاسب' : 'Clear'}
                   </button>
                 ),
+              }))}
+            />
+          ) : null}
+
+          {renewalDocsReviewLeases.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="attention"
+              label={ar ? 'تجديد بانتظار مراجعة المستندات' : 'Renewals awaiting document review'}
+              title={ar ? 'مستندات التجديد بانتظار اعتماد الإدارة' : 'Renewal documents awaiting management'}
+              lead={
+                ar
+                  ? 'راجع المستندات واعتمد الطلب. بعدها يظهر طلب مطابقة الشيك للمحاسب.'
+                  : 'Review the documents and approve the request. Cheque matching then moves to the accountant.'
+              }
+              count={renewalDocsReviewLeases.length}
+              columns={[
+                { key: 'item', ar: 'العقد', en: 'Lease' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={renewalDocsReviewLeases.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--attention">
+                    {ar ? 'بانتظار مراجعة المستندات' : 'Awaiting document review'}
+                  </span>,
+                ],
+                actions: row.renewalPendingContractId ? (
+                  <a
+                    className="ops-action ops-action--primary"
+                    href={`/${locale}/owner/contracts/${encodeURIComponent(row.renewalPendingContractId)}`}
+                  >
+                    {ar ? 'مراجعة المستندات واعتماد الطلب' : 'Review documents and approve'}
+                  </a>
+                ) : null,
               }))}
             />
           ) : null}
