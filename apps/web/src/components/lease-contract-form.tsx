@@ -95,6 +95,19 @@ const EMPTY_TENANT: LeaseTenantDraft = {
   email: '',
 };
 
+/** Placeholder leftovers such as "0" are not a saved phone number. */
+function usablePhone(value: string | undefined): string {
+  const text = value?.trim() ?? '';
+  const digits = text.replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits) || digits.length < 8) return '';
+  return text;
+}
+
+function seedTenant(initial?: Partial<LeaseTenantDraft>): LeaseTenantDraft {
+  const next = { ...EMPTY_TENANT, ...initial };
+  return { ...next, phone: next.phone.trim(), altPhone: usablePhone(next.altPhone) };
+}
+
 /** Directory/renewal: only lock values already on file — empty gaps stay editable. */
 function tenantValueLocked(
   value: string,
@@ -560,14 +573,8 @@ export function LeaseContractForm({
   const unit = units.find((item) => item.id === unitId);
   const currency = unit?.currency ?? 'OMR';
   const digits = minorDigitsFor(currency);
-  const bookingTenantSnapshot = useRef<LeaseTenantDraft>({
-    ...EMPTY_TENANT,
-    ...initialTenant,
-  });
-  const [tenant, setTenant] = useState<LeaseTenantDraft>(() => ({
-    ...EMPTY_TENANT,
-    ...initialTenant,
-  }));
+  const bookingTenantSnapshot = useRef<LeaseTenantDraft>(seedTenant(initialTenant));
+  const [tenant, setTenant] = useState<LeaseTenantDraft>(() => seedTenant(initialTenant));
   const [directory, setDirectory] = useState<DirectoryHit[]>(tenants);
   const [directoryQuery, setDirectoryQuery] = useState('');
   const [directoryHits, setDirectoryHits] = useState<DirectoryHit[]>([]);
@@ -1001,6 +1008,15 @@ export function LeaseContractForm({
       setWizardStep(wizardSteps[0] ?? 'main');
     }
   }, [wizardSteps, wizardStep]);
+
+  const wizardScrollReady = useRef(false);
+  useEffect(() => {
+    if (!wizardScrollReady.current) {
+      wizardScrollReady.current = true;
+      return;
+    }
+    document.getElementById('lcf-wizard-progress')?.scrollIntoView({ block: 'start' });
+  }, [wizardStep]);
 
   useEffect(() => {
     if (!depositLocked || !paidDepositMajor) return;
@@ -1456,7 +1472,11 @@ export function LeaseContractForm({
     <form className="psr-form lcf lcf--wizard lcf--focus" onSubmit={submit} noValidate>
       {heading ? <h3 className="lcf__heading">{heading}</h3> : null}
 
-      <nav className="lcf-wizard-progress" aria-label={t('أقسام العقد', 'Contract sections')}>
+      <nav
+        id="lcf-wizard-progress"
+        className="lcf-wizard-progress"
+        aria-label={t('أقسام العقد', 'Contract sections')}
+      >
         <div className="lcf-wizard-progress__row">
           <p className="lcf-wizard-progress__meta">
             {reviewMode
@@ -2304,7 +2324,7 @@ export function LeaseContractForm({
                 if (tenantPhoneEditable) {
                   void onTenantPhonesCommit?.({
                     phone: event.currentTarget.value,
-                    altPhone: tenant.altPhone,
+                    altPhone: usablePhone(tenant.altPhone),
                   });
                 }
               }}
@@ -2319,13 +2339,17 @@ export function LeaseContractForm({
                 dir="ltr"
                 maxLength={40}
                 value={tenant.altPhone}
-                readOnly={!tenantPhoneEditable}
+                readOnly={false}
+                disabled={!tenantPhoneEditable}
+                placeholder={t('اختياري', 'Optional')}
                 onChange={(event) => setTenantField('altPhone', event.target.value)}
                 onBlur={(event) => {
                   if (tenantPhoneEditable) {
+                    const altPhone = usablePhone(event.currentTarget.value);
+                    if (altPhone !== event.currentTarget.value) setTenantField('altPhone', altPhone);
                     void onTenantPhonesCommit?.({
                       phone: tenant.phone,
-                      altPhone: event.currentTarget.value,
+                      altPhone,
                     });
                   }
                 }}

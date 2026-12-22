@@ -124,7 +124,10 @@ export function LeaseRenewalForm({
   const [phoneNotice, setPhoneNotice] = useState<string | null>(null);
   const savedPhones = useRef({
     phone: context.initialTenant.phone,
-    altPhone: context.initialTenant.altPhone,
+    altPhone:
+      context.initialTenant.altPhone.replace(/\D/g, '').length < 8
+        ? ''
+        : context.initialTenant.altPhone,
   });
   const [voidBusy, setVoidBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -220,6 +223,11 @@ export function LeaseRenewalForm({
     };
   }, [isTenant]);
 
+  useEffect(() => {
+    if (!showCreateForm) return;
+    window.scrollTo({ top: 0, left: 0 });
+  }, [showCreateForm]);
+
   const place =
     locale === 'ar'
       ? `${context.property.nameAr} · ${context.unit.code}`
@@ -231,7 +239,9 @@ export function LeaseRenewalForm({
   ) {
     if (isTenant) return;
     const phone = phones.phone.trim();
-    const altPhone = phones.altPhone.trim();
+    const altDigits = phones.altPhone.replace(/\D/g, '');
+    const altPhone =
+      !altDigits || /^0+$/.test(altDigits) || altDigits.length < 8 ? '' : phones.altPhone.trim();
     if (phone === savedPhones.current.phone && altPhone === savedPhones.current.altPhone) return;
     try {
       const result = await browserNextMutation<{

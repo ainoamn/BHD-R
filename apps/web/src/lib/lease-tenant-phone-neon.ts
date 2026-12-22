@@ -15,8 +15,8 @@ export type TenantPhoneUpdate = {
 
 function cleanPhone(value: string, required: boolean): string | null {
   const compact = value.replace(/[^\d+]/g, '');
-  if (!compact) return required ? null : '';
   const digits = compact.replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits)) return required ? null : '';
   if (digits.length < 8 || digits.length > 15) return null;
   return compact.startsWith('+') ? `+${digits}` : digits;
 }

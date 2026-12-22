@@ -468,6 +468,16 @@ function snapshotText(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+/** Placeholder leftovers such as "0" are not a real phone number. */
+function snapshotPhone(value: unknown): string | null {
+  const text =
+    typeof value === 'number' && Number.isFinite(value) ? String(value) : snapshotText(value);
+  if (!text) return null;
+  const digits = text.replace(/\D/g, '');
+  if (digits.length < 8 || /^0+$/.test(digits)) return null;
+  return text;
+}
+
 function asPaymentMethod(value: unknown): PaymentMethod | null {
   return value === 'cheque' || value === 'cash' || value === 'bank_transfer' ? value : null;
 }
@@ -666,11 +676,11 @@ export async function loadLeaseRenewalContext(
         tenant.phone ??
         '',
       altPhone:
-        snapshotText(tenantDetails.altPhone) ??
-        snapshotText(tenantMeta.altPhone) ??
-        snapshotText(tenantMeta.phone2) ??
-        snapshotText(identityAccount?.phone2) ??
-        snapshotText(bookingPerson?.altPhone) ??
+        snapshotPhone(tenantDetails.altPhone) ??
+        snapshotPhone(tenantMeta.altPhone) ??
+        snapshotPhone(tenantMeta.phone2) ??
+        snapshotPhone(identityAccount?.phone2) ??
+        snapshotPhone(bookingPerson?.altPhone) ??
         '',
       email:
         snapshotText(tenantDetails.email) ??
