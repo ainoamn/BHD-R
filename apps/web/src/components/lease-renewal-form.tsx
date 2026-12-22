@@ -668,7 +668,6 @@ export function LeaseRenewalForm({
     <div className="form-shell lease-renewal">
       <header className="portal-topbar">
         <div>
-          <span className="ops-kicker">BHD R · CONTRACT CONTROL</span>
           <h1>
             {pendingRenewal
               ? ar
@@ -682,19 +681,6 @@ export function LeaseRenewalForm({
                   ? 'إنشاء ملحق تجديد'
                   : 'Create renewal addendum'}
           </h1>
-          <p className="muted">
-            {pendingRenewal
-              ? ar
-                ? 'يوجد ملحق محفوظ مسبقاً لهذا العقد — أكمله أو ألغِه قبل إنشاء ملحق جديد.'
-                : 'An addendum is already saved for this lease — continue or void it before creating another.'
-              : isTenant
-                ? ar
-                  ? 'عبّئ ملحق التجديد بنفس خطوات العقد الجديد. يُرسل للمالك للمراجعة ثم التوقيع.'
-                  : 'Fill the renewal addendum like a new lease. It goes to the landlord for review, then signing.'
-                : ar
-                  ? 'نفس خطوات وألوان عقد الإيجار الجديد — مع تعبئة تلقائية من العقد السابق (الضريبة، الإضافات، اسم الشيكات).'
-                  : 'Same steps and colours as a new lease — prefilled from the previous contract (VAT, extras, cheque payee).'}
-          </p>
         </div>
         <div className="lease-renewal__header-actions">
           {!isTenant ? (
@@ -842,16 +828,15 @@ export function LeaseRenewalForm({
       ) : null}
 
       {pendingRenewal && editingPending ? (
-        <div className="notice" role="status">
-          <p style={{ margin: 0 }}>
-            {ar
-              ? `تعدّل حقول الملحق ${pendingRenewal.reference || ''} — عند الحفظ يُستبدل الملحق غير المكتمل بالنسخة الجديدة.`
-              : `Editing fields for ${pendingRenewal.reference || ''} — saving replaces the incomplete addendum.`}
+        <div className="lease-renewal__bar" role="status">
+          <p>
+            {ar ? 'تعديل الملحق' : 'Editing addendum'}{' '}
+            <strong dir="ltr">{pendingRenewal.reference || ''}</strong>
           </p>
-          <div style={{ marginTop: '0.65rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <div className="lease-renewal__bar-actions">
             <button
               type="button"
-              className="button button--quiet"
+              className="button button--quiet button--sm"
               onClick={() => {
                 setEditingPending(false);
                 setTerms(context.initialTerms);
@@ -861,7 +846,7 @@ export function LeaseRenewalForm({
               {ar ? 'رجوع' : 'Back'}
             </button>
             <Link
-              className="button button--quiet"
+              className="button button--quiet button--sm"
               href={
                 isTenant
                   ? `/tenant/contracts/${encodeURIComponent(pendingRenewal.id)}`
@@ -942,14 +927,11 @@ export function LeaseRenewalForm({
       ) : null}
 
       {restoredDraft ? (
-        <div className="notice" role="status">
-          {ar
-            ? 'تم استرجاع مسودة التجديد المحفوظة مسبقاً.'
-            : 'A previous renewal draft was restored.'}
+        <div className="lease-renewal__bar" role="status">
+          <p>{ar ? 'مسودة محفوظة مسترجعة' : 'Saved draft restored'}</p>
           <button
             type="button"
-            className="button button--quiet"
-            style={{ marginInlineStart: '0.75rem' }}
+            className="button button--quiet button--sm"
             onClick={() => {
               clearV2(context.lease.id);
               clearRenewalDraft(context.lease.id);
@@ -963,64 +945,30 @@ export function LeaseRenewalForm({
         </div>
       ) : null}
 
-      {isTenant ? (
-        <section className="card lease-renewal__summary" aria-labelledby="renewal-prev-title">
-          <h2 id="renewal-prev-title">{ar ? 'تجديد الإيجار' : 'Lease renewal'}</h2>
-          <p className="muted">
-            {place} · {ar ? 'ينتهي الحالي' : 'Current ends'} {context.lease.endsOn}
-          </p>
-        </section>
-      ) : (
-        <section className="card lease-renewal__summary" aria-labelledby="renewal-prev-title">
-          <h2 id="renewal-prev-title">{ar ? 'ملخص العقد السابق' : 'Previous contract summary'}</h2>
-          <dl className="lease-renewal__facts">
-            <div>
-              <dt>{ar ? 'رقم العقد' : 'Contract no.'}</dt>
-              <dd dir="ltr">{context.contract?.reference || '—'}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
-              <dd>{context.tenantName}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'العقار / الوحدة' : 'Property / unit'}</dt>
-              <dd>{place}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'البداية' : 'Starts'}</dt>
-              <dd dir="ltr">{context.lease.startsOn}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'النهاية' : 'Ends'}</dt>
-              <dd dir="ltr">{context.lease.endsOn}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
-              <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
-            </div>
-            <div>
-              <dt>{ar ? 'الضريبة المضافة' : 'VAT'}</dt>
-              <dd>
-                {context.initialTerms.vatEnabled
-                  ? `${context.initialTerms.vatRate}%`
-                  : ar
-                    ? 'غير مشمولة'
-                    : 'Not applicable'}
-              </dd>
-            </div>
-            <div>
-              <dt>{ar ? 'مبالغ إضافية' : 'Extras'}</dt>
-              <dd>
-                {context.initialTerms.adjustments.length
-                  ? context.initialTerms.adjustments.length
-                  : ar
-                    ? 'لا توجد'
-                    : 'None'}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      )}
+      <section className="lease-renewal__summary" aria-label={ar ? 'العقد السابق' : 'Previous contract'}>
+        <dl className="lease-renewal__facts">
+          <div>
+            <dt>{ar ? 'العقد' : 'Contract'}</dt>
+            <dd dir="ltr">{context.contract?.reference || '—'}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+            <dd>{context.tenantName}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
+            <dd>{place}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'النهاية' : 'Ends'}</dt>
+            <dd dir="ltr">{context.lease.endsOn}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
+            <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
+          </div>
+        </dl>
+      </section>
 
       <LeaseContractForm
         key={`${context.lease.id}:${restoredDraft ? 'restored' : 'seed'}`}
@@ -1050,15 +998,6 @@ export function LeaseRenewalForm({
               requirements,
               onRequirementsChange: setRequirements,
             })}
-        heading={
-          isTenant
-            ? ar
-              ? 'طلب تجديد الإيجار'
-              : 'Lease renewal request'
-            : ar
-              ? 'بيانات عقد التجديد'
-              : 'Renewal contract details'
-        }
         submitLabel={
           isTenant
             ? ar
@@ -1087,9 +1026,9 @@ export function LeaseRenewalForm({
         }
         lead={
           isTenant ? undefined : (
-            <div className="form-grid lease-renewal__template">
+            <div className="lease-renewal__template">
               <label className="field">
-                <span>{ar ? 'قالب ملحق العقد' : 'Addendum template'}</span>
+                <span>{ar ? 'قالب الملحق' : 'Addendum template'}</span>
                 <select
                   className="select"
                   required
@@ -1104,11 +1043,6 @@ export function LeaseRenewalForm({
                   ))}
                 </select>
               </label>
-              <p className="muted span-2">
-                {ar
-                  ? 'الإضافات والخصومات والضريبة واسم المستفيد على الشيكات منسوخة من العقد السابق ويمكنك تعديلها قبل الحفظ.'
-                  : 'Extras, discounts, VAT and the cheque payee are copied from the previous contract and remain editable.'}
-              </p>
             </div>
           )
         }
