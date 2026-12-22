@@ -16,7 +16,10 @@ type Requirement = {
   uploadedAt?: string | null;
   approved?: boolean;
   approvedAt?: string | null;
+  approvedByName?: string | null;
   rejected?: boolean;
+  rejectedAt?: string | null;
+  rejectedByName?: string | null;
   rejectNote?: string | null;
 };
 
@@ -24,25 +27,32 @@ function fileHref(contractId: string, code: string) {
   return `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}`;
 }
 
-function formatUploadedAt(iso: string | null | undefined, ar: boolean) {
+function formatReviewStamp(iso: string | null | undefined, ar: boolean) {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleString(ar ? 'ar-OM' : 'en-GB', {
-    timeZone: 'Asia/Muscat',
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+  const locale = ar ? 'ar-OM' : 'en-GB';
+  return {
+    date: date.toLocaleDateString(locale, { timeZone: 'Asia/Muscat', dateStyle: 'medium' }),
+    time: date.toLocaleTimeString(locale, { timeZone: 'Asia/Muscat', timeStyle: 'short' }),
+    full: date.toLocaleString(locale, {
+      timeZone: 'Asia/Muscat',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }),
+  };
 }
 
 export function RenewalDocsReviewPanel({
   contractId,
   requirements,
   locale,
+  viewerName,
 }: {
   contractId: string;
   requirements: Requirement[];
   locale: string;
+  viewerName?: string;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -61,10 +71,7 @@ export function RenewalDocsReviewPanel({
   const previewIndex = uploadedRows.findIndex((row) => row.code === previewCode);
   const previewRow = previewIndex >= 0 ? uploadedRows[previewIndex] : null;
   const approvedCount = rows.filter((row) => row.approved).length;
-
-  function patchRow(code: string, patch: Partial<Requirement>) {
-    setRows((current) => current.map((row) => (row.code === code ? { ...row, ...patch } : row)));
-  }
+  const actorName = viewerName?.trim() || null;
 
   function nextPreviewCode(afterCode: string, currentRows: Requirement[]) {
     const pending = currentRows.filter(
@@ -92,8 +99,20 @@ export function RenewalDocsReviewPanel({
         `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/approve`,
         { method: 'POST', body: JSON.stringify({}) },
       );
+      const approvedAt = new Date().toISOString();
       const nextRows = rows.map((row) =>
-        row.code === code ? { ...row, approved: true, rejected: false, rejectNote: null } : row,
+        row.code === code
+          ? {
+              ...row,
+              approved: true,
+              approvedAt,
+              approvedByName: actorName,
+              rejected: false,
+              rejectedAt: null,
+              rejectedByName: null,
+              rejectNote: null,
+            }
+          : row,
       );
       setRows(nextRows);
       if (result.docsPendingAdminReview === false) {
@@ -137,13 +156,23 @@ export function RenewalDocsReviewPanel({
         `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/reject`,
         { method: 'POST', body: JSON.stringify({ note: note.trim() }) },
       );
+      const rejectedAt = new Date().toISOString();
       const nextRows = rows.map((row) =>
         row.code === code
-          ? { ...row, approved: false, rejected: true, rejectNote: note.trim() }
+          ? {
+              ...row,
+              approved: false,
+              approvedAt: null,
+              approvedByName: null,
+              rejected: true,
+              rejectedAt,
+              rejectedByName: actorName,
+              rejectNote: note.trim(),
+            }
           : row,
       );
       setRows(nextRows);
-      setPreviewCode(nextPreviewCode(code, nextRows));
+      setPreviewCode(code);
       router.refresh();
     } catch (caught) {
       setError(humanizeBrowserError(caught, ar));
@@ -180,7 +209,10 @@ export function RenewalDocsReviewPanel({
           uploadedAt: null,
           approved: false,
           approvedAt: null,
+          approvedByName: null,
           rejected: false,
+          rejectedAt: null,
+          rejectedByName: null,
           rejectNote: null,
         },
       ]);
@@ -195,55 +227,104 @@ export function RenewalDocsReviewPanel({
 
   function statusLabel(row: Requirement) {
     if (!row.uploaded) return ar ? 'بانتظار رفع المستأجر' : 'Waiting for tenant upload';
-    if (row.rejected) {
-      return ar
-        ? `مرفوض — بانتظار إعادة الرفع${row.rejectNote ? ` · ${row.rejectNote}` : ''}`
-        : `Rejected — waiting for a new upload${row.rejectNote ? ` · ${row.rejectNote}` : ''}`;
-    }
+    if (row.rejected) return ar ? 'مرفوض' : 'Rejected';
     if (row.approved) return ar ? 'معتمد' : 'Approved';
     return ar ? 'بانتظار المعاينة' : 'Awaiting preview';
+  }
+
+  function statusTone(row: Requirement) {
+    if (row.rejected) return 'is-rejected';
+    if (row.approved) return 'is-approved';
+    if (row.uploaded) return 'is-pending';
+    return 'is-missing';
+  }
+
+  function statusBanner(row: Requirement) {
+    const stamp = formatReviewStamp(row.rejected ? row.rejectedAt : row.approvedAt, ar);
+    return (
+      <div className={`renewal-docs-review__status ${statusTone(row)}`} role="status">
+        <strong>{statusLabel(row)}</strong>
+        {row.rejected ? (
+          <dl>
+            <div>
+              <dt>{ar ? 'تاريخ الرفض' : 'Rejected on'}</dt>
+              <dd>{stamp?.date || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'الوقت' : 'Time'}</dt>
+              <dd>{stamp?.time || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'بواسطة' : 'By'}</dt>
+              <dd>{row.rejectedByName || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+            {row.rejectNote ? (
+              <div>
+                <dt>{ar ? 'السبب' : 'Reason'}</dt>
+                <dd>{row.rejectNote}</dd>
+              </div>
+            ) : null}
+          </dl>
+        ) : null}
+        {row.approved ? (
+          <dl>
+            <div>
+              <dt>{ar ? 'تاريخ الاعتماد' : 'Approved on'}</dt>
+              <dd>{stamp?.date || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'الوقت' : 'Time'}</dt>
+              <dd>{stamp?.time || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'بواسطة' : 'By'}</dt>
+              <dd>{row.approvedByName || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </div>
+    );
   }
 
   function previewFile(row: Requirement): PreviewFile {
     const label = ar ? row.labelAr : row.labelEn;
     const cheque = row.code.startsWith('rent_cheque_');
-    const uploadedAt = formatUploadedAt(row.uploadedAt, ar);
+    const uploadedAt = formatReviewStamp(row.uploadedAt, ar);
     return {
       href: fileHref(contractId, row.code),
       label,
       details: (
-        <dl className="lrw__cheque-facts">
-          <div>
-            <dt>{ar ? 'نوع المستند' : 'Document type'}</dt>
-            <dd>{label}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'المجموعة' : 'Group'}</dt>
-            <dd>
-              {cheque
-                ? ar
-                  ? 'صورة شيك الإيجار'
-                  : 'Rent cheque photo'
-                : ar
-                  ? 'مستند التجديد'
-                  : 'Renewal document'}
-            </dd>
-          </div>
-          <div>
-            <dt>{ar ? 'اسم الملف' : 'File name'}</dt>
-            <dd dir="auto">{row.fileName || (ar ? 'غير معروف' : 'Unknown')}</dd>
-          </div>
-          {uploadedAt ? (
+        <>
+          {statusBanner(row)}
+          <dl className="lrw__cheque-facts">
             <div>
-              <dt>{ar ? 'تاريخ الرفع' : 'Uploaded at'}</dt>
-              <dd>{uploadedAt}</dd>
+              <dt>{ar ? 'نوع المستند' : 'Document type'}</dt>
+              <dd>{label}</dd>
             </div>
-          ) : null}
-          <div>
-            <dt>{ar ? 'حالة الاعتماد' : 'Approval'}</dt>
-            <dd>{statusLabel(row)}</dd>
-          </div>
-        </dl>
+            <div>
+              <dt>{ar ? 'المجموعة' : 'Group'}</dt>
+              <dd>
+                {cheque
+                  ? ar
+                    ? 'صورة شيك الإيجار'
+                    : 'Rent cheque photo'
+                  : ar
+                    ? 'مستند التجديد'
+                    : 'Renewal document'}
+              </dd>
+            </div>
+            <div>
+              <dt>{ar ? 'اسم الملف' : 'File name'}</dt>
+              <dd dir="auto">{row.fileName || (ar ? 'غير معروف' : 'Unknown')}</dd>
+            </div>
+            {uploadedAt ? (
+              <div>
+                <dt>{ar ? 'تاريخ الرفع' : 'Uploaded at'}</dt>
+                <dd>{uploadedAt.full}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </>
       ),
       actions: (
         <>
@@ -267,11 +348,7 @@ export function RenewalDocsReviewPanel({
               </button>
             </>
           ) : null}
-          {row.rejected ? (
-            <span className="renewal-docs-review__rejected">{ar ? 'مرفوض' : 'Rejected'}</span>
-          ) : row.approved ? (
-            <span className="renewal-docs-review__approved">{ar ? 'معتمد' : 'Approved'}</span>
-          ) : (
+          {row.rejected || row.approved ? null : (
             <button
               type="button"
               className="file-preview__button renewal-docs-review__approve"
@@ -300,6 +377,28 @@ export function RenewalDocsReviewPanel({
         </>
       ),
     };
+  }
+
+  function rowMeta(row: Requirement) {
+    const stamp = formatReviewStamp(row.rejected ? row.rejectedAt : row.approvedAt, ar);
+    if (row.rejected) {
+      return [
+        stamp?.full,
+        row.rejectedByName ? `${ar ? 'بواسطة' : 'By'} ${row.rejectedByName}` : null,
+        row.rejectNote,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
+    if (row.approved) {
+      return [
+        stamp?.full,
+        row.approvedByName ? `${ar ? 'بواسطة' : 'By'} ${row.approvedByName}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
+    return row.fileName || (ar ? 'غير مرفق' : 'Missing');
   }
 
   function renderGroup(title: string, groupRows: Requirement[]) {
@@ -332,11 +431,14 @@ export function RenewalDocsReviewPanel({
                   <strong>{label}</strong>
                   <span>
                     {row.fileName || (ar ? 'غير مرفق' : 'Missing')}
-                    {` · ${statusLabel(row)}`}
+                    {rowMeta(row) && (row.approved || row.rejected) ? ` · ${rowMeta(row)}` : ''}
                   </span>
                 </div>
                 {row.uploaded ? (
                   <div className="renewal-docs-review__actions">
+                    <em className={`renewal-docs-review__badge ${statusTone(row)}`}>
+                      {statusLabel(row)}
+                    </em>
                     <DocFileThumb
                       href={fileHref(contractId, row.code)}
                       label={ar ? `معاينة ${label}` : `Preview ${label}`}

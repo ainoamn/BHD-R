@@ -345,8 +345,10 @@ export type RenewalDocumentUpload = {
   note: string | null;
   adminApprovedAt?: string | null;
   adminApprovedByUserId?: string | null;
+  adminApprovedByName?: string | null;
   adminRejectedAt?: string | null;
   adminRejectedByUserId?: string | null;
+  adminRejectedByName?: string | null;
   adminRejectNote?: string | null;
 };
 
@@ -2333,10 +2335,25 @@ type StoredRenewalUpload = {
   note?: string | null;
   adminApprovedAt?: string | null;
   adminApprovedByUserId?: string | null;
+  adminApprovedByName?: string | null;
   adminRejectedAt?: string | null;
   adminRejectedByUserId?: string | null;
+  adminRejectedByName?: string | null;
   adminRejectNote?: string | null;
 };
+
+async function renewalActorName(
+  tx: Parameters<Parameters<typeof withinViewerTenant>[1]>[0],
+  userId: string,
+): Promise<string | null> {
+  const [row] = await tx
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const name = row?.displayName?.trim();
+  return name || null;
+}
 
 function renewalUploads(snapshot: Record<string, unknown>): StoredRenewalUpload[] {
   return Array.isArray(snapshot.renewalDocuments)
@@ -2553,12 +2570,15 @@ export async function approveRenewalDocumentOnNeon(
     const nowIso = new Date().toISOString();
     if (uploads[index]?.adminRejectedAt) fail('renewal_document_rejected');
     if (!uploads[index]?.adminApprovedAt) {
+      const actorName = await renewalActorName(tx, claims.sub);
       uploads[index] = {
         ...uploads[index]!,
         adminApprovedAt: nowIso,
         adminApprovedByUserId: claims.sub,
+        adminApprovedByName: actorName,
         adminRejectedAt: null,
         adminRejectedByUserId: null,
+        adminRejectedByName: null,
         adminRejectNote: null,
       };
       snapshot.renewalDocuments = uploads;
@@ -2574,7 +2594,7 @@ export async function approveRenewalDocumentOnNeon(
         eventType: 'contract.renewal_document_approved',
         fromStatus: contract.status,
         toStatus: contract.status,
-        metadata: { code: normalized, approvedAt: nowIso },
+        metadata: { code: normalized, approvedAt: nowIso, approvedByName: actorName },
       });
     }
 
@@ -2677,12 +2697,15 @@ export async function rejectRenewalDocumentOnNeon(
     const index = uploads.findIndex((row) => row.code === normalized);
     if (index < 0) fail('not_found');
     const nowIso = new Date().toISOString();
+    const actorName = await renewalActorName(tx, claims.sub);
     uploads[index] = {
       ...uploads[index]!,
       adminApprovedAt: null,
       adminApprovedByUserId: null,
+      adminApprovedByName: null,
       adminRejectedAt: nowIso,
       adminRejectedByUserId: claims.sub,
+      adminRejectedByName: actorName,
       adminRejectNote: reason,
     };
     snapshot.renewalDocuments = uploads;
@@ -2698,7 +2721,7 @@ export async function rejectRenewalDocumentOnNeon(
       eventType: 'contract.renewal_document_rejected',
       fromStatus: contract.status,
       toStatus: contract.status,
-      metadata: { code: normalized, note: reason, rejectedAt: nowIso },
+      metadata: { code: normalized, note: reason, rejectedAt: nowIso, rejectedByName: actorName },
     });
 
     const requirements = Array.isArray(snapshot.requirements)

@@ -19,6 +19,7 @@ import {
   stayProfiles,
   units,
   reservations,
+  users,
 } from '@bhd-r/db';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import {
@@ -122,7 +123,10 @@ export interface ContractDetail {
         uploadedAt: string | null;
         approved: boolean;
         approvedAt: string | null;
+        approvedByName: string | null;
         rejected: boolean;
+        rejectedAt: string | null;
+        rejectedByName: string | null;
         rejectNote: string | null;
       }>
     | undefined;
@@ -646,6 +650,11 @@ export async function loadContractDetailFromNeon(
     const property = propertyRow
       ? { id: propertyRow.id, nameAr: propertyRow.nameAr, nameEn: propertyRow.nameEn }
       : null;
+    const mappedRequirements = renewalRequirementsFromSnapshot(snapshot);
+    const renewalRequirements =
+      portal === 'tenant'
+        ? mappedRequirements
+        : await attachRenewalReviewActors(tx, snapshot, mappedRequirements);
     return {
       propertyRow,
       location,
@@ -673,6 +682,7 @@ export async function loadContractDetailFromNeon(
       booking,
       chequeLifecycle,
       activityLog,
+      renewalRequirements,
     };
   });
   if (!detail) return null;
@@ -766,7 +776,8 @@ export async function loadContractDetailFromNeon(
       | 'electronicNotice'
       | 'docsPendingAdminReview'
     > => {
-      const renewalRequirements = renewalRequirementsFromSnapshot(snapshot);
+      const renewalRequirements =
+        detail.renewalRequirements ?? renewalRequirementsFromSnapshot(snapshot);
       const proposal = snapshot.tenantTermProposal;
       const automation = snapshot.renewalAutomation;
       const notice = snapshot.electronicNotice;
@@ -880,7 +891,11 @@ function renewalRequirementsFromSnapshot(
         fileName?: string;
         uploadedAt?: string;
         adminApprovedAt?: string | null;
+        adminApprovedByUserId?: string | null;
+        adminApprovedByName?: string | null;
         adminRejectedAt?: string | null;
+        adminRejectedByUserId?: string | null;
+        adminRejectedByName?: string | null;
         adminRejectNote?: string | null;
       }>)
     : [];
@@ -905,11 +920,74 @@ function renewalRequirementsFromSnapshot(
         uploadedAt: uploaded?.uploadedAt ?? null,
         approved: Boolean(uploaded?.adminApprovedAt) && !uploaded?.adminRejectedAt,
         approvedAt: uploaded?.adminApprovedAt ?? null,
+        approvedByName: uploaded?.adminApprovedByName?.trim() || null,
         rejected: Boolean(uploaded?.adminRejectedAt),
+        rejectedAt: uploaded?.adminRejectedAt ?? null,
+        rejectedByName: uploaded?.adminRejectedByName?.trim() || null,
         rejectNote: uploaded?.adminRejectNote ?? null,
       };
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
+}
+
+async function attachRenewalReviewActors(
+  tx: Tx,
+  snapshot: Record<string, unknown>,
+  requirements: ContractDetail['renewalRequirements'],
+): Promise<ContractDetail['renewalRequirements']> {
+  if (!requirements?.length) return requirements;
+  const uploads = Array.isArray(snapshot.renewalDocuments)
+    ? (snapshot.renewalDocuments as Array<{
+        code?: string;
+        adminApprovedByUserId?: string | null;
+        adminApprovedByName?: string | null;
+        adminRejectedByUserId?: string | null;
+        adminRejectedByName?: string | null;
+      }>)
+    : [];
+  const byCode = new Map(
+    uploads
+      .filter((row) => typeof row.code === 'string')
+      .map((row) => [row.code as string, row] as const),
+  );
+  const missingIds = [
+    ...new Set(
+      requirements.flatMap((row) => {
+        const upload = byCode.get(row.code);
+        const ids: string[] = [];
+        if (row.approved && !row.approvedByName && upload?.adminApprovedByUserId) {
+          ids.push(upload.adminApprovedByUserId);
+        }
+        if (row.rejected && !row.rejectedByName && upload?.adminRejectedByUserId) {
+          ids.push(upload.adminRejectedByUserId);
+        }
+        return ids;
+      }),
+    ),
+  ];
+  const names = new Map<string, string>();
+  if (missingIds.length) {
+    const people = await tx
+      .select({ id: users.id, displayName: users.displayName })
+      .from(users)
+      .where(inArray(users.id, missingIds));
+    for (const person of people) {
+      const name = person.displayName.trim();
+      if (name) names.set(person.id, name);
+    }
+  }
+  return requirements.map((row) => {
+    const upload = byCode.get(row.code);
+    return {
+      ...row,
+      approvedByName:
+        row.approvedByName ||
+        (upload?.adminApprovedByUserId ? (names.get(upload.adminApprovedByUserId) ?? null) : null),
+      rejectedByName:
+        row.rejectedByName ||
+        (upload?.adminRejectedByUserId ? (names.get(upload.adminRejectedByUserId) ?? null) : null),
+    };
+  });
 }
 
 type Loaded = {

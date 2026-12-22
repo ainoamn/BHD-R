@@ -414,6 +414,7 @@ export function ContractDocumentView({
               contractId={contract.id}
               requirements={contract.renewalRequirements ?? []}
               locale={locale}
+              viewerName={viewerName}
             />
           ) : null}
         </div>

@@ -13,6 +13,8 @@ type Requirement = {
   fileName: string | null;
   uploadedAt: string | null;
   rejected?: boolean;
+  rejectedAt?: string | null;
+  rejectedByName?: string | null;
   rejectNote?: string | null;
 };
 
@@ -107,6 +109,17 @@ export function RenewalDocumentsPanel({
                     {label.meta ? `${label.meta} · ` : ''}
                     {row.rejected
                       ? `${ar ? 'مرفوض — أعد الرفع' : 'Rejected — upload again'}${
+                          row.rejectedAt
+                            ? ` · ${new Date(row.rejectedAt).toLocaleString(
+                                ar ? 'ar-OM' : 'en-GB',
+                                {
+                                  timeZone: 'Asia/Muscat',
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                                },
+                              )}`
+                            : ''
+                        }${row.rejectedByName ? ` · ${row.rejectedByName}` : ''}${
                           row.rejectNote ? ` · ${row.rejectNote}` : ''
                         }`
                       : row.uploaded

@@ -42581,15 +42581,15 @@ button.handover-shots__item {
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.8);
 }
 .renewal-docs-review .renewal-upload-list li.is-approved {
-  border-color: rgb(15 107 76 / 0.28);
-  background: #eef8f3;
+  border-color: rgb(29 78 137 / 0.28);
+  background: #eef4fb;
 }
 .renewal-docs-review__approve,
 .renewal-docs-review__approved {
   font-weight: 800;
 }
 .renewal-docs-review__approved {
-  color: #0f6b4c;
+  color: #1d4e89;
 }
 .renewal-docs-review__rejected,
 .renewal-upload-list li.is-rejected {
@@ -42598,6 +42598,62 @@ button.handover-shots__item {
 .renewal-upload-list li.is-rejected {
   border-color: rgb(159 18 57 / 0.22);
   background: #fff5f7;
+}
+.renewal-docs-review__badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.55rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-style: normal;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.renewal-docs-review__badge.is-approved,
+.renewal-docs-review__status.is-approved {
+  color: #1d4e89;
+  background: #e7f0fb;
+  border: 1px solid rgb(29 78 137 / 0.22);
+}
+.renewal-docs-review__badge.is-rejected,
+.renewal-docs-review__status.is-rejected {
+  color: #9f1239;
+  background: #fff1f3;
+  border: 1px solid rgb(159 18 57 / 0.22);
+}
+.renewal-docs-review__badge.is-pending,
+.renewal-docs-review__status.is-pending {
+  color: #8a5414;
+  background: #fff7ea;
+  border: 1px solid rgb(168 106 28 / 0.2);
+}
+.renewal-docs-review__status {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.45rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+}
+.renewal-docs-review__status strong {
+  font-size: 0.95rem;
+}
+.renewal-docs-review__status dl {
+  display: grid;
+  gap: 0.18rem 0.7rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+}
+.renewal-docs-review__status dl > div {
+  display: contents;
+}
+.renewal-docs-review__status dt {
+  font-weight: 700;
+  opacity: 0.82;
+}
+.renewal-docs-review__status dd {
+  margin: 0;
+  font-weight: 800;
 }
 .renewal-docs-review__reject {
   border-color: #e8a0aa;
