@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode, type WheelEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type WheelEvent } from 'react';
 import { ModalPortal } from './modal-portal';
 
 export type PreviewFile = {
@@ -41,11 +41,13 @@ export function FilePreviewDialog({
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
+  const clickTimer = useRef(0);
 
   useEffect(() => {
     setAsImage(true);
     setZoom(1);
     setFullscreen(false);
+    return () => window.clearTimeout(clickTimer.current);
   }, [file.href]);
 
   useEffect(() => {
@@ -96,6 +98,19 @@ export function FilePreviewDialog({
   function resetView() {
     setZoom(1);
     setFullscreen(false);
+  }
+
+  function onImageClick() {
+    window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => {
+      if (enlarged) resetView();
+      else zoomIn();
+    }, 180);
+  }
+
+  function onImageDoubleClick() {
+    window.clearTimeout(clickTimer.current);
+    setFullscreen(true);
   }
 
   useEffect(() => {
@@ -225,7 +240,8 @@ export function FilePreviewDialog({
                   src={imageSrc}
                   alt={file.label}
                   onError={() => setAsImage(false)}
-                  onDoubleClick={() => setFullscreen(true)}
+                  onClick={onImageClick}
+                  onDoubleClick={onImageDoubleClick}
                 />
               </div>
             ) : failed ? (
@@ -240,7 +256,12 @@ export function FilePreviewDialog({
               </p>
             ) : image ? (
               <div className="file-preview__scaler">
-                <img src={loaded.url} alt={file.label} onDoubleClick={() => setFullscreen(true)} />
+                <img
+                  src={loaded.url}
+                  alt={file.label}
+                  onClick={onImageClick}
+                  onDoubleClick={onImageDoubleClick}
+                />
               </div>
             ) : pdf ? (
               <iframe src={loaded.url} title={file.label} />

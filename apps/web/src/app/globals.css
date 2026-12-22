@@ -36869,6 +36869,10 @@ html.photo-viewer-open {
   object-fit: contain;
   cursor: zoom-in;
 }
+.file-preview__body.is-enlarged img,
+.file-preview.is-fullscreen .file-preview__body img {
+  cursor: zoom-out;
+}
 .file-preview__body.is-zoomed,
 .file-preview__body.is-enlarged {
   align-items: flex-start;
@@ -36932,7 +36936,7 @@ html.photo-viewer-open {
   max-width: none;
   max-height: none;
   height: auto;
-  cursor: zoom-in;
+  cursor: zoom-out;
 }
 .file-preview.is-fullscreen .file-preview__zoom-level {
   color: #f4faf7;
