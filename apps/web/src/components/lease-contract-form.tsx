@@ -465,6 +465,8 @@ export function LeaseContractForm({
   requirementsLocked = false,
   lead = null,
   formError = null,
+  tenantPhoneEditable = false,
+  onTenantPhonesCommit,
 }: {
   units: PropertyRecordUnit[];
   tenants: PropertyRecordTenant[];
@@ -517,6 +519,11 @@ export function LeaseContractForm({
    * (or add a new contact), not by typing fields.
    */
   tenantFromDirectory?: boolean | undefined;
+  /** Owner renewal: primary and alternate phones stay editable and save immediately. */
+  tenantPhoneEditable?: boolean | undefined;
+  onTenantPhonesCommit?:
+    | ((phones: { phone: string; altPhone: string }) => void | Promise<void>)
+    | undefined;
   /**
    * Website booking: paid arabon in minor units. Locks «مبلغ التأمين» to that figure so it
    * cannot drift when the unit deposit/rent later changes.
@@ -2284,10 +2291,44 @@ export function LeaseContractForm({
               dir="ltr"
               maxLength={40}
               value={tenant.phone}
-              readOnly={tenantValueLocked(tenant.phone, { tenantFromDirectory, renewalMode })}
+              readOnly={
+                tenantPhoneEditable
+                  ? false
+                  : tenantValueLocked(tenant.phone, { tenantFromDirectory, renewalMode })
+              }
               onChange={(event) => setTenantField('phone', event.target.value)}
+              onBlur={(event) => {
+                if (tenantPhoneEditable) {
+                  void onTenantPhonesCommit?.({
+                    phone: event.currentTarget.value,
+                    altPhone: tenant.altPhone,
+                  });
+                }
+              }}
             />
           </Field>
+          {renewalMode && !slim ? (
+            <Field id="lcf-alt-phone" label={t('رقم الهاتف الإضافي', 'Additional phone')}>
+              <input
+                id="lcf-alt-phone"
+                className="input"
+                type="tel"
+                dir="ltr"
+                maxLength={40}
+                value={tenant.altPhone}
+                readOnly={!tenantPhoneEditable}
+                onChange={(event) => setTenantField('altPhone', event.target.value)}
+                onBlur={(event) => {
+                  if (tenantPhoneEditable) {
+                    void onTenantPhonesCommit?.({
+                      phone: tenant.phone,
+                      altPhone: event.currentTarget.value,
+                    });
+                  }
+                }}
+              />
+            </Field>
+          ) : null}
           <Field id="lcf-email" label={t('البريد الإلكتروني', 'Email')}>
             <input
               id="lcf-email"
@@ -2300,6 +2341,14 @@ export function LeaseContractForm({
               onChange={(event) => setTenantField('email', event.target.value)}
             />
           </Field>
+          {tenantPhoneEditable ? (
+            <p className="muted lcf-help">
+              {t(
+                'تعديل رقم الهاتف يحدّث دفتر العناوين وحساب العميل فوراً، ويُحفظ في سجل تعديلات العقد. لاحقاً سيُطلب التحقق من الرقم برمز لمرة واحدة.',
+                'Changing a phone number updates the address book and customer account immediately, and is kept in the contract change log. Later, the number will need a one-time code.',
+              )}
+            </p>
+          ) : null}
             </>
           )}
         </div>

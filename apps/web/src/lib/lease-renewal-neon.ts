@@ -48,6 +48,8 @@ import { resolveApprovalPolicy } from '@/lib/approval-policy-neon';
 import { syncLeaseChequesFromRenewalSnapshotInTx } from '@/lib/accounting-ops-neon';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { muscatToday } from '@/lib/tenant-charges-neon';
+import { loadTenantContactChanges } from '@/lib/lease-tenant-phone-neon';
+import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 
 function fail(code: string): never {
   throw new Error(code);
@@ -421,6 +423,8 @@ export type LeaseRenewalContext = {
   tenantName: string;
   tenant: PropertyRecordTenant;
   initialTenant: LeaseRenewalTenantSeed;
+  /** Phone edits recorded on the current contract. */
+  contactChanges: ReservationActivityRow[];
   /** Prefill for LeaseContractForm — VAT, extras, payee, deposit from previous contract. */
   initialTerms: LeaseTermsDraft;
   /** Landlord cheque payee for this property (tenant sees name to write PDCs). */
@@ -482,7 +486,7 @@ export async function loadLeaseRenewalContext(
   claims: SessionClaims,
   leaseId: string,
 ): Promise<LeaseRenewalContext | null> {
-  return withinViewerTenant(claims, async (tx) => {
+  const loaded = await withinViewerTenant(claims, async (tx) => {
     const orgId = claims.organizationId!;
     const lease = await tx.query.leases.findFirst({
       where: and(eq(leases.id, leaseId), eq(leases.organizationId, orgId)),
@@ -923,8 +927,14 @@ export async function loadLeaseRenewalContext(
         language: row.language,
       })),
       pendingRenewal,
+      contactChanges: [],
     };
   });
+  if (!loaded) return null;
+  const contactChanges = loaded.contract
+    ? await loadTenantContactChanges(claims, loaded.contract.id)
+    : [];
+  return { ...loaded, contactChanges };
 }
 
 /**

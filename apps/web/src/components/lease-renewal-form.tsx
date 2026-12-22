@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ReservationActivityLog } from '@/components/reservation-activity-log';
+import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 import { Link, useRouter } from '@/i18n/navigation';
 import {
   LeaseContractForm,
@@ -116,6 +118,14 @@ export function LeaseRenewalForm({
   });
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [contactChanges, setContactChanges] = useState<ReservationActivityRow[]>(
+    context.contactChanges ?? [],
+  );
+  const [phoneNotice, setPhoneNotice] = useState<string | null>(null);
+  const savedPhones = useRef({
+    phone: context.initialTenant.phone,
+    altPhone: context.initialTenant.altPhone,
+  });
   const [voidBusy, setVoidBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [earlyExceptionAck, setEarlyExceptionAck] = useState(false);
@@ -215,6 +225,49 @@ export function LeaseRenewalForm({
       ? `${context.property.nameAr} · ${context.unit.code}`
       : `${context.property.nameEn || context.property.nameAr} · ${context.unit.code}`;
 
+  async function saveTenantPhones(
+    phones: { phone: string; altPhone: string },
+    throwOnError = false,
+  ) {
+    if (isTenant) return;
+    const phone = phones.phone.trim();
+    const altPhone = phones.altPhone.trim();
+    if (phone === savedPhones.current.phone && altPhone === savedPhones.current.altPhone) return;
+    try {
+      const result = await browserNextMutation<{
+        phone: string;
+        altPhone: string;
+        identityUpdated: boolean;
+        changes: ReservationActivityRow[];
+      }>(`/api/owner/leasing/${encodeURIComponent(context.lease.id)}/tenant-phones`, {
+        method: 'POST',
+        body: JSON.stringify({ phone, altPhone }),
+      });
+      savedPhones.current = { phone: result.phone, altPhone: result.altPhone };
+      setContactChanges(result.changes ?? []);
+      setPhoneNotice(
+        result.identityUpdated
+          ? ar
+            ? 'تم تعديل رقم الهاتف. تعديل رقم الهاتف يغيّر بيانات جهة الاتصال في دفتر العناوين وحساب العميل.'
+            : 'Phone updated. Changing the phone number changes the contact details in the address book and customer account.'
+          : ar
+            ? 'تم تعديل رقم الهاتف في دفتر العناوين وسجل العقد. تعذر تحديث حساب العميل الآن.'
+            : 'Phone updated in the address book and contract log. The customer account could not be updated now.',
+      );
+      setError(null);
+    } catch (caught) {
+      setPhoneNotice(null);
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : ar
+            ? 'تعذر حفظ رقم الهاتف'
+            : 'Could not save the phone number',
+      );
+      if (throwOnError) throw caught;
+    }
+  }
+
   async function onSubmit(payload: LeaseContractPayload) {
     if (formBlocked) {
       setError(renewalTooEarlyMessage(ar, daysLeft));
@@ -231,6 +284,15 @@ export function LeaseRenewalForm({
     setBusy(true);
     setError(null);
     try {
+      if (!isTenant) {
+        await saveTenantPhones(
+          {
+            phone: payload.tenant.phone,
+            altPhone: payload.tenant.altPhone,
+          },
+          true,
+        );
+      }
       if (!templateVersionId) {
         throw new Error(ar ? 'اختر قالب ملحق التجديد' : 'Choose a renewal template');
       }
@@ -893,6 +955,8 @@ export function LeaseRenewalForm({
         tenantRenewalSlim={isTenant}
         previousMeters={isTenant ? null : context.previousMeters}
         tenantFromDirectory={!isTenant}
+        tenantPhoneEditable={!isTenant}
+        onTenantPhonesCommit={saveTenantPhones}
         municipalAfterHandover
         initialTenant={context.initialTenant}
         initialTerms={terms}
@@ -976,6 +1040,26 @@ export function LeaseRenewalForm({
         }}
         onCancel={onCancel}
       />
+      {!isTenant ? (
+        <section className="form-shell" style={{ marginTop: '1rem' }}>
+          {phoneNotice ? (
+            <p className="notice notice--info" role="status">
+              {phoneNotice}
+            </p>
+          ) : null}
+          {contactChanges.length ? (
+            <ReservationActivityLog
+              rows={contactChanges}
+              locale={locale}
+              title={{ ar: 'سجل تعديلات العقد', en: 'Contract change log' }}
+            />
+          ) : (
+            <p className="muted">
+              {ar ? 'لا توجد تعديلات هاتف محفوظة على هذا العقد بعد.' : 'No phone edits saved on this contract yet.'}
+            </p>
+          )}
+        </section>
+      ) : null}
         </>
       ) : null}
     </div>

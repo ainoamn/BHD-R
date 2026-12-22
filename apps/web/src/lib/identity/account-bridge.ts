@@ -118,6 +118,7 @@ export async function patchIdentityAccountProfile(
     passportNumber?: string | undefined;
     nationality?: string | undefined;
     phone?: string | undefined;
+    phone2?: string | undefined;
     email?: string | undefined;
     nameEn?: string | undefined;
   },
@@ -127,7 +128,7 @@ export async function patchIdentityAccountProfile(
   const body: Record<string, string> = {};
   for (const [key, value] of Object.entries(patch)) {
     const trimmed = typeof value === 'string' ? value.trim() : '';
-    if (trimmed) body[key] = trimmed;
+    if (trimmed || key === 'phone2') body[key] = trimmed;
   }
   if (!Object.keys(body).length) return false;
 

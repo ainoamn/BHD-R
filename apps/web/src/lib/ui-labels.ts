@@ -351,6 +351,10 @@ const WORKFLOW_EVENTS: Record<string, { ar: string; en: string }> = {
   'hold.cancelled': { ar: 'إلغاء حجز مؤقت', en: 'Hold cancelled' },
   'lease.cancelled': { ar: 'إلغاء عقد إيجار', en: 'Lease cancelled' },
   'lease.renewal_requested': { ar: 'طلب تجديد عقد', en: 'Lease renewal requested' },
+  'contract.tenant_contact_updated': {
+    ar: 'تعديل هاتف المستأجر',
+    en: 'Tenant phone updated',
+  },
   'lease.renewal_pending_clearance': {
     ar: 'تجديد بانتظار المخالصة',
     en: 'Lease renewal pending clearance',
