@@ -63,6 +63,63 @@ function fail(code: string): never {
   throw new Error(code);
 }
 
+type RenewalReviewHistoryEntry = {
+  rejectedAt: string;
+  rejectedByName: string | null;
+  rejectNote: string;
+  fileName: string | null;
+};
+
+function previousReviewHistory(
+  existing:
+    | {
+        fileName?: string | null;
+        adminRejectedAt?: string | null;
+        adminRejectedByName?: string | null;
+        adminRejectNote?: string | null;
+        reviewHistory?:
+          | Array<{
+              rejectedAt?: string;
+              rejectedByName?: string | null;
+              rejectNote?: string;
+              fileName?: string | null;
+            }>
+          | undefined;
+      }
+    | undefined,
+): RenewalReviewHistoryEntry[] {
+  const history: RenewalReviewHistoryEntry[] = [];
+  if (Array.isArray(existing?.reviewHistory)) {
+    for (const row of existing.reviewHistory) {
+      const rejectedAt = typeof row.rejectedAt === 'string' ? row.rejectedAt : '';
+      const rejectNote = typeof row.rejectNote === 'string' ? row.rejectNote.trim() : '';
+      if (!rejectedAt || !rejectNote) continue;
+      history.push({
+        rejectedAt,
+        rejectedByName: row.rejectedByName?.trim() || null,
+        rejectNote,
+        fileName: row.fileName?.trim() || null,
+      });
+    }
+  }
+  const note = existing?.adminRejectNote?.trim();
+  const rejectedAt = existing?.adminRejectedAt;
+  if (rejectedAt && note) {
+    const duplicate = history.some(
+      (row) => row.rejectedAt === rejectedAt && row.rejectNote === note,
+    );
+    if (!duplicate) {
+      history.push({
+        rejectedAt,
+        rejectedByName: existing?.adminRejectedByName?.trim() || null,
+        rejectNote: note,
+        fileName: existing?.fileName ?? null,
+      });
+    }
+  }
+  return history.slice(-20);
+}
+
 /**
  * Owner rent bank for cheque payee — used when previous lease terms omit the link.
  * Accounting settings live in workflow_events with staff-only RLS (`NOT is_tenant()`),
@@ -350,6 +407,12 @@ export type RenewalDocumentUpload = {
   adminRejectedByUserId?: string | null;
   adminRejectedByName?: string | null;
   adminRejectNote?: string | null;
+  reviewHistory?: Array<{
+    rejectedAt: string;
+    rejectedByName: string | null;
+    rejectNote: string;
+    fileName: string | null;
+  }>;
 };
 
 export type CreateLeaseRenewalInput = {
@@ -1814,6 +1877,8 @@ export async function uploadRenewalDocumentOnNeon(
       fail('renewal_document_storage');
     }
 
+    const reviewHistory = previousReviewHistory(existingUpload);
+    if (reviewHistory.length) stored = { ...stored, reviewHistory };
     const nextDocs = [...previous.filter((row) => row.code !== code), stored];
     await tx
       .update(contracts)
@@ -2340,6 +2405,7 @@ type StoredRenewalUpload = {
   adminRejectedByUserId?: string | null;
   adminRejectedByName?: string | null;
   adminRejectNote?: string | null;
+  reviewHistory?: RenewalReviewHistoryEntry[];
 };
 
 async function renewalActorName(
@@ -2397,11 +2463,15 @@ type RenewalReviewHead = {
   tenantPartyId: string | null;
   documentation: Record<string, unknown> | null;
   requirements: Array<{ code?: string; labelAr?: string }>;
-  docs: Array<{
-    code?: string;
-    adminApprovedAt?: string | null;
-    adminRejectedAt?: string | null;
-  }>;
+    docs: Array<{
+      code?: string;
+      fileName?: string | null;
+      adminApprovedAt?: string | null;
+      adminRejectedAt?: string | null;
+      adminRejectNote?: string | null;
+      adminRejectedByName?: string | null;
+      reviewHistory?: RenewalReviewHistoryEntry[];
+    }>;
 };
 
 function executeRows<T>(result: unknown): T[] {
@@ -2463,8 +2533,12 @@ async function loadRenewalReviewHead(
             jsonb_agg(
               jsonb_build_object(
                 'code', doc.value->>'code',
+                'fileName', doc.value->>'fileName',
                 'adminApprovedAt', doc.value->>'adminApprovedAt',
-                'adminRejectedAt', doc.value->>'adminRejectedAt'
+                'adminRejectedAt', doc.value->>'adminRejectedAt',
+                'adminRejectNote', doc.value->>'adminRejectNote',
+                'adminRejectedByName', doc.value->>'adminRejectedByName',
+                'reviewHistory', coalesce(doc.value->'reviewHistory', '[]'::jsonb)
               )
               order by doc.ordinality
             ),
@@ -2495,7 +2569,7 @@ async function patchRenewalDocumentReview(
   orgId: string,
   contractId: string,
   code: string,
-  patch: Record<string, string | null>,
+  patch: Record<string, unknown>,
 ): Promise<void> {
   await tx.execute(sql`
     update contracts
@@ -2881,6 +2955,21 @@ export async function rejectRenewalDocumentOnNeon(
     if (!current) fail('not_found');
     const nowIso = new Date().toISOString();
     const actorName = await renewalActorName(tx, claims.sub);
+    const reviewHistory = previousReviewHistory({
+      fileName: current.fileName ?? null,
+      adminRejectedAt: current.adminRejectedAt ?? null,
+      adminRejectedByName: current.adminRejectedByName ?? null,
+      adminRejectNote: current.adminRejectNote ?? null,
+      ...(current.reviewHistory ? { reviewHistory: current.reviewHistory } : {}),
+    });
+    if (!reviewHistory.some((row) => row.rejectedAt === nowIso && row.rejectNote === reason)) {
+      reviewHistory.push({
+        rejectedAt: nowIso,
+        rejectedByName: actorName,
+        rejectNote: reason,
+        fileName: current.fileName ?? null,
+      });
+    }
     await patchRenewalDocumentReview(tx, orgId, head.id, normalized, {
       adminApprovedAt: null,
       adminApprovedByUserId: null,
@@ -2889,6 +2978,7 @@ export async function rejectRenewalDocumentOnNeon(
       adminRejectedByUserId: claims.sub,
       adminRejectedByName: actorName,
       adminRejectNote: reason,
+      reviewHistory,
     });
     current.adminApprovedAt = null;
     current.adminRejectedAt = nowIso;

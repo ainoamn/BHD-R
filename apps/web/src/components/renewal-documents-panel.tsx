@@ -16,6 +16,11 @@ type Requirement = {
   rejectedAt?: string | null;
   rejectedByName?: string | null;
   rejectNote?: string | null;
+  previousRejections?: Array<{
+    rejectedAt: string;
+    rejectedByName: string | null;
+    rejectNote: string;
+  }>;
 };
 
 function splitUploadLabel(label: string) {
@@ -123,7 +128,11 @@ export function RenewalDocumentsPanel({
                           row.rejectNote ? ` · ${row.rejectNote}` : ''
                         }`
                       : row.uploaded
-                        ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}`
+                        ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}${
+                            row.previousRejections?.[0]?.rejectNote
+                              ? ` · ${ar ? 'ملاحظة الرفض السابقة' : 'Previous rejection'}: ${row.previousRejections[0].rejectNote}`
+                              : ''
+                          }`
                         : ar
                           ? 'بانتظار الرفع'
                           : 'Waiting for upload'}

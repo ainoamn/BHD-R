@@ -11,6 +11,7 @@ import {
   contracts,
   leases,
   parties,
+  workflowEvents,
   partyIdentityDocuments,
   properties,
   propertyProfiles,
@@ -128,6 +129,12 @@ export interface ContractDetail {
         rejectedAt: string | null;
         rejectedByName: string | null;
         rejectNote: string | null;
+        previousRejections?: Array<{
+          rejectedAt: string;
+          rejectedByName: string | null;
+          rejectNote: string;
+          fileName: string | null;
+        }>;
       }>
     | undefined;
   /** Tenant-proposed end date on a renewal addendum. */
@@ -651,10 +658,16 @@ export async function loadContractDetailFromNeon(
       ? { id: propertyRow.id, nameAr: propertyRow.nameAr, nameEn: propertyRow.nameEn }
       : null;
     const mappedRequirements = renewalRequirementsFromSnapshot(snapshot);
-    const renewalRequirements =
+    const reviewedRequirements =
       portal === 'tenant'
         ? mappedRequirements
         : await attachRenewalReviewActors(tx, snapshot, mappedRequirements);
+    const renewalRequirements = await attachPreviousRenewalRejects(
+      tx,
+      contract.id,
+      snapshot,
+      reviewedRequirements,
+    );
     return {
       propertyRow,
       location,
@@ -897,6 +910,12 @@ function renewalRequirementsFromSnapshot(
         adminRejectedByUserId?: string | null;
         adminRejectedByName?: string | null;
         adminRejectNote?: string | null;
+        reviewHistory?: Array<{
+          rejectedAt?: string;
+          rejectedByName?: string | null;
+          rejectNote?: string;
+          fileName?: string | null;
+        }>;
       }>)
     : [];
   const byCode = new Map(
@@ -925,9 +944,170 @@ function renewalRequirementsFromSnapshot(
         rejectedAt: uploaded?.adminRejectedAt ?? null,
         rejectedByName: uploaded?.adminRejectedByName?.trim() || null,
         rejectNote: uploaded?.adminRejectNote ?? null,
+        previousRejections: previousRejectionsFromUpload(uploaded),
       };
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row));
+}
+
+type PreviousRejection = {
+  rejectedAt: string;
+  rejectedByName: string | null;
+  rejectNote: string;
+  fileName: string | null;
+};
+
+function previousRejectionsFromUpload(
+  uploaded:
+    | {
+        fileName?: string;
+        uploadedAt?: string;
+        adminRejectedAt?: string | null;
+        adminRejectedByName?: string | null;
+        adminRejectNote?: string | null;
+        reviewHistory?: Array<{
+          rejectedAt?: string;
+          rejectedByName?: string | null;
+          rejectNote?: string;
+          fileName?: string | null;
+        }>;
+      }
+    | undefined,
+): PreviousRejection[] {
+  if (!uploaded) return [];
+  const history = Array.isArray(uploaded.reviewHistory) ? uploaded.reviewHistory : [];
+  const rows = history
+    .filter(
+      (row) =>
+        typeof row.rejectedAt === 'string' &&
+        row.rejectedAt &&
+        typeof row.rejectNote === 'string' &&
+        row.rejectNote.trim(),
+    )
+    .map((row) => ({
+      rejectedAt: row.rejectedAt as string,
+      rejectedByName: row.rejectedByName?.trim() || null,
+      rejectNote: (row.rejectNote as string).trim(),
+      fileName: row.fileName?.trim() || null,
+    }));
+  const currentNote = uploaded.adminRejectNote?.trim();
+  if (uploaded.adminRejectedAt && currentNote) {
+    const duplicate = rows.some(
+      (row) => row.rejectedAt === uploaded.adminRejectedAt && row.rejectNote === currentNote,
+    );
+    if (!duplicate) {
+      rows.push({
+        rejectedAt: uploaded.adminRejectedAt,
+        rejectedByName: uploaded.adminRejectedByName?.trim() || null,
+        rejectNote: currentNote,
+        fileName: uploaded.fileName ?? null,
+      });
+    }
+  }
+  const uploadedAt = uploaded.uploadedAt ? Date.parse(uploaded.uploadedAt) : Number.NaN;
+  return rows.filter((row) => {
+    if (uploaded.adminRejectedAt && row.rejectedAt === uploaded.adminRejectedAt) return false;
+    if (!Number.isNaN(uploadedAt)) {
+      const rejectedAt = Date.parse(row.rejectedAt);
+      if (!Number.isNaN(rejectedAt) && rejectedAt >= uploadedAt) return false;
+    }
+    return true;
+  });
+}
+
+async function attachPreviousRenewalRejects(
+  tx: Tx,
+  contractId: string,
+  snapshot: Record<string, unknown>,
+  requirements: ContractDetail['renewalRequirements'],
+): Promise<ContractDetail['renewalRequirements']> {
+  if (!requirements?.length) return requirements;
+  const needsHistory = requirements.some(
+    (row) => row.uploaded && !row.rejected && !(row.previousRejections?.length),
+  );
+  if (!needsHistory) return requirements;
+  const events = await tx
+    .select({
+      actorUserId: workflowEvents.actorUserId,
+      occurredAt: workflowEvents.occurredAt,
+      metadata: workflowEvents.metadata,
+    })
+    .from(workflowEvents)
+    .where(
+      and(
+        eq(workflowEvents.resourceType, 'contract'),
+        eq(workflowEvents.resourceId, contractId),
+        eq(workflowEvents.eventType, 'contract.renewal_document_rejected'),
+      ),
+    )
+    .orderBy(desc(workflowEvents.occurredAt))
+    .catch((error: unknown) => {
+      console.error('renewal reject history failed', error);
+      return [] as Array<{
+        actorUserId: string | null;
+        occurredAt: Date;
+        metadata: unknown;
+      }>;
+    });
+  if (!events.length) return requirements;
+  const missingIds = [
+    ...new Set(
+      events
+        .map((event) => event.actorUserId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const names = new Map<string, string>();
+  if (missingIds.length) {
+    const people = await tx
+      .select({ id: users.id, displayName: users.displayName })
+      .from(users)
+      .where(inArray(users.id, missingIds));
+    for (const person of people) {
+      const name = person.displayName.trim();
+      if (name) names.set(person.id, name);
+    }
+  }
+  const uploads = Array.isArray(snapshot.renewalDocuments)
+    ? (snapshot.renewalDocuments as Array<{ code?: string; uploadedAt?: string }>)
+    : [];
+  const uploadedAtByCode = new Map(
+    uploads
+      .filter((row) => typeof row.code === 'string')
+      .map((row) => [row.code as string, row.uploadedAt ?? null] as const),
+  );
+  return requirements.map((row) => {
+    if (!row.uploaded || row.rejected || row.previousRejections?.length) return row;
+    const uploadedAt = uploadedAtByCode.get(row.code);
+    const uploadedMs = uploadedAt ? Date.parse(uploadedAt) : Number.NaN;
+    const recovered: PreviousRejection[] = [];
+    for (const event of events) {
+      const metadata =
+        event.metadata && typeof event.metadata === 'object'
+          ? (event.metadata as Record<string, unknown>)
+          : null;
+      if (!metadata || metadata.code !== row.code) continue;
+      const rejectNote = typeof metadata.note === 'string' ? metadata.note.trim() : '';
+      if (!rejectNote) continue;
+      const rejectedAt =
+        typeof metadata.rejectedAt === 'string' && metadata.rejectedAt
+          ? metadata.rejectedAt
+          : event.occurredAt.toISOString();
+      const rejectedMs = Date.parse(rejectedAt);
+      if (!Number.isNaN(uploadedMs) && !Number.isNaN(rejectedMs) && rejectedMs >= uploadedMs) {
+        continue;
+      }
+      recovered.push({
+        rejectedAt,
+        rejectedByName:
+          (typeof metadata.rejectedByName === 'string' && metadata.rejectedByName.trim()) ||
+          (event.actorUserId ? (names.get(event.actorUserId) ?? null) : null),
+        rejectNote,
+        fileName: null,
+      });
+    }
+    return recovered.length ? { ...row, previousRejections: recovered } : row;
+  });
 }
 
 async function attachRenewalReviewActors(

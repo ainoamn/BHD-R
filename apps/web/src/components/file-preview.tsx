@@ -14,7 +14,7 @@ export type PreviewFile = {
 
 type Loaded = { url: string; mime: string };
 
-const ZOOM_MIN = 1;
+const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 3;
 const ZOOM_STEP = 0.25;
 
@@ -70,31 +70,50 @@ export function FilePreviewDialog({
     };
   }, [file.href, asImage]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === '+' || event.key === '=') {
-        event.preventDefault();
-        setZoom((current) => clampZoom(current + ZOOM_STEP));
-      } else if (event.key === '-' || event.key === '_') {
-        event.preventDefault();
-        setZoom((current) => clampZoom(current - ZOOM_STEP));
-      } else if (event.key === '0') {
-        event.preventDefault();
-        setZoom(1);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   const image = loaded?.mime.startsWith('image/');
   const pdf = loaded?.mime === 'application/pdf';
   const canZoom = asImage || Boolean(image);
   const imageSrc = asImage ? file.href : (loaded?.url ?? file.href);
+  const enlarged = zoom !== 1 || fullscreen;
 
   function changeZoom(delta: number) {
     setZoom((current) => clampZoom(current + delta));
   }
+
+  function zoomIn() {
+    setZoom((current) => clampZoom(current === 1 ? 1.5 : current + ZOOM_STEP));
+  }
+
+  function zoomOut() {
+    if (fullscreen && zoom <= 1) {
+      setFullscreen(false);
+      setZoom(1);
+      return;
+    }
+    changeZoom(-ZOOM_STEP);
+  }
+
+  function resetView() {
+    setZoom(1);
+    setFullscreen(false);
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        zoomIn();
+      } else if (event.key === '-' || event.key === '_') {
+        event.preventDefault();
+        zoomOut();
+      } else if (event.key === '0') {
+        event.preventDefault();
+        resetView();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen, zoom]);
 
   function onWheel(event: WheelEvent<HTMLDivElement>) {
     if (!canZoom) return;
@@ -142,8 +161,8 @@ export function FilePreviewDialog({
                   <button
                     type="button"
                     className="file-preview__button"
-                    disabled={zoom <= ZOOM_MIN}
-                    onClick={() => changeZoom(-ZOOM_STEP)}
+                    disabled={!enlarged && zoom <= ZOOM_MIN}
+                    onClick={zoomOut}
                   >
                     {ar ? 'تصغير' : 'Zoom out'}
                   </button>
@@ -151,15 +170,18 @@ export function FilePreviewDialog({
                     type="button"
                     className="file-preview__button"
                     disabled={zoom >= ZOOM_MAX}
-                    onClick={() => changeZoom(ZOOM_STEP)}
+                    onClick={zoomIn}
                   >
                     {ar ? 'تكبير' : 'Zoom in'}
                   </button>
+                  <span className="file-preview__zoom-level" aria-live="polite">
+                    {Math.round(zoom * 100)}%
+                  </span>
                   <button
                     type="button"
                     className="file-preview__button"
-                    disabled={zoom === 1}
-                    onClick={() => setZoom(1)}
+                    disabled={!enlarged}
+                    onClick={resetView}
                   >
                     {ar ? 'الحجم الأصلي' : 'Reset zoom'}
                   </button>
@@ -193,17 +215,19 @@ export function FilePreviewDialog({
             </div>
           </header>
           <div
-            className={`file-preview__body${zoom > 1 ? ' is-zoomed' : ''}`}
+            className={`file-preview__body${zoom !== 1 ? ' is-zoomed' : ''}${enlarged ? ' is-enlarged' : ''}`}
             style={{ ['--preview-zoom' as string]: String(zoom) }}
             onWheel={onWheel}
           >
             {asImage ? (
-              <img
-                src={imageSrc}
-                alt={file.label}
-                onError={() => setAsImage(false)}
-                onDoubleClick={() => setFullscreen(true)}
-              />
+              <div className="file-preview__scaler">
+                <img
+                  src={imageSrc}
+                  alt={file.label}
+                  onError={() => setAsImage(false)}
+                  onDoubleClick={() => setFullscreen(true)}
+                />
+              </div>
             ) : failed ? (
               <p className="file-preview__note">
                 {ar
@@ -215,7 +239,9 @@ export function FilePreviewDialog({
                 {ar ? 'جارٍ تحميل الملف…' : 'Loading the file…'}
               </p>
             ) : image ? (
-              <img src={loaded.url} alt={file.label} onDoubleClick={() => setFullscreen(true)} />
+              <div className="file-preview__scaler">
+                <img src={loaded.url} alt={file.label} onDoubleClick={() => setFullscreen(true)} />
+              </div>
             ) : pdf ? (
               <iframe src={loaded.url} title={file.label} />
             ) : (

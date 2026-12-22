@@ -21,6 +21,12 @@ type Requirement = {
   rejectedAt?: string | null;
   rejectedByName?: string | null;
   rejectNote?: string | null;
+  previousRejections?: Array<{
+    rejectedAt: string;
+    rejectedByName: string | null;
+    rejectNote: string;
+    fileName: string | null;
+  }>;
 };
 
 function fileHref(contractId: string, code: string) {
@@ -271,6 +277,34 @@ export function RenewalDocsReviewPanel({
             ) : null}
           </dl>
         ) : null}
+        {row.previousRejections?.length ? (
+          <div className="renewal-docs-review__previous">
+            <strong>{ar ? 'ملاحظات الرفض السابقة' : 'Previous rejection notes'}</strong>
+            {row.previousRejections.map((item) => {
+              const previousStamp = formatReviewStamp(item.rejectedAt, ar);
+              return (
+                <dl key={`${item.rejectedAt}-${item.rejectNote}`}>
+                  <div>
+                    <dt>{ar ? 'تاريخ الرفض' : 'Rejected on'}</dt>
+                    <dd>{previousStamp?.date || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+                  </div>
+                  <div>
+                    <dt>{ar ? 'الوقت' : 'Time'}</dt>
+                    <dd>{previousStamp?.time || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+                  </div>
+                  <div>
+                    <dt>{ar ? 'بواسطة' : 'By'}</dt>
+                    <dd>{item.rejectedByName || (ar ? 'غير مسجّل' : 'Not recorded')}</dd>
+                  </div>
+                  <div>
+                    <dt>{ar ? 'السبب' : 'Reason'}</dt>
+                    <dd>{item.rejectNote}</dd>
+                  </div>
+                </dl>
+              );
+            })}
+          </div>
+        ) : null}
         {row.approved ? (
           <dl>
             <div>
@@ -403,6 +437,18 @@ export function RenewalDocsReviewPanel({
         .filter(Boolean)
         .join(' · ');
     }
+    const previous = row.previousRejections?.[0];
+    if (previous) {
+      const previousStamp = formatReviewStamp(previous.rejectedAt, ar);
+      return [
+        ar ? 'رُفض سابقاً' : 'Previously rejected',
+        previousStamp?.full,
+        previous.rejectedByName ? `${ar ? 'بواسطة' : 'By'} ${previous.rejectedByName}` : null,
+        previous.rejectNote,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
     return row.fileName || (ar ? 'غير مرفق' : 'Missing');
   }
 
@@ -436,7 +482,9 @@ export function RenewalDocsReviewPanel({
                   <strong>{label}</strong>
                   <span>
                     {row.fileName || (ar ? 'غير مرفق' : 'Missing')}
-                    {rowMeta(row) && (row.approved || row.rejected) ? ` · ${rowMeta(row)}` : ''}
+                    {rowMeta(row) && (row.approved || row.rejected || row.previousRejections?.length)
+                      ? ` · ${rowMeta(row)}`
+                      : ''}
                   </span>
                 </div>
                 {row.uploaded ? (
