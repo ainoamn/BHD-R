@@ -368,7 +368,7 @@ export function RenewalDocsReviewPanel({
       actions: (
         <>
           {uploadedRows.length > 1 ? (
-            <>
+            <div className="file-preview__group" role="group" aria-label={ar ? 'التنقل بين المستندات' : 'Document navigation'}>
               <button
                 type="button"
                 className="file-preview__button"
@@ -385,33 +385,37 @@ export function RenewalDocsReviewPanel({
               >
                 {ar ? 'التالي' : 'Next'}
               </button>
-            </>
+            </div>
           ) : null}
-          {row.rejected || row.approved ? null : (
-            <button
-              type="button"
-              className="file-preview__button renewal-docs-review__approve"
-              disabled={busyCode === row.code}
-              onClick={() => void approveDocument(row.code)}
-            >
-              {busyCode === row.code
-                ? ar
-                  ? 'جاري الاعتماد…'
-                  : 'Approving…'
-                : ar
-                  ? 'اعتماد هذا المستند'
-                  : 'Approve this document'}
-            </button>
-          )}
           {row.rejected ? null : (
-            <button
-              type="button"
-              className="file-preview__button renewal-docs-review__reject"
-              disabled={busyCode === row.code}
-              onClick={() => void rejectDocument(row.code)}
-            >
-              {ar ? 'رفض المستند' : 'Reject document'}
-            </button>
+            <div className="file-preview__group" role="group" aria-label={ar ? 'قرار المستند' : 'Document decision'}>
+              {row.rejected || row.approved ? null : (
+                <button
+                  type="button"
+                  className="file-preview__button renewal-docs-review__approve"
+                  disabled={busyCode === row.code}
+                  onClick={() => void approveDocument(row.code)}
+                >
+                  {busyCode === row.code
+                    ? ar
+                      ? 'جاري الاعتماد…'
+                      : 'Approving…'
+                    : ar
+                      ? 'اعتماد هذا المستند'
+                      : 'Approve this document'}
+                </button>
+              )}
+              {row.rejected ? null : (
+                <button
+                  type="button"
+                  className="file-preview__button renewal-docs-review__reject"
+                  disabled={busyCode === row.code}
+                  onClick={() => void rejectDocument(row.code)}
+                >
+                  {ar ? 'رفض المستند' : 'Reject document'}
+                </button>
+              )}
+            </div>
           )}
         </>
       ),

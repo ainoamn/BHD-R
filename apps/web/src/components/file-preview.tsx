@@ -166,67 +166,76 @@ export function FilePreviewDialog({
               ) : null}
             </div>
             <div className="file-preview__actions">
-              {file.actions}
-              {canZoom ? (
-                <div
-                  className="file-preview__zoom"
-                  role="group"
-                  aria-label={ar ? 'تكبير المستند' : 'Zoom document'}
-                >
+              {file.actions ? <div className="file-preview__toolbar-row">{file.actions}</div> : null}
+              <div className="file-preview__toolbar-row">
+                {canZoom ? (
+                  <div
+                    className="file-preview__zoom"
+                    role="group"
+                    aria-label={ar ? 'تكبير المستند' : 'Zoom document'}
+                  >
+                    <button
+                      type="button"
+                      className="file-preview__button"
+                      disabled={!enlarged && zoom <= ZOOM_MIN}
+                      onClick={zoomOut}
+                    >
+                      {ar ? 'تصغير' : 'Zoom out'}
+                    </button>
+                    <span className="file-preview__zoom-level" aria-live="polite">
+                      {Math.round(zoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      className="file-preview__button"
+                      disabled={zoom >= ZOOM_MAX}
+                      onClick={zoomIn}
+                    >
+                      {ar ? 'تكبير' : 'Zoom in'}
+                    </button>
+                    <button
+                      type="button"
+                      className="file-preview__button"
+                      disabled={!enlarged}
+                      onClick={resetView}
+                    >
+                      {ar ? 'الحجم الأصلي' : 'Reset zoom'}
+                    </button>
+                  </div>
+                ) : null}
+                <div className="file-preview__group file-preview__group--tools">
                   <button
                     type="button"
                     className="file-preview__button"
-                    disabled={!enlarged && zoom <= ZOOM_MIN}
-                    onClick={zoomOut}
+                    onClick={() => setFullscreen((current) => !current)}
                   >
-                    {ar ? 'تصغير' : 'Zoom out'}
+                    {fullscreen
+                      ? ar
+                        ? 'إنهاء العرض الكامل'
+                        : 'Exit full screen'
+                      : ar
+                        ? 'عرض بعرض الشاشة'
+                        : 'Fit to screen width'}
                   </button>
+                  {asImage || loaded ? (
+                    <a
+                      className="file-preview__button"
+                      href={asImage ? file.href : (loaded?.url ?? file.href)}
+                      download={file.label}
+                    >
+                      {ar ? 'تنزيل' : 'Download'}
+                    </a>
+                  ) : null}
                   <button
                     type="button"
-                    className="file-preview__button"
-                    disabled={zoom >= ZOOM_MAX}
-                    onClick={zoomIn}
+                    className="file-preview__button file-preview__button--close"
+                    onClick={onClose}
+                    autoFocus
                   >
-                    {ar ? 'تكبير' : 'Zoom in'}
-                  </button>
-                  <span className="file-preview__zoom-level" aria-live="polite">
-                    {Math.round(zoom * 100)}%
-                  </span>
-                  <button
-                    type="button"
-                    className="file-preview__button"
-                    disabled={!enlarged}
-                    onClick={resetView}
-                  >
-                    {ar ? 'الحجم الأصلي' : 'Reset zoom'}
+                    {ar ? 'إغلاق' : 'Close'}
                   </button>
                 </div>
-              ) : null}
-              <button
-                type="button"
-                className="file-preview__button"
-                onClick={() => setFullscreen((current) => !current)}
-              >
-                {fullscreen
-                  ? ar
-                    ? 'إنهاء العرض الكامل'
-                    : 'Exit full screen'
-                  : ar
-                    ? 'عرض بعرض الشاشة'
-                    : 'Fit to screen width'}
-              </button>
-              {asImage || loaded ? (
-                <a
-                  className="file-preview__button"
-                  href={asImage ? file.href : (loaded?.url ?? file.href)}
-                  download={file.label}
-                >
-                  {ar ? 'تنزيل' : 'Download'}
-                </a>
-              ) : null}
-              <button type="button" className="file-preview__button" onClick={onClose} autoFocus>
-                {ar ? 'إغلاق' : 'Close'}
-              </button>
+              </div>
             </div>
           </header>
           <div

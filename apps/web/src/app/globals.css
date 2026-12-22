@@ -36795,7 +36795,7 @@ html.photo-viewer-open {
 .file-preview__panel {
   display: flex;
   flex-direction: column;
-  width: min(960px, 100%);
+  width: min(1080px, 100%);
   height: min(90dvh, 1100px);
   border-radius: 1rem;
   background: #fff;
@@ -36815,14 +36815,41 @@ html.photo-viewer-open {
   background: #f6faf8;
 }
 .file-preview__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 0.5rem;
   width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
   position: relative;
   z-index: 3;
+}
+.file-preview__toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+.file-preview__group,
+.file-preview__zoom {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem;
+  border: 1px solid #d5e2dc;
+  border-radius: 999px;
+  background: #fff;
+}
+.file-preview__group .file-preview__button,
+.file-preview__zoom .file-preview__button {
+  border-color: transparent;
+  background: transparent;
+}
+.file-preview__group .file-preview__button:hover,
+.file-preview__zoom .file-preview__button:hover:not(:disabled) {
+  background: #eef5f2;
 }
 .file-preview__actions .button {
   pointer-events: auto;
@@ -36842,6 +36869,29 @@ html.photo-viewer-open {
 .file-preview__button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+.file-preview__button--close {
+  background: #0f3d2e;
+  border-color: #0f3d2e;
+  color: #fff;
+}
+.file-preview__group .file-preview__button--close {
+  background: #0f3d2e;
+  border-color: #0f3d2e;
+  color: #fff;
+}
+.file-preview__group .renewal-docs-review__approve {
+  background: #1d4e89;
+  border-color: #1d4e89;
+  color: #fff;
+}
+.file-preview__group .renewal-docs-review__approve:hover:not(:disabled) {
+  background: #163e6d;
+}
+.file-preview__group .renewal-docs-review__reject {
+  background: #fff5f7;
+  border-color: #e8a0aa;
+  color: #9f1239;
 }
 .file-preview__body {
   flex: 1;
@@ -36889,14 +36939,9 @@ html.photo-viewer-open {
   border: 0;
   background: #fff;
 }
-.file-preview__zoom {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
 .file-preview__zoom-level {
-  min-width: 3.2rem;
+  min-width: 3.4rem;
+  padding-inline: 0.35rem;
   color: #0f3d2e;
   font-size: 0.86rem;
   font-weight: 800;
@@ -36937,6 +36982,20 @@ html.photo-viewer-open {
   max-height: none;
   height: auto;
   cursor: zoom-out;
+}
+.file-preview.is-fullscreen .file-preview__group,
+.file-preview.is-fullscreen .file-preview__zoom {
+  background: rgb(255 255 255 / 0.06);
+  border-color: rgb(255 255 255 / 0.14);
+}
+.file-preview.is-fullscreen .file-preview__button {
+  color: #f4faf7;
+  background: transparent;
+  border-color: transparent;
+}
+.file-preview.is-fullscreen .file-preview__button--close,
+.file-preview.is-fullscreen .renewal-docs-review__approve {
+  color: #fff;
 }
 .file-preview.is-fullscreen .file-preview__zoom-level {
   color: #f4faf7;
