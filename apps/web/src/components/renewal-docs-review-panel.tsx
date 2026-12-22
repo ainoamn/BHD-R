@@ -94,7 +94,10 @@ export function RenewalDocsReviewPanel({
   }
 
   return (
-    <div className="renewal-docs-review" style={{ display: 'grid', gap: '0.75rem', marginTop: '0.85rem' }}>
+    <div
+      className="renewal-docs-review"
+      style={{ display: 'grid', gap: '0.75rem', marginTop: '0.85rem' }}
+    >
       <p>
         {ar
           ? 'راجع المستندات وصور الشيكات. بعد الاعتماد ينتقل طلب مطابقة الشيك واستلامه إلى المحاسب.'

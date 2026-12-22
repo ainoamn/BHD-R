@@ -34,7 +34,8 @@ export type ElectronicRenewalDocumentation = {
 /** Signed renewal still waiting for management to review the uploaded package. */
 export function renewalDocsAwaitingAdminReview(snapshot: unknown): boolean {
   if (!snapshot || typeof snapshot !== 'object') return false;
-  const documentation = (snapshot as { electronicDocumentation?: { docsPendingAdminReview?: unknown } })
-    .electronicDocumentation;
+  const documentation = (
+    snapshot as { electronicDocumentation?: { docsPendingAdminReview?: unknown } }
+  ).electronicDocumentation;
   return documentation?.docsPendingAdminReview === true;
 }
