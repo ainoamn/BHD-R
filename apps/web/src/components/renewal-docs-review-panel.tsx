@@ -92,6 +92,25 @@ export function RenewalDocsReviewPanel({
     }
     setBusyCode(code);
     setError(null);
+    const previousRows = rows;
+    const previousPreview = previewCode;
+    const approvedAt = new Date().toISOString();
+    const nextRows = rows.map((row) =>
+      row.code === code
+        ? {
+            ...row,
+            approved: true,
+            approvedAt,
+            approvedByName: actorName,
+            rejected: false,
+            rejectedAt: null,
+            rejectedByName: null,
+            rejectNote: null,
+          }
+        : row,
+    );
+    setRows(nextRows);
+    setPreviewCode(nextPreviewCode(code, nextRows));
     try {
       const result = await browserNextMutation<{
         docsPendingAdminReview?: boolean;
@@ -99,29 +118,13 @@ export function RenewalDocsReviewPanel({
         `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/approve`,
         { method: 'POST', body: JSON.stringify({}) },
       );
-      const approvedAt = new Date().toISOString();
-      const nextRows = rows.map((row) =>
-        row.code === code
-          ? {
-              ...row,
-              approved: true,
-              approvedAt,
-              approvedByName: actorName,
-              rejected: false,
-              rejectedAt: null,
-              rejectedByName: null,
-              rejectNote: null,
-            }
-          : row,
-      );
-      setRows(nextRows);
       if (result.docsPendingAdminReview === false) {
         setPreviewCode(null);
-      } else {
-        setPreviewCode(nextPreviewCode(code, nextRows));
       }
       router.refresh();
     } catch (caught) {
+      setRows(previousRows);
+      setPreviewCode(previousPreview);
       setError(humanizeBrowserError(caught, ar));
     } finally {
       setBusyCode(null);
@@ -151,30 +154,32 @@ export function RenewalDocsReviewPanel({
     }
     setBusyCode(code);
     setError(null);
+    const previousRows = rows;
+    const rejectedAt = new Date().toISOString();
+    const nextRows = rows.map((row) =>
+      row.code === code
+        ? {
+            ...row,
+            approved: false,
+            approvedAt: null,
+            approvedByName: null,
+            rejected: true,
+            rejectedAt,
+            rejectedByName: actorName,
+            rejectNote: note.trim(),
+          }
+        : row,
+    );
+    setRows(nextRows);
+    setPreviewCode(code);
     try {
       await browserNextMutation(
         `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/reject`,
         { method: 'POST', body: JSON.stringify({ note: note.trim() }) },
       );
-      const rejectedAt = new Date().toISOString();
-      const nextRows = rows.map((row) =>
-        row.code === code
-          ? {
-              ...row,
-              approved: false,
-              approvedAt: null,
-              approvedByName: null,
-              rejected: true,
-              rejectedAt,
-              rejectedByName: actorName,
-              rejectNote: note.trim(),
-            }
-          : row,
-      );
-      setRows(nextRows);
-      setPreviewCode(code);
       router.refresh();
     } catch (caught) {
+      setRows(previousRows);
       setError(humanizeBrowserError(caught, ar));
     } finally {
       setBusyCode(null);

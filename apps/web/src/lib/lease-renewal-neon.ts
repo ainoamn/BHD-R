@@ -2388,6 +2388,186 @@ function renewalUploadsAllApproved(snapshot: Record<string, unknown>): boolean {
   });
 }
 
+type RenewalReviewHead = {
+  id: string;
+  status: string;
+  reference: string | null;
+  unitId: string | null;
+  ownerPartyId: string | null;
+  tenantPartyId: string | null;
+  documentation: Record<string, unknown> | null;
+  requirements: Array<{ code?: string; labelAr?: string }>;
+  docs: Array<{
+    code?: string;
+    adminApprovedAt?: string | null;
+    adminRejectedAt?: string | null;
+  }>;
+};
+
+function executeRows<T>(result: unknown): T[] {
+  return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as T[];
+}
+
+function reviewDocsAllApproved(head: RenewalReviewHead): boolean {
+  const codes = [
+    ...new Set(
+      head.requirements
+        .map((row) => (typeof row.code === 'string' ? row.code.trim().toLowerCase() : ''))
+        .filter(Boolean),
+    ),
+  ];
+  const required = codes.length
+    ? codes
+    : head.docs.map((row) => (typeof row.code === 'string' ? row.code : '')).filter(Boolean);
+  if (!required.length) return false;
+  const byCode = new Map(
+    head.docs
+      .filter((row) => typeof row.code === 'string')
+      .map((row) => [row.code as string, row] as const),
+  );
+  return required.every((code) => {
+    const upload = byCode.get(code);
+    return Boolean(upload?.adminApprovedAt) && !upload?.adminRejectedAt;
+  });
+}
+
+/** Reads review flags only. Inline document bytes stay in Postgres and are never rewritten here. */
+async function loadRenewalReviewHead(
+  tx: Parameters<Parameters<typeof withinViewerTenant>[1]>[0],
+  orgId: string,
+  contractId: string,
+): Promise<RenewalReviewHead | null> {
+  const [row] = executeRows<{
+    id: string;
+    status: string;
+    reference: string | null;
+    unitId: string | null;
+    ownerPartyId: string | null;
+    tenantPartyId: string | null;
+    documentation: Record<string, unknown> | null;
+    requirements: Array<{ code?: string; labelAr?: string }> | null;
+    docs: RenewalReviewHead['docs'] | null;
+  }>(
+    await tx.execute(sql`
+      select
+        id,
+        status,
+        reference,
+        unit_id as "unitId",
+        owner_party_id as "ownerPartyId",
+        tenant_party_id as "tenantPartyId",
+        payload_snapshot->'electronicDocumentation' as documentation,
+        payload_snapshot->'requirements' as requirements,
+        (
+          select coalesce(
+            jsonb_agg(
+              jsonb_build_object(
+                'code', doc.value->>'code',
+                'adminApprovedAt', doc.value->>'adminApprovedAt',
+                'adminRejectedAt', doc.value->>'adminRejectedAt'
+              )
+              order by doc.ordinality
+            ),
+            '[]'::jsonb
+          )
+          from jsonb_array_elements(coalesce(payload_snapshot->'renewalDocuments', '[]'::jsonb))
+            with ordinality as doc(value, ordinality)
+        ) as docs
+      from contracts
+      where id = ${contractId}::uuid
+        and organization_id = ${orgId}::uuid
+        and kind = 'renewal'
+      limit 1
+    `),
+  );
+  if (!row) return null;
+  return {
+    ...row,
+    documentation:
+      row.documentation && typeof row.documentation === 'object' ? row.documentation : null,
+    requirements: Array.isArray(row.requirements) ? row.requirements : [],
+    docs: Array.isArray(row.docs) ? row.docs : [],
+  };
+}
+
+async function patchRenewalDocumentReview(
+  tx: Parameters<Parameters<typeof withinViewerTenant>[1]>[0],
+  orgId: string,
+  contractId: string,
+  code: string,
+  patch: Record<string, string | null>,
+): Promise<void> {
+  await tx.execute(sql`
+    update contracts
+    set
+      payload_snapshot = jsonb_set(
+        payload_snapshot,
+        '{renewalDocuments}',
+        coalesce(
+          (
+            select jsonb_agg(
+              case
+                when doc.value->>'code' = ${code}
+                  then doc.value || ${JSON.stringify(patch)}::jsonb
+                else doc.value
+              end
+              order by doc.ordinality
+            )
+            from jsonb_array_elements(coalesce(payload_snapshot->'renewalDocuments', '[]'::jsonb))
+              with ordinality as doc(value, ordinality)
+          ),
+          '[]'::jsonb
+        ),
+        true
+      ),
+      updated_at = now()
+    where id = ${contractId}::uuid
+      and organization_id = ${orgId}::uuid
+  `);
+}
+
+async function markRenewalDocumentsReviewComplete(
+  tx: Parameters<Parameters<typeof withinViewerTenant>[1]>[0],
+  orgId: string,
+  contractId: string,
+  reviewedByUserId: string,
+  reviewedAt: string,
+): Promise<void> {
+  await tx.execute(sql`
+    update contracts
+    set
+      payload_snapshot = jsonb_set(
+        jsonb_set(
+          jsonb_set(
+            jsonb_set(
+              jsonb_set(
+                payload_snapshot,
+                '{electronicDocumentation,docsPendingAdminReview}',
+                'false'::jsonb,
+                true
+              ),
+              '{electronicDocumentation,docsReviewedAt}',
+              to_jsonb(${reviewedAt}::text),
+              true
+            ),
+            '{electronicDocumentation,docsReviewedByUserId}',
+            to_jsonb(${reviewedByUserId}::text),
+            true
+          ),
+          '{approval,docsPendingAdminReview}',
+          'false'::jsonb,
+          true
+        ),
+        '{approval,docsReviewedAt}',
+        to_jsonb(${reviewedAt}::text),
+        true
+      ),
+      updated_at = now()
+    where id = ${contractId}::uuid
+      and organization_id = ${orgId}::uuid
+  `);
+}
+
 /** Staff opens one uploaded renewal document or cheque photo. */
 export async function readRenewalDocumentOnNeon(
   claims: SessionClaims,
@@ -2521,6 +2701,53 @@ async function finalizeRenewalDocumentsReview(
  * Management accepts one uploaded renewal document or cheque photo.
  * Accountant cheque matching starts only after every attachment is approved.
  */
+async function finalizeRenewalReviewLean(
+  tx: Parameters<Parameters<typeof withinViewerTenant>[1]>[0],
+  claims: SessionClaims,
+  orgId: string,
+  head: RenewalReviewHead,
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  await markRenewalDocumentsReviewComplete(tx, orgId, head.id, claims.sub, nowIso);
+  await tx.insert(workflowEvents).values({
+    organizationId: orgId,
+    actorUserId: claims.sub,
+    resourceType: 'contract',
+    resourceId: head.id,
+    eventType: 'contract.renewal_documents_approved',
+    fromStatus: head.status,
+    toStatus: head.status,
+    metadata: { docsReviewedAt: nowIso },
+  });
+  const unit = head.unitId
+    ? await tx.query.units.findFirst({
+        where: and(eq(units.id, head.unitId), eq(units.organizationId, orgId)),
+      })
+    : null;
+  const reference = head.reference ?? head.id.slice(0, 8).toUpperCase();
+  await notifyInTx(tx, {
+    orgId,
+    aggregateType: 'contract',
+    aggregateId: head.id,
+    audience: {
+      parties: [head.ownerPartyId],
+      managersOf: { orgId, propertyId: unit?.propertyId ?? null },
+      rolesOf: { orgId, roles: ['finance_manager'] },
+    },
+    content: () => ({
+      tone: 'contract',
+      subject: `✅ اعتُمدت مستندات التجديد ${reference} — طابق الشيكات`,
+      title: 'مستندات التجديد معتمدة',
+      intro:
+        'راجعت الإدارة مستندات المستأجر واعتمدت كل مرفق على حدة. على المحاسب مطابقة شيكات الإيجار وتأكيد استلامها.',
+      cta: {
+        label: 'فتح المحاسبة',
+        url: appLink('/ar/owner/accounting'),
+      },
+    }),
+  });
+}
+
 export async function approveRenewalDocumentOnNeon(
   claims: SessionClaims,
   contractId: string,
@@ -2535,44 +2762,29 @@ export async function approveRenewalDocumentOnNeon(
 
   return withinViewerTenant(claims, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
-    const contract = await tx.query.contracts.findFirst({
-      where: and(
-        eq(contracts.id, contractId),
-        eq(contracts.organizationId, orgId),
-        eq(contracts.kind, 'renewal'),
-      ),
-    });
-    if (!contract) fail('contract_not_found');
-    if (contract.status !== 'signed') fail('renewal_not_deliverable');
-    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
-    const documentation =
-      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
-        ? ({ ...(snapshot.electronicDocumentation as Record<string, unknown>) } as Record<
-            string,
-            unknown
-          >)
-        : null;
-    const uploads = renewalUploads(snapshot);
-    const approvedCount = () => uploads.filter((row) => Boolean(row.adminApprovedAt)).length;
-    if (!documentation || documentation.docsPendingAdminReview !== true) {
+    const head = await loadRenewalReviewHead(tx, orgId, contractId);
+    if (!head) fail('contract_not_found');
+    if (head.status !== 'signed') fail('renewal_not_deliverable');
+    const approvedCount = () =>
+      head.docs.filter((row) => Boolean(row.adminApprovedAt) && !row.adminRejectedAt).length;
+    if (!head.documentation || head.documentation.docsPendingAdminReview !== true) {
       return {
-        contractId: contract.id,
+        contractId: head.id,
         code: normalized,
         approved: true,
         approvedCount: approvedCount(),
-        requiredCount: uploads.length,
+        requiredCount: head.docs.length,
         docsPendingAdminReview: false,
       };
     }
 
-    const index = uploads.findIndex((row) => row.code === normalized);
-    if (index < 0) fail('not_found');
+    const current = head.docs.find((row) => row.code === normalized);
+    if (!current) fail('not_found');
     const nowIso = new Date().toISOString();
-    if (uploads[index]?.adminRejectedAt) fail('renewal_document_rejected');
-    if (!uploads[index]?.adminApprovedAt) {
+    if (current.adminRejectedAt) fail('renewal_document_rejected');
+    if (!current.adminApprovedAt) {
       const actorName = await renewalActorName(tx, claims.sub);
-      uploads[index] = {
-        ...uploads[index]!,
+      await patchRenewalDocumentReview(tx, orgId, head.id, normalized, {
         adminApprovedAt: nowIso,
         adminApprovedByUserId: claims.sub,
         adminApprovedByName: actorName,
@@ -2580,35 +2792,32 @@ export async function approveRenewalDocumentOnNeon(
         adminRejectedByUserId: null,
         adminRejectedByName: null,
         adminRejectNote: null,
-      };
-      snapshot.renewalDocuments = uploads;
-      await tx
-        .update(contracts)
-        .set({ payloadSnapshot: snapshot, updatedAt: new Date() })
-        .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+      });
+      current.adminApprovedAt = nowIso;
+      current.adminRejectedAt = null;
       await tx.insert(workflowEvents).values({
         organizationId: orgId,
         actorUserId: claims.sub,
         resourceType: 'contract',
-        resourceId: contract.id,
+        resourceId: head.id,
         eventType: 'contract.renewal_document_approved',
-        fromStatus: contract.status,
-        toStatus: contract.status,
+        fromStatus: head.status,
+        toStatus: head.status,
         metadata: { code: normalized, approvedAt: nowIso, approvedByName: actorName },
       });
     }
 
-    const complete = renewalUploadsAllApproved(snapshot);
+    const complete = reviewDocsAllApproved(head);
     if (complete) {
-      await finalizeRenewalDocumentsReview(tx, claims, orgId, contract, snapshot, documentation);
+      await finalizeRenewalReviewLean(tx, claims, orgId, head);
     }
 
     return {
-      contractId: contract.id,
+      contractId: head.id,
       code: normalized,
       approved: true,
-      approvedCount: uploads.filter((row) => Boolean(row.adminApprovedAt)).length,
-      requiredCount: uploads.length,
+      approvedCount: approvedCount(),
+      requiredCount: head.requirements.length || head.docs.length,
       docsPendingAdminReview: !complete,
     };
   });
@@ -2629,30 +2838,16 @@ export async function approveRenewalDocumentsOnNeon(
 
   return withinViewerTenant(claims, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
-    const contract = await tx.query.contracts.findFirst({
-      where: and(
-        eq(contracts.id, contractId),
-        eq(contracts.organizationId, orgId),
-        eq(contracts.kind, 'renewal'),
-      ),
-    });
-    if (!contract) fail('contract_not_found');
-    if (contract.status !== 'signed') fail('renewal_not_deliverable');
-    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
-    const documentation =
-      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
-        ? ({ ...(snapshot.electronicDocumentation as Record<string, unknown>) } as Record<
-            string,
-            unknown
-          >)
-        : null;
-    if (!documentation || documentation.docsPendingAdminReview !== true) {
-      return { contractId: contract.id, docsPendingAdminReview: false as const };
+    const head = await loadRenewalReviewHead(tx, orgId, contractId);
+    if (!head) fail('contract_not_found');
+    if (head.status !== 'signed') fail('renewal_not_deliverable');
+    if (!head.documentation || head.documentation.docsPendingAdminReview !== true) {
+      return { contractId: head.id, docsPendingAdminReview: false as const };
     }
-    if (!renewalUploadsAllApproved(snapshot)) fail('renewal_docs_pending_review');
+    if (!reviewDocsAllApproved(head)) fail('renewal_docs_pending_review');
 
-    await finalizeRenewalDocumentsReview(tx, claims, orgId, contract, snapshot, documentation);
-    return { contractId: contract.id, docsPendingAdminReview: false as const };
+    await finalizeRenewalReviewLean(tx, claims, orgId, head);
+    return { contractId: head.id, docsPendingAdminReview: false as const };
   });
 }
 
@@ -2676,30 +2871,17 @@ export async function rejectRenewalDocumentOnNeon(
 
   return withinViewerTenant(claims, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
-    const contract = await tx.query.contracts.findFirst({
-      where: and(
-        eq(contracts.id, contractId),
-        eq(contracts.organizationId, orgId),
-        eq(contracts.kind, 'renewal'),
-      ),
-    });
-    if (!contract) fail('contract_not_found');
-    if (contract.status !== 'signed') fail('renewal_not_deliverable');
-    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
-    const documentation =
-      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
-        ? (snapshot.electronicDocumentation as { docsPendingAdminReview?: boolean })
-        : null;
-    if (!documentation || documentation.docsPendingAdminReview !== true) {
+    const head = await loadRenewalReviewHead(tx, orgId, contractId);
+    if (!head) fail('contract_not_found');
+    if (head.status !== 'signed') fail('renewal_not_deliverable');
+    if (!head.documentation || head.documentation.docsPendingAdminReview !== true) {
       fail('renewal_not_deliverable');
     }
-    const uploads = renewalUploads(snapshot);
-    const index = uploads.findIndex((row) => row.code === normalized);
-    if (index < 0) fail('not_found');
+    const current = head.docs.find((row) => row.code === normalized);
+    if (!current) fail('not_found');
     const nowIso = new Date().toISOString();
     const actorName = await renewalActorName(tx, claims.sub);
-    uploads[index] = {
-      ...uploads[index]!,
+    await patchRenewalDocumentReview(tx, orgId, head.id, normalized, {
       adminApprovedAt: null,
       adminApprovedByUserId: null,
       adminApprovedByName: null,
@@ -2707,33 +2889,27 @@ export async function rejectRenewalDocumentOnNeon(
       adminRejectedByUserId: claims.sub,
       adminRejectedByName: actorName,
       adminRejectNote: reason,
-    };
-    snapshot.renewalDocuments = uploads;
-    await tx
-      .update(contracts)
-      .set({ payloadSnapshot: snapshot, updatedAt: new Date() })
-      .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+    });
+    current.adminApprovedAt = null;
+    current.adminRejectedAt = nowIso;
     await tx.insert(workflowEvents).values({
       organizationId: orgId,
       actorUserId: claims.sub,
       resourceType: 'contract',
-      resourceId: contract.id,
+      resourceId: head.id,
       eventType: 'contract.renewal_document_rejected',
-      fromStatus: contract.status,
-      toStatus: contract.status,
+      fromStatus: head.status,
+      toStatus: head.status,
       metadata: { code: normalized, note: reason, rejectedAt: nowIso, rejectedByName: actorName },
     });
 
-    const requirements = Array.isArray(snapshot.requirements)
-      ? (snapshot.requirements as RenewalRequirement[])
-      : [];
-    const label = requirements.find((row) => row.code === normalized)?.labelAr || normalized;
-    const reference = contract.reference ?? contract.id.slice(0, 8).toUpperCase();
+    const label = head.requirements.find((row) => row.code === normalized)?.labelAr || normalized;
+    const reference = head.reference ?? head.id.slice(0, 8).toUpperCase();
     await notifyInTx(tx, {
       orgId,
       aggregateType: 'contract',
-      aggregateId: contract.id,
-      audience: { parties: [contract.tenantPartyId] },
+      aggregateId: head.id,
+      audience: { parties: [head.tenantPartyId] },
       content: () => ({
         tone: 'contract',
         subject: `📎 مطلوب إعادة رفع مستند التجديد · ${reference}`,
@@ -2741,18 +2917,18 @@ export async function rejectRenewalDocumentOnNeon(
         intro: `رُفض مستند «${label}». السبب: ${reason}. ارفع نسخة صحيحة من حسابك.`,
         cta: {
           label: 'إعادة رفع المستند',
-          url: appLink(`/ar/tenant/contracts/${contract.id}`),
+          url: appLink(`/ar/tenant/contracts/${head.id}`),
         },
       }),
     });
 
     return {
-      contractId: contract.id,
+      contractId: head.id,
       code: normalized,
       approved: false,
-      approvedCount: uploads.filter((row) => Boolean(row.adminApprovedAt) && !row.adminRejectedAt)
+      approvedCount: head.docs.filter((row) => Boolean(row.adminApprovedAt) && !row.adminRejectedAt)
         .length,
-      requiredCount: renewalRequiredCodes(snapshot).length,
+      requiredCount: head.requirements.length || head.docs.length,
       docsPendingAdminReview: true,
     };
   });
