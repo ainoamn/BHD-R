@@ -36,10 +36,12 @@ function formatDay(iso: string | null, ar: boolean): string {
  * (auto-approve inside the owner range, otherwise owner approval).
  */
 export function TenantRenewalIntentList({
+  className,
   data,
   locale,
   forceShow = false,
 }: {
+  className?: string;
   data: MyTenancy;
   locale: 'ar' | 'en';
   /** When true (e.g. ?focus=renewal), keep the panel open even if empty for a moment. */
@@ -122,7 +124,7 @@ export function TenantRenewalIntentList({
     <section
       ref={panelRef}
       id="renewals"
-      className="tenant-home__panel tenant-home__panel--renewals has-items"
+      className={`tenant-home__panel tenant-home__panel--renewals has-items${className ? ` ${className}` : ''}`}
       aria-label={ar ? 'قائمة التجديد' : 'Renewal list'}
     >
       <div className="tenant-section__head">

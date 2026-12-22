@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Button, Card, CardContent, Field, StatusBadge } from '@bhd-r/ui';
+import { Button, Field, StatusBadge } from '@bhd-r/ui';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { ELECTRONIC_RENEWAL_NOTICE } from '@/lib/electronic-renewal-notice';
 import { formatMoney } from '@/lib/format';
@@ -110,115 +110,103 @@ export function TenantRenewalWorkspace({
 
   if (done || contract.status === 'signed') {
     return (
-      <div className="form-shell lease-renewal" dir={ar ? 'rtl' : 'ltr'}>
-        <header className="portal-topbar">
+      <div className="tenant-contract-page" dir={ar ? 'rtl' : 'ltr'}>
+        <header className="tenant-contract-page__head">
           <div>
-            <span className="ops-kicker">BHD R · E-RENEWAL</span>
+            <p className="tenant-contract-page__kicker">{ar ? 'تجديد العقد' : 'Lease renewal'}</p>
             <h1>{ar ? 'الملحق موثّق إلكترونياً' : 'Addendum documented electronically'}</h1>
-            <p className="muted">
+            <p>
               {contract.reference} · {viewerName}
             </p>
           </div>
           <StatusBadge status="positive" label={ar ? 'موثّق' : 'Documented'} />
         </header>
 
-        <Card>
-          <CardContent>
-            <h2>{ar ? ELECTRONIC_RENEWAL_NOTICE.titleAr : ELECTRONIC_RENEWAL_NOTICE.titleEn}</h2>
-            <p>{ar ? ELECTRONIC_RENEWAL_NOTICE.bodyAr : ELECTRONIC_RENEWAL_NOTICE.bodyEn}</p>
-            <p className="muted">
-              {ar
-                ? 'ستراجع الإدارة المستندات. إن اختلفت يحق لها إلغاء الملحق مع تحملك المسؤولية.'
-                : 'Management will review the documents and may cancel the addendum if they differ — you remain liable.'}
-            </p>
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '1rem' }}>
-              <Link
-                className="button"
-                href={`/${locale}/tenant/contracts/${contract.id}?view=full`}
-              >
-                {ar ? 'عرض الملحق الموثّق' : 'View documented addendum'}
-              </Link>
-              <Link className="button button--secondary" href={`/${locale}/tenant`}>
-                {ar ? 'حساب المستأجر' : 'Tenant home'}
-              </Link>
-            </div>
-          </CardContent>
-        </Card>
+        <section className="tenant-contract-page__panel">
+          <h2>{ar ? ELECTRONIC_RENEWAL_NOTICE.titleAr : ELECTRONIC_RENEWAL_NOTICE.titleEn}</h2>
+          <p>{ar ? ELECTRONIC_RENEWAL_NOTICE.bodyAr : ELECTRONIC_RENEWAL_NOTICE.bodyEn}</p>
+          <p className="muted">
+            {ar
+              ? 'ستراجع الإدارة المستندات. إن اختلفت يحق لها إلغاء الملحق مع تحملك المسؤولية.'
+              : 'Management will review the documents and may cancel the addendum if they differ — you remain liable.'}
+          </p>
+          <div className="tenant-contract-page__actions">
+            <Link
+              className="button"
+              href={`/${locale}/tenant/contracts/${contract.id}?view=full`}
+            >
+              {ar ? 'عرض الملحق الموثّق' : 'View documented addendum'}
+            </Link>
+            <Link className="button button--secondary" href={`/${locale}/tenant`}>
+              {ar ? 'حساب المستأجر' : 'Tenant home'}
+            </Link>
+          </div>
+        </section>
       </div>
     );
   }
 
   return (
-    <div className="form-shell lease-renewal" dir={ar ? 'rtl' : 'ltr'}>
-      <header className="portal-topbar">
+    <div className="tenant-contract-page" dir={ar ? 'rtl' : 'ltr'}>
+      <header className="tenant-contract-page__head">
         <div>
-          <span className="ops-kicker">BHD R · E-RENEWAL</span>
+          <p className="tenant-contract-page__kicker">{ar ? 'تجديد العقد' : 'Lease renewal'}</p>
           <h1>{ar ? 'إكمال تجديد العقد' : 'Complete lease renewal'}</h1>
-          <p className="muted">
+          <p>
             {ar
-              ? 'راجع تاريخ النهاية الذي حدده النظام، ارفع المستندات، ووافق على التوثيق الإلكتروني.'
-              : 'Review the system end date, upload documents, and consent to e-documentation.'}
+              ? 'راجع تاريخ النهاية، ارفع المستندات، ثم وافق على التوثيق.'
+              : 'Review the end date, upload documents, then consent to documentation.'}
           </p>
         </div>
         <StatusBadge status="warning" label={ar ? 'بانتظار إكمالك' : 'Awaiting you'} />
       </header>
 
-      <section className="card lease-renewal__summary" aria-labelledby="renewal-summary">
-        <h2 id="renewal-summary">
-          {ar ? 'ملخص الملحق (للقراءة)' : 'Addendum summary (read-only)'}
-        </h2>
-        <dl className="lease-renewal__facts">
+      <dl className="tenant-contract-page__facts" aria-label={ar ? 'ملخص الملحق' : 'Addendum summary'}>
+        <div>
+          <dt>{ar ? 'الرقم' : 'Reference'}</dt>
+          <dd dir="ltr">{contract.reference}</dd>
+        </div>
+        <div>
+          <dt>{ar ? 'العقار' : 'Property'}</dt>
+          <dd>
+            {ar
+              ? contract.property?.nameAr || '—'
+              : contract.property?.nameEn || contract.property?.nameAr || '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
+          <dd>
+            {ar
+              ? contract.unit?.nameAr || contract.unit?.code || '—'
+              : contract.unit?.nameEn || contract.unit?.code || '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>{ar ? 'البداية' : 'Starts'}</dt>
+          <dd dir="ltr">{contract.startsOn || '—'}</dd>
+        </div>
+        <div>
+          <dt>{ar ? 'النهاية' : 'Ends'}</dt>
+          <dd dir="ltr">{systemEndsOn || '—'}</dd>
+        </div>
+        {rentLabel ? (
           <div>
-            <dt>{ar ? 'الرقم' : 'Reference'}</dt>
-            <dd dir="ltr">{contract.reference}</dd>
+            <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
+            <dd dir="ltr">{rentLabel}</dd>
           </div>
-          <div>
-            <dt>{ar ? 'العقار' : 'Property'}</dt>
-            <dd>
-              {ar
-                ? contract.property?.nameAr || '—'
-                : contract.property?.nameEn || contract.property?.nameAr || '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
-            <dd>
-              {ar
-                ? contract.unit?.nameAr || contract.unit?.code || '—'
-                : contract.unit?.nameEn || contract.unit?.code || '—'}
-            </dd>
-          </div>
-          <div>
-            <dt>{ar ? 'بداية التجديد' : 'Renewal starts'}</dt>
-            <dd dir="ltr">{contract.startsOn || '—'}</dd>
-          </div>
-          {rentLabel ? (
-            <div>
-              <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
-              <dd dir="ltr">{rentLabel}</dd>
-            </div>
-          ) : null}
-        </dl>
-      </section>
+        ) : null}
+      </dl>
 
-      <Card>
-        <CardContent>
+      <section className="tenant-contract-page__panel">
           <h2>{ar ? '1) تاريخ نهاية التجديد' : '1) Renewal end date'}</h2>
           <p className="muted">
             {ar
-              ? 'التاريخ أدناه هو ما حدده النظام حسب مدة التجديد من ضبط المالك. لتجديد أقصر اضغط «تغير التواريخ».'
-              : 'The date below is set by the system from the landlord’s renewal settings. Use “Change dates” for a shorter term.'}
+              ? 'هذا تاريخ النظام. لتجديد أقصر استخدم «تغيير التواريخ».'
+              : 'This is the system date. Use “Change dates” for a shorter term.'}
           </p>
-          <dl className="lease-renewal__facts">
-            <div>
-              <dt>{ar ? 'تاريخ نهاية التجديد' : 'Renewal end date'}</dt>
-              <dd dir="ltr">
-                <strong>{systemEndsOn || '—'}</strong>
-              </dd>
-            </div>
-          </dl>
           {pendingReview ? (
-            <div className="notice notice--warning" role="status" style={{ marginTop: '0.75rem' }}>
+            <div className="notice notice--warning" role="status">
               {ar
                 ? `طلبك لتغيير النهاية إلى ${proposal.endsOn} قيد المراجعة من قبل المؤجر.`
                 : `Your request to change the end date to ${proposal.endsOn} is pending landlord review.`}
@@ -227,21 +215,21 @@ export function TenantRenewalWorkspace({
           {proposal &&
           (proposal.status === 'auto_approved' || proposal.status === 'approved') &&
           proposal.endsOn === systemEndsOn ? (
-            <p className="notice notice--info" role="status" style={{ marginTop: '0.75rem' }}>
+            <p className="notice notice--info" role="status">
               {ar
                 ? `تم اعتماد النهاية المقترحة: ${proposal.endsOn}`
                 : `Proposed end date approved: ${proposal.endsOn}`}
             </p>
           ) : null}
           {proposal?.status === 'rejected' ? (
-            <p className="notice notice--danger" role="status" style={{ marginTop: '0.75rem' }}>
+            <p className="notice notice--danger" role="status">
               {ar
                 ? `رُفض اقتراح ${proposal.endsOn}. يبقى تاريخ النظام أعلاه سارياً.`
                 : `Proposal ${proposal.endsOn} was rejected. The system date above remains.`}
             </p>
           ) : null}
           {!pendingReview ? (
-            <div style={{ marginTop: '1rem' }}>
+            <div className="tenant-contract-page__actions">
               <Button
                 type="button"
                 className="button--secondary"
@@ -251,25 +239,23 @@ export function TenantRenewalWorkspace({
                   setObjectOpen(true);
                 }}
               >
-                {ar ? 'تغير التواريخ' : 'Change dates'}
+                {ar ? 'تغيير التواريخ' : 'Change dates'}
               </Button>
             </div>
           ) : null}
-        </CardContent>
-      </Card>
+      </section>
 
       {requirements.length ? (
-        <Card>
-          <CardContent>
+        <section className="tenant-contract-page__panel">
             <h2>{ar ? '2) المستندات والشيكات' : '2) Documents & cheques'}</h2>
             <p className="muted">
               {requirements.some((row) => row.code.startsWith('rent_cheque_'))
                 ? ar
-                  ? 'ارفع البطاقة/المستندات المطلوبة وصور شيكات الإيجار حسب الجدول قبل التوثيق.'
-                  : 'Upload the required ID/documents and rent cheque photos from the schedule before documenting.'
+                  ? 'ارفع المستندات وصور شيكات الإيجار قبل التوثيق.'
+                  : 'Upload the documents and rent cheque photos before documenting.'
                 : ar
-                  ? 'ارفع المستندات أدناه قبل أو مع توقيع ملحق التجديد.'
-                  : 'Upload the documents below before or with signing the renewal addendum.'}
+                  ? 'ارفع المستندات قبل توثيق ملحق التجديد.'
+                  : 'Upload the documents before documenting the renewal addendum.'}
             </p>
             <RenewalDocumentsPanel
               contractId={contract.id}
@@ -277,23 +263,19 @@ export function TenantRenewalWorkspace({
               locale={locale}
               hideHeading
             />
-          </CardContent>
-        </Card>
+        </section>
       ) : (
-        <Card>
-          <CardContent>
+        <section className="tenant-contract-page__panel">
             <h2>{ar ? '2) المستندات' : '2) Documents'}</h2>
             <p className="muted">
               {ar
                 ? 'لا توجد مستندات إضافية مطلوبة لهذا الملحق.'
                 : 'No extra documents are required for this addendum.'}
             </p>
-          </CardContent>
-        </Card>
+        </section>
       )}
 
-      <Card>
-        <CardContent>
+      <section className="tenant-contract-page__panel">
           <h2>
             {ar ? '3) التوثيق والتوقيع الإلكتروني' : '3) Electronic documentation & signature'}
           </h2>
@@ -303,10 +285,7 @@ export function TenantRenewalWorkspace({
             </strong>
             <p>{ar ? ELECTRONIC_RENEWAL_NOTICE.bodyAr : ELECTRONIC_RENEWAL_NOTICE.bodyEn}</p>
           </div>
-          <label
-            className="checkbox-row notice notice--error lease-renewal__consent"
-            style={{ marginTop: '1rem', display: 'flex', alignItems: 'flex-start', gap: '0.65rem' }}
-          >
+          <label className="tenant-contract-page__consent">
             <input
               type="checkbox"
               checked={consent}
@@ -317,25 +296,25 @@ export function TenantRenewalWorkspace({
             </span>
           </label>
           {pendingReview ? (
-            <p className="muted" style={{ marginTop: '0.75rem' }}>
+            <p className="muted">
               {ar
                 ? 'لا يمكن توثيق الملحق حتى يبتّ المؤجر في اعتراض المدة.'
                 : 'The addendum cannot be documented until the landlord decides on the term objection.'}
             </p>
           ) : null}
           {!allDocsUploaded ? (
-            <p className="muted" style={{ marginTop: '0.75rem' }}>
+            <p className="muted">
               {ar
                 ? 'أكمل رفع المستندات أعلاه قبل الإرسال.'
                 : 'Finish uploading the documents above before submitting.'}
             </p>
           ) : null}
           {error ? (
-            <div className="notice notice--danger" role="alert" style={{ marginTop: '0.75rem' }}>
+            <div className="notice notice--danger" role="alert">
               {error}
             </div>
           ) : null}
-          <div style={{ marginTop: '1rem' }}>
+          <div className="tenant-contract-page__actions">
             <Button
               type="button"
               disabled={busy || !consent || !allDocsUploaded || pendingReview || !systemEndsOn}
@@ -346,12 +325,11 @@ export function TenantRenewalWorkspace({
                   ? 'جاري التوثيق…'
                   : 'Documenting…'
                 : ar
-                  ? 'إرسال وتوثيق الملحق تلقائياً'
-                  : 'Submit & document addendum automatically'}
+                  ? 'إرسال وتوثيق الملحق'
+                  : 'Submit and document addendum'}
             </Button>
           </div>
-        </CardContent>
-      </Card>
+      </section>
 
       {objectOpen ? (
         <ModalPortal>

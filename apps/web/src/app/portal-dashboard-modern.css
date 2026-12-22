@@ -4107,3 +4107,176 @@
     width: 100%;
   }
 }
+
+/* Compact tenant home: stats, lease, and follow-up rows stay on one screen. */
+.portal-layout[data-portal='tenant'] .portal-main:has(.tnd) {
+  padding: 0.55rem 0.7rem 1rem;
+}
+.portal-layout[data-portal='tenant'] .tnd {
+  gap: 0.45rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-top {
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding: 0.15rem 0 0.4rem;
+  border-bottom-width: 1px;
+}
+.portal-layout[data-portal='tenant'] .tnd-top__eyebrow {
+  margin: 0 0 0.08rem;
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+}
+.portal-layout[data-portal='tenant'] .tnd-top__title {
+  font-size: 1.15rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-top__sub {
+  margin: 0.08rem 0 0;
+  font-size: 0.74rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-top__badges {
+  margin-top: 0.2rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-top__actions {
+  gap: 0.3rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-btn {
+  min-height: 1.9rem;
+  padding: 0 0.65rem;
+  border-radius: 0.45rem;
+  font-size: 0.76rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-btn:hover {
+  transform: none;
+}
+.portal-layout[data-portal='tenant'] .tnd-btn--sm {
+  min-height: 1.75rem;
+  padding: 0 0.55rem;
+  font-size: 0.72rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-bento {
+  gap: 0.4rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-stats {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-stats .tnd-tile--metric {
+  grid-column: auto;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile {
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.6rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile--metric {
+  min-height: 0;
+  padding: 0.38rem 0.5rem;
+  gap: 0.08rem;
+  align-content: center;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile--metric:hover {
+  transform: none;
+  box-shadow: 0 1px 3px rgb(12 31 27 / 0.05);
+}
+.portal-layout[data-portal='tenant'] .tnd-metric__value {
+  font-size: 1.05rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-metric__label {
+  font-size: 0.68rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile--lease {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.8rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.65rem;
+  box-shadow: 0 8px 18px rgb(7 23 38 / 0.16);
+}
+.portal-layout[data-portal='tenant'] .tnd-tile__kicker {
+  margin: 0 0 0.12rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+}
+.portal-layout[data-portal='tenant'] .tnd-lease__title {
+  font-size: 1rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-lease__meta {
+  margin: 0.05rem 0 0;
+  font-size: 0.72rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-lease__rent {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-lease__rent small {
+  font-size: 0.7rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-lease__actions {
+  gap: 0.3rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile__head {
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-tile__head h2,
+.portal-layout[data-portal='tenant'] .tnd .tenant-section__titles h2 {
+  font-size: 0.86rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-section__titles p {
+  margin: 0.08rem 0 0;
+  font-size: 0.7rem;
+}
+.portal-layout[data-portal='tenant'] .tnd-alerts__count,
+.portal-layout[data-portal='tenant'] .tnd .tenant-home__count {
+  min-width: 1.35rem;
+  height: 1.35rem;
+  font-size: 0.7rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-list {
+  gap: 0.28rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-row {
+  gap: 0.35rem 0.55rem;
+  padding: 0.38rem 0.48rem;
+  border-radius: 0.45rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-row:hover {
+  transform: none;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-row__title {
+  font-size: 0.8rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-row__summary {
+  font-size: 0.7rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .tenant-preview-row__eyebrow {
+  padding: 0.04rem 0.35rem;
+  font-size: 0.64rem;
+}
+.portal-layout[data-portal='tenant'] .tnd .button,
+.portal-layout[data-portal='tenant'] .tnd .tnd-btn {
+  min-height: 1.75rem;
+  padding: 0.12rem 0.5rem;
+  font-size: 0.72rem;
+}
+@media (max-width: 960px) {
+  .portal-layout[data-portal='tenant'] .tnd-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .portal-layout[data-portal='tenant'] .tnd-tile--lease {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .portal-layout[data-portal='tenant'] .tnd-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portal-layout[data-portal='tenant'] .tnd-stats .tnd-tile--metric {
+    grid-column: auto;
+  }
+}

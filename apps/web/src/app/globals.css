@@ -42280,3 +42280,138 @@ button.handover-shots__item {
   padding-top: 0.75rem;
   border-top: 1px solid #e5ece9;
 }
+
+.portal-layout[data-portal='tenant'] .portal-main:has(.tenant-contract-page) {
+  padding: 0.55rem 0.7rem 1rem;
+}
+.tenant-contract-page {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  max-width: none;
+}
+.tenant-contract-page__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.7rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid rgb(26 90 138 / 0.12);
+  border-radius: 0.55rem;
+  background: #fff;
+}
+.tenant-contract-page__kicker {
+  margin: 0;
+  color: #1a5a8a;
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+.tenant-contract-page__head h1 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.tenant-contract-page__head p {
+  margin: 0.08rem 0 0;
+  color: #5a7188;
+  font-size: 0.74rem;
+}
+.tenant-contract-page__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.85rem;
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid rgb(15 47 74 / 0.1);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+.tenant-contract-page__facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.28rem;
+  min-width: 0;
+}
+.tenant-contract-page__facts dt {
+  margin: 0;
+  color: #5a7188;
+  font-size: 0.68rem;
+}
+.tenant-contract-page__facts dd {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.tenant-contract-page__panel {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid rgb(15 47 74 / 0.1);
+  border-radius: 0.55rem;
+  background: #fff;
+}
+.tenant-contract-page__panel h2 {
+  margin: 0;
+  font-size: 0.86rem;
+}
+.tenant-contract-page__panel p,
+.tenant-contract-page__panel .muted {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+.tenant-contract-page .notice {
+  margin: 0;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.74rem;
+}
+.tenant-contract-page .notice p {
+  margin: 0.12rem 0 0;
+}
+.tenant-contract-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.tenant-contract-page .button,
+.tenant-contract-page .button--secondary,
+.tenant-contract-page .button--quiet {
+  min-height: 1.9rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 0.76rem;
+}
+.tenant-contract-page .contract-signatures {
+  gap: 0.28rem;
+}
+.tenant-contract-page .contract-signatures li {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.35rem;
+  padding: 0.32rem 0.42rem;
+  border-radius: 0.4rem;
+  font-size: 0.76rem;
+}
+.tenant-contract-page__consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1.5px solid #c0392b;
+  border-radius: 0.45rem;
+  background: #fff7f6;
+  font-size: 0.76rem;
+  font-weight: 650;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.tenant-contract-page__consent input {
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .tenant-contract-page .contract-signatures li {
+    grid-template-columns: 1fr;
+  }
+}

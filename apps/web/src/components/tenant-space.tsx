@@ -1816,21 +1816,36 @@ export function TenantSpaceContent({
       </header>
       {notice}
 
-      {/* Bento grid */}
       <div className="tnd-bento">
-        {/* Current lease — anchor tile */}
+        <div className="tnd-stats" aria-label={ar ? 'إحصائيات الحساب' : 'Account statistics'}>
+          {metrics.map((metric) => (
+            <Link
+              key={metric.key}
+              href={metric.href}
+              className={`tnd-tile tnd-tile--metric tnd-metric--${metric.tone}${
+                metric.value === 0 ? ' is-empty' : ''
+              }`}
+            >
+              <span className="tnd-metric__value">{metric.value}</span>
+              <span className="tnd-metric__label">{metric.label}</span>
+            </Link>
+          ))}
+        </div>
+
         {spotlightLease ? (
           <section
             className="tnd-tile tnd-tile--lease"
             aria-label={ar ? 'إيجارك الحالي' : 'Current lease'}
           >
-            <p className="tnd-tile__kicker">{ar ? 'إيجارك الحالي' : 'Current lease'}</p>
-            <h2 className="tnd-lease__title">{tenancyUnitLabel(spotlightLease, ar)}</h2>
-            <p className="tnd-lease__meta">
-              {tenancyLandlordName(spotlightLease.landlord, ar)}
-              {' · '}
-              {period(spotlightLease.startsOn, leaseDisplayEndsOn(spotlightLease), ar)}
-            </p>
+            <div className="tnd-lease__copy">
+              <p className="tnd-tile__kicker">{ar ? 'إيجارك الحالي' : 'Current lease'}</p>
+              <h2 className="tnd-lease__title">{tenancyUnitLabel(spotlightLease, ar)}</h2>
+              <p className="tnd-lease__meta">
+                {tenancyLandlordName(spotlightLease.landlord, ar)}
+                {' · '}
+                {period(spotlightLease.startsOn, leaseDisplayEndsOn(spotlightLease), ar)}
+              </p>
+            </div>
             <p className="tnd-lease__rent" dir="ltr">
               {money(spotlightLease.rentMinor, spotlightLease.currency, locale)}
               <small>{ar ? ' / شهرياً' : ' / month'}</small>
@@ -1852,21 +1867,6 @@ export function TenantSpaceContent({
           </section>
         ) : null}
 
-        {/* Metric tiles */}
-        {metrics.map((metric) => (
-          <Link
-            key={metric.key}
-            href={metric.href}
-            className={`tnd-tile tnd-tile--metric tnd-metric--${metric.tone}${
-              metric.value === 0 ? ' is-empty' : ''
-            }`}
-          >
-            <span className="tnd-metric__value">{metric.value}</span>
-            <span className="tnd-metric__label">{metric.label}</span>
-          </Link>
-        ))}
-
-        {/* Alerts tile */}
         {alertCount ? (
           <section className="tnd-tile tnd-tile--alerts" aria-label={ar ? 'يحتاج انتباهك' : 'Needs attention'}>
             <div className="tnd-tile__head">
@@ -1877,7 +1877,12 @@ export function TenantSpaceContent({
           </section>
         ) : null}
 
-        <TenantRenewalIntentList data={data} locale={locale} forceShow={focusRenewal} />
+        <TenantRenewalIntentList
+          data={data}
+          locale={locale}
+          forceShow={focusRenewal}
+          className={alertCount ? 'tnd-tile tnd-tile--board' : 'tnd-tile tnd-tile--board tnd-tile--wide'}
+        />
 
         {/* Preview board tiles */}
         <Section
