@@ -2244,6 +2244,30 @@ a.pmh-actionbar__title[aria-current='page'] {
   margin: 0;
   font-weight: 700;
 }
+.lcf-meter-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+.lcf-meter-card {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid var(--pmh-line, #e5ebe8);
+  border-radius: 0.85rem;
+  background: #fbfdfc;
+}
+.lcf-meter-card h4 {
+  margin: 0;
+}
+.lcf-meter-replace {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
 .lcf-money {
   display: inline-block;
   unicode-bidi: isolate;

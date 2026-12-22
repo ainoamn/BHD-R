@@ -116,6 +116,8 @@ export interface ManagedProperty {
     deedNumber?: string | null;
     plotNumber?: string | null;
     municipalityNumber?: string | null;
+    electricityAccountNumber?: string | null;
+    waterAccountNumber?: string | null;
     landAreaSquareMeters?: string | null;
     builtUpAreaSquareMeters?: string | null;
     yearBuilt?: number | null;

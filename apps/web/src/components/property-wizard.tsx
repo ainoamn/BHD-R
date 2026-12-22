@@ -415,6 +415,8 @@ export function PropertyWizard({
       ),
       electricityMeter: electricity,
       waterMeter: water,
+      electricityAccount: p?.electricityAccountNumber ?? '',
+      waterAccount: p?.waterAccountNumber ?? '',
       insuranceNumber: insurance?.documentNumber ?? '',
       insuranceExpiresOn: insurance?.expiresOn ?? '',
       notes: stripMapsFromNotes(p?.notes),
@@ -1022,6 +1024,8 @@ export function PropertyWizard({
       insuranceNumber: read('insurance-number', profile.insuranceNumber),
       electricityMeter: read('electricity-meter', profile.electricityMeter),
       waterMeter: read('water-meter', profile.waterMeter),
+      electricityAccount: read('electricity-account', profile.electricityAccount),
+      waterAccount: read('water-account', profile.waterAccount),
       notes: read('property-notes', profile.notes),
     };
   }
@@ -1695,6 +1699,8 @@ export function PropertyWizard({
               deedNumber: liveProfile.deedNumber || undefined,
               plotNumber: liveProfile.plotNumber || undefined,
               municipalityNumber: liveProfile.municipalityNumber || undefined,
+              electricityAccountNumber: liveProfile.electricityAccount || undefined,
+              waterAccountNumber: liveProfile.waterAccount || undefined,
               landAreaSquareMeters: liveProfile.landArea || undefined,
               builtUpAreaSquareMeters: liveProfile.builtUpArea || undefined,
               yearBuilt: liveProfile.yearBuilt ? Number(liveProfile.yearBuilt) : undefined,
@@ -1726,11 +1732,18 @@ export function PropertyWizard({
                     {
                       utilityType: 'electricity' as const,
                       meterNumber: liveProfile.electricityMeter,
+                      accountNumber: liveProfile.electricityAccount || undefined,
                     },
                   ]
                 : []),
               ...(liveProfile.waterMeter
-                ? [{ utilityType: 'water' as const, meterNumber: liveProfile.waterMeter }]
+                ? [
+                    {
+                      utilityType: 'water' as const,
+                      meterNumber: liveProfile.waterMeter,
+                      accountNumber: liveProfile.waterAccount || undefined,
+                    },
+                  ]
                 : []),
             ];
           })(),
@@ -3715,6 +3728,19 @@ export function PropertyWizard({
                     </GuidedReveal>
                     <GuidedReveal step={3} order={8}>
                       <Field
+                        id="electricity-account"
+                        type="text"
+                        autoComplete="off"
+                        label={ar ? 'رقم حساب الكهرباء' : 'Electricity account number'}
+                        defaultValue={profile.electricityAccount}
+                        onChange={() => {
+                          guardTextTyping();
+                        }}
+                        onBlur={(event) => {
+                          commitProfileField('electricityAccount', event.currentTarget.value);
+                        }}
+                      />
+                      <Field
                         id="electricity-meter"
                         type="text"
                         autoComplete="off"
@@ -3735,6 +3761,19 @@ export function PropertyWizard({
                       />
                     </GuidedReveal>
                     <GuidedReveal step={3} order={9}>
+                      <Field
+                        id="water-account"
+                        type="text"
+                        autoComplete="off"
+                        label={ar ? 'رقم حساب الماء' : 'Water account number'}
+                        defaultValue={profile.waterAccount}
+                        onChange={() => {
+                          guardTextTyping();
+                        }}
+                        onBlur={(event) => {
+                          commitProfileField('waterAccount', event.currentTarget.value);
+                        }}
+                      />
                       <Field
                         id="water-meter"
                         type="text"

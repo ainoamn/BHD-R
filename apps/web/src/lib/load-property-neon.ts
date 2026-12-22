@@ -244,6 +244,8 @@ export async function loadManagedPropertyFromNeon(
             deedNumber: profile.deedNumber,
             plotNumber: profile.plotNumber,
             municipalityNumber: profile.municipalityNumber,
+            electricityAccountNumber: profile.electricityAccountNumber,
+            waterAccountNumber: profile.waterAccountNumber,
             landAreaSquareMeters: profile.landAreaSquareMeters,
             builtUpAreaSquareMeters: profile.builtUpAreaSquareMeters,
             yearBuilt: profile.yearBuilt,

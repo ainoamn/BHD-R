@@ -286,6 +286,12 @@ export function leaseTermsToDraft(terms: LeaseTerms): LeaseTermsDraft {
     })),
     electricityReading: terms.meters.electricityReading ?? '',
     waterReading: terms.meters.waterReading ?? '',
+    electricityAccountNumber: terms.meters.electricityAccountNumber ?? '',
+    waterAccountNumber: terms.meters.waterAccountNumber ?? '',
+    electricityMeterNumber: terms.meters.electricityMeterNumber ?? '',
+    waterMeterNumber: terms.meters.waterMeterNumber ?? '',
+    electricityMeterReplaced: Boolean(terms.meters.electricityMeterReplaced),
+    waterMeterReplaced: Boolean(terms.meters.waterMeterReplaced),
     notes: terms.notes ?? '',
   };
 }

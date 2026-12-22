@@ -42,7 +42,14 @@ import {
 } from '@/lib/contract-default-templates';
 import { appLink, notifyByEmail, notifyInTx } from '@/lib/email-notify';
 import { formatMoney } from '@/lib/format';
-import { computeLeaseTerms, type LeaseTermsDraft } from '@/lib/lease-terms';
+import { computeLeaseTerms, type LeaseTerms, type LeaseTermsDraft } from '@/lib/lease-terms';
+import {
+  assertMeterRecording,
+  loadUnitMeterFacts,
+  persistMeterDetails,
+  readMeterSideFromTerms,
+  stampMeterDetails,
+} from '@/lib/unit-meter-facts-neon';
 import { loadSavedRolePermissions } from '@/lib/organization-roles-read';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import {
@@ -1504,7 +1511,41 @@ export async function issueManualLeaseInTx(
     deferUntilHandover: options.deferUntilHandover,
   });
   if (!computed.ok) fail(computed.error);
-  const terms = computed.terms;
+  const metersDeferred = Boolean(options.deferUntilHandover?.includes('meters'));
+  const meterFacts = await loadUnitMeterFacts(tx, orgId, property.id, unit.id);
+  const recordedMeters = assertMeterRecording({
+    facts: meterFacts,
+    electricity: readMeterSideFromTerms(input.terms, 'electricity'),
+    water: readMeterSideFromTerms(input.terms, 'water'),
+    requireDetails: !metersDeferred,
+    keepPreviousWhenBlank: false,
+  });
+  const terms = stampMeterDetails(
+    computed.terms as unknown as Record<string, unknown>,
+    recordedMeters,
+  ) as unknown as LeaseTerms;
+  if (!metersDeferred) {
+    await persistMeterDetails(tx, {
+      orgId,
+      propertyId: property.id,
+      unitId: unit.id,
+      electricity: recordedMeters.electricity,
+      water: recordedMeters.water,
+    });
+  } else if (
+    recordedMeters.electricity.accountNumber ||
+    recordedMeters.electricity.meterNumber ||
+    recordedMeters.water.accountNumber ||
+    recordedMeters.water.meterNumber
+  ) {
+    await persistMeterDetails(tx, {
+      orgId,
+      propertyId: property.id,
+      unitId: unit.id,
+      electricity: recordedMeters.electricity,
+      water: recordedMeters.water,
+    });
+  }
 
   const [overlap] = await tx
     .select({ id: leases.id })

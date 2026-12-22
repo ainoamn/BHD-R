@@ -49,6 +49,14 @@ import { syncLeaseChequesFromRenewalSnapshotInTx } from '@/lib/accounting-ops-ne
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { muscatToday } from '@/lib/tenant-charges-neon';
 import { loadTenantContactChanges } from '@/lib/lease-tenant-phone-neon';
+import {
+  assertMeterRecording,
+  loadUnitMeterFacts,
+  persistMeterDetails,
+  readMeterSideFromTerms,
+  stampMeterDetails,
+} from '@/lib/unit-meter-facts-neon';
+import { cleanMeterText } from '@/lib/meter-reading';
 import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 
 function fail(code: string): never {
@@ -584,6 +592,7 @@ export async function loadLeaseRenewalContext(
         ? (snapshot.tenantDetails as Record<string, unknown>)
         : {};
 
+    const meterFacts = await loadUnitMeterFacts(tx, orgId, property.id, unit.id);
     const unitRecord: PropertyRecordUnit = {
       id: unit.id,
       code: unit.code,
@@ -593,8 +602,12 @@ export async function loadLeaseRenewalContext(
       currency: lease.currency,
       floor: unit.floor ?? null,
       areaSquareMeters: unit.areaSquareMeters?.toString() ?? null,
-      electricityMeter: null,
-      waterMeter: null,
+      electricityMeter: meterFacts.electricity.meterNumber,
+      waterMeter: meterFacts.water.meterNumber,
+      electricityAccount: meterFacts.electricity.accountNumber,
+      waterAccount: meterFacts.water.accountNumber,
+      previousElectricityReading: meterFacts.electricity.previousReading,
+      previousWaterReading: meterFacts.water.previousReading,
     };
 
     const tenantRecord: PropertyRecordTenant = {
@@ -695,7 +708,7 @@ export async function loadLeaseRenewalContext(
         ? (nestedTerms as Record<string, unknown>)
         : null;
 
-    const { draft: seededTerms, previousMeters } = buildRenewalTermsDraft({
+    const seeded = buildRenewalTermsDraft({
       currency: lease.currency,
       renewalStartsOn,
       months: 12,
@@ -729,6 +742,20 @@ export async function loadLeaseRenewalContext(
         snapshotText(leaseTermsNested?.rentBankAccountId) ??
         snapshotText(snapshot.rentBankAccountId),
     });
+    const seededTerms = seeded.draft;
+    const previousMeters = {
+      ...seeded.previousMeters,
+      electricityReading:
+        cleanMeterText(seeded.previousMeters.electricityReading, 40) ??
+        meterFacts.electricity.previousReading ??
+        undefined,
+      waterReading:
+        cleanMeterText(seeded.previousMeters.waterReading, 40) ??
+        meterFacts.water.previousReading ??
+        undefined,
+    };
+    unitRecord.previousElectricityReading = previousMeters.electricityReading ?? null;
+    unitRecord.previousWaterReading = previousMeters.waterReading ?? null;
     const orgRentBank = await loadOrgRentBankForProperty(tx, orgId, property.id);
     // Oman renewals default to cheque PDCs unless the prior term was cash — seed payee even
     // when the previous contract used bank_transfer and left cheque fields empty.
@@ -1051,6 +1078,51 @@ export async function createLeaseRenewalOnNeon(
       where: and(eq(properties.id, unit.propertyId), eq(properties.organizationId, orgId)),
     });
     if (!property) fail('property_not_found');
+
+    const parentPayload =
+      parentContract.payloadSnapshot && typeof parentContract.payloadSnapshot === 'object'
+        ? (parentContract.payloadSnapshot as Record<string, unknown>)
+        : {};
+    const parentTerms = parentPayload.leaseTerms ?? parentPayload;
+    const previousElectricity = readMeterSideFromTerms(parentTerms, 'electricity');
+    const previousWater = readMeterSideFromTerms(parentTerms, 'water');
+    const meterFacts = await loadUnitMeterFacts(tx, orgId, property.id, unit.id);
+    const submittedTerms =
+      input.leaseTerms && typeof input.leaseTerms === 'object'
+        ? (input.leaseTerms as Record<string, unknown>)
+        : {};
+    const submittedMeters =
+      submittedTerms.meters && typeof submittedTerms.meters === 'object'
+        ? (submittedTerms.meters as Record<string, unknown>)
+        : null;
+    const ownerSuppliedMeterDetails = Boolean(
+      submittedMeters &&
+        ('electricityAccountNumber' in submittedMeters ||
+          'electricityMeterNumber' in submittedMeters),
+    );
+    const recordedMeters = assertMeterRecording({
+      facts: meterFacts,
+      electricity: readMeterSideFromTerms(submittedTerms, 'electricity'),
+      water: readMeterSideFromTerms(submittedTerms, 'water'),
+      previousElectricity: previousElectricity.reading,
+      previousWater: previousWater.reading,
+      requireDetails: !asTenant && ownerSuppliedMeterDetails,
+      keepPreviousWhenBlank: true,
+    });
+    input = {
+      ...input,
+      leaseTerms: stampMeterDetails(
+        Object.keys(submittedTerms).length ? submittedTerms : { ...(parentTerms as object) },
+        recordedMeters,
+      ),
+    };
+    await persistMeterDetails(tx, {
+      orgId,
+      propertyId: property.id,
+      unitId: unit.id,
+      electricity: recordedMeters.electricity,
+      water: recordedMeters.water,
+    });
 
     const orgRentBank = await loadOrgRentBankForProperty(tx, orgId, property.id);
     const chequeAccountName =

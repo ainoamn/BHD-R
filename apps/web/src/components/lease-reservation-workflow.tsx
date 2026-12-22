@@ -26,6 +26,7 @@ import { DocStatusMark, docStatusLabel } from '@/components/doc-status-mark';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { compressPhoto } from '@/components/stays/stay-handover-form';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { meterIssueMessage, meterSideIssue } from '@/lib/meter-reading';
 import {
   bankAccountPayeeName,
   resolveRentBankAccount,
@@ -106,6 +107,19 @@ const ERROR_TEXT: Record<string, [string, string]> = {
     'أدخل قراءتي الكهرباء والماء مع صور العدادين.',
     'Enter electricity and water readings with both meter photos.',
   ],
+  reading_below_previous: [
+    'لا يمكن تسجيل قراءة أقل من القراءة السابقة إلا إذا تم تغيير العداد بعداد جديد.',
+    'A reading cannot be lower than the previous reading unless the meter was replaced.',
+  ],
+  replacement_meter_required: [
+    'عند تغيير العداد أدخل رقم العداد الجديد، مختلفاً عن الرقم السابق.',
+    'When replacing a meter, enter the new meter number, different from the previous one.',
+  ],
+  meter_details_required: [
+    'بيانات العداد يجب أن تتضمن رقم الحساب ورقم العداد والقراءة.',
+    'Meter details must include the account number, meter number, and reading.',
+  ],
+  reading_invalid: ['قراءة العداد يجب أن تكون رقماً.', 'The meter reading must be a number.'],
   handover_required: ['أدخل تاريخ التسليم.', 'Enter the handover date.'],
   bank_account_required: [
     'اختر حساب البنك واسم المستفيد للشيكات.',
@@ -1719,6 +1733,7 @@ export function LeaseReservationWorkflow(serverProps: Props) {
                 t={t}
                 busy={busy}
                 canManage={canManage}
+                unit={props.unit}
                 registration={lifecycle.municipalRegistration}
                 handover={lifecycle.handover}
                 draftTerms={
@@ -1754,12 +1769,14 @@ function MunicipalRegistrationCard({
   registration,
   handover,
   draftTerms,
+  unit,
   onSave,
 }: {
   ar: boolean;
   t: (arText: string, enText: string) => string;
   busy: boolean;
   canManage: boolean;
+  unit: PropertyRecordUnit;
   registration: ReservationLifecycle['municipalRegistration'];
   handover: ReservationLifecycle['handover'];
   draftTerms?: LeaseTermsDraft | undefined;
@@ -1770,6 +1787,12 @@ function MunicipalRegistrationCard({
     waterReading: string;
     electricityReadingPhoto: string;
     waterReadingPhoto: string;
+    electricityAccountNumber: string;
+    waterAccountNumber: string;
+    electricityMeterNumber: string;
+    waterMeterNumber: string;
+    electricityMeterReplaced: boolean;
+    waterMeterReplaced: boolean;
   }) => void;
 }) {
   const [formNo, setFormNo] = useState(registration?.formNo ?? draftTerms?.municipalFormNo ?? '');
@@ -1782,6 +1805,20 @@ function MunicipalRegistrationCard({
   const [water, setWater] = useState(handover?.waterReading ?? draftTerms?.waterReading ?? '');
   const [elecPhoto, setElecPhoto] = useState(draftTerms?.electricityReadingPhoto ?? '');
   const [waterPhoto, setWaterPhoto] = useState(draftTerms?.waterReadingPhoto ?? '');
+  const [elecAccount, setElecAccount] = useState(
+    draftTerms?.electricityAccountNumber ?? unit.electricityAccount ?? '',
+  );
+  const [waterAccount, setWaterAccount] = useState(
+    draftTerms?.waterAccountNumber ?? unit.waterAccount ?? '',
+  );
+  const [elecMeter, setElecMeter] = useState(
+    draftTerms?.electricityMeterNumber ?? unit.electricityMeter ?? '',
+  );
+  const [waterMeter, setWaterMeter] = useState(
+    draftTerms?.waterMeterNumber ?? unit.waterMeter ?? '',
+  );
+  const [elecReplaced, setElecReplaced] = useState(Boolean(draftTerms?.electricityMeterReplaced));
+  const [waterReplaced, setWaterReplaced] = useState(Boolean(draftTerms?.waterMeterReplaced));
   const [photoBusy, setPhotoBusy] = useState(false);
   const metersComplete = Boolean(
     handover?.electricityReading?.trim() &&
@@ -1822,8 +1859,31 @@ function MunicipalRegistrationCard({
   const waterMissing = !water.trim();
   const elecPhotoMissing = !elecPhoto.trim();
   const waterPhotoMissing = !waterPhoto.trim();
+  const electricityIssue = meterSideIssue({
+    previousReading: unit.previousElectricityReading ?? null,
+    nextReading: electricity.trim() || null,
+    replaced: elecReplaced,
+    accountNumber: elecAccount.trim() || null,
+    meterNumber: elecMeter.trim() || null,
+    previousMeterNumber: unit.electricityMeter ?? null,
+    requireDetails: true,
+  });
+  const waterIssue = meterSideIssue({
+    previousReading: unit.previousWaterReading ?? null,
+    nextReading: water.trim() || null,
+    replaced: waterReplaced,
+    accountNumber: waterAccount.trim() || null,
+    meterNumber: waterMeter.trim() || null,
+    previousMeterNumber: unit.waterMeter ?? null,
+    requireDetails: true,
+  });
   const metersIncomplete =
-    electricityMissing || waterMissing || elecPhotoMissing || waterPhotoMissing;
+    electricityMissing ||
+    waterMissing ||
+    elecPhotoMissing ||
+    waterPhotoMissing ||
+    Boolean(electricityIssue) ||
+    Boolean(waterIssue);
   const municipalPartial = Boolean(formNo.trim()) !== Boolean(contractNo.trim());
 
   if (metersComplete && !editing) {
@@ -1840,8 +1900,24 @@ function MunicipalRegistrationCard({
         ) : null}
         <dl className="contract-detail__facts">
           <div>
+            <dt>{t('رقم حساب الكهرباء', 'Electricity account')}</dt>
+            <dd dir="ltr">{draftTerms?.electricityAccountNumber || unit.electricityAccount || '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('رقم عداد الكهرباء', 'Electricity meter')}</dt>
+            <dd dir="ltr">{draftTerms?.electricityMeterNumber || unit.electricityMeter || '—'}</dd>
+          </div>
+          <div>
             <dt>{t('قراءة عداد الكهرباء', 'Electricity reading')}</dt>
             <dd dir="ltr">{handover?.electricityReading}</dd>
+          </div>
+          <div>
+            <dt>{t('رقم حساب الماء', 'Water account')}</dt>
+            <dd dir="ltr">{draftTerms?.waterAccountNumber || unit.waterAccount || '—'}</dd>
+          </div>
+          <div>
+            <dt>{t('رقم عداد الماء', 'Water meter')}</dt>
+            <dd dir="ltr">{draftTerms?.waterMeterNumber || unit.waterMeter || '—'}</dd>
           </div>
           <div>
             <dt>{t('قراءة عداد الماء', 'Water reading')}</dt>
@@ -1910,6 +1986,16 @@ function MunicipalRegistrationCard({
           'After handover enter electricity and water meter readings with photos (required). Municipal form and contract numbers can be completed later.',
         )}
       </p>
+      <dl className="contract-detail__facts">
+        <div>
+          <dt>{t('القراءة السابقة للكهرباء', 'Previous electricity reading')}</dt>
+          <dd dir="ltr">{unit.previousElectricityReading || '—'}</dd>
+        </div>
+        <div>
+          <dt>{t('القراءة السابقة للماء', 'Previous water reading')}</dt>
+          <dd dir="ltr">{unit.previousWaterReading || '—'}</dd>
+        </div>
+      </dl>
       <form
         className="form-grid"
         onSubmit={(event: FormEvent) => {
@@ -1922,9 +2008,73 @@ function MunicipalRegistrationCard({
             waterReading: water.trim(),
             electricityReadingPhoto: elecPhoto,
             waterReadingPhoto: waterPhoto,
+            electricityAccountNumber: elecAccount.trim(),
+            waterAccountNumber: waterAccount.trim(),
+            electricityMeterNumber: elecMeter.trim(),
+            waterMeterNumber: waterMeter.trim(),
+            electricityMeterReplaced: elecReplaced,
+            waterMeterReplaced: waterReplaced,
           });
         }}
       >
+        <div className="field field--required-mark">
+          <label htmlFor="lrw-elec-account">
+            {t('رقم حساب الكهرباء', 'Electricity account number')}
+            <span className="field__req" aria-hidden="true">
+              *
+            </span>
+          </label>
+          <input
+            id="lrw-elec-account"
+            className="input"
+            dir="ltr"
+            required
+            maxLength={120}
+            disabled={busy || !canManage}
+            value={elecAccount}
+            onChange={(event) => setElecAccount(event.target.value)}
+          />
+        </div>
+        <div className="field field--required-mark">
+          <label htmlFor="lrw-elec-meter">
+            {elecReplaced
+              ? t('رقم عداد الكهرباء الجديد', 'New electricity meter number')
+              : t('رقم عداد الكهرباء', 'Electricity meter number')}
+            <span className="field__req" aria-hidden="true">
+              *
+            </span>
+          </label>
+          <input
+            id="lrw-elec-meter"
+            className="input"
+            dir="ltr"
+            required
+            maxLength={120}
+            disabled={busy || !canManage}
+            value={elecMeter}
+            onChange={(event) => setElecMeter(event.target.value)}
+          />
+        </div>
+        {unit.previousElectricityReading || unit.electricityMeter ? (
+          <label className="lcf-meter-replace">
+            <input
+              type="checkbox"
+              checked={elecReplaced}
+              disabled={busy || !canManage}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setElecReplaced(checked);
+                setElecMeter(checked ? '' : (unit.electricityMeter ?? ''));
+              }}
+            />
+            <span>
+              {t(
+                'تم تغيير عداد الكهرباء السابق بعداد جديد',
+                'The previous electricity meter was replaced',
+              )}
+            </span>
+          </label>
+        ) : null}
         <div
           className={`field field--required-mark${electricityMissing ? ' field--missing' : ' field--ok'}`}
         >
@@ -1968,6 +2118,61 @@ function MunicipalRegistrationCard({
             <img src={elecPhoto} alt="" className="lcf-meter-thumb" />
           ) : null}
         </div>
+        <div className="field field--required-mark">
+          <label htmlFor="lrw-water-account">
+            {t('رقم حساب الماء', 'Water account number')}
+            <span className="field__req" aria-hidden="true">
+              *
+            </span>
+          </label>
+          <input
+            id="lrw-water-account"
+            className="input"
+            dir="ltr"
+            required
+            maxLength={120}
+            disabled={busy || !canManage}
+            value={waterAccount}
+            onChange={(event) => setWaterAccount(event.target.value)}
+          />
+        </div>
+        <div className="field field--required-mark">
+          <label htmlFor="lrw-water-meter">
+            {waterReplaced
+              ? t('رقم عداد الماء الجديد', 'New water meter number')
+              : t('رقم عداد الماء', 'Water meter number')}
+            <span className="field__req" aria-hidden="true">
+              *
+            </span>
+          </label>
+          <input
+            id="lrw-water-meter"
+            className="input"
+            dir="ltr"
+            required
+            maxLength={120}
+            disabled={busy || !canManage}
+            value={waterMeter}
+            onChange={(event) => setWaterMeter(event.target.value)}
+          />
+        </div>
+        {unit.previousWaterReading || unit.waterMeter ? (
+          <label className="lcf-meter-replace">
+            <input
+              type="checkbox"
+              checked={waterReplaced}
+              disabled={busy || !canManage}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setWaterReplaced(checked);
+                setWaterMeter(checked ? '' : (unit.waterMeter ?? ''));
+              }}
+            />
+            <span>
+              {t('تم تغيير عداد الماء السابق بعداد جديد', 'The previous water meter was replaced')}
+            </span>
+          </label>
+        ) : null}
         <div
           className={`field field--required-mark${waterMissing ? ' field--missing' : ' field--ok'}`}
         >
@@ -2039,6 +2244,16 @@ function MunicipalRegistrationCard({
             onChange={(event) => setContractNo(event.target.value)}
           />
         </div>
+        {electricityIssue ? (
+          <p className="notice notice--error span-2" role="alert">
+            {meterIssueMessage(electricityIssue, ar, 'electricity')}
+          </p>
+        ) : null}
+        {waterIssue ? (
+          <p className="notice notice--error span-2" role="alert">
+            {meterIssueMessage(waterIssue, ar, 'water')}
+          </p>
+        ) : null}
         {municipalPartial ? (
           <p className="notice notice--error span-2" role="alert">
             {t(

@@ -73,6 +73,10 @@ const KNOWN_CODES = new Set([
   'invalid_schedule',
   'invalid_terms',
   'meters_required',
+  'reading_below_previous',
+  'replacement_meter_required',
+  'meter_details_required',
+  'reading_invalid',
   'handover_required',
   'bank_account_required',
   'duplicate_cheque_number',
@@ -367,6 +371,10 @@ export function statusForSafeCode(code: string): number {
     case 'invalid_schedule':
     case 'invalid_terms':
     case 'meters_required':
+    case 'reading_below_previous':
+    case 'replacement_meter_required':
+    case 'meter_details_required':
+    case 'reading_invalid':
     case 'handover_required':
     case 'bank_account_required':
     case 'approval_bank_required':

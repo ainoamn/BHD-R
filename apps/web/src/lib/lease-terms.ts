@@ -251,6 +251,12 @@ export type LeaseTermsDraft = {
   adjustments: LeaseAdjustmentDraft[];
   electricityReading?: string | undefined;
   waterReading?: string | undefined;
+  electricityAccountNumber?: string | undefined;
+  waterAccountNumber?: string | undefined;
+  electricityMeterNumber?: string | undefined;
+  waterMeterNumber?: string | undefined;
+  electricityMeterReplaced?: boolean | undefined;
+  waterMeterReplaced?: boolean | undefined;
   /** Optional meter photo data-URL (required when meters are not deferred). */
   electricityReadingPhoto?: string | undefined;
   waterReadingPhoto?: string | undefined;
@@ -355,7 +361,16 @@ export type LeaseTerms = {
   schedule: LeaseScheduleRow[];
   vatCheques: LeaseVatCheque[];
   adjustments: LeaseAdjustmentLine[];
-  meters: { electricityReading: string | null; waterReading: string | null };
+  meters: {
+    electricityReading: string | null;
+    waterReading: string | null;
+    electricityAccountNumber?: string | null;
+    waterAccountNumber?: string | null;
+    electricityMeterNumber?: string | null;
+    waterMeterNumber?: string | null;
+    electricityMeterReplaced?: boolean;
+    waterMeterReplaced?: boolean;
+  };
   /** Post-handover meter photos (data URLs) when the owner saved them. */
   meterPhotos?: { electricity: string | null; water: string | null } | null;
   notes: string | null;
@@ -769,6 +784,12 @@ export function computeLeaseTerms(
       meters: {
         electricityReading,
         waterReading,
+        electricityAccountNumber: text(draft.electricityAccountNumber, 120),
+        waterAccountNumber: text(draft.waterAccountNumber, 120),
+        electricityMeterNumber: text(draft.electricityMeterNumber, 120),
+        waterMeterNumber: text(draft.waterMeterNumber, 120),
+        electricityMeterReplaced: Boolean(draft.electricityMeterReplaced),
+        waterMeterReplaced: Boolean(draft.waterMeterReplaced),
       },
       notes: text(draft.notes, 2000),
       totals: {
@@ -837,13 +858,27 @@ export function normalizeStoredLeaseTerms(value: unknown): LeaseTerms | null {
     waterReading?: unknown;
     electricityReadingPhoto?: unknown;
     waterReadingPhoto?: unknown;
+    electricityAccountNumber?: unknown;
+    waterAccountNumber?: unknown;
+    electricityMeterNumber?: unknown;
+    waterMeterNumber?: unknown;
   };
+  const meterText = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : null;
   const electricityReading =
     raw.meters?.electricityReading ??
     (typeof flat.electricityReading === 'string' ? flat.electricityReading : null);
   const waterReading =
     raw.meters?.waterReading ??
     (typeof flat.waterReading === 'string' ? flat.waterReading : null);
+  const electricityAccountNumber =
+    meterText(raw.meters?.electricityAccountNumber) ?? meterText(flat.electricityAccountNumber);
+  const waterAccountNumber =
+    meterText(raw.meters?.waterAccountNumber) ?? meterText(flat.waterAccountNumber);
+  const electricityMeterNumber =
+    meterText(raw.meters?.electricityMeterNumber) ?? meterText(flat.electricityMeterNumber);
+  const waterMeterNumber =
+    meterText(raw.meters?.waterMeterNumber) ?? meterText(flat.waterMeterNumber);
   const electricityPhoto =
     raw.meterPhotos?.electricity ??
     (typeof flat.electricityReadingPhoto === 'string' ? flat.electricityReadingPhoto : null);
@@ -868,6 +903,12 @@ export function normalizeStoredLeaseTerms(value: unknown): LeaseTerms | null {
     meters: {
       electricityReading: electricityReading?.trim() ? electricityReading : null,
       waterReading: waterReading?.trim() ? waterReading : null,
+      electricityAccountNumber,
+      waterAccountNumber,
+      electricityMeterNumber,
+      waterMeterNumber,
+      electricityMeterReplaced: Boolean(raw.meters?.electricityMeterReplaced),
+      waterMeterReplaced: Boolean(raw.meters?.waterMeterReplaced),
     },
     meterPhotos:
       electricityPhoto || waterPhoto

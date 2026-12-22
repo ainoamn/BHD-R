@@ -25,6 +25,11 @@ import {
 } from '@/lib/lease-document-rules';
 import { missingLeaseContractFields } from '@/lib/lease-form-missing';
 import {
+  meterIssueMessage,
+  meterSideIssue,
+  type MeterUtility,
+} from '@/lib/meter-reading';
+import {
   ADJUSTMENT_RECURRENCES,
   ADJUSTMENT_SCOPES,
   DEFAULT_VAT_RATE_PERCENT,
@@ -286,6 +291,12 @@ function initialDraft(unit: PropertyRecordUnit | undefined): LeaseTermsDraft {
     adjustments: [],
     electricityReading: '',
     waterReading: '',
+    electricityAccountNumber: '',
+    waterAccountNumber: '',
+    electricityMeterNumber: '',
+    waterMeterNumber: '',
+    electricityMeterReplaced: false,
+    waterMeterReplaced: false,
     notes: '',
   };
 }
@@ -571,6 +582,22 @@ export function LeaseContractForm({
   const [taxUnlock, setTaxUnlock] = useState(0);
   const [extrasUnlock, setExtrasUnlock] = useState(0);
   const unit = units.find((item) => item.id === unitId);
+  const meterFacts = {
+    electricity: {
+      accountNumber: unit?.electricityAccount ?? null,
+      meterNumber: unit?.electricityMeter ?? null,
+      previousReading:
+        (renewalMode ? previousMeters?.electricityReading : null) ??
+        unit?.previousElectricityReading ??
+        null,
+    },
+    water: {
+      accountNumber: unit?.waterAccount ?? null,
+      meterNumber: unit?.waterMeter ?? null,
+      previousReading:
+        (renewalMode ? previousMeters?.waterReading : null) ?? unit?.previousWaterReading ?? null,
+    },
+  };
   const currency = unit?.currency ?? 'OMR';
   const digits = minorDigitsFor(currency);
   const bookingTenantSnapshot = useRef<LeaseTenantDraft>(seedTenant(initialTenant));
@@ -942,6 +969,65 @@ export function LeaseContractForm({
 
   const deferMeters = deferUntilHandover.includes('meters');
   const deferHandover = deferUntilHandover.includes('handoverOn') || renewalMode;
+  const meterDetailsRequired = renewalMode || !deferMeters;
+
+  useEffect(() => {
+    setDraft((current) => {
+      const next = { ...current };
+      let changed = false;
+      const fill = (key: keyof LeaseTermsDraft, value: string | null) => {
+        if (!value || String(current[key] ?? '').trim()) return;
+        (next as Record<string, unknown>)[key] = value;
+        changed = true;
+      };
+      fill('electricityAccountNumber', meterFacts.electricity.accountNumber);
+      fill('waterAccountNumber', meterFacts.water.accountNumber);
+      if (!current.electricityMeterReplaced) {
+        fill('electricityMeterNumber', meterFacts.electricity.meterNumber);
+      }
+      if (!current.waterMeterReplaced) {
+        fill('waterMeterNumber', meterFacts.water.meterNumber);
+      }
+      return changed ? next : current;
+    });
+  }, [
+    meterFacts.electricity.accountNumber,
+    meterFacts.electricity.meterNumber,
+    meterFacts.water.accountNumber,
+    meterFacts.water.meterNumber,
+  ]);
+
+  const meterProblem = (utility: MeterUtility) => {
+    const facts = meterFacts[utility];
+    const replaced = Boolean(
+      utility === 'electricity' ? draft.electricityMeterReplaced : draft.waterMeterReplaced,
+    );
+    const reading =
+      (utility === 'electricity' ? draft.electricityReading : draft.waterReading)?.trim() || '';
+    const account =
+      (utility === 'electricity' ? draft.electricityAccountNumber : draft.waterAccountNumber)?.trim() ||
+      facts.accountNumber;
+    const meterNumber = replaced
+      ? (utility === 'electricity' ? draft.electricityMeterNumber : draft.waterMeterNumber)?.trim() ||
+        ''
+      : (utility === 'electricity' ? draft.electricityMeterNumber : draft.waterMeterNumber)?.trim() ||
+        facts.meterNumber;
+    return meterSideIssue({
+      previousReading: facts.previousReading,
+      nextReading: reading || null,
+      replaced,
+      accountNumber: account || null,
+      meterNumber: meterNumber || null,
+      previousMeterNumber: facts.meterNumber,
+      requireDetails: meterDetailsRequired && !slim,
+    });
+  };
+  const meterProblems = (['electricity', 'water'] as const)
+    .map((utility) => {
+      const issue = meterProblem(utility);
+      return issue ? meterIssueMessage(issue, ar, utility) : null;
+    })
+    .filter((message): message is string => Boolean(message));
   /** Renewal addendum: new meter readings/photos are always optional (previous kept if any). */
   const metersOptional = renewalMode;
   const draftForCompute = useMemo((): LeaseTermsDraft => {
@@ -1160,6 +1246,10 @@ export function LeaseContractForm({
   }
 
   async function goNext() {
+    if (wizardStep === 'unit' && meterProblems.length) {
+      setLocalError(meterProblems[0] ?? null);
+      return;
+    }
     if (currentStepGaps.length) {
       setLocalError(
         t(
@@ -1434,6 +1524,11 @@ export function LeaseContractForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
+    if (meterProblems.length) {
+      setLocalError(meterProblems[0] ?? null);
+      setWizardStep('unit');
+      return;
+    }
     if (missingFields.length) {
       setLocalError(
         t(
@@ -2422,171 +2517,192 @@ export function LeaseContractForm({
             <dt>{t('المساحة (م²)', 'Area (m²)')}</dt>
             <dd dir="ltr">{unit?.areaSquareMeters || '—'}</dd>
           </div>
-          <div>
-            <dt>{t('عداد الكهرباء', 'Electricity meter')}</dt>
-            <dd dir="ltr">{unit?.electricityMeter || '—'}</dd>
-          </div>
-          <div>
-            <dt>{t('عداد الماء', 'Water meter')}</dt>
-            <dd dir="ltr">{unit?.waterMeter || '—'}</dd>
-          </div>
         </dl>
-        {renewalMode && (previousMeters?.electricityReading || previousMeters?.waterReading) ? (
-          <div className="lcf-previous-meters notice" role="status">
-            <strong>{t('القراءات السابقة (محفوظة)', 'Previous readings (kept)')}</strong>
-            <dl className="lcf-facts">
-              <div>
-                <dt>{t('كهرباء', 'Electricity')}</dt>
-                <dd dir="ltr">{previousMeters?.electricityReading || '—'}</dd>
-              </div>
-              <div>
-                <dt>{t('ماء', 'Water')}</dt>
-                <dd dir="ltr">{previousMeters?.waterReading || '—'}</dd>
-              </div>
-            </dl>
-            <div className="lcf-previous-meters__photos">
-              {previousMeters?.electricityReadingPhoto ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previousMeters.electricityReadingPhoto}
-                  alt={t('صورة عداد الكهرباء السابقة', 'Previous electricity meter photo')}
-                  className="lcf-meter-thumb"
-                />
-              ) : null}
-              {previousMeters?.waterReadingPhoto ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={previousMeters.waterReadingPhoto}
-                  alt={t('صورة عداد الماء السابقة', 'Previous water meter photo')}
-                  className="lcf-meter-thumb"
-                />
-              ) : null}
-            </div>
-            <p className="muted">
-              {t(
-                'يمكنك إضافة قراءة ومرفق جديدين للتجديد؛ إن تركتها فارغة تُعتمد القراءات السابقة.',
-                'You may add a new reading and attachment for the renewal; if left blank, previous readings are kept.',
-              )}
-            </p>
-          </div>
+        {renewalMode ? (
+          <p className="muted lcf-help">
+            {t(
+              'القراءة الجديدة لا تكون أقل من القراءة السابقة إلا إذا تم تغيير العداد بعداد جديد. كل عداد يعرض رقم الحساب ورقم العداد والقراءة.',
+              'A new reading cannot be lower than the previous reading unless the meter was replaced. Each meter shows the account number, meter number, and reading.',
+            )}
+          </p>
         ) : null}
-        <div className="form-grid">
-          <Field
-            id="lcf-elec"
-            label={
-              renewalMode
-                ? t('قراءة كهرباء جديدة (اختياري)', 'New electricity reading (optional)')
-                : deferMeters
-                  ? t(
-                      'قراءة عداد الكهرباء (بعد التسليم — الإدارة)',
-                      'Electricity reading (admin after handover)',
-                    )
-                  : t('قراءة عداد الكهرباء', 'Electricity meter reading')
-            }
-            required={!deferMeters && !metersOptional}
-            missing={gap('electricity')}
-          >
-            <input
-              id="lcf-elec"
-              className="input"
-              dir="ltr"
-              inputMode="decimal"
-              required={!deferMeters && !metersOptional}
-              disabled={deferMeters}
-              maxLength={40}
-              value={draft.electricityReading ?? ''}
-              onChange={(event) => set('electricityReading', event.target.value)}
-            />
-          </Field>
-          <Field
-            id="lcf-elec-photo"
-            label={
-              renewalMode
-                ? t('مرفق عداد الكهرباء الجديد (اختياري)', 'New electricity meter photo (optional)')
-                : deferMeters
-                  ? t(
-                      'صورة عداد الكهرباء (بعد التسليم — الإدارة)',
-                      'Electricity meter photo (admin after handover)',
-                    )
-                  : t('صورة عداد الكهرباء', 'Electricity meter photo')
-            }
-            required={!deferMeters && !metersOptional}
-            missing={gap('electricity_photo')}
-          >
-            <input
-              id="lcf-elec-photo"
-              className="input"
-              type="file"
-              accept="image/*"
-              disabled={deferMeters}
-              required={!deferMeters && !metersOptional && !draft.electricityReadingPhoto}
-              onChange={(event) =>
-                void readMeterPhoto(event.target.files?.[0] ?? null, 'electricityReadingPhoto')
-              }
-            />
-            {draft.electricityReadingPhoto ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.electricityReadingPhoto} alt="" className="lcf-meter-thumb" />
-            ) : null}
-          </Field>
-          <Field
-            id="lcf-water"
-            label={
-              renewalMode
-                ? t('قراءة ماء جديدة (اختياري)', 'New water reading (optional)')
-                : deferMeters
-                  ? t(
-                      'قراءة عداد الماء (بعد التسليم — الإدارة)',
-                      'Water reading (admin after handover)',
-                    )
-                  : t('قراءة عداد الماء', 'Water meter reading')
-            }
-            required={!deferMeters && !metersOptional}
-            missing={gap('water')}
-          >
-            <input
-              id="lcf-water"
-              className="input"
-              dir="ltr"
-              inputMode="decimal"
-              required={!deferMeters && !metersOptional}
-              disabled={deferMeters}
-              maxLength={40}
-              value={draft.waterReading ?? ''}
-              onChange={(event) => set('waterReading', event.target.value)}
-            />
-          </Field>
-          <Field
-            id="lcf-water-photo"
-            label={
-              renewalMode
-                ? t('مرفق عداد الماء الجديد (اختياري)', 'New water meter photo (optional)')
-                : deferMeters
-                  ? t(
-                      'صورة عداد الماء (بعد التسليم — الإدارة)',
-                      'Water meter photo (admin after handover)',
-                    )
-                  : t('صورة عداد الماء', 'Water meter photo')
-            }
-            required={!deferMeters && !metersOptional}
-            missing={gap('water_photo')}
-          >
-            <input
-              id="lcf-water-photo"
-              className="input"
-              type="file"
-              accept="image/*"
-              disabled={deferMeters}
-              required={!deferMeters && !metersOptional && !draft.waterReadingPhoto}
-              onChange={(event) =>
-                void readMeterPhoto(event.target.files?.[0] ?? null, 'waterReadingPhoto')
-              }
-            />
-            {draft.waterReadingPhoto ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.waterReadingPhoto} alt="" className="lcf-meter-thumb" />
-            ) : null}
-          </Field>
+        <div className="lcf-meter-cards">
+          {(
+            [
+              {
+                utility: 'electricity' as const,
+                title: t('الكهرباء', 'Electricity'),
+                readingKey: 'electricityReading' as const,
+                photoKey: 'electricityReadingPhoto' as const,
+                accountKey: 'electricityAccountNumber' as const,
+                meterKey: 'electricityMeterNumber' as const,
+                replacedKey: 'electricityMeterReplaced' as const,
+                photo: previousMeters?.electricityReadingPhoto,
+                readingGap: 'electricity',
+                photoGap: 'electricity_photo',
+              },
+              {
+                utility: 'water' as const,
+                title: t('الماء', 'Water'),
+                readingKey: 'waterReading' as const,
+                photoKey: 'waterReadingPhoto' as const,
+                accountKey: 'waterAccountNumber' as const,
+                meterKey: 'waterMeterNumber' as const,
+                replacedKey: 'waterMeterReplaced' as const,
+                photo: previousMeters?.waterReadingPhoto,
+                readingGap: 'water',
+                photoGap: 'water_photo',
+              },
+            ] as const
+          ).map((card) => {
+            const facts = meterFacts[card.utility];
+            const replaced = Boolean(draft[card.replacedKey]);
+            const issue = meterProblem(card.utility);
+            const accountValue = draft[card.accountKey] ?? facts.accountNumber ?? '';
+            const meterValue = draft[card.meterKey] ?? (replaced ? '' : (facts.meterNumber ?? ''));
+            return (
+              <section key={card.utility} className="lcf-meter-card">
+                <h4>{card.title}</h4>
+                <dl className="lcf-facts">
+                  <div>
+                    <dt>{t('رقم الحساب', 'Account number')}</dt>
+                    <dd dir="ltr">{accountValue || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('رقم العداد', 'Meter number')}</dt>
+                    <dd dir="ltr">{(replaced ? facts.meterNumber : meterValue) || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('القراءة السابقة', 'Previous reading')}</dt>
+                    <dd dir="ltr">{facts.previousReading || '—'}</dd>
+                  </div>
+                </dl>
+                {card.photo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={card.photo}
+                    alt={t('صورة العداد السابقة', 'Previous meter photo')}
+                    className="lcf-meter-thumb"
+                  />
+                ) : null}
+                <div className="form-grid">
+                  <Field
+                    id={`lcf-${card.utility}-account`}
+                    label={t('رقم الحساب', 'Account number')}
+                    required={meterDetailsRequired}
+                  >
+                    <input
+                      id={`lcf-${card.utility}-account`}
+                      className="input"
+                      dir="ltr"
+                      maxLength={120}
+                      value={accountValue}
+                      onChange={(event) => set(card.accountKey, event.target.value)}
+                    />
+                  </Field>
+                  <Field
+                    id={`lcf-${card.utility}-meter`}
+                    label={
+                      replaced
+                        ? t('رقم العداد الجديد', 'New meter number')
+                        : t('رقم العداد', 'Meter number')
+                    }
+                    required={meterDetailsRequired || replaced}
+                  >
+                    <input
+                      id={`lcf-${card.utility}-meter`}
+                      className="input"
+                      dir="ltr"
+                      maxLength={120}
+                      value={meterValue}
+                      onChange={(event) => set(card.meterKey, event.target.value)}
+                    />
+                  </Field>
+                  {facts.previousReading || facts.meterNumber ? (
+                    <label className="lcf-meter-replace">
+                      <input
+                        type="checkbox"
+                        checked={replaced}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setDraft((current) => ({
+                            ...current,
+                            [card.replacedKey]: checked,
+                            [card.meterKey]: checked ? '' : (facts.meterNumber ?? ''),
+                          }));
+                        }}
+                      />
+                      <span>
+                        {t(
+                          'تم تغيير العداد السابق بعداد جديد',
+                          'The previous meter was replaced with a new meter',
+                        )}
+                      </span>
+                    </label>
+                  ) : null}
+                  <Field
+                    id={`lcf-${card.utility}-reading`}
+                    label={
+                      renewalMode
+                        ? t('القراءة الجديدة (اختياري)', 'New reading (optional)')
+                        : deferMeters
+                          ? t('القراءة (بعد التسليم — الإدارة)', 'Reading (admin after handover)')
+                          : t('القراءة', 'Reading')
+                    }
+                    required={!deferMeters && !metersOptional}
+                    missing={gap(card.readingGap)}
+                  >
+                    <input
+                      id={`lcf-${card.utility}-reading`}
+                      className="input"
+                      dir="ltr"
+                      inputMode="decimal"
+                      required={!deferMeters && !metersOptional}
+                      disabled={deferMeters}
+                      maxLength={40}
+                      value={draft[card.readingKey] ?? ''}
+                      onChange={(event) => set(card.readingKey, event.target.value)}
+                    />
+                  </Field>
+                  <Field
+                    id={`lcf-${card.utility}-photo`}
+                    label={
+                      renewalMode
+                        ? t('مرفق العداد الجديد (اختياري)', 'New meter photo (optional)')
+                        : deferMeters
+                          ? t('صورة العداد (بعد التسليم — الإدارة)', 'Meter photo (admin after handover)')
+                          : t('صورة العداد', 'Meter photo')
+                    }
+                    required={!deferMeters && !metersOptional}
+                    missing={gap(card.photoGap)}
+                  >
+                    <input
+                      id={`lcf-${card.utility}-photo`}
+                      className="input"
+                      type="file"
+                      accept="image/*"
+                      disabled={deferMeters}
+                      required={
+                        !deferMeters && !metersOptional && !draft[card.photoKey]
+                      }
+                      onChange={(event) =>
+                        void readMeterPhoto(event.target.files?.[0] ?? null, card.photoKey)
+                      }
+                    />
+                    {draft[card.photoKey] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={draft[card.photoKey]} alt="" className="lcf-meter-thumb" />
+                    ) : null}
+                  </Field>
+                </div>
+                {issue ? (
+                  <p className="notice notice--error" role="alert">
+                    {meterIssueMessage(issue, ar, card.utility)}
+                  </p>
+                ) : null}
+              </section>
+            );
+          })}
         </div>
         {deferMeters && !renewalMode ? (
           <p className="muted lcf-help">

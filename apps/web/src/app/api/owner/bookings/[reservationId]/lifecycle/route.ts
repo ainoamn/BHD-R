@@ -124,6 +124,12 @@ const bodySchema = z.discriminatedUnion('action', [
       waterReading: z.string().trim().min(1).max(40),
       electricityReadingPhoto: z.string().startsWith('data:image/').max(HANDOVER_PHOTO_MAX),
       waterReadingPhoto: z.string().startsWith('data:image/').max(HANDOVER_PHOTO_MAX),
+      electricityAccountNumber: z.string().trim().max(120).optional(),
+      waterAccountNumber: z.string().trim().max(120).optional(),
+      electricityMeterNumber: z.string().trim().max(120).optional(),
+      waterMeterNumber: z.string().trim().max(120).optional(),
+      electricityMeterReplaced: z.boolean().optional(),
+      waterMeterReplaced: z.boolean().optional(),
     })
     .strict(),
   z

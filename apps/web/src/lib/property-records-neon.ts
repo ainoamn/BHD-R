@@ -19,7 +19,6 @@ import {
   stayBookings,
   stayPaymentIntents,
   units,
-  utilityMeters,
   viewingRequests,
 } from '@bhd-r/db';
 import { activeBadgeChips } from '@/lib/badge-chips-neon';
@@ -35,6 +34,7 @@ import {
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { unpaidPublicDepositCheckoutSql } from '@/lib/public-booking-neon';
 import { loadStayStamps } from '@/lib/stay-arrival-neon';
+import { loadPropertyMeterFacts } from '@/lib/unit-meter-facts-neon';
 import { depositRefundStage } from '@/lib/stay-deposit-refund';
 import { accountReader, loadDepositLedger, refundFields } from '@/lib/stay-deposit-ledger-neon';
 import { loadBookingDeposits, loadDepositRefunds } from '@/lib/stay-deposit-refund-neon';
@@ -65,6 +65,10 @@ export type PropertyRecordUnit = {
   areaSquareMeters: string | null;
   electricityMeter: string | null;
   waterMeter: string | null;
+  electricityAccount?: string | null;
+  waterAccount?: string | null;
+  previousElectricityReading?: string | null;
+  previousWaterReading?: string | null;
 };
 
 /** Address-book entry offered when filling a manual lease. */
@@ -224,46 +228,36 @@ export async function loadPropertySectionRecords(
           );
       }
     })();
-    const [meters, tenants] =
+    const [meterFacts, tenants] =
       section === 'leasing'
         ? await Promise.all([
-            unitIds.length
-              ? tx
-                  .select({
-                    unitId: utilityMeters.unitId,
-                    utilityType: utilityMeters.utilityType,
-                    meterNumber: utilityMeters.meterNumber,
-                  })
-                  .from(utilityMeters)
-                  .where(
-                    and(
-                      eq(utilityMeters.organizationId, orgId),
-                      inArray(utilityMeters.unitId, unitIds),
-                    ),
-                  )
-              : Promise.resolve([]),
+            loadPropertyMeterFacts(tx, orgId, propertyId, unitIds),
             hasPermission(claims, 'lease.create') && !ownerPartyId
               ? loadTenantDirectory(tx, orgId)
               : Promise.resolve([]),
           ])
-        : [[], []];
-    const meterOf = (unitId: string, type: string) =>
-      meters.find((meter) => meter.unitId === unitId && meter.utilityType === type)?.meterNumber ??
-      null;
+        : [new Map(), []];
     return {
       rows,
-      units: unitRows.map((row) => ({
-        id: row.id,
-        code: row.code,
-        rentMinor: minor(row.rentMinor),
-        salePriceMinor: minor(row.salePriceMinor),
-        depositMinor: minor(row.depositMinor),
-        currency: row.currency,
-        floor: row.floor,
-        areaSquareMeters: row.areaSquareMeters,
-        electricityMeter: meterOf(row.id, 'electricity'),
-        waterMeter: meterOf(row.id, 'water'),
-      })),
+      units: unitRows.map((row) => {
+        const facts = meterFacts.get(row.id);
+        return {
+          id: row.id,
+          code: row.code,
+          rentMinor: minor(row.rentMinor),
+          salePriceMinor: minor(row.salePriceMinor),
+          depositMinor: minor(row.depositMinor),
+          currency: row.currency,
+          floor: row.floor,
+          areaSquareMeters: row.areaSquareMeters,
+          electricityMeter: facts?.electricity.meterNumber ?? null,
+          waterMeter: facts?.water.meterNumber ?? null,
+          electricityAccount: facts?.electricity.accountNumber ?? null,
+          waterAccount: facts?.water.accountNumber ?? null,
+          previousElectricityReading: facts?.electricity.previousReading ?? null,
+          previousWaterReading: facts?.water.previousReading ?? null,
+        };
+      }),
       tenants,
     };
   });

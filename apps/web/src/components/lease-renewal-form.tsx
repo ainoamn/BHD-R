@@ -428,6 +428,12 @@ export function LeaseRenewalForm({
         meters: {
           electricityReading: meters.electricityReading,
           waterReading: meters.waterReading,
+          electricityAccountNumber: meters.electricityAccountNumber ?? null,
+          waterAccountNumber: meters.waterAccountNumber ?? null,
+          electricityMeterNumber: meters.electricityMeterNumber ?? null,
+          waterMeterNumber: meters.waterMeterNumber ?? null,
+          electricityMeterReplaced: Boolean(meters.electricityMeterReplaced),
+          waterMeterReplaced: Boolean(meters.waterMeterReplaced),
         },
         schedule,
         vatCheques,

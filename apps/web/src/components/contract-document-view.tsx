@@ -1309,10 +1309,34 @@ export function ContractArticle({
                         String(leaseTerms.paymentDay),
                       )
                     : null}
+                  {leaseTerms?.meters?.electricityAccountNumber
+                    ? row(
+                        ['رقم حساب الكهرباء', 'Electricity account number'],
+                        ltr(leaseTerms.meters.electricityAccountNumber),
+                      )
+                    : null}
+                  {leaseTerms?.meters?.electricityMeterNumber
+                    ? row(
+                        ['رقم عداد الكهرباء', 'Electricity meter number'],
+                        ltr(leaseTerms.meters.electricityMeterNumber),
+                      )
+                    : null}
                   {leaseTerms?.meters?.electricityReading
                     ? row(
                         ['قراءة عداد الكهرباء عند التسليم', 'Electricity reading at handover'],
                         ltr(leaseTerms.meters.electricityReading),
+                      )
+                    : null}
+                  {leaseTerms?.meters?.waterAccountNumber
+                    ? row(
+                        ['رقم حساب الماء', 'Water account number'],
+                        ltr(leaseTerms.meters.waterAccountNumber),
+                      )
+                    : null}
+                  {leaseTerms?.meters?.waterMeterNumber
+                    ? row(
+                        ['رقم عداد الماء', 'Water meter number'],
+                        ltr(leaseTerms.meters.waterMeterNumber),
                       )
                     : null}
                   {leaseTerms?.meters?.waterReading

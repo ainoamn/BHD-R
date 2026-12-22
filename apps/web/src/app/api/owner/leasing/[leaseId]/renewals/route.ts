@@ -146,13 +146,29 @@ export async function POST(request: Request, context: RouteContext) {
                     ? 'تعذّر الحفظ بسبب تكرار المرجع — حدّث الصفحة وأعد المحاولة.'
                     : code === 'renewal_template_missing'
                       ? 'قالب ملحق التجديد غير موجود.'
-                      : 'تعذّر حفظ ملحق التجديد.';
+                      : code === 'reading_below_previous'
+                        ? 'لا يمكن تسجيل قراءة أقل من القراءة السابقة إلا إذا تم تغيير العداد بعداد جديد.'
+                        : code === 'replacement_meter_required'
+                          ? 'عند تغيير العداد أدخل رقم العداد الجديد، مختلفاً عن الرقم السابق.'
+                          : code === 'meter_details_required'
+                            ? 'بيانات العداد يجب أن تتضمن رقم الحساب ورقم العداد والقراءة.'
+                            : code === 'reading_invalid'
+                              ? 'قراءة العداد يجب أن تكون رقماً.'
+                              : 'تعذّر حفظ ملحق التجديد.';
     const message =
       code === 'renewal_too_early'
         ? 'Long-term leases can only be renewed within 3 months of expiry.'
         : code === 'renewal_exception_required'
           ? 'Early renewal requires owner/admin acknowledgement.'
-          : code;
+          : code === 'reading_below_previous'
+            ? 'A reading cannot be lower than the previous reading unless the meter was replaced.'
+            : code === 'replacement_meter_required'
+              ? 'Enter the new meter number, different from the previous meter.'
+              : code === 'meter_details_required'
+                ? 'Meter details must include the account number, meter number, and reading.'
+                : code === 'reading_invalid'
+                  ? 'The meter reading must be a number.'
+                  : code;
     return NextResponse.json({ error: { code, message, messageAr } }, { status });
   }
 }

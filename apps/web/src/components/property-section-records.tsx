@@ -404,6 +404,19 @@ const ERROR_TEXT: Record<string, [string, string]> = {
   party_not_found: ['المستأجر المختار غير موجود.', 'The selected tenant was not found.'],
   invalid_dates: ['تاريخ النهاية يجب أن يكون بعد تاريخ البداية.', 'End date must be after start.'],
   invalid_body: ['تحقّق من الحقول المطلوبة.', 'Check the required fields.'],
+  reading_below_previous: [
+    'لا يمكن تسجيل قراءة أقل من القراءة السابقة إلا إذا تم تغيير العداد بعداد جديد.',
+    'A reading cannot be lower than the previous reading unless the meter was replaced.',
+  ],
+  replacement_meter_required: [
+    'عند تغيير العداد أدخل رقم العداد الجديد، مختلفاً عن الرقم السابق.',
+    'When replacing a meter, enter the new meter number, different from the previous one.',
+  ],
+  meter_details_required: [
+    'بيانات العداد يجب أن تتضمن رقم الحساب ورقم العداد والقراءة.',
+    'Meter details must include the account number, meter number, and reading.',
+  ],
+  reading_invalid: ['قراءة العداد يجب أن تكون رقماً.', 'The meter reading must be a number.'],
   forbidden: ['لا تملك صلاحية تنفيذ هذا الإجراء.', 'You are not allowed to do this.'],
   unit_not_found: ['الوحدة غير موجودة في هذا العقار.', 'Unit not found on this property.'],
   stay_status_invalid: [

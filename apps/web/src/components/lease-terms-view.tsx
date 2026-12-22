@@ -340,9 +340,19 @@ export function LeaseTermsView({
                   : 'Not applicable',
             ],
             [
+              ar ? 'رقم حساب الكهرباء' : 'Electricity account',
+              ltr(terms.meters.electricityAccountNumber ?? null),
+            ],
+            [
+              ar ? 'رقم عداد الكهرباء' : 'Electricity meter',
+              ltr(terms.meters.electricityMeterNumber ?? null),
+            ],
+            [
               ar ? 'قراءة عداد الكهرباء' : 'Electricity reading',
               ltr(terms.meters.electricityReading),
             ],
+            [ar ? 'رقم حساب الماء' : 'Water account', ltr(terms.meters.waterAccountNumber ?? null)],
+            [ar ? 'رقم عداد الماء' : 'Water meter', ltr(terms.meters.waterMeterNumber ?? null)],
             [ar ? 'قراءة عداد الماء' : 'Water reading', ltr(terms.meters.waterReading)],
           ]}
         />

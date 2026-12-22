@@ -55,6 +55,7 @@ import {
 } from '@/lib/reservation-party';
 import { readUnitSaleDeposits } from '@/lib/unit-sale-deposit-neon';
 import { loadBookingActivityRows } from '@/lib/workflow-activity-neon';
+import { loadUnitMeterFacts } from '@/lib/unit-meter-facts-neon';
 
 export const LEASE_BOOKING_FLOW = PUBLIC_LEASE_DEPOSIT_FLOW;
 export const LEASE_BOOKING_TERMS_VERSION = '2026-10';
@@ -1379,6 +1380,13 @@ export async function loadLeaseBookingForStaff(claims: SessionClaims, reservatio
       reservationId: match.id,
       contractId: lifecycle.contract?.id ?? null,
     });
+    const meterFacts = await loadUnitMeterFacts(
+      transaction,
+      match.organizationId,
+      match.propertyId,
+      match.unitId,
+      { excludeContractId: lifecycle.contract?.id ?? null },
+    );
     return {
       ...agreement,
       propertyId: match.propertyId,
@@ -1399,8 +1407,12 @@ export async function loadLeaseBookingForStaff(claims: SessionClaims, reservatio
         currency: match.unitCurrency,
         floor: match.unitFloor,
         areaSquareMeters: match.unitAreaSquareMeters,
-        electricityMeter: null,
-        waterMeter: null,
+        electricityMeter: meterFacts.electricity.meterNumber,
+        waterMeter: meterFacts.water.meterNumber,
+        electricityAccount: meterFacts.electricity.accountNumber,
+        waterAccount: meterFacts.water.accountNumber,
+        previousElectricityReading: meterFacts.electricity.previousReading,
+        previousWaterReading: meterFacts.water.previousReading,
       },
       leaseStartsOn: match.snapshot.leaseStartsOn ?? null,
       handoverOn: match.snapshot.handoverOn ?? null,

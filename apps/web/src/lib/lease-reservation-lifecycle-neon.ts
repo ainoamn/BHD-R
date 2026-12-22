@@ -64,6 +64,13 @@ import {
   type ReservationSaleDraft,
 } from '@/lib/lease-reservation-lifecycle';
 import { computeLeaseTerms, minorDigitsFor, type LeaseTermsDraft } from '@/lib/lease-terms';
+import {
+  assertMeterRecording,
+  loadUnitMeterFacts,
+  persistMeterDetails,
+  stampMeterDetails,
+} from '@/lib/unit-meter-facts-neon';
+import { cleanMeterText } from '@/lib/meter-reading';
 import { suggestLeaseDocuments } from '@/lib/lease-document-rules';
 import { resolveLeaseDocumentRules } from '@/lib/lease-document-rules-neon';
 import {
@@ -445,6 +452,12 @@ export type ReservationOwnerAction =
       waterReading: string;
       electricityReadingPhoto: string;
       waterReadingPhoto: string;
+      electricityAccountNumber?: string | undefined;
+      waterAccountNumber?: string | undefined;
+      electricityMeterNumber?: string | undefined;
+      waterMeterNumber?: string | undefined;
+      electricityMeterReplaced?: boolean | undefined;
+      waterMeterReplaced?: boolean | undefined;
     }
   | { action: 'restore_reservation'; note: string }
   | { action: 'return_booking_docs'; note: string; rejected: string[] }
@@ -1694,6 +1707,33 @@ async function ownerActionInTx(
         ) {
           fail('meters_required');
         }
+        const meterFacts = await loadUnitMeterFacts(tx, row.orgId, row.propertyId, row.unitId, {
+          excludeContractId: row.lifecycle.contract?.id ?? null,
+        });
+        const recordedMeters = assertMeterRecording({
+          facts: meterFacts,
+          electricity: {
+            reading: electricityReading,
+            accountNumber: cleanMeterText(input.electricityAccountNumber),
+            meterNumber: cleanMeterText(input.electricityMeterNumber),
+            replaced: input.electricityMeterReplaced === true,
+          },
+          water: {
+            reading: waterReading,
+            accountNumber: cleanMeterText(input.waterAccountNumber),
+            meterNumber: cleanMeterText(input.waterMeterNumber),
+            replaced: input.waterMeterReplaced === true,
+          },
+          requireDetails: true,
+          keepPreviousWhenBlank: false,
+        });
+        await persistMeterDetails(tx, {
+          orgId: row.orgId,
+          propertyId: row.propertyId,
+          unitId: row.unitId,
+          electricity: recordedMeters.electricity,
+          water: recordedMeters.water,
+        });
         // Municipal numbers are optional on the first save; both or neither.
         if (Boolean(formNo) !== Boolean(contractNo)) fail('municipal_registration_invalid');
         const registration =
@@ -1773,10 +1813,12 @@ async function ownerActionInTx(
             leaseTerms.waterReading = waterReading;
             leaseTerms.electricityReadingPhoto = electricityReadingPhoto;
             leaseTerms.waterReadingPhoto = waterReadingPhoto;
-            leaseTerms.meters = {
-              electricityReading,
-              waterReading,
-            };
+            const stamped = stampMeterDetails(leaseTerms, recordedMeters);
+            leaseTerms.meters = stamped.meters;
+            leaseTerms.electricityAccountNumber = recordedMeters.electricity.accountNumber;
+            leaseTerms.waterAccountNumber = recordedMeters.water.accountNumber;
+            leaseTerms.electricityMeterNumber = recordedMeters.electricity.meterNumber;
+            leaseTerms.waterMeterNumber = recordedMeters.water.meterNumber;
             leaseTerms.meterPhotos = {
               electricity: electricityReadingPhoto,
               water: waterReadingPhoto,
