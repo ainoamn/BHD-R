@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
-import { Button } from '@bhd-r/ui';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { VoidRenewalDocsButton } from '@/components/void-renewal-docs-button';
 import { DocFileThumb } from '@/components/doc-file-thumb';
@@ -15,6 +14,8 @@ type Requirement = {
   uploaded: boolean;
   fileName: string | null;
   uploadedAt?: string | null;
+  approved?: boolean;
+  approvedAt?: string | null;
 };
 
 function fileHref(contractId: string, code: string) {
@@ -43,37 +44,60 @@ export function RenewalDocsReviewPanel({
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [busyCode, setBusyCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [approvedCodes, setApprovedCodes] = useState<string[]>(() =>
+    requirements.filter((row) => row.approved).map((row) => row.code),
+  );
   const documents = requirements.filter((row) => !row.code.startsWith('rent_cheque_'));
   const cheques = requirements.filter((row) => row.code.startsWith('rent_cheque_'));
   const uploadedRows = useMemo(() => requirements.filter((row) => row.uploaded), [requirements]);
   const previewIndex = uploadedRows.findIndex((row) => row.code === previewCode);
   const previewRow = previewIndex >= 0 ? uploadedRows[previewIndex] : null;
+  const approvedCount = uploadedRows.filter((row) => approvedCodes.includes(row.code)).length;
 
-  async function approve() {
+  function isApproved(code: string) {
+    return approvedCodes.includes(code);
+  }
+
+  async function approveDocument(code: string) {
+    const remaining = uploadedRows.filter(
+      (row) => row.code !== code && !approvedCodes.includes(row.code),
+    ).length;
     if (
+      remaining === 0 &&
       !window.confirm(
         ar
-          ? 'اعتماد المستندات وإرسال شيكات الإيجار للمحاسب للمطابقة والاستلام؟'
-          : 'Approve the documents and send the rent cheques to the accountant for matching and receipt?',
+          ? 'اعتماد هذا المستند وإرسال شيكات الإيجار للمحاسب للمطابقة والاستلام؟'
+          : 'Approve this document and send the rent cheques to the accountant for matching and receipt?',
       )
     ) {
       return;
     }
-    setBusy(true);
+    setBusyCode(code);
     setError(null);
     try {
-      await browserNextMutation(
-        `/api/owner/contracts/${encodeURIComponent(contractId)}/approve-renewal-docs`,
+      const result = await browserNextMutation<{
+        docsPendingAdminReview?: boolean;
+      }>(
+        `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/approve`,
         { method: 'POST', body: JSON.stringify({}) },
       );
+      setApprovedCodes((current) => (current.includes(code) ? current : [...current, code]));
+      if (result.docsPendingAdminReview === false) {
+        setPreviewCode(null);
+      } else {
+        const next = uploadedRows.find(
+          (row) => row.code !== code && !approvedCodes.includes(row.code),
+        );
+        if (previewCode === code && next) setPreviewCode(next.code);
+      }
       router.refresh();
     } catch (caught) {
       setError(humanizeBrowserError(caught, ar));
     } finally {
-      setBusy(false);
+      setBusyCode(null);
     }
   }
 
@@ -81,6 +105,7 @@ export function RenewalDocsReviewPanel({
     const label = ar ? row.labelAr : row.labelEn;
     const cheque = row.code.startsWith('rent_cheque_');
     const uploadedAt = formatUploadedAt(row.uploadedAt, ar);
+    const approved = isApproved(row.code);
     return {
       href: fileHref(contractId, row.code),
       label,
@@ -112,29 +137,62 @@ export function RenewalDocsReviewPanel({
               <dd>{uploadedAt}</dd>
             </div>
           ) : null}
+          <div>
+            <dt>{ar ? 'حالة الاعتماد' : 'Approval'}</dt>
+            <dd>
+              {approved
+                ? ar
+                  ? 'معتمد'
+                  : 'Approved'
+                : ar
+                  ? 'بانتظار الاعتماد'
+                  : 'Awaiting approval'}
+            </dd>
+          </div>
         </dl>
       ),
-      actions:
-        uploadedRows.length > 1 ? (
-          <>
+      actions: (
+        <>
+          {uploadedRows.length > 1 ? (
+            <>
+              <button
+                type="button"
+                className="file-preview__button"
+                disabled={previewIndex <= 0}
+                onClick={() => setPreviewCode(uploadedRows[previewIndex - 1]?.code ?? null)}
+              >
+                {ar ? 'السابق' : 'Previous'}
+              </button>
+              <button
+                type="button"
+                className="file-preview__button"
+                disabled={previewIndex < 0 || previewIndex >= uploadedRows.length - 1}
+                onClick={() => setPreviewCode(uploadedRows[previewIndex + 1]?.code ?? null)}
+              >
+                {ar ? 'التالي' : 'Next'}
+              </button>
+            </>
+          ) : null}
+          {approved ? (
+            <span className="renewal-docs-review__approved">{ar ? 'معتمد' : 'Approved'}</span>
+          ) : (
             <button
               type="button"
-              className="file-preview__button"
-              disabled={previewIndex <= 0}
-              onClick={() => setPreviewCode(uploadedRows[previewIndex - 1]?.code ?? null)}
+              className="file-preview__button renewal-docs-review__approve"
+              disabled={busyCode === row.code}
+              onClick={() => void approveDocument(row.code)}
             >
-              {ar ? 'السابق' : 'Previous'}
+              {busyCode === row.code
+                ? ar
+                  ? 'جاري الاعتماد…'
+                  : 'Approving…'
+                : ar
+                  ? 'اعتماد هذا المستند'
+                  : 'Approve this document'}
             </button>
-            <button
-              type="button"
-              className="file-preview__button"
-              disabled={previewIndex < 0 || previewIndex >= uploadedRows.length - 1}
-              onClick={() => setPreviewCode(uploadedRows[previewIndex + 1]?.code ?? null)}
-            >
-              {ar ? 'التالي' : 'Next'}
-            </button>
-          </>
-        ) : null,
+          )}
+        </>
+      ),
     };
   }
 
@@ -147,17 +205,28 @@ export function RenewalDocsReviewPanel({
             <h3>{title}</h3>
           </div>
           <span>
-            {rows.filter((row) => row.uploaded).length}/{rows.length}
+            {rows.filter((row) => isApproved(row.code)).length}/{rows.length}
           </span>
         </header>
         <ul className="renewal-upload-list">
           {rows.map((row) => {
             const label = ar ? row.labelAr : row.labelEn;
+            const approved = isApproved(row.code);
             return (
-              <li key={row.code} className={row.uploaded ? 'is-uploaded' : undefined}>
+              <li
+                key={row.code}
+                className={
+                  row.uploaded ? `is-uploaded${approved ? ' is-approved' : ''}` : undefined
+                }
+              >
                 <div>
                   <strong>{label}</strong>
-                  <span>{row.fileName || (ar ? 'غير مرفق' : 'Missing')}</span>
+                  <span>
+                    {row.fileName || (ar ? 'غير مرفق' : 'Missing')}
+                    {row.uploaded
+                      ? ` · ${approved ? (ar ? 'معتمد' : 'Approved') : ar ? 'بانتظار الاعتماد' : 'Awaiting approval'}`
+                      : ''}
+                  </span>
                 </div>
                 {row.uploaded ? (
                   <div className="renewal-docs-review__actions">
@@ -166,6 +235,24 @@ export function RenewalDocsReviewPanel({
                       label={ar ? `معاينة ${label}` : `Preview ${label}`}
                       onOpen={() => setPreviewCode(row.code)}
                     />
+                    {approved ? (
+                      <em>{ar ? 'معتمد' : 'Approved'}</em>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button button--secondary"
+                        disabled={busyCode === row.code}
+                        onClick={() => void approveDocument(row.code)}
+                      >
+                        {busyCode === row.code
+                          ? ar
+                            ? 'جاري…'
+                            : 'Saving…'
+                          : ar
+                            ? 'اعتماد'
+                            : 'Approve'}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <em>{ar ? 'ناقص' : 'Missing'}</em>
@@ -185,22 +272,11 @@ export function RenewalDocsReviewPanel({
     >
       <p>
         {ar
-          ? 'اضغط مصغّرة المرفق لمعاينته مع نوع المستند. بعد الاعتماد ينتقل طلب مطابقة الشيك واستلامه إلى المحاسب.'
-          : 'Tap the attachment thumbnail to preview it with the document type. After approval, cheque matching and receipt move to the accountant.'}
+          ? `اعتمد كل مستند على حدة من القائمة أو من شاشة العرض. المعتمد الآن ${approvedCount} من ${uploadedRows.length}. بعد اعتماد الكل ينتقل طلب مطابقة الشيك واستلامه إلى المحاسب.`
+          : `Approve each document on its own from the list or the preview. ${approvedCount} of ${uploadedRows.length} approved. After every attachment is approved, cheque matching and receipt move to the accountant.`}
       </p>
       {renderGroup(ar ? 'المستندات' : 'Documents', documents)}
       {renderGroup(ar ? 'صور شيكات الإيجار' : 'Rent cheque photos', cheques)}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-        <Button type="button" disabled={busy} onClick={() => void approve()}>
-          {busy
-            ? ar
-              ? 'جاري الاعتماد…'
-              : 'Approving…'
-            : ar
-              ? 'اعتماد المستندات وإرسال الشيكات للمحاسب'
-              : 'Approve documents and send cheques to accounting'}
-        </Button>
-      </div>
       {error ? (
         <div className="notice notice--danger" role="alert">
           {error}

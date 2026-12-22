@@ -42580,6 +42580,17 @@ button.handover-shots__item {
   border-color: rgb(15 107 76 / 0.22);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.8);
 }
+.renewal-docs-review .renewal-upload-list li.is-approved {
+  border-color: rgb(15 107 76 / 0.28);
+  background: #eef8f3;
+}
+.renewal-docs-review__approve,
+.renewal-docs-review__approved {
+  font-weight: 800;
+}
+.renewal-docs-review__approved {
+  color: #0f6b4c;
+}
 .renewal-documents-embed {
   display: grid;
   gap: 0.55rem;
