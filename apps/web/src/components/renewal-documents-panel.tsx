@@ -14,6 +14,15 @@ type Requirement = {
   uploadedAt: string | null;
 };
 
+function splitUploadLabel(label: string) {
+  const open = label.indexOf(' (');
+  const close = label.endsWith(')') ? label.length - 1 : -1;
+  if (open > 0 && close > open) {
+    return { title: label.slice(0, open).trim(), meta: label.slice(open + 2, close).trim() };
+  }
+  return { title: label, meta: null as string | null };
+}
+
 export function RenewalDocumentsPanel({
   contractId,
   requirements,
@@ -60,64 +69,93 @@ export function RenewalDocumentsPanel({
     }
   }
 
+  const documentRows = requirements.filter((row) => !row.code.startsWith('rent_cheque_'));
+  const chequeRows = requirements.filter((row) => row.code.startsWith('rent_cheque_'));
+
+  function renderGroup(
+    title: string,
+    hint: string,
+    rows: Requirement[],
+    kind: 'documents' | 'cheques',
+  ) {
+    if (!rows.length) return null;
+    const uploaded = rows.filter((row) => row.uploaded).length;
+    return (
+      <section className={`renewal-upload-group renewal-upload-group--${kind}`}>
+        <header className="renewal-upload-group__head">
+          <div>
+            <h3>{title}</h3>
+            <p>{hint}</p>
+          </div>
+          <span className={uploaded === rows.length ? 'is-complete' : undefined}>
+            {uploaded}/{rows.length}
+          </span>
+        </header>
+        <ul className="renewal-upload-list">
+          {rows.map((row) => {
+            const label = splitUploadLabel(ar ? row.labelAr : row.labelEn);
+            return (
+              <li key={row.code} className={row.uploaded ? 'is-uploaded' : undefined}>
+                <div>
+                  <strong>{label.title}</strong>
+                  <span>
+                    {label.meta ? `${label.meta} · ` : ''}
+                    {row.uploaded
+                      ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}`
+                      : ar
+                        ? 'بانتظار الرفع'
+                        : 'Waiting for upload'}
+                  </span>
+                </div>
+                {row.uploaded ? (
+                  <em>{ar ? 'تم' : 'Done'}</em>
+                ) : (
+                  <label className="button button--secondary">
+                    {busyCode === row.code
+                      ? ar
+                        ? 'جاري الرفع…'
+                        : 'Uploading…'
+                      : ar
+                        ? 'رفع الملف'
+                        : 'Upload file'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      hidden
+                      disabled={busyCode === row.code}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        event.target.value = '';
+                        void onUpload(row.code, file);
+                      }}
+                    />
+                  </label>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
+
   const body = (
     <>
       {hideHeading ? null : (
-        <>
-          <h2>
-            {hasChequeSlots
-              ? ar
-                ? 'المستندات وشيكات الإيجار'
-                : 'Documents & rent cheques'
-              : ar
-                ? 'مستندات التجديد المطلوبة'
-                : 'Required renewal documents'}
-          </h2>
-          <p className="muted">
-            {hasChequeSlots
-              ? ar
-                ? 'ارفع الهوية/المستندات وصور كل شيك إيجار قبل توثيق الملحق.'
-                : 'Upload ID/documents and each rent cheque photo before documenting the addendum.'
-              : ar
-                ? 'ارفع المستندات أدناه قبل أو مع توقيع ملحق التجديد.'
-                : 'Upload the documents below before or with signing the renewal addendum.'}
-          </p>
-        </>
+        <h2>{ar ? 'المرفقات المطلوبة' : 'Required attachments'}</h2>
       )}
-      <ul className="contract-signatures">
-        {requirements.map((row) => (
-          <li key={row.code}>
-            <strong>{ar ? row.labelAr : row.labelEn}</strong>
-            {row.uploaded ? (
-              <span>
-                {ar ? 'مرفوع' : 'Uploaded'}
-                {row.fileName ? ` · ${row.fileName}` : ''}
-              </span>
-            ) : (
-              <label className="button button--secondary" style={{ cursor: 'pointer' }}>
-                {busyCode === row.code
-                  ? ar
-                    ? 'جاري الرفع…'
-                    : 'Uploading…'
-                  : ar
-                    ? 'اختيار ملف'
-                    : 'Choose file'}
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  hidden
-                  disabled={busyCode === row.code}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    event.target.value = '';
-                    void onUpload(row.code, file);
-                  }}
-                />
-              </label>
-            )}
-          </li>
-        ))}
-      </ul>
+      {renderGroup(
+        ar ? 'المستندات' : 'Documents',
+        ar ? 'الهوية والمستندات الشخصية المطلوبة للتجديد.' : 'Identity and personal documents required for renewal.',
+        documentRows,
+        'documents',
+      )}
+      {renderGroup(
+        ar ? 'شيكات الإيجار' : 'Rent cheques',
+        ar ? 'صورة كل شيك إيجار حسب جدول الدفع.' : 'A photo of each rent cheque from the payment schedule.',
+        chequeRows,
+        'cheques',
+      )}
       {error ? (
         <div className="notice notice--danger" role="alert">
           {error}
