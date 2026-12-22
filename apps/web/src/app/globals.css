@@ -41822,65 +41822,154 @@ button.handover-shots__item {
   max-width: none;
   min-width: 0;
 }
+.portal-layout .portal-main:has(.lease-renewal) {
+  padding-block: 0.4rem 1rem;
+  padding-inline: clamp(0.55rem, 1.4vw, 0.9rem);
+}
 .lease-renewal {
-  scroll-margin-block-start: calc(var(--portal-chrome-offset, 4.7rem) + 0.5rem);
-}
-.lease-renewal .portal-topbar {
-  align-items: center;
-  margin-bottom: 0.55rem;
-  padding: 0.55rem 0.8rem;
-  border-radius: 0.8rem;
-}
-.lease-renewal .portal-topbar h1 {
-  font-size: 1.15rem;
-}
-.lease-renewal__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem 0.75rem;
-  margin: 0 0 0.45rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid #d5e3dc;
-  border-radius: 0.65rem;
-  background: #f7fbf9;
-}
-.lease-renewal__bar p {
-  margin: 0;
-  font-size: 0.86rem;
-  font-weight: 700;
-}
-.lease-renewal__bar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-.lease-renewal .lcf-wizard-progress {
-  padding: 0.4rem 0.55rem;
+  display: grid;
   gap: 0.3rem;
+  scroll-margin-block-start: calc(var(--portal-chrome-offset, 4.7rem) + 0.35rem);
 }
-.lease-renewal .lcf-wizard-progress__list {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
+.lease-renewal__head {
+  display: grid;
+  gap: 0.18rem;
+  padding: 0.28rem 0.45rem 0.3rem;
+  border: 1px solid rgb(26 90 138 / 0.12);
+  border-radius: 0.55rem;
+  background: rgb(255 255 255 / 0.94);
 }
-.lease-renewal .lcf-wizard-chip {
-  padding: 0.28rem 0.55rem;
-  font-size: 0.8rem;
+.lease-renewal__head-row,
+.lease-renewal__head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.45rem;
+  min-width: 0;
 }
-.lease-renewal__template {
-  margin: 0.45rem 0 0.15rem;
+.lease-renewal__head-row {
+  justify-content: space-between;
 }
-.lease-renewal__template .field {
+.lease-renewal__head h1 {
   margin: 0;
-  max-width: 28rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--maroon-950);
+}
+.lease-renewal__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #eef6f3;
+  color: #1f3d34;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
 }
 .lease-renewal__header-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: 0.28rem;
+}
+.lease-renewal__head .button,
+.lease-renewal__pending .button,
+.lease-renewal .notice .button {
+  min-height: 1.85rem;
+  padding: 0.12rem 0.5rem;
+  border-radius: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+.lease-renewal__head .button:hover,
+.lease-renewal__pending .button:hover,
+.lease-renewal .notice .button:hover {
+  transform: none;
+}
+.lease-renewal .lcf--focus,
+.lease-renewal .lcf--focus.psr-form {
+  gap: 0.4rem;
+  padding: 0.1rem 0 0;
+}
+.lease-renewal .lcf-wizard-progress {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+  padding: 0.18rem 0.35rem;
+  border-radius: 0.5rem;
+  box-shadow: none;
+}
+.lease-renewal .lcf-wizard-progress__row {
+  flex: 0 0 auto;
+  gap: 0.35rem 0.55rem;
+}
+.lease-renewal .lcf-wizard-progress__meta,
+.lease-renewal .lcf-show-all {
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+.lease-renewal .lcf-show-all input {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.lease-renewal .lcf-wizard-progress__list {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 0.25rem;
+  scrollbar-width: thin;
+}
+.lease-renewal .lcf-wizard-chip {
+  padding: 0.12rem 0.4rem;
+  font-size: 0.72rem;
+  gap: 0.25rem;
+}
+.lease-renewal .lcf-wizard-chip__dot {
+  width: 0.42rem;
+  height: 0.42rem;
+}
+.lease-renewal__template {
+  margin: 0;
+}
+.lease-renewal__template .field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  max-width: none;
+}
+.lease-renewal__template .field span {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.lease-renewal__template .select {
+  min-height: 1.9rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.8rem;
+  max-width: 22rem;
+}
+.lease-renewal .notice,
+.lease-renewal__pending {
+  margin-block: 0;
+  padding: 0.4rem 0.55rem;
+}
+.lease-renewal__pending p,
+.lease-renewal__pending .ops-hint {
+  margin: 0;
+}
+.lease-renewal__pending .ops-hint,
+.lease-renewal__pending .notice {
+  margin-block-start: 0.3rem;
+}
+.lease-renewal__pending .lease-renewal__header-actions {
+  margin-block-start: 0.35rem;
+  justify-content: flex-start;
 }
 .lease-renewal-log-dialog {
   position: fixed;
@@ -41923,13 +42012,6 @@ button.handover-shots__item {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
-.lease-renewal__summary {
-  margin: 0 0 0.5rem;
-  padding: 0.4rem 0.65rem;
-  border: 1px solid #dce5e0;
-  border-radius: 0.65rem;
-  background: #fff;
-}
 .lease-renewal__consent {
   margin-block: 1rem 0;
   font-weight: 600;
@@ -41946,25 +42028,36 @@ button.handover-shots__item {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 1.1rem;
+  gap: 0.08rem 0.75rem;
   margin: 0;
 }
 .lease-renewal__facts > div {
   display: flex;
   align-items: baseline;
-  gap: 0.35rem;
+  gap: 0.28rem;
   min-width: 0;
 }
 .lease-renewal__facts dt {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.68rem;
   opacity: 0.7;
   white-space: nowrap;
 }
 .lease-renewal__facts dd {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.78rem;
   font-weight: 700;
+}
+@media (max-width: 720px) {
+  .lease-renewal .lcf-wizard-progress {
+    flex-wrap: wrap;
+  }
+  .lease-renewal__head .button,
+  .lease-renewal__pending .button,
+  .lease-renewal .notice .button {
+    min-height: 2.15rem;
+    font-size: 0.78rem;
+  }
 }
 .lease-renewal__form {
   display: grid;

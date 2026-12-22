@@ -664,55 +664,127 @@ export function LeaseRenewalForm({
             : 'Partially signed'
           : pendingRenewal?.status || '';
 
+  const pendingDocHref = pendingRenewal
+    ? isTenant
+      ? `/tenant/contracts/${encodeURIComponent(pendingRenewal.id)}`
+      : `/${portal}/contracts/${encodeURIComponent(pendingRenewal.id)}`
+    : '';
+
+  function resetRestoredDraft() {
+    clearV2(context.lease.id);
+    clearRenewalDraft(context.lease.id);
+    setTerms(context.initialTerms);
+    setTemplateVersionId(context.defaultTemplateVersionId || templates[0]?.id || '');
+    setRestoredDraft(false);
+  }
+
   return (
     <div className="form-shell lease-renewal">
-      <header className="portal-topbar">
-        <div>
-          <h1>
-            {pendingRenewal
-              ? ar
-                ? 'ملحق تجديد غير مكتمل'
-                : 'Incomplete renewal addendum'
-              : isTenant
+      <header className="lease-renewal__head">
+        <div className="lease-renewal__head-row">
+          <div className="lease-renewal__head-title">
+            <h1>
+              {pendingRenewal
                 ? ar
-                  ? 'طلب تجديد الإيجار'
-                  : 'Request lease renewal'
-                : ar
-                  ? 'إنشاء ملحق تجديد'
-                  : 'Create renewal addendum'}
-          </h1>
-        </div>
-        <div className="lease-renewal__header-actions">
-          {!isTenant ? (
-            <button
-              type="button"
+                  ? 'ملحق تجديد غير مكتمل'
+                  : 'Incomplete renewal addendum'
+                : isTenant
+                  ? ar
+                    ? 'طلب تجديد الإيجار'
+                    : 'Request lease renewal'
+                  : ar
+                    ? 'إنشاء ملحق تجديد'
+                    : 'Create renewal addendum'}
+            </h1>
+            {pendingRenewal && editingPending ? (
+              <span className="lease-renewal__tag" role="status">
+                {ar ? 'تعديل' : 'Editing'}{' '}
+                <strong dir="ltr">{pendingRenewal.reference || ''}</strong>
+              </span>
+            ) : null}
+            {showCreateForm && restoredDraft ? (
+              <span className="lease-renewal__tag" role="status">
+                {ar ? 'مسودة مسترجعة' : 'Draft restored'}
+              </span>
+            ) : null}
+          </div>
+          <div className="lease-renewal__header-actions">
+            {pendingRenewal && editingPending ? (
+              <>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => {
+                    setEditingPending(false);
+                    setTerms(context.initialTerms);
+                    setRestoredDraft(false);
+                  }}
+                >
+                  {ar ? 'رجوع' : 'Back'}
+                </button>
+                <Link className="button button--quiet" href={pendingDocHref}>
+                  {ar ? 'عرض المستند' : 'View document'}
+                </Link>
+              </>
+            ) : null}
+            {showCreateForm && restoredDraft ? (
+              <button type="button" className="button button--quiet" onClick={resetRestoredDraft}>
+                {ar ? 'إعادة من العقد السابق' : 'Reset from previous contract'}
+              </button>
+            ) : null}
+            {!isTenant ? (
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() => setContractLogOpen(true)}
+              >
+                {ar ? 'سجل تعديلات العقد' : 'Contract change log'}
+              </button>
+            ) : null}
+            <Link
               className="button button--quiet"
-              onClick={() => setContractLogOpen(true)}
+              href={homeHref}
+              onClick={() =>
+                writeV2(context.lease.id, {
+                  version: 2,
+                  templateVersionId,
+                  terms,
+                  updatedAt: new Date().toISOString(),
+                })
+              }
             >
-              {ar ? 'سجل تعديلات العقد' : 'Contract change log'}
-            </button>
-          ) : null}
-          <Link
-            className="button button--quiet"
-            href={homeHref}
-            onClick={() =>
-              writeV2(context.lease.id, {
-                version: 2,
-                templateVersionId,
-                terms,
-                updatedAt: new Date().toISOString(),
-              })
-            }
-          >
-            {isTenant
-              ? ar
-                ? 'العودة لعقودي'
-                : 'Back to contracts'
-              : ar
-                ? 'العودة للتأجير'
-                : 'Back to leasing'}
-          </Link>
+              {isTenant
+                ? ar
+                  ? 'العودة لعقودي'
+                  : 'Back to contracts'
+                : ar
+                  ? 'العودة للتأجير'
+                  : 'Back to leasing'}
+            </Link>
+          </div>
         </div>
+        <dl className="lease-renewal__facts">
+          <div>
+            <dt>{ar ? 'العقد' : 'Contract'}</dt>
+            <dd dir="ltr">{context.contract?.reference || '—'}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+            <dd>{context.tenantName}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
+            <dd>{place}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'النهاية' : 'Ends'}</dt>
+            <dd dir="ltr">{context.lease.endsOn}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
+            <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
+          </div>
+        </dl>
       </header>
       {contractLogOpen && !isTenant ? (
         <ModalPortal onClose={() => setContractLogOpen(false)}>
@@ -755,14 +827,14 @@ export function LeaseRenewalForm({
       ) : null}
 
       {pendingRenewal && !editingPending ? (
-        <div className="notice notice--warning" role="status">
-          <p style={{ margin: 0 }}>
+        <div className="notice notice--warning lease-renewal__pending" role="status">
+          <p>
             {ar ? 'الملحق:' : 'Addendum:'}{' '}
             <strong dir="ltr">{pendingRenewal.reference || pendingRenewal.id.slice(0, 8)}</strong>
             {' · '}
             {pendingStatusLabel}
           </p>
-          <p className="ops-hint" style={{ marginTop: '0.5rem' }}>
+          <p className="ops-hint">
             {isTenant && !pendingRenewal.initiatedByTenant
               ? ar
                 ? 'المالك يعمل على ملحق التجديد. عند إرساله إليك سيظهر في قائمة التجديد لإكماله.'
@@ -772,14 +844,11 @@ export function LeaseRenewalForm({
                 : 'Continue editing renewal fields here, or void the incomplete addendum. The contract page is view-only.'}
           </p>
           {error ? (
-            <p className="notice notice--error" role="alert" style={{ marginTop: '0.75rem' }}>
+            <p className="notice notice--error" role="alert">
               {error}
             </p>
           ) : null}
-          <div
-            className="ops-vacant-strip__actions"
-            style={{ marginTop: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}
-          >
+          <div className="lease-renewal__header-actions">
             {canContinuePending ? (
               <button
                 type="button"
@@ -797,14 +866,7 @@ export function LeaseRenewalForm({
                 {ar ? 'متابعة تعديل الحقول' : 'Continue editing fields'}
               </button>
             ) : null}
-            <Link
-              className="button button--quiet"
-              href={
-                isTenant
-                  ? `/tenant/contracts/${encodeURIComponent(pendingRenewal.id)}`
-                  : `/${portal}/contracts/${encodeURIComponent(pendingRenewal.id)}`
-              }
-            >
+            <Link className="button button--quiet" href={pendingDocHref}>
               {ar ? 'عرض مستند الملحق' : 'View addendum document'}
             </Link>
             {canContinuePending ? (
@@ -823,38 +885,6 @@ export function LeaseRenewalForm({
                     : 'Void incomplete addendum'}
               </button>
             ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {pendingRenewal && editingPending ? (
-        <div className="lease-renewal__bar" role="status">
-          <p>
-            {ar ? 'تعديل الملحق' : 'Editing addendum'}{' '}
-            <strong dir="ltr">{pendingRenewal.reference || ''}</strong>
-          </p>
-          <div className="lease-renewal__bar-actions">
-            <button
-              type="button"
-              className="button button--quiet button--sm"
-              onClick={() => {
-                setEditingPending(false);
-                setTerms(context.initialTerms);
-                setRestoredDraft(false);
-              }}
-            >
-              {ar ? 'رجوع' : 'Back'}
-            </button>
-            <Link
-              className="button button--quiet button--sm"
-              href={
-                isTenant
-                  ? `/tenant/contracts/${encodeURIComponent(pendingRenewal.id)}`
-                  : `/${portal}/contracts/${encodeURIComponent(pendingRenewal.id)}`
-              }
-            >
-              {ar ? 'عرض المستند' : 'View document'}
-            </Link>
           </div>
         </div>
       ) : null}
@@ -925,50 +955,6 @@ export function LeaseRenewalForm({
             : 'Cheque payee name is not available yet — waiting for the landlord to complete the property bank account. You can fill other fields; submit waits until the payee name is set.'}
         </div>
       ) : null}
-
-      {restoredDraft ? (
-        <div className="lease-renewal__bar" role="status">
-          <p>{ar ? 'مسودة محفوظة مسترجعة' : 'Saved draft restored'}</p>
-          <button
-            type="button"
-            className="button button--quiet button--sm"
-            onClick={() => {
-              clearV2(context.lease.id);
-              clearRenewalDraft(context.lease.id);
-              setTerms(context.initialTerms);
-              setTemplateVersionId(context.defaultTemplateVersionId || templates[0]?.id || '');
-              setRestoredDraft(false);
-            }}
-          >
-            {ar ? 'إعادة من العقد السابق' : 'Reset from previous contract'}
-          </button>
-        </div>
-      ) : null}
-
-      <section className="lease-renewal__summary" aria-label={ar ? 'العقد السابق' : 'Previous contract'}>
-        <dl className="lease-renewal__facts">
-          <div>
-            <dt>{ar ? 'العقد' : 'Contract'}</dt>
-            <dd dir="ltr">{context.contract?.reference || '—'}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
-            <dd>{context.tenantName}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
-            <dd>{place}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'النهاية' : 'Ends'}</dt>
-            <dd dir="ltr">{context.lease.endsOn}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
-            <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
-          </div>
-        </dl>
-      </section>
 
       <LeaseContractForm
         key={`${context.lease.id}:${restoredDraft ? 'restored' : 'seed'}`}
