@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ModalPortal } from '@/components/modal-portal';
 import { ReservationActivityLog } from '@/components/reservation-activity-log';
 import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 import { Link, useRouter } from '@/i18n/navigation';
@@ -122,6 +123,7 @@ export function LeaseRenewalForm({
     context.contactChanges ?? [],
   );
   const [phoneNotice, setPhoneNotice] = useState<string | null>(null);
+  const [contractLogOpen, setContractLogOpen] = useState(false);
   const savedPhones = useRef({
     phone: context.initialTenant.phone,
     altPhone:
@@ -688,27 +690,77 @@ export function LeaseRenewalForm({
                   : 'Same steps and colours as a new lease — prefilled from the previous contract (VAT, extras, cheque payee).'}
           </p>
         </div>
-        <Link
-          className="button button--quiet"
-          href={homeHref}
-          onClick={() =>
-            writeV2(context.lease.id, {
-              version: 2,
-              templateVersionId,
-              terms,
-              updatedAt: new Date().toISOString(),
-            })
-          }
-        >
-          {isTenant
-            ? ar
-              ? 'العودة لعقودي'
-              : 'Back to contracts'
-            : ar
-              ? 'العودة للتأجير'
-              : 'Back to leasing'}
-        </Link>
+        <div className="lease-renewal__header-actions">
+          {!isTenant ? (
+            <button
+              type="button"
+              className="button button--quiet"
+              onClick={() => setContractLogOpen(true)}
+            >
+              {ar ? 'سجل تعديلات العقد' : 'Contract change log'}
+            </button>
+          ) : null}
+          <Link
+            className="button button--quiet"
+            href={homeHref}
+            onClick={() =>
+              writeV2(context.lease.id, {
+                version: 2,
+                templateVersionId,
+                terms,
+                updatedAt: new Date().toISOString(),
+              })
+            }
+          >
+            {isTenant
+              ? ar
+                ? 'العودة لعقودي'
+                : 'Back to contracts'
+              : ar
+                ? 'العودة للتأجير'
+                : 'Back to leasing'}
+          </Link>
+        </div>
       </header>
+      {contractLogOpen && !isTenant ? (
+        <ModalPortal onClose={() => setContractLogOpen(false)}>
+          <div
+            className="lease-renewal-log-dialog"
+            role="presentation"
+            onClick={() => setContractLogOpen(false)}
+          >
+            <div
+              className="lease-renewal-log-dialog__card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="lease-renewal-log-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="lease-renewal-log-dialog__head">
+                <h2 id="lease-renewal-log-title">{ar ? 'سجل تعديلات العقد' : 'Contract change log'}</h2>
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setContractLogOpen(false)}
+                >
+                  {ar ? 'إغلاق' : 'Close'}
+                </button>
+              </div>
+              {contactChanges.length ? (
+                <ReservationActivityLog
+                  rows={contactChanges}
+                  locale={locale}
+                  title={{ ar: 'سجل تعديلات العقد', en: 'Contract change log' }}
+                />
+              ) : (
+                <p className="muted">
+                  {ar ? 'لا توجد تعديلات محفوظة على هذا العقد بعد.' : 'No edits saved on this contract yet.'}
+                </p>
+              )}
+            </div>
+          </div>
+        </ModalPortal>
+      ) : null}
 
       {pendingRenewal && !editingPending ? (
         <div className="notice notice--warning" role="status">
@@ -1066,21 +1118,6 @@ export function LeaseRenewalForm({
         }}
         onCancel={onCancel}
       />
-      {!isTenant ? (
-        <section className="form-shell" style={{ marginTop: '1rem' }}>
-          {contactChanges.length ? (
-            <ReservationActivityLog
-              rows={contactChanges}
-              locale={locale}
-              title={{ ar: 'سجل تعديلات العقد', en: 'Contract change log' }}
-            />
-          ) : (
-            <p className="muted">
-              {ar ? 'لا توجد تعديلات محفوظة على هذا العقد بعد.' : 'No edits saved on this contract yet.'}
-            </p>
-          )}
-        </section>
-      ) : null}
         </>
       ) : null}
     </div>

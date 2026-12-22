@@ -41804,6 +41804,53 @@ button.handover-shots__item {
 .lease-renewal .portal-topbar {
   align-items: flex-start;
 }
+.lease-renewal__header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.lease-renewal-log-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 36 51 / 0.45);
+}
+.lease-renewal-log-dialog__card {
+  width: min(52rem, calc(100vw - 1.25rem));
+  max-height: min(88vh, 46rem);
+  overflow: auto;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1px solid #d5e3dc;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 18px 48px rgb(15 36 51 / 0.18);
+}
+.lease-renewal-log-dialog__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+.lease-renewal-log-dialog__head h2 {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border: 2px solid #0f766e;
+  border-radius: 0.7rem;
+  font-size: 1.05rem;
+}
+.lease-renewal-log-dialog .reservation-activity-log__title h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
 .lease-renewal__summary {
   margin-bottom: 1.25rem;
 }
