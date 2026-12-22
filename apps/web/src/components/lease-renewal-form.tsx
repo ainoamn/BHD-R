@@ -763,28 +763,48 @@ export function LeaseRenewalForm({
             </Link>
           </div>
         </div>
-        <dl className="lease-renewal__facts">
-          <div>
-            <dt>{ar ? 'العقد' : 'Contract'}</dt>
-            <dd dir="ltr">{context.contract?.reference || '—'}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
-            <dd>{context.tenantName}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
-            <dd>{place}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'النهاية' : 'Ends'}</dt>
-            <dd dir="ltr">{context.lease.endsOn}</dd>
-          </div>
-          <div>
-            <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
-            <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
-          </div>
-        </dl>
+        <div className="lease-renewal__facts-row">
+          <dl className="lease-renewal__facts">
+            <div>
+              <dt>{ar ? 'العقد' : 'Contract'}</dt>
+              <dd dir="ltr">{context.contract?.reference || '—'}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+              <dd>{context.tenantName}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
+              <dd>{place}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'النهاية' : 'Ends'}</dt>
+              <dd dir="ltr">{context.lease.endsOn}</dd>
+            </div>
+            <div>
+              <dt>{ar ? 'الإيجار' : 'Rent'}</dt>
+              <dd dir="ltr">{formatMoney(context.lease.rentMinor, currency, locale)}</dd>
+            </div>
+          </dl>
+          {!isTenant && showCreateForm ? (
+            <label className="lease-renewal__template">
+              <span>{ar ? 'القالب' : 'Template'}</span>
+              <select
+                className="select"
+                required
+                value={templateVersionId}
+                onChange={(event) => setTemplateVersionId(event.target.value)}
+              >
+                <option value="">{ar ? 'اختر…' : 'Select…'}</option>
+                {templates.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {locale === 'ar' ? row.nameAr : row.nameEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       </header>
       {contractLogOpen && !isTenant ? (
         <ModalPortal onClose={() => setContractLogOpen(false)}>
@@ -1009,28 +1029,6 @@ export function LeaseRenewalForm({
               : ar
                 ? 'بعد الإنشاء: إن كان إصدار العقد تلقائياً في الضبط يُرسل الملحق فوراً للمستأجر؛ وإن كان يدوياً يبقى مسودة حتى تصدره أنت من العقود. الشيكات تُكتب بالاسم الظاهر من الحساب البنكي.'
                 : 'On create: if contract issue is automatic in Settings the addendum goes to the tenant at once; if manual it stays a draft until you issue it from Contracts. Cheques use the bank-account payee name.'
-        }
-        lead={
-          isTenant ? undefined : (
-            <div className="lease-renewal__template">
-              <label className="field">
-                <span>{ar ? 'قالب الملحق' : 'Addendum template'}</span>
-                <select
-                  className="select"
-                  required
-                  value={templateVersionId}
-                  onChange={(event) => setTemplateVersionId(event.target.value)}
-                >
-                  <option value="">{ar ? 'اختر…' : 'Select…'}</option>
-                  {templates.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {locale === 'ar' ? row.nameAr : row.nameEn}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          )
         }
         onSubmit={(payload) => {
           setTerms(payload.terms);

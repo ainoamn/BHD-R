@@ -2563,20 +2563,35 @@ export function LeaseContractForm({
             return (
               <section key={card.utility} className="lcf-meter-card">
                 <h4>{card.title}</h4>
-                <dl className="lcf-facts">
-                  <div>
-                    <dt>{t('رقم الحساب', 'Account number')}</dt>
-                    <dd dir="ltr">{accountValue || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('رقم العداد', 'Meter number')}</dt>
-                    <dd dir="ltr">{(replaced ? facts.meterNumber : meterValue) || '—'}</dd>
-                  </div>
-                  <div>
-                    <dt>{t('القراءة السابقة', 'Previous reading')}</dt>
-                    <dd dir="ltr">{facts.previousReading || '—'}</dd>
-                  </div>
-                </dl>
+                {renewalMode ? (
+                  <p className="lcf-meter-prev">
+                    <span>
+                      {t('القراءة السابقة', 'Previous reading')}{' '}
+                      <strong dir="ltr">{facts.previousReading || '—'}</strong>
+                    </span>
+                    {replaced ? (
+                      <span>
+                        {t('العداد السابق', 'Previous meter')}{' '}
+                        <strong dir="ltr">{facts.meterNumber || '—'}</strong>
+                      </span>
+                    ) : null}
+                  </p>
+                ) : (
+                  <dl className="lcf-facts">
+                    <div>
+                      <dt>{t('رقم الحساب', 'Account number')}</dt>
+                      <dd dir="ltr">{accountValue || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('رقم العداد', 'Meter number')}</dt>
+                      <dd dir="ltr">{(replaced ? facts.meterNumber : meterValue) || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>{t('القراءة السابقة', 'Previous reading')}</dt>
+                      <dd dir="ltr">{facts.previousReading || '—'}</dd>
+                    </div>
+                  </dl>
+                )}
                 {card.photo ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
