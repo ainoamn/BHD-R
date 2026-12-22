@@ -50,6 +50,7 @@ const KNOWN_CODES = new Set([
   'contract_not_pending',
   'lease_overlap',
   'lease_not_renewable',
+  'invalid_phone',
   'renewal_too_early',
   'renewal_exception_required',
   'renewal_pending',
@@ -287,6 +288,7 @@ export function statusForSafeCode(code: string): number {
     case 'renewal_pending':
     case 'renewal_duplicate':
       return 409;
+    case 'invalid_phone':
     case 'renewal_date_invalid':
     case 'renewal_currency_mismatch':
       return 400;

@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, eq } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
-import { leases, parties, users, workflowEvents } from '@bhd-r/db';
+import { leases, memberships, parties, users, workflowEvents } from '@bhd-r/db';
 import { patchIdentityAccountProfile } from '@/lib/identity/account-bridge';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
@@ -53,11 +53,10 @@ export async function loadTenantContactChanges(
           eq(workflowEvents.organizationId, claims.organizationId!),
           eq(workflowEvents.resourceType, 'contract'),
           eq(workflowEvents.resourceId, contractId),
-          eq(workflowEvents.eventType, TENANT_CONTACT_EVENT),
         ),
       )
       .orderBy(asc(workflowEvents.occurredAt))
-      .limit(80);
+      .limit(120);
     return rows.map((row) => ({
       id: row.id,
       at: row.occurredAt.toISOString(),
@@ -81,12 +80,14 @@ export async function updateLeaseTenantPhones(
 ): Promise<{
   phone: string;
   altPhone: string;
+  identityLinked: boolean;
   identityUpdated: boolean;
   changes: ReservationActivityRow[];
 }> {
-  if (!claims.organizationId || ownerPartyScope(claims) || !hasPermission(claims, 'lease.update')) {
+  if (!claims.organizationId || !hasPermission(claims, 'lease.update')) {
     throw new Error('forbidden');
   }
+  const ownerScope = ownerPartyScope(claims);
   const phone = cleanPhone(input.phone, true);
   const altPhone = cleanPhone(input.altPhone, false);
   if (!phone || altPhone === null) throw new Error('invalid_phone');
@@ -96,13 +97,15 @@ export async function updateLeaseTenantPhones(
   const saved = await withinViewerTenant(claims, async (tx) => {
     const lease = await tx.query.leases.findFirst({
       where: and(eq(leases.id, leaseId), eq(leases.organizationId, orgId)),
-      columns: { id: true, status: true, contractId: true, tenantPartyId: true },
+      columns: { id: true, status: true, contractId: true, tenantPartyId: true, ownerPartyId: true },
     });
     if (!lease || lease.status !== 'active' || !lease.contractId) throw new Error('lease_not_renewable');
+    if (ownerScope && lease.ownerPartyId !== ownerScope) throw new Error('forbidden');
 
     const [party] = await tx
       .select({
         id: parties.id,
+        email: parties.email,
         phone: parties.phone,
         metadata: parties.metadata,
       })
@@ -124,23 +127,32 @@ export async function updateLeaseTenantPhones(
       textOf(person.altPhone) ||
       textOf(company.altPhone);
 
+    let identitySubject = textOf(meta.identitySubject) || textOf(identityAccount.subject) || null;
+    if (!identitySubject) {
+      identitySubject = await linkedIdentitySubject(tx, orgId, {
+        userId: textOf(meta.userId),
+        email: textOf(party.email),
+      });
+    }
+
     if (previousPhone === phone && previousAlt === altPhone) {
       return {
         contractId: lease.contractId,
         partyId: party.id,
         phone,
         altPhone,
-        identitySubject:
-          textOf(meta.identitySubject) || textOf(identityAccount.subject) || null,
+        identitySubject,
         unchanged: true,
       };
     }
 
     meta.altPhone = altPhone || null;
     meta.phone2 = altPhone || null;
-    if (Object.keys(identityAccount).length || textOf(meta.identitySubject)) {
+    if (identitySubject) meta.identitySubject = identitySubject;
+    if (identitySubject || Object.keys(identityAccount).length) {
       identityAccount.phone = phone;
       identityAccount.phone2 = altPhone || null;
+      if (identitySubject) identityAccount.subject = identitySubject;
       meta.identityAccount = identityAccount;
     }
     if (bookingParty.entityType === 'company' || Object.keys(company).length) {
@@ -189,13 +201,13 @@ export async function updateLeaseTenantPhones(
       partyId: party.id,
       phone,
       altPhone,
-      identitySubject: textOf(meta.identitySubject) || textOf(identityAccount.subject) || null,
+      identitySubject,
       unchanged: false,
     };
   });
 
   let identityUpdated = false;
-  if (saved.identitySubject && !saved.unchanged) {
+  if (saved.identitySubject) {
     identityUpdated = await patchIdentityAccountProfile(saved.identitySubject, {
       phone: saved.phone,
       phone2: saved.altPhone,
@@ -206,7 +218,43 @@ export async function updateLeaseTenantPhones(
   return {
     phone: saved.phone,
     altPhone: saved.altPhone,
+    identityLinked: Boolean(saved.identitySubject),
     identityUpdated,
     changes,
   };
+}
+
+type PhoneTx = Parameters<Parameters<typeof withinViewerTenant>[1]>[0];
+
+async function linkedIdentitySubject(
+  tx: PhoneTx,
+  organizationId: string,
+  input: { userId: string; email: string },
+): Promise<string | null> {
+  if (input.userId) {
+    const [user] = await tx
+      .select({ identitySubject: users.identitySubject, email: users.email })
+      .from(users)
+      .where(eq(users.id, input.userId))
+      .limit(1);
+    const subject = textOf(user?.identitySubject);
+    const userEmail = textOf(user?.email).toLowerCase();
+    const partyEmail = input.email.toLowerCase();
+    if (subject && (!partyEmail || !userEmail || userEmail === partyEmail)) return subject;
+  }
+  if (!input.email) return null;
+  const rows = await tx
+    .select({ identitySubject: users.identitySubject })
+    .from(users)
+    .innerJoin(memberships, eq(memberships.userId, users.id))
+    .where(
+      and(
+        eq(memberships.organizationId, organizationId),
+        eq(memberships.status, 'active'),
+        eq(users.email, input.email),
+      ),
+    )
+    .limit(2);
+  if (rows.length !== 1) return null;
+  return textOf(rows[0]?.identitySubject) || null;
 }

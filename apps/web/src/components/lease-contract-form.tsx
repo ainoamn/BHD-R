@@ -467,6 +467,7 @@ export function LeaseContractForm({
   formError = null,
   tenantPhoneEditable = false,
   onTenantPhonesCommit,
+  tenantPhoneNotice = null,
 }: {
   units: PropertyRecordUnit[];
   tenants: PropertyRecordTenant[];
@@ -524,6 +525,8 @@ export function LeaseContractForm({
   onTenantPhonesCommit?:
     | ((phones: { phone: string; altPhone: string }) => void | Promise<void>)
     | undefined;
+  /** Shown beside the tenant phones immediately after an owner edit. */
+  tenantPhoneNotice?: string | null | undefined;
   /**
    * Website booking: paid arabon in minor units. Locks «مبلغ التأمين» to that figure so it
    * cannot drift when the unit deposit/rent later changes.
@@ -2347,6 +2350,11 @@ export function LeaseContractForm({
                 'تعديل رقم الهاتف يحدّث دفتر العناوين وحساب العميل فوراً، ويُحفظ في سجل تعديلات العقد. لاحقاً سيُطلب التحقق من الرقم برمز لمرة واحدة.',
                 'Changing a phone number updates the address book and customer account immediately, and is kept in the contract change log. Later, the number will need a one-time code.',
               )}
+            </p>
+          ) : null}
+          {tenantPhoneNotice ? (
+            <p className="notice notice--info" role="status">
+              {tenantPhoneNotice}
             </p>
           ) : null}
             </>

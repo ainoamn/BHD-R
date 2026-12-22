@@ -675,6 +675,7 @@ export async function loadLeaseRenewalContext(
       email:
         snapshotText(tenantDetails.email) ??
         snapshotText(identityAccount?.email) ??
+        snapshotText(bookingPerson?.email) ??
         tenant.email ??
         '',
     };

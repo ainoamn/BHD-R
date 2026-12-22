@@ -237,24 +237,39 @@ export function LeaseRenewalForm({
       const result = await browserNextMutation<{
         phone: string;
         altPhone: string;
+        identityLinked: boolean;
         identityUpdated: boolean;
         changes: ReservationActivityRow[];
       }>(`/api/owner/leasing/${encodeURIComponent(context.lease.id)}/tenant-phones`, {
         method: 'POST',
         body: JSON.stringify({ phone, altPhone }),
       });
-      savedPhones.current = { phone: result.phone, altPhone: result.altPhone };
       setContactChanges(result.changes ?? []);
+      const accountSynced = !result.identityLinked || result.identityUpdated;
+      if (accountSynced) {
+        savedPhones.current = { phone: result.phone, altPhone: result.altPhone };
+      }
       setPhoneNotice(
         result.identityUpdated
           ? ar
             ? 'تم تعديل رقم الهاتف. تعديل رقم الهاتف يغيّر بيانات جهة الاتصال في دفتر العناوين وحساب العميل.'
             : 'Phone updated. Changing the phone number changes the contact details in the address book and customer account.'
-          : ar
-            ? 'تم تعديل رقم الهاتف في دفتر العناوين وسجل العقد. تعذر تحديث حساب العميل الآن.'
-            : 'Phone updated in the address book and contract log. The customer account could not be updated now.',
+          : result.identityLinked
+            ? ar
+              ? 'تم تعديل رقم الهاتف في دفتر العناوين وسجل العقد. تعذر تحديث حساب العميل الآن.'
+              : 'Phone updated in the address book and contract log. The customer account could not be updated now.'
+            : ar
+              ? 'تم تعديل رقم الهاتف. تعديل رقم الهاتف يغيّر بيانات جهة الاتصال في دفتر العناوين. لا يوجد حساب عميل مرتبط لتحديثه.'
+              : 'Phone updated. Changing the phone number changes the address-book contact. No linked customer account was found.',
       );
       setError(null);
+      if (!accountSynced && throwOnError) {
+        throw new Error(
+          ar
+            ? 'تعذر تحديث حساب العميل. أعد حفظ رقم الهاتف ثم أكمل التجديد.'
+            : 'The customer account could not be updated. Save the phone again, then continue the renewal.',
+        );
+      }
     } catch (caught) {
       setPhoneNotice(null);
       setError(
@@ -957,6 +972,7 @@ export function LeaseRenewalForm({
         tenantFromDirectory={!isTenant}
         tenantPhoneEditable={!isTenant}
         onTenantPhonesCommit={saveTenantPhones}
+        tenantPhoneNotice={phoneNotice}
         municipalAfterHandover
         initialTenant={context.initialTenant}
         initialTerms={terms}
@@ -1042,11 +1058,6 @@ export function LeaseRenewalForm({
       />
       {!isTenant ? (
         <section className="form-shell" style={{ marginTop: '1rem' }}>
-          {phoneNotice ? (
-            <p className="notice notice--info" role="status">
-              {phoneNotice}
-            </p>
-          ) : null}
           {contactChanges.length ? (
             <ReservationActivityLog
               rows={contactChanges}
@@ -1055,7 +1066,7 @@ export function LeaseRenewalForm({
             />
           ) : (
             <p className="muted">
-              {ar ? 'لا توجد تعديلات هاتف محفوظة على هذا العقد بعد.' : 'No phone edits saved on this contract yet.'}
+              {ar ? 'لا توجد تعديلات محفوظة على هذا العقد بعد.' : 'No edits saved on this contract yet.'}
             </p>
           )}
         </section>

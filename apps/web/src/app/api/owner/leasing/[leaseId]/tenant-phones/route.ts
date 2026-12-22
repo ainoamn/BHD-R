@@ -54,6 +54,25 @@ export async function POST(
     }
     const code = clientSafeErrorCode(error, 'update_failed');
     if (code === 'update_failed') console.error('tenant phone update failed', error);
-    return json({ error: { code } }, { status: statusForSafeCode(code) });
+    const message =
+      code === 'invalid_phone'
+        ? {
+            en: 'Enter a valid phone number of 8 to 15 digits. The additional number must be different.',
+            ar: 'أدخل رقم هاتف صحيح من 8 إلى 15 رقماً، واجعل الرقم الإضافي مختلفاً عن الأساسي.',
+          }
+        : code === 'forbidden'
+          ? { en: 'You cannot edit this tenant phone.', ar: 'لا يمكنك تعديل هاتف هذا المستأجر.' }
+          : code === 'lease_not_renewable'
+            ? { en: 'This lease cannot be renewed now.', ar: 'لا يمكن تجديد هذا العقد الآن.' }
+            : null;
+    return json(
+      {
+        error: {
+          code,
+          ...(message ? { message: message.en, messageAr: message.ar } : {}),
+        },
+      },
+      { status: statusForSafeCode(code) },
+    );
   }
 }
