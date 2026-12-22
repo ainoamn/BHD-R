@@ -42568,6 +42568,18 @@ button.handover-shots__item {
 .renewal-upload-list .button {
   cursor: pointer;
 }
+.renewal-docs-review__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+.renewal-docs-review .doc-file-thumb {
+  width: 3.15rem;
+  height: 3.15rem;
+  border-color: rgb(15 107 76 / 0.22);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.8);
+}
 .renewal-documents-embed {
   display: grid;
   gap: 0.55rem;
@@ -42586,5 +42598,8 @@ button.handover-shots__item {
   }
   .renewal-upload-list li {
     grid-template-columns: 1fr;
+  }
+  .renewal-docs-review .renewal-upload-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
