@@ -12,6 +12,8 @@ type Requirement = {
   uploaded: boolean;
   fileName: string | null;
   uploadedAt: string | null;
+  rejected?: boolean;
+  rejectNote?: string | null;
 };
 
 function splitUploadLabel(label: string) {
@@ -79,7 +81,7 @@ export function RenewalDocumentsPanel({
     kind: 'documents' | 'cheques',
   ) {
     if (!rows.length) return null;
-    const uploaded = rows.filter((row) => row.uploaded).length;
+    const uploaded = rows.filter((row) => row.uploaded && !row.rejected).length;
     return (
       <section className={`renewal-upload-group renewal-upload-group--${kind}`}>
         <header className="renewal-upload-group__head">
@@ -95,19 +97,26 @@ export function RenewalDocumentsPanel({
           {rows.map((row) => {
             const label = splitUploadLabel(ar ? row.labelAr : row.labelEn);
             return (
-              <li key={row.code} className={row.uploaded ? 'is-uploaded' : undefined}>
+              <li
+                key={row.code}
+                className={row.rejected ? 'is-rejected' : row.uploaded ? 'is-uploaded' : undefined}
+              >
                 <div>
                   <strong>{label.title}</strong>
                   <span>
                     {label.meta ? `${label.meta} · ` : ''}
-                    {row.uploaded
-                      ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}`
-                      : ar
-                        ? 'بانتظار الرفع'
-                        : 'Waiting for upload'}
+                    {row.rejected
+                      ? `${ar ? 'مرفوض — أعد الرفع' : 'Rejected — upload again'}${
+                          row.rejectNote ? ` · ${row.rejectNote}` : ''
+                        }`
+                      : row.uploaded
+                        ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}`
+                        : ar
+                          ? 'بانتظار الرفع'
+                          : 'Waiting for upload'}
                   </span>
                 </div>
-                {row.uploaded ? (
+                {row.uploaded && !row.rejected ? (
                   <em>{ar ? 'تم' : 'Done'}</em>
                 ) : (
                   <label className="button button--secondary">
@@ -115,9 +124,13 @@ export function RenewalDocumentsPanel({
                       ? ar
                         ? 'جاري الرفع…'
                         : 'Uploading…'
-                      : ar
-                        ? 'رفع الملف'
-                        : 'Upload file'}
+                      : row.rejected
+                        ? ar
+                          ? 'إعادة الرفع'
+                          : 'Upload again'
+                        : ar
+                          ? 'رفع الملف'
+                          : 'Upload file'}
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -141,18 +154,20 @@ export function RenewalDocumentsPanel({
 
   const body = (
     <>
-      {hideHeading ? null : (
-        <h2>{ar ? 'المرفقات المطلوبة' : 'Required attachments'}</h2>
-      )}
+      {hideHeading ? null : <h2>{ar ? 'المرفقات المطلوبة' : 'Required attachments'}</h2>}
       {renderGroup(
         ar ? 'المستندات' : 'Documents',
-        ar ? 'الهوية والمستندات الشخصية المطلوبة للتجديد.' : 'Identity and personal documents required for renewal.',
+        ar
+          ? 'الهوية والمستندات الشخصية المطلوبة للتجديد.'
+          : 'Identity and personal documents required for renewal.',
         documentRows,
         'documents',
       )}
       {renderGroup(
         ar ? 'شيكات الإيجار' : 'Rent cheques',
-        ar ? 'صورة كل شيك إيجار حسب جدول الدفع.' : 'A photo of each rent cheque from the payment schedule.',
+        ar
+          ? 'صورة كل شيك إيجار حسب جدول الدفع.'
+          : 'A photo of each rent cheque from the payment schedule.',
         chequeRows,
         'cheques',
       )}

@@ -42591,6 +42591,40 @@ button.handover-shots__item {
 .renewal-docs-review__approved {
   color: #0f6b4c;
 }
+.renewal-docs-review__rejected,
+.renewal-upload-list li.is-rejected {
+  color: #9f1239;
+}
+.renewal-upload-list li.is-rejected {
+  border-color: rgb(159 18 57 / 0.22);
+  background: #fff5f7;
+}
+.renewal-docs-review__reject {
+  border-color: #e8a0aa;
+  color: #9f1239;
+}
+.renewal-docs-review__request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem;
+  align-items: end;
+}
+.renewal-docs-review__request label {
+  display: grid;
+  gap: 0.28rem;
+  color: #16324f;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.renewal-docs-review__request input {
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid rgb(15 47 74 / 0.16);
+  border-radius: 0.55rem;
+  background: #fff;
+  font: inherit;
+}
 .renewal-documents-embed {
   display: grid;
   gap: 0.55rem;
@@ -42612,5 +42646,8 @@ button.handover-shots__item {
   }
   .renewal-docs-review .renewal-upload-list li {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .renewal-docs-review__request {
+    grid-template-columns: 1fr;
   }
 }

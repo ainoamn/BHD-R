@@ -122,6 +122,8 @@ export interface ContractDetail {
         uploadedAt: string | null;
         approved: boolean;
         approvedAt: string | null;
+        rejected: boolean;
+        rejectNote: string | null;
       }>
     | undefined;
   /** Tenant-proposed end date on a renewal addendum. */
@@ -878,6 +880,8 @@ function renewalRequirementsFromSnapshot(
         fileName?: string;
         uploadedAt?: string;
         adminApprovedAt?: string | null;
+        adminRejectedAt?: string | null;
+        adminRejectNote?: string | null;
       }>)
     : [];
   const byCode = new Map(
@@ -899,8 +903,10 @@ function renewalRequirementsFromSnapshot(
         uploaded: Boolean(uploaded),
         fileName: uploaded?.fileName ?? null,
         uploadedAt: uploaded?.uploadedAt ?? null,
-        approved: Boolean(uploaded?.adminApprovedAt),
+        approved: Boolean(uploaded?.adminApprovedAt) && !uploaded?.adminRejectedAt,
         approvedAt: uploaded?.adminApprovedAt ?? null,
+        rejected: Boolean(uploaded?.adminRejectedAt),
+        rejectNote: uploaded?.adminRejectNote ?? null,
       };
     })
     .filter((row): row is NonNullable<typeof row> => Boolean(row));

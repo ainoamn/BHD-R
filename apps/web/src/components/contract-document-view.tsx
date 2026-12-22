@@ -97,10 +97,7 @@ const SIGNATURE_METHODS: Record<string, Pair> = {
     'توقيع إلكتروني بخط اليد مع إثبات الهوية',
     'Handwritten e-signature with identity check',
   ],
-  reservation_contract_esign: [
-    'توقيع إلكتروني على العقد',
-    'Contract e-signature',
-  ],
+  reservation_contract_esign: ['توقيع إلكتروني على العقد', 'Contract e-signature'],
 };
 
 const FILE_LABELS: Record<ContractFileKind, Pair> = {
@@ -646,11 +643,19 @@ export function ContractDocumentView({
       ) : null}
 
       {portal === 'tenant' &&
-      (contract.status === 'sent' || contract.status === 'partially_signed') &&
-      contract.renewalRequirements?.length ? (
+      contract.renewalRequirements?.length &&
+      (contract.status === 'sent' ||
+        contract.status === 'partially_signed' ||
+        (contract.status === 'signed' &&
+          contract.docsPendingAdminReview &&
+          contract.renewalRequirements.some((row) => !row.uploaded || row.rejected))) ? (
         <RenewalDocumentsPanel
           contractId={contract.id}
-          requirements={contract.renewalRequirements}
+          requirements={
+            contract.status === 'signed'
+              ? contract.renewalRequirements.filter((row) => !row.uploaded || row.rejected)
+              : contract.renewalRequirements
+          }
           locale={locale}
         />
       ) : null}
@@ -1299,19 +1304,13 @@ export function ContractArticle({
                       )
                     : null}
                   {leaseTerms?.paymentMethod === 'cheque' && leaseTerms.chequeAccountName
-                    ? row(
-                        ['الشيكات تُكتب باسم', 'Cheques payable to'],
-                        leaseTerms.chequeAccountName,
-                      )
+                    ? row(['الشيكات تُكتب باسم', 'Cheques payable to'], leaseTerms.chequeAccountName)
                     : null}
                   {leaseTerms?.paymentMethod === 'cheque' && leaseTerms.chequeBankName
                     ? row(['بنك الشيكات', 'Cheque bank'], leaseTerms.chequeBankName)
                     : null}
                   {leaseTerms
-                    ? row(
-                        ['يوم استحقاق الإيجار', 'Rent due day'],
-                        String(leaseTerms.paymentDay),
-                      )
+                    ? row(['يوم استحقاق الإيجار', 'Rent due day'], String(leaseTerms.paymentDay))
                     : null}
                   {leaseTerms?.meters?.electricityAccountNumber
                     ? row(
@@ -1362,10 +1361,7 @@ export function ContractArticle({
                       )
                     : null}
                   {doc.chequeAnnex
-                    ? row(
-                        ['ملحق الشيكات', 'Cheque annex'],
-                        ltr(doc.chequeAnnex.reference),
-                      )
+                    ? row(['ملحق الشيكات', 'Cheque annex'], ltr(doc.chequeAnnex.reference))
                     : null}
                   {reservation ? (
                     <>

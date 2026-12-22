@@ -33,7 +33,16 @@ export async function POST(request: Request, context: RouteContext) {
   } catch (error) {
     const mapped = clientSafeErrorCode(error, 'decision_failed');
     return NextResponse.json(
-      { error: { code: mapped, message: mapped } },
+      {
+        error: {
+          code: mapped,
+          message: mapped,
+          messageAr:
+            mapped === 'renewal_document_rejected'
+              ? 'هذا المستند مرفوض. انتظر إعادة رفعه ثم عاينه من جديد.'
+              : 'تعذّر اعتماد المستند.',
+        },
+      },
       { status: statusForSafeCode(mapped) },
     );
   }

@@ -345,6 +345,9 @@ export type RenewalDocumentUpload = {
   note: string | null;
   adminApprovedAt?: string | null;
   adminApprovedByUserId?: string | null;
+  adminRejectedAt?: string | null;
+  adminRejectedByUserId?: string | null;
+  adminRejectNote?: string | null;
 };
 
 export type CreateLeaseRenewalInput = {
@@ -1747,9 +1750,24 @@ export async function uploadRenewalDocumentOnNeon(
       ),
     });
     if (!contract) fail('contract_not_found');
-    if (!['sent', 'partially_signed'].includes(contract.status)) fail('renewal_not_deliverable');
-
     const snapshot = (contract.payloadSnapshot ?? {}) as Record<string, unknown>;
+    const documentation =
+      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
+        ? (snapshot.electronicDocumentation as { docsPendingAdminReview?: boolean })
+        : null;
+    const previousUploads = Array.isArray(snapshot.renewalDocuments)
+      ? (snapshot.renewalDocuments as RenewalDocumentUpload[])
+      : [];
+    const existingUpload = previousUploads.find((row) => row.code === code);
+    const correctingSigned =
+      contract.status === 'signed' &&
+      documentation?.docsPendingAdminReview === true &&
+      (!existingUpload || Boolean(existingUpload.adminRejectedAt)) &&
+      !existingUpload?.adminApprovedAt;
+    if (!['sent', 'partially_signed'].includes(contract.status) && !correctingSigned) {
+      fail('renewal_not_deliverable');
+    }
+
     const requirements = normalizeRenewalRequirements(
       Array.isArray(snapshot.requirements)
         ? (snapshot.requirements as RenewalRequirement[])
@@ -1783,9 +1801,7 @@ export async function uploadRenewalDocumentOnNeon(
     };
 
     // When S3 is unavailable, keep a compact inline data URL (images/PDF ≤ 1.5MB).
-    const previous = Array.isArray(snapshot.renewalDocuments)
-      ? (snapshot.renewalDocuments as RenewalDocumentUpload[])
-      : [];
+    const previous = previousUploads;
     let stored = entry;
     if (!objectKey && input.bytes.byteLength <= 1.5 * 1024 * 1024) {
       stored = {
@@ -1804,6 +1820,31 @@ export async function uploadRenewalDocumentOnNeon(
         updatedAt: new Date(),
       })
       .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+
+    if (correctingSigned) {
+      const reference =
+        contract.reference?.trim() ||
+        `CTR-${contract.id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+      await notifyInTx(tx, {
+        orgId,
+        aggregateType: 'contract',
+        aggregateId: contract.id,
+        audience: {
+          parties: [contract.ownerPartyId],
+          managersOf: { orgId, propertyId: null },
+        },
+        content: () => ({
+          tone: 'contract',
+          subject: `📎 أُعيد رفع مستند التجديد ${reference}`,
+          title: 'مستند تجديد بانتظار المراجعة',
+          intro: 'أعاد المستأجر رفع مستند مطلوب. راجعه ثم اعتمده أو ارفضه من شاشة المعاينة.',
+          cta: {
+            label: 'فتح الملحق',
+            url: appLink(`/ar/owner/contracts/${contract.id}`),
+          },
+        }),
+      });
+    }
 
     return { code, uploadedAt };
   });
@@ -2292,6 +2333,9 @@ type StoredRenewalUpload = {
   note?: string | null;
   adminApprovedAt?: string | null;
   adminApprovedByUserId?: string | null;
+  adminRejectedAt?: string | null;
+  adminRejectedByUserId?: string | null;
+  adminRejectNote?: string | null;
 };
 
 function renewalUploads(snapshot: Record<string, unknown>): StoredRenewalUpload[] {
@@ -2300,11 +2344,31 @@ function renewalUploads(snapshot: Record<string, unknown>): StoredRenewalUpload[
     : [];
 }
 
+function renewalRequiredCodes(snapshot: Record<string, unknown>): string[] {
+  const requirements = Array.isArray(snapshot.requirements)
+    ? (snapshot.requirements as Array<{ code?: string }>)
+    : [];
+  const codes = requirements
+    .map((row) => (typeof row.code === 'string' ? row.code.trim().toLowerCase() : ''))
+    .filter(Boolean);
+  if (codes.length) return [...new Set(codes)];
+  return renewalUploads(snapshot)
+    .map((row) => (typeof row.code === 'string' ? row.code : ''))
+    .filter(Boolean);
+}
+
 function renewalUploadsAllApproved(snapshot: Record<string, unknown>): boolean {
-  const uploads = renewalUploads(snapshot).filter(
-    (row) => typeof row.code === 'string' && row.code,
+  const codes = renewalRequiredCodes(snapshot);
+  if (!codes.length) return false;
+  const byCode = new Map(
+    renewalUploads(snapshot)
+      .filter((row) => typeof row.code === 'string')
+      .map((row) => [row.code as string, row] as const),
   );
-  return uploads.length > 0 && uploads.every((row) => Boolean(row.adminApprovedAt));
+  return codes.every((code) => {
+    const upload = byCode.get(code);
+    return Boolean(upload?.adminApprovedAt) && !upload?.adminRejectedAt;
+  });
 }
 
 /** Staff opens one uploaded renewal document or cheque photo. */
@@ -2487,11 +2551,15 @@ export async function approveRenewalDocumentOnNeon(
     const index = uploads.findIndex((row) => row.code === normalized);
     if (index < 0) fail('not_found');
     const nowIso = new Date().toISOString();
+    if (uploads[index]?.adminRejectedAt) fail('renewal_document_rejected');
     if (!uploads[index]?.adminApprovedAt) {
       uploads[index] = {
         ...uploads[index]!,
         adminApprovedAt: nowIso,
         adminApprovedByUserId: claims.sub,
+        adminRejectedAt: null,
+        adminRejectedByUserId: null,
+        adminRejectNote: null,
       };
       snapshot.renewalDocuments = uploads;
       await tx
@@ -2565,5 +2633,189 @@ export async function approveRenewalDocumentsOnNeon(
 
     await finalizeRenewalDocumentsReview(tx, claims, orgId, contract, snapshot, documentation);
     return { contractId: contract.id, docsPendingAdminReview: false as const };
+  });
+}
+
+/**
+ * Management rejects one attachment. The tenant is asked to upload it again.
+ */
+export async function rejectRenewalDocumentOnNeon(
+  claims: SessionClaims,
+  contractId: string,
+  code: string,
+  note: string,
+): Promise<RenewalDocReviewResult> {
+  const orgId = claims.organizationId ?? fail('organization_required');
+  if (!hasPermission(claims, 'lease.update') && !hasPermission(claims, 'contract.sign')) {
+    fail('forbidden');
+  }
+  const normalized = code.trim().toLowerCase();
+  if (!/^[a-z0-9_]{2,40}$/.test(normalized)) fail('validation_failed');
+  const reason = note.trim().slice(0, 400);
+  if (reason.length < 3) fail('reason_required');
+
+  return withinViewerTenant(claims, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
+    const contract = await tx.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, contractId),
+        eq(contracts.organizationId, orgId),
+        eq(contracts.kind, 'renewal'),
+      ),
+    });
+    if (!contract) fail('contract_not_found');
+    if (contract.status !== 'signed') fail('renewal_not_deliverable');
+    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
+    const documentation =
+      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
+        ? (snapshot.electronicDocumentation as { docsPendingAdminReview?: boolean })
+        : null;
+    if (!documentation || documentation.docsPendingAdminReview !== true) {
+      fail('renewal_not_deliverable');
+    }
+    const uploads = renewalUploads(snapshot);
+    const index = uploads.findIndex((row) => row.code === normalized);
+    if (index < 0) fail('not_found');
+    const nowIso = new Date().toISOString();
+    uploads[index] = {
+      ...uploads[index]!,
+      adminApprovedAt: null,
+      adminApprovedByUserId: null,
+      adminRejectedAt: nowIso,
+      adminRejectedByUserId: claims.sub,
+      adminRejectNote: reason,
+    };
+    snapshot.renewalDocuments = uploads;
+    await tx
+      .update(contracts)
+      .set({ payloadSnapshot: snapshot, updatedAt: new Date() })
+      .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+    await tx.insert(workflowEvents).values({
+      organizationId: orgId,
+      actorUserId: claims.sub,
+      resourceType: 'contract',
+      resourceId: contract.id,
+      eventType: 'contract.renewal_document_rejected',
+      fromStatus: contract.status,
+      toStatus: contract.status,
+      metadata: { code: normalized, note: reason, rejectedAt: nowIso },
+    });
+
+    const requirements = Array.isArray(snapshot.requirements)
+      ? (snapshot.requirements as RenewalRequirement[])
+      : [];
+    const label = requirements.find((row) => row.code === normalized)?.labelAr || normalized;
+    const reference = contract.reference ?? contract.id.slice(0, 8).toUpperCase();
+    await notifyInTx(tx, {
+      orgId,
+      aggregateType: 'contract',
+      aggregateId: contract.id,
+      audience: { parties: [contract.tenantPartyId] },
+      content: () => ({
+        tone: 'contract',
+        subject: `📎 مطلوب إعادة رفع مستند التجديد · ${reference}`,
+        title: 'مستند مرفوض — أعد رفعه',
+        intro: `رُفض مستند «${label}». السبب: ${reason}. ارفع نسخة صحيحة من حسابك.`,
+        cta: {
+          label: 'إعادة رفع المستند',
+          url: appLink(`/ar/tenant/contracts/${contract.id}`),
+        },
+      }),
+    });
+
+    return {
+      contractId: contract.id,
+      code: normalized,
+      approved: false,
+      approvedCount: uploads.filter((row) => Boolean(row.adminApprovedAt) && !row.adminRejectedAt)
+        .length,
+      requiredCount: renewalRequiredCodes(snapshot).length,
+      docsPendingAdminReview: true,
+    };
+  });
+}
+
+/**
+ * Management asks the tenant for one extra renewal document.
+ */
+export async function requestRenewalDocumentOnNeon(
+  claims: SessionClaims,
+  contractId: string,
+  input: { labelAr: string; labelEn?: string | undefined },
+): Promise<{ contractId: string; code: string; labelAr: string; labelEn: string }> {
+  const orgId = claims.organizationId ?? fail('organization_required');
+  if (!hasPermission(claims, 'lease.update') && !hasPermission(claims, 'contract.sign')) {
+    fail('forbidden');
+  }
+  const labelAr = input.labelAr.trim().slice(0, 120);
+  const labelEn = (input.labelEn ?? input.labelAr).trim().slice(0, 120) || labelAr;
+  if (labelAr.length < 2) fail('validation_failed');
+
+  return withinViewerTenant(claims, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 62))`);
+    const contract = await tx.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, contractId),
+        eq(contracts.organizationId, orgId),
+        eq(contracts.kind, 'renewal'),
+      ),
+    });
+    if (!contract) fail('contract_not_found');
+    if (contract.status !== 'signed') fail('renewal_not_deliverable');
+    const snapshot = { ...((contract.payloadSnapshot ?? {}) as Record<string, unknown>) };
+    const documentation =
+      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
+        ? (snapshot.electronicDocumentation as { docsPendingAdminReview?: boolean })
+        : null;
+    if (!documentation || documentation.docsPendingAdminReview !== true) {
+      fail('renewal_not_deliverable');
+    }
+    const requirements = Array.isArray(snapshot.requirements)
+      ? ([...(snapshot.requirements as RenewalRequirement[])] as RenewalRequirement[])
+      : [];
+    if (requirements.length >= 48) fail('validation_failed');
+    let n = 1;
+    let code = `extra_${n}`;
+    const used = new Set(requirements.map((row) => row.code));
+    while (used.has(code)) {
+      n += 1;
+      code = `extra_${n}`;
+    }
+    requirements.push({ code, labelAr, labelEn });
+    snapshot.requirements = requirements;
+    await tx
+      .update(contracts)
+      .set({ payloadSnapshot: snapshot, updatedAt: new Date() })
+      .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+    await tx.insert(workflowEvents).values({
+      organizationId: orgId,
+      actorUserId: claims.sub,
+      resourceType: 'contract',
+      resourceId: contract.id,
+      eventType: 'contract.renewal_document_requested',
+      fromStatus: contract.status,
+      toStatus: contract.status,
+      metadata: { code, labelAr },
+    });
+
+    const reference = contract.reference ?? contract.id.slice(0, 8).toUpperCase();
+    await notifyInTx(tx, {
+      orgId,
+      aggregateType: 'contract',
+      aggregateId: contract.id,
+      audience: { parties: [contract.tenantPartyId] },
+      content: () => ({
+        tone: 'contract',
+        subject: `📎 مستند إضافي مطلوب لتجديد العقد · ${reference}`,
+        title: 'مستند إضافي مطلوب',
+        intro: `طلبت الإدارة رفع مستند إضافي: «${labelAr}». ارفعه من حسابك لمتابعة مراجعة التجديد.`,
+        cta: {
+          label: 'رفع المستند',
+          url: appLink(`/ar/tenant/contracts/${contract.id}`),
+        },
+      }),
+    });
+
+    return { contractId: contract.id, code, labelAr, labelEn };
   });
 }

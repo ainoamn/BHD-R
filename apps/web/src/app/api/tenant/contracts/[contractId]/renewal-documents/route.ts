@@ -77,7 +77,9 @@ export async function POST(request: Request, context: RouteContext) {
                 ? 'هذا المستند غير مطلوب في ملحق التجديد.'
                 : mapped === 'renewal_document_storage'
                   ? 'تعذّر حفظ الملف الآن — أعد المحاولة لاحقاً.'
-                  : 'تعذّر رفع مستند التجديد.',
+                  : mapped === 'renewal_not_deliverable'
+                    ? 'لا يمكن رفع هذا المستند الآن. أعد فتح صفحة التجديد.'
+                    : 'تعذّر رفع مستند التجديد.',
         },
       },
       { status: statusForSafeCode(mapped) },

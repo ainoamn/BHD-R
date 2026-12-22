@@ -363,6 +363,14 @@ const WORKFLOW_EVENTS: Record<string, { ar: string; en: string }> = {
     ar: 'اعتُمد مرفق تجديد',
     en: 'Renewal attachment approved',
   },
+  'contract.renewal_document_rejected': {
+    ar: 'رُفض مرفق تجديد',
+    en: 'Renewal attachment rejected',
+  },
+  'contract.renewal_document_requested': {
+    ar: 'طُلب مستند تجديد إضافي',
+    en: 'Extra renewal document requested',
+  },
   'contract.renewal_documents_approved': {
     ar: 'اعتُمدت مستندات التجديد',
     en: 'Renewal documents approved',

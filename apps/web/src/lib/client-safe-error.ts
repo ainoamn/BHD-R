@@ -67,6 +67,7 @@ const KNOWN_CODES = new Set([
   'renewal_consent_required',
   'renewal_documents_incomplete',
   'renewal_docs_pending_review',
+  'renewal_document_rejected',
   'renewal_cheques_required',
   'deliver_failed',
   'invalid_dates',
@@ -246,6 +247,7 @@ export function statusForSafeCode(code: string): number {
     case 'tenant_charge_paid':
     case 'renewal_not_deliverable':
     case 'renewal_docs_pending_review':
+    case 'renewal_document_rejected':
       return 409;
     case 'legal_invalid':
     case 'legal_file_invalid':

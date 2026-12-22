@@ -43,8 +43,9 @@ export function TenantRenewalWorkspace({
   const [congratsOpen, setCongratsOpen] = useState(false);
 
   const requirements = contract.renewalRequirements ?? [];
+  const outstandingDocs = requirements.filter((row) => !row.uploaded || row.rejected);
   const allDocsUploaded = useMemo(
-    () => requirements.length === 0 || requirements.every((row) => row.uploaded),
+    () => requirements.length === 0 || requirements.every((row) => row.uploaded && !row.rejected),
     [requirements],
   );
   const pendingReview = proposal?.status === 'pending';
@@ -137,7 +138,10 @@ export function TenantRenewalWorkspace({
   }
 
   const factGrid = (
-    <dl className="tenant-contract-page__fact-grid" aria-label={ar ? 'بيانات الملحق' : 'Addendum details'}>
+    <dl
+      className="tenant-contract-page__fact-grid"
+      aria-label={ar ? 'بيانات الملحق' : 'Addendum details'}
+    >
       <div>
         <dt>{ar ? 'العقار' : 'Property'}</dt>
         <dd>{propertyName}</dd>
@@ -175,9 +179,13 @@ export function TenantRenewalWorkspace({
         <section className="tenant-contract-page__summary">
           <header className="tenant-contract-page__head">
             <div>
-              <p className="tenant-contract-page__kicker">{ar ? 'ملحق تجديد' : 'Renewal addendum'}</p>
+              <p className="tenant-contract-page__kicker">
+                {ar ? 'ملحق تجديد' : 'Renewal addendum'}
+              </p>
               <h1>{ar ? 'الملحق موثّق إلكترونياً' : 'Addendum documented electronically'}</h1>
-              <p className="tenant-contract-page__ref" dir="ltr">{contract.reference}</p>
+              <p className="tenant-contract-page__ref" dir="ltr">
+                {contract.reference}
+              </p>
             </div>
             <StatusBadge status="positive" label={ar ? 'موثّق' : 'Documented'} />
           </header>
@@ -192,11 +200,22 @@ export function TenantRenewalWorkspace({
               ? 'ستراجع الإدارة المستندات. إن اختلفت يحق لها إلغاء الملحق مع تحملك المسؤولية.'
               : 'Management will review the documents and may cancel the addendum if they differ — you remain liable.'}
           </p>
+          {outstandingDocs.length ? (
+            <div className="notice notice--danger" role="alert">
+              {ar
+                ? 'طلبت الإدارة إعادة رفع مستند أو رفع مستند إضافي. أكمل الرفع أدناه.'
+                : 'Management asked you to re-upload a document or add an extra one. Complete the upload below.'}
+            </div>
+          ) : null}
+          {outstandingDocs.length ? (
+            <RenewalDocumentsPanel
+              contractId={contract.id}
+              requirements={outstandingDocs}
+              locale={locale}
+            />
+          ) : null}
           <div className="tenant-contract-page__actions">
-            <Link
-              className="button"
-              href={`/${locale}/tenant/contracts/${contract.id}?view=full`}
-            >
+            <Link className="button" href={`/${locale}/tenant/contracts/${contract.id}?view=full`}>
               {ar ? 'عرض الملحق الموثّق' : 'View documented addendum'}
             </Link>
             <Link className="button button--secondary" href={`/${locale}/tenant`}>
@@ -215,7 +234,9 @@ export function TenantRenewalWorkspace({
           <div>
             <p className="tenant-contract-page__kicker">{ar ? 'ملحق تجديد' : 'Renewal addendum'}</p>
             <h1>{ar ? 'إكمال تجديد العقد' : 'Complete lease renewal'}</h1>
-            <p className="tenant-contract-page__ref" dir="ltr">{contract.reference}</p>
+            <p className="tenant-contract-page__ref" dir="ltr">
+              {contract.reference}
+            </p>
           </div>
           <StatusBadge status="warning" label={ar ? 'بانتظار إكمالك' : 'Awaiting you'} />
         </header>
@@ -269,7 +290,10 @@ export function TenantRenewalWorkspace({
         ) : null}
       </section>
 
-      <ol className="tenant-contract-page__steps" aria-label={ar ? 'خطوات الإكمال' : 'Completion steps'}>
+      <ol
+        className="tenant-contract-page__steps"
+        aria-label={ar ? 'خطوات الإكمال' : 'Completion steps'}
+      >
         <li className="is-done">{ar ? 'بيانات الملحق' : 'Addendum details'}</li>
         <li className={allDocsUploaded ? 'is-done' : 'is-current'}>
           {ar ? 'المستندات والشيكات' : 'Documents and cheques'}
@@ -282,88 +306,86 @@ export function TenantRenewalWorkspace({
 
       {requirements.length ? (
         <section className="tenant-contract-page__panel">
-            <h2>{ar ? 'المرفقات المطلوبة' : 'Required attachments'}</h2>
-            <p className="muted">
-              {chequeCount
-                ? ar
-                  ? `${documentCount} مستندات و${chequeCount} شيك إيجار. كل مجموعة في قسم مستقل.`
-                  : `${documentCount} documents and ${chequeCount} rent cheque(s), each in its own group.`
-                : ar
-                  ? 'ارفع المستندات قبل توثيق ملحق التجديد.'
-                  : 'Upload the documents before documenting the renewal addendum.'}
-            </p>
-            <RenewalDocumentsPanel
-              contractId={contract.id}
-              requirements={requirements}
-              locale={locale}
-              hideHeading
-            />
+          <h2>{ar ? 'المرفقات المطلوبة' : 'Required attachments'}</h2>
+          <p className="muted">
+            {chequeCount
+              ? ar
+                ? `${documentCount} مستندات و${chequeCount} شيك إيجار. كل مجموعة في قسم مستقل.`
+                : `${documentCount} documents and ${chequeCount} rent cheque(s), each in its own group.`
+              : ar
+                ? 'ارفع المستندات قبل توثيق ملحق التجديد.'
+                : 'Upload the documents before documenting the renewal addendum.'}
+          </p>
+          <RenewalDocumentsPanel
+            contractId={contract.id}
+            requirements={requirements}
+            locale={locale}
+            hideHeading
+          />
         </section>
       ) : (
         <section className="tenant-contract-page__panel">
-            <h2>{ar ? 'المستندات' : 'Documents'}</h2>
-            <p className="muted">
-              {ar
-                ? 'لا توجد مستندات إضافية مطلوبة لهذا الملحق.'
-                : 'No extra documents are required for this addendum.'}
-            </p>
+          <h2>{ar ? 'المستندات' : 'Documents'}</h2>
+          <p className="muted">
+            {ar
+              ? 'لا توجد مستندات إضافية مطلوبة لهذا الملحق.'
+              : 'No extra documents are required for this addendum.'}
+          </p>
         </section>
       )}
 
       <section className="tenant-contract-page__panel">
-          <h2>
-            {ar ? 'التوثيق والتوقيع الإلكتروني' : 'Electronic documentation & signature'}
-          </h2>
-          <div className="notice notice--info" role="note">
-            <strong>
-              {ar ? ELECTRONIC_RENEWAL_NOTICE.titleAr : ELECTRONIC_RENEWAL_NOTICE.titleEn}
-            </strong>
-            <p>{ar ? ELECTRONIC_RENEWAL_NOTICE.bodyAr : ELECTRONIC_RENEWAL_NOTICE.bodyEn}</p>
+        <h2>{ar ? 'التوثيق والتوقيع الإلكتروني' : 'Electronic documentation & signature'}</h2>
+        <div className="notice notice--info" role="note">
+          <strong>
+            {ar ? ELECTRONIC_RENEWAL_NOTICE.titleAr : ELECTRONIC_RENEWAL_NOTICE.titleEn}
+          </strong>
+          <p>{ar ? ELECTRONIC_RENEWAL_NOTICE.bodyAr : ELECTRONIC_RENEWAL_NOTICE.bodyEn}</p>
+        </div>
+        <label className="tenant-contract-page__consent">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(event) => setConsent(event.target.checked)}
+          />
+          <span>
+            {ar ? ELECTRONIC_RENEWAL_NOTICE.consentAr : ELECTRONIC_RENEWAL_NOTICE.consentEn}
+          </span>
+        </label>
+        {pendingReview ? (
+          <p className="muted">
+            {ar
+              ? 'لا يمكن توثيق الملحق حتى يبتّ المؤجر في اعتراض المدة.'
+              : 'The addendum cannot be documented until the landlord decides on the term objection.'}
+          </p>
+        ) : null}
+        {!allDocsUploaded ? (
+          <p className="muted">
+            {ar
+              ? 'أكمل رفع المستندات أعلاه قبل الإرسال.'
+              : 'Finish uploading the documents above before submitting.'}
+          </p>
+        ) : null}
+        {error ? (
+          <div className="notice notice--danger" role="alert">
+            {error}
           </div>
-          <label className="tenant-contract-page__consent">
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
-            />
-            <span>
-              {ar ? ELECTRONIC_RENEWAL_NOTICE.consentAr : ELECTRONIC_RENEWAL_NOTICE.consentEn}
-            </span>
-          </label>
-          {pendingReview ? (
-            <p className="muted">
-              {ar
-                ? 'لا يمكن توثيق الملحق حتى يبتّ المؤجر في اعتراض المدة.'
-                : 'The addendum cannot be documented until the landlord decides on the term objection.'}
-            </p>
-          ) : null}
-          {!allDocsUploaded ? (
-            <p className="muted">
-              {ar
-                ? 'أكمل رفع المستندات أعلاه قبل الإرسال.'
-                : 'Finish uploading the documents above before submitting.'}
-            </p>
-          ) : null}
-          {error ? (
-            <div className="notice notice--danger" role="alert">
-              {error}
-            </div>
-          ) : null}
-          <div className="tenant-contract-page__actions">
-            <Button
-              type="button"
-              disabled={busy || !consent || !allDocsUploaded || pendingReview || !systemEndsOn}
-              onClick={() => void complete()}
-            >
-              {busy
-                ? ar
-                  ? 'جاري التوثيق…'
-                  : 'Documenting…'
-                : ar
-                  ? 'إرسال وتوثيق الملحق'
-                  : 'Submit and document addendum'}
-            </Button>
-          </div>
+        ) : null}
+        <div className="tenant-contract-page__actions">
+          <Button
+            type="button"
+            disabled={busy || !consent || !allDocsUploaded || pendingReview || !systemEndsOn}
+            onClick={() => void complete()}
+          >
+            {busy
+              ? ar
+                ? 'جاري التوثيق…'
+                : 'Documenting…'
+              : ar
+                ? 'إرسال وتوثيق الملحق'
+                : 'Submit and document addendum'}
+          </Button>
+        </div>
       </section>
 
       {objectOpen ? (
