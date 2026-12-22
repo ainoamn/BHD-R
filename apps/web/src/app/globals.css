@@ -26963,15 +26963,43 @@ button.lrw__step-body:focus-visible {
 }
 .file-preview__heading {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.45rem;
+  width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 100%;
+}
+.file-preview__heading > strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .file-preview__details {
+  display: grid;
+  gap: 0.55rem;
+  width: 100%;
+  min-width: 0;
+  max-height: min(32vh, 16rem);
+  overflow: auto;
   font-size: 0.82rem;
 }
 .file-preview__details .lrw__cheque-facts {
   margin: 0;
+}
+.file-preview__details .renewal-docs-review__status,
+.file-preview__details .renewal-docs-review__previous,
+.file-preview__details .lrw__cheque-facts {
+  width: 100%;
+  min-width: 0;
+}
+.file-preview__details .renewal-docs-review__status strong,
+.file-preview__details .renewal-docs-review__previous strong {
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+}
+.file-preview__details dd {
+  overflow-wrap: anywhere;
 }
 .doc-status-mark--spin .doc-status-mark__glyph {
   animation: doc-status-spin 1.1s linear infinite;
@@ -36778,25 +36806,21 @@ html.photo-viewer-open {
   position: relative;
   z-index: 2;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.65rem;
   padding: 0.7rem 1rem;
   border-bottom: 1px solid #e3ebe7;
   background: #f6faf8;
-}
-.file-preview__bar strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .file-preview__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
   position: relative;
   z-index: 3;
 }
@@ -36887,7 +36911,7 @@ html.photo-viewer-open {
   background: #10241d;
   border-bottom-color: rgb(255 255 255 / 0.08);
 }
-.file-preview.is-fullscreen .file-preview__bar strong {
+.file-preview.is-fullscreen .file-preview__heading > strong {
   color: #f4faf7;
 }
 .file-preview.is-fullscreen .file-preview__body {
@@ -42737,6 +42761,8 @@ button.handover-shots__item {
 .renewal-docs-review__status dd {
   margin: 0;
   font-weight: 800;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .renewal-docs-review__previous {
   display: grid;
