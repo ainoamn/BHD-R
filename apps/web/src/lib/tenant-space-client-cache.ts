@@ -1,5 +1,5 @@
 import type { BadgeChip } from '@/lib/badges-shared';
-import type { MyTenancy } from '@/lib/tenancy-shared';
+import { EMPTY_TENANCY, type MyTenancy } from '@/lib/tenancy-shared';
 
 export const TENANT_SPACE_WARM_DONE_EVENT = 'bhd-r-tenant-space-warm-done';
 
@@ -9,6 +9,8 @@ export type TenantSpacePayload = {
   displayName: string;
   ownerPortal: 'owner' | 'developer' | null;
   failed: boolean;
+  /** Set when the account is locked until rejected documents are replaced. */
+  correctionLocked?: boolean;
 };
 
 type CacheEntry = { payload: TenantSpacePayload; savedAt: number };
@@ -57,6 +59,24 @@ export async function warmTenantSpace(force = false): Promise<TenantSpacePayload
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(20_000),
       });
+      if (response.status === 403) {
+        const denied = (await response.json().catch(() => null)) as {
+          error?: { code?: string };
+        } | null;
+        if (denied?.error?.code === 'tenant_correction_locked') {
+          const locked: TenantSpacePayload = {
+            data: EMPTY_TENANCY,
+            badges: [],
+            displayName: '',
+            ownerPortal: null,
+            failed: false,
+            correctionLocked: true,
+          };
+          setTenantSpaceCache(locked);
+          window.dispatchEvent(new CustomEvent(TENANT_SPACE_WARM_DONE_EVENT));
+          return locked;
+        }
+      }
       if (!response.ok) throw new Error('tenant_space_failed');
       const body = (await response.json()) as TenantSpacePayload;
       setTenantSpaceCache(body);

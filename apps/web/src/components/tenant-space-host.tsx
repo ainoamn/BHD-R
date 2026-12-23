@@ -64,6 +64,26 @@ export function TenantSpaceHost({ locale, active }: { locale: 'ar' | 'en'; activ
     );
   }
 
+  if (payload.correctionLocked) {
+    return (
+      <section className="tenant-correction-lock" dir={locale === 'ar' ? 'rtl' : 'ltr'} role="alert">
+        <p className="tenant-correction-lock__kicker">
+          {locale === 'ar' ? 'تنبيه إيقاف الخدمات' : 'Services paused'}
+        </p>
+        <h1>
+          {locale === 'ar'
+            ? 'تم إيقاف الخدمات في الموقع حتى إكمال المستندات الناقصة'
+            : 'Site services are stopped until the missing documents are completed'}
+        </h1>
+        <p>
+          {locale === 'ar'
+            ? 'الطلبات والفواتير والمدفوعات والحجوزات متوقفة الآن. افتح العقد من القائمة وارفع المستند المطلوب.'
+            : 'Requests, invoices, payments, and bookings are paused. Open the contract from the menu and upload the required document.'}
+        </p>
+      </section>
+    );
+  }
+
   return (
     <TenantSpaceContent
       locale={locale}

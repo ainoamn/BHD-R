@@ -453,6 +453,7 @@ export function PortalNav({
         href={outsidePortal ? item.path : `${root}${item.path}`}
         section={section}
         softPath={
+          !correctionLock?.locked &&
           !outsidePortal &&
           (SOFT_PORTAL_PATHS.has(basePath) || (portal === 'tenant' && isTenantSoftBasePath(basePath)))
         }
