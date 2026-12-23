@@ -4815,3 +4815,180 @@ button.cheque-cms__pill:hover {
     flex: 1 1 100%;
   }
 }
+
+.accounting-hub__modal-card.accounting-cheque-match {
+  width: min(96vw, 92rem);
+  max-width: none;
+  height: min(94dvh, 62rem);
+  max-height: min(94dvh, 62rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding: 0.95rem 1.05rem 1rem;
+  overflow: hidden;
+}
+
+.accounting-cheque-match .accounting-hub__modal-head h2 {
+  font-size: 1.12rem;
+}
+
+.accounting-cheque-match__lead,
+.accounting-cheque-match__confirm,
+.accounting-cheque-match__admin-note,
+.accounting-cheque-match__missing,
+.accounting-cheque-match__error {
+  margin: 0;
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+}
+
+.accounting-cheque-match__lead {
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.accounting-cheque-match__confirm {
+  border: 1px solid #0f766e;
+  background: #f0fdfa;
+  color: #115e59;
+  font-weight: 700;
+}
+
+.accounting-cheque-match__admin-note {
+  border: 1px solid #b45309;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.accounting-cheque-match__missing,
+.accounting-cheque-match__error {
+  border: 1px solid #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+  font-weight: 600;
+}
+
+.accounting-cheque-match__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.8fr);
+  gap: 0.9rem;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.accounting-cheque-match__doc,
+.accounting-cheque-match__side {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 0.75rem;
+}
+
+.accounting-cheque-match__doc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  background: #f8fafc;
+}
+
+.accounting-cheque-match__doc h3,
+.accounting-cheque-match__side h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.accounting-cheque-match__photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 22rem;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.accounting-cheque-match__photo img {
+  width: 100%;
+  height: 100%;
+  max-height: min(68dvh, 46rem);
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.accounting-cheque-match__facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  margin: 0.55rem 0 0;
+}
+
+.accounting-cheque-match__facts div {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  background: #f8fafc;
+}
+
+.accounting-cheque-match__facts dt {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+.accounting-cheque-match__facts dd {
+  margin: 0.15rem 0 0;
+  font-weight: 700;
+}
+
+.accounting-cheque-match__side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.accounting-cheque-match__actions {
+  margin-top: auto;
+}
+
+.accounting-hub__modal-card.accounting-cheque-reject {
+  width: min(34rem, calc(100vw - 1.5rem));
+  display: grid;
+  gap: 0.7rem;
+}
+
+.accounting-cheque-reject textarea {
+  width: 100%;
+  min-height: 7rem;
+  margin-top: 0.35rem;
+  border: 1px solid #f1a8b2;
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+}
+
+@media (max-width: 900px) {
+  .accounting-hub__modal-card.accounting-cheque-match {
+    height: min(96dvh, 62rem);
+    max-height: min(96dvh, 62rem);
+  }
+
+  .accounting-cheque-match__body {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+
+  .accounting-cheque-match__photo {
+    min-height: 16rem;
+  }
+
+  .accounting-cheque-match__facts {
+    grid-template-columns: 1fr;
+  }
+}
