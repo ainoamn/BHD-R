@@ -33,7 +33,9 @@ export async function POST(request: Request) {
         message:
           message === 'reason_required'
             ? 'اكتب ملاحظة الإرجاع قبل إرسال الطلب إلى الإدارة.'
-            : message,
+            : message === 'renewal_not_deliverable'
+              ? 'هذا الشيك أُعيد إلى الإدارة مسبقاً وبانتظار قرارها.'
+              : message,
       },
       { status },
     );

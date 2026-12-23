@@ -16,6 +16,7 @@ import { RenewalCollectionActions } from '@/components/accounting/renewal-collec
 import { CollectionEventLogButton } from '@/components/accounting/collection-event-log';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
+import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
@@ -80,6 +81,7 @@ import {
 import { ApiError, browserMutation, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
+import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
 import { replaceSoftPortalUrl, SOFT_PORTAL_NAV_EVENT } from '@/lib/soft-portal-nav';
 
 /** Keep every tab mounted; only visibility flips so switches stay instant. */
@@ -539,6 +541,25 @@ export function AccountingHub({
   }, [renewalReview]);
 
   useEffect(() => {
+    if (!renewalReview) return;
+    const next = dash?.pendingRenewals?.find((row) => row.leaseId === renewalReview.leaseId);
+    if (!next) return;
+    if (
+      renewalReview.chequeMatch?.status === 'returned_to_admin' &&
+      next.chequeMatch?.status !== 'returned_to_admin'
+    ) {
+      return;
+    }
+    if (
+      next.chequeMatch?.status === renewalReview.chequeMatch?.status &&
+      next.chequeMatch?.accountantAt === renewalReview.chequeMatch?.accountantAt
+    ) {
+      return;
+    }
+    setRenewalReview(next);
+  }, [dash, renewalReview]);
+
+  useEffect(() => {
     const sync = () => {
       const next = tabFromWindowSearch();
       setTabState((current) => (current === next ? current : next));
@@ -834,6 +855,7 @@ export function AccountingHub({
   const approveChequeMatch = () => {
     const target = chequeMatchModal;
     if (!target?.imageUrl || chequeMatchConfirm || busyRowId === target.id) return;
+    if (renewalReview?.chequeMatch?.status === 'returned_to_admin') return;
     if (
       !window.confirm(
         ar
@@ -908,21 +930,25 @@ export function AccountingHub({
       setBusyRowId(target.id);
       setRenewalNotice(null);
       try {
-        await browserNextMutation('/api/owner/accounting/cheque-match-return', {
-          method: 'POST',
-          body: JSON.stringify({ chequeId: target.id, note }),
-        });
+        const returned = await browserNextMutation<ChequeMatchCase>(
+          '/api/owner/accounting/cheque-match-return',
+          {
+            method: 'POST',
+            body: JSON.stringify({ chequeId: target.id, note }),
+          },
+        );
         setChequePhotoPreview(null);
         setChequeRejectOpen(false);
-        setChequeMatchModal(null);
         setChequeMatchConfirm(null);
-        setRenewalReview(null);
         setChequeReturnNote('');
+        setRenewalReview((prev) => (prev ? { ...prev, chequeMatch: returned } : prev));
         setRenewalNotice(
           ar
             ? `رُفض الشيك ${target.chequeNumber} وأُرجع إلى الإدارة مع ملاحظتك.`
             : `Cheque ${target.chequeNumber} was rejected and returned to management with your note.`,
         );
+        window.dispatchEvent(new Event(PENDING_APPROVALS_CHANGED_EVENT));
+        window.dispatchEvent(new Event(LIVE_CHANGE_EVENT));
         void refreshAll({ silent: true, force: true });
       } catch (err) {
         setChequeReturnError(
@@ -1328,10 +1354,15 @@ export function AccountingHub({
                                 }}
                               >
                                 <strong>{ar ? 'أُعيد الشيك إلى الإدارة.' : 'The cheque was returned to management.'}</strong>{' '}
-                                {renewalReview.chequeMatch?.accountantNote || ''}
                                 {ar
-                                  ? ' بانتظار قرار الإدارة: إعادته للمحاسب أو للمستأجر.'
-                                  : ' Waiting for management to return it to the accountant or the tenant.'}
+                                  ? 'بانتظار قرار الإدارة: إعادته للمحاسب أو للمستأجر. سجل الشيك والتعليقات ظاهر أدناه.'
+                                  : 'Waiting for management to return it to the accountant or the tenant. The cheque log is below.'}
+                                <div style={{ marginTop: '0.55rem' }}>
+                                  <ChequeMatchHistory
+                                    history={renewalReview.chequeMatch?.history ?? []}
+                                    ar={ar}
+                                  />
+                                </div>
                               </div>
                             ) : null}
                             {renewalReview.chequeMatch?.status === 'returned_to_accountant' &&
@@ -1415,14 +1446,20 @@ export function AccountingHub({
                                     {chqStatusAr(chq.reviewStatus)}
                                   </div>
                                 </div>
-                                {(caps.manage || caps.post) && !awaitingAdmin ? (
+                                {caps.manage || caps.post ? (
                                   <button
                                     type="button"
                                     className="button button--primary"
                                     style={{ background: '#9f1239', borderColor: '#9f1239', color: '#fff' }}
                                     onClick={() => openChequeMatch(chq)}
                                   >
-                                    {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
+                                    {awaitingAdmin
+                                      ? ar
+                                        ? 'سجل الشيك والتعليقات'
+                                        : 'Cheque log and comments'
+                                      : ar
+                                        ? 'عرض ومطابقة الشيك'
+                                        : 'Review & match cheque'}
                                   </button>
                                 ) : null}
                               </div>
@@ -1822,14 +1859,22 @@ export function AccountingHub({
                                           ) : null}
                                         </td>
                                         <td data-label={ar ? 'إجراء الاعتماد' : 'Approval action'}>
-                                          {chq.reviewStatus === 'pending' && (caps.manage || caps.post) && renewalReview.chequeMatch?.status !== 'returned_to_admin' ? (
+                                          {chq.reviewStatus === 'pending' && (caps.manage || caps.post) ? (
                                             <div className="accounting-renewal-review__action">
                                             <AccountingRowMenu
                                               locale={locale}
                                               portal
                                               glyph="lines"
                                               zIndex={1100}
-                                              label={ar ? 'إجراءات الشيك' : 'Cheque actions'}
+                                              label={
+                                                renewalReview.chequeMatch?.status === 'returned_to_admin'
+                                                  ? ar
+                                                    ? 'سجل الشيك'
+                                                    : 'Cheque log'
+                                                  : ar
+                                                    ? 'إجراءات الشيك'
+                                                    : 'Cheque actions'
+                                              }
                                             >
                                               <button
                                                 type="button"
@@ -1837,8 +1882,16 @@ export function AccountingHub({
                                                 className="accounting-act accounting-act--match"
                                                 onClick={() => openChequeMatch(chq)}
                                               >
-                                                {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
+                                                {renewalReview.chequeMatch?.status === 'returned_to_admin'
+                                                  ? ar
+                                                    ? 'سجل الشيك والتعليقات'
+                                                    : 'Cheque log and comments'
+                                                  : ar
+                                                    ? 'عرض ومطابقة الشيك'
+                                                    : 'Review & match cheque'}
                                               </button>
+                                              {renewalReview.chequeMatch?.status === 'returned_to_admin' ? null : (
+                                              <>
                                               <CollectionEventLogButton
                                                 locale={locale}
                                                 kind="cheque"
@@ -1885,6 +1938,8 @@ export function AccountingHub({
                                                   void refreshAll({ silent: true, force: true });
                                                 }}
                                               />
+                                              </>
+                                              )}
                                             </AccountingRowMenu>
                                             </div>
                                           ) : (
@@ -2248,9 +2303,13 @@ export function AccountingHub({
                 <div className="accounting-hub__modal-card accounting-cheque-match">
                   <div className="accounting-hub__modal-head">
                     <h2>
-                      {ar
-                        ? `مراجعة ومطابقة الشيك ${chequeMatchModal.chequeNumber}`
-                        : `Review & match cheque ${chequeMatchModal.chequeNumber}`}
+                      {renewalReview.chequeMatch?.status === 'returned_to_admin'
+                        ? ar
+                          ? `سجل الشيك ${chequeMatchModal.chequeNumber}`
+                          : `Cheque log ${chequeMatchModal.chequeNumber}`
+                        : ar
+                          ? `مراجعة ومطابقة الشيك ${chequeMatchModal.chequeNumber}`
+                          : `Review & match cheque ${chequeMatchModal.chequeNumber}`}
                     </h2>
                     <button
                       type="button"
@@ -2272,9 +2331,13 @@ export function AccountingHub({
                     </p>
                   ) : (
                     <div className="accounting-cheque-match__lead">
-                      {ar
-                        ? 'يُرجى مطابقة بيانات الشيك وصورته مع الشيك الورقي الأصلي الذي في يدك قبل تأكيد الاستلام والاعتماد.'
-                        : 'Please match the cheque details and uploaded image against the physical cheque in hand before approving receipt.'}
+                      {renewalReview.chequeMatch?.status === 'returned_to_admin'
+                        ? ar
+                          ? 'رُفض هذا الشيك وأُعيد إلى الإدارة. لا يمكن الاعتماد أو الرفض حتى تقرر الإدارة. يظهر أدناه سجل الشيك والتعليقات.'
+                          : 'This cheque was rejected and returned to management. Approve and reject stay hidden until management decides. The cheque log is below.'
+                        : ar
+                          ? 'يُرجى مطابقة بيانات الشيك وصورته مع الشيك الورقي الأصلي الذي في يدك قبل تأكيد الاستلام والاعتماد.'
+                          : 'Please match the cheque details and uploaded image against the physical cheque in hand before approving receipt.'}
                     </div>
                   )}
 
@@ -2385,7 +2448,18 @@ export function AccountingHub({
                         </p>
                       ) : null}
 
-                      {chequeMatchModal.imageUrl && !chequeMatchConfirm ? (
+                      {renewalReview.chequeMatch?.history?.length ? (
+                        <div className="accounting-cheque-match__admin-note">
+                          <strong>{ar ? 'سجل الشيك والتعليقات' : 'Cheque log and comments'}</strong>
+                          <div style={{ marginTop: '0.45rem' }}>
+                            <ChequeMatchHistory history={renewalReview.chequeMatch.history} ar={ar} />
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {chequeMatchModal.imageUrl &&
+                      !chequeMatchConfirm &&
+                      renewalReview.chequeMatch?.status !== 'returned_to_admin' ? (
                         <div className="accounting-hub__form accounting-hub__form--modal">
                           <label>
                             {ar ? 'ملاحظة المطابقة (اختياري)' : 'Matching note (optional)'}
@@ -2409,7 +2483,10 @@ export function AccountingHub({
                       ) : null}
 
                       <div className="accounting-hub__actions accounting-cheque-match__actions">
-                        {!chequeMatchModal.loading && chequeMatchModal.imageUrl && !chequeMatchConfirm ? (
+                        {!chequeMatchModal.loading &&
+                        chequeMatchModal.imageUrl &&
+                        !chequeMatchConfirm &&
+                        renewalReview.chequeMatch?.status !== 'returned_to_admin' ? (
                           <button
                             type="button"
                             className="button button--primary"
@@ -2426,7 +2503,9 @@ export function AccountingHub({
                                 : 'Approve cheque'}
                           </button>
                         ) : null}
-                        {caps.post && !chequeMatchConfirm ? (
+                        {caps.post &&
+                        !chequeMatchConfirm &&
+                        renewalReview.chequeMatch?.status !== 'returned_to_admin' ? (
                           <button
                             type="button"
                             className="button"
@@ -2440,6 +2519,7 @@ export function AccountingHub({
                             {ar ? 'رفض الشيك' : 'Reject cheque'}
                           </button>
                         ) : null}
+                        {renewalReview.chequeMatch?.status === 'returned_to_admin' ? null : (
                         <AccountingRowMenu
                           locale={locale}
                           portal
@@ -2488,6 +2568,7 @@ export function AccountingHub({
                             }}
                           />
                         </AccountingRowMenu>
+                        )}
                         <button
                           type="button"
                           className="button button--quiet"
@@ -2512,7 +2593,9 @@ export function AccountingHub({
                 file={{
                   ...chequePhotoPreview,
                   actions:
-                    chequeMatchModal?.imageUrl && !chequeMatchConfirm ? (
+                    chequeMatchModal?.imageUrl &&
+                    !chequeMatchConfirm &&
+                    renewalReview?.chequeMatch?.status !== 'returned_to_admin' ? (
                       <>
                         <button
                           type="button"

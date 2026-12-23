@@ -375,6 +375,18 @@ const WORKFLOW_EVENTS: Record<string, { ar: string; en: string }> = {
     ar: 'اعتُمدت مستندات التجديد',
     en: 'Renewal documents approved',
   },
+  'contract.renewal_cheque_returned_to_admin': {
+    ar: 'رفض المحاسب شيك التجديد وأعاده إلى الإدارة',
+    en: 'Accountant rejected the renewal cheque and returned it to management',
+  },
+  'contract.renewal_cheque_returned_to_accountant': {
+    ar: 'أعادت الإدارة شيك التجديد إلى المحاسب',
+    en: 'Management returned the renewal cheque to the accountant',
+  },
+  'contract.renewal_cheque_returned_to_tenant': {
+    ar: 'أعادت الإدارة شيك التجديد إلى المستأجر للتصحيح',
+    en: 'Management returned the renewal cheque to the tenant for correction',
+  },
   'contract.termination_issued': {
     ar: 'إصدار ملحق فسخ / إنهاء عقد',
     en: 'Contract termination issued',

@@ -53,6 +53,53 @@ export function readChequeMatchCase(snapshot: unknown): ChequeMatchCase | null {
     adminName: typeof row.adminName === 'string' ? row.adminName : null,
     adminAt: typeof row.adminAt === 'string' ? row.adminAt : null,
     tenantNote: typeof row.tenantNote === 'string' ? row.tenantNote : null,
-    history: Array.isArray(row.history) ? row.history : [],
+    history: readChequeMatchHistory(row.history),
   };
+}
+
+export function readChequeMatchHistory(raw: unknown): ChequeMatchHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== 'object') return [];
+    const row = item as Partial<ChequeMatchHistoryEntry>;
+    if (
+      (row.by !== 'accountant' && row.by !== 'admin') ||
+      (row.action !== 'return_to_admin' &&
+        row.action !== 'return_to_accountant' &&
+        row.action !== 'return_to_tenant') ||
+      typeof row.at !== 'string' ||
+      typeof row.note !== 'string'
+    ) {
+      return [];
+    }
+    return [
+      {
+        at: row.at,
+        by: row.by,
+        action: row.action,
+        note: row.note,
+        actorName: typeof row.actorName === 'string' ? row.actorName : null,
+      },
+    ];
+  });
+}
+
+export function chequeMatchActionLabel(
+  action: ChequeMatchHistoryEntry['action'],
+  ar: boolean,
+): string {
+  if (action === 'return_to_admin') {
+    return ar ? 'رفض المحاسب الشيك وأعاده إلى الإدارة' : 'The accountant rejected the cheque and returned it to management';
+  }
+  if (action === 'return_to_accountant') {
+    return ar ? 'أعادت الإدارة الشيك إلى المحاسب' : 'Management returned the cheque to the accountant';
+  }
+  return ar ? 'أعادت الإدارة الشيك إلى المستأجر للتصحيح' : 'Management returned the cheque to the tenant for correction';
+}
+
+export function formatChequeMatchWhen(iso: string | null, ar: boolean): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(ar ? 'ar-OM' : 'en-GB', { timeZone: 'Asia/Muscat' });
 }

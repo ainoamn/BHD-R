@@ -242,6 +242,9 @@ export async function loadOpsContextExtras(
           id: contracts.id,
           docsPending: sql<boolean>`coalesce((${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview')::boolean, false)`,
           chequeMatchStatus: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'status'`,
+          chequeMatchNote: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'accountantNote'`,
+          chequeMatchName: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'accountantName'`,
+          chequeMatchAt: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'accountantAt'`,
         })
         .from(contracts)
         .where(and(eq(contracts.organizationId, orgId), inArray(contracts.id, pendingRenewalIds)))
@@ -252,6 +255,15 @@ export async function loadOpsContextExtras(
   const chequeMatchByContract = new Map(
     pendingRenewalDocs.map((row) => [row.id, row.chequeMatchStatus ?? null]),
   );
+  const chequeMatchNoteByContract = new Map(
+    pendingRenewalDocs.map((row) => [row.id, row.chequeMatchNote ?? null]),
+  );
+  const chequeMatchNameByContract = new Map(
+    pendingRenewalDocs.map((row) => [row.id, row.chequeMatchName ?? null]),
+  );
+  const chequeMatchAtByContract = new Map(
+    pendingRenewalDocs.map((row) => [row.id, row.chequeMatchAt ?? null]),
+  );
   const leaseItems = leaseRows.map((row) => ({
     ...row,
     rentMinor: row.rentMinor.toString(),
@@ -261,6 +273,15 @@ export async function loadOpsContextExtras(
       : false,
     renewalChequeMatchStatus: row.renewalPendingContractId
       ? (chequeMatchByContract.get(row.renewalPendingContractId) ?? null)
+      : null,
+    renewalChequeMatchNote: row.renewalPendingContractId
+      ? (chequeMatchNoteByContract.get(row.renewalPendingContractId) ?? null)
+      : null,
+    renewalChequeMatchName: row.renewalPendingContractId
+      ? (chequeMatchNameByContract.get(row.renewalPendingContractId) ?? null)
+      : null,
+    renewalChequeMatchAt: row.renewalPendingContractId
+      ? (chequeMatchAtByContract.get(row.renewalPendingContractId) ?? null)
       : null,
   }));
   const leaseAlertName = (row: (typeof leaseItems)[number]) =>

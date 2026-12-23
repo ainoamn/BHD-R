@@ -223,6 +223,9 @@ export interface OperationsContext {
       unitId?: string;
       renewalPendingContractId?: string | null;
       renewalChequeMatchStatus?: string | null;
+      renewalChequeMatchNote?: string | null;
+      renewalChequeMatchName?: string | null;
+      renewalChequeMatchAt?: string | null;
       reference?: string | null;
       propertyNameAr?: string | null;
       propertyNameEn?: string | null;
@@ -4757,7 +4760,12 @@ export function OperationsConsole({
                 cells: [
                   <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
                   <span key="status" className="ops-notice-pill ops-notice-pill--urgent">
-                    {ar ? 'معاد من المحاسب' : 'Returned by accountant'}
+                    {ar ? 'مرفوض ومعاد من المحاسب' : 'Rejected and returned by the accountant'}
+                    {row.renewalChequeMatchNote ? ` · ${row.renewalChequeMatchNote}` : ''}
+                    {row.renewalChequeMatchName ? ` · ${row.renewalChequeMatchName}` : ''}
+                    {row.renewalChequeMatchAt
+                      ? ` · ${new Date(row.renewalChequeMatchAt).toLocaleString(ar ? 'ar-OM' : 'en-GB')}`
+                      : ''}
                   </span>,
                 ],
                 actions: row.renewalPendingContractId ? (

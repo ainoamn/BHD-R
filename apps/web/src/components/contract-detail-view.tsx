@@ -14,6 +14,7 @@ import { requirePortal } from '@/lib/viewer';
 import { withTimeoutFallback } from '@/lib/with-timeout';
 import type { PortalRole } from '@/lib/types';
 import { ContractActions } from './contract-actions';
+import { ChequeMatchAdminPanel } from './cheque-match-admin-panel';
 import { ContractDocumentView } from './contract-document-view';
 import { DeliverRenewalButton } from './deliver-renewal-button';
 import { RenewalDocumentsPanel } from './renewal-documents-panel';
@@ -233,6 +234,16 @@ function SimpleContractView({
           label={contract.status}
         />
       </header>
+
+      {portal !== 'tenant' &&
+      contract.kind === 'renewal' &&
+      contract.chequeMatch?.status === 'returned_to_admin' ? (
+        <ChequeMatchAdminPanel
+          contractId={contract.id}
+          locale={locale}
+          chequeMatch={contract.chequeMatch}
+        />
+      ) : null}
 
       {portal !== 'tenant' &&
       contract.kind === 'renewal' &&

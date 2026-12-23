@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
+import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
 
 function when(iso: string | null, ar: boolean): string {
@@ -88,6 +89,12 @@ export function ChequeMatchAdminPanel({
         <p className="muted" style={{ margin: '0.35rem 0 0' }}>
           {[chequeMatch.accountantName, when(chequeMatch.accountantAt, ar)].filter(Boolean).join(' · ')}
         </p>
+      </div>
+      <div style={{ marginBottom: '0.75rem' }}>
+        <strong>{ar ? 'سجل الشيك والتعليقات' : 'Cheque log and comments'}</strong>
+        <div style={{ marginTop: '0.45rem' }}>
+          <ChequeMatchHistory history={chequeMatch.history} ar={ar} />
+        </div>
       </div>
       {photoHref ? (
         <div style={{ marginBottom: '0.75rem' }}>

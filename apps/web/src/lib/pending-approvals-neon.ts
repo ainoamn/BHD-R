@@ -687,7 +687,10 @@ async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApproval
         fromOn: iso(row.fromOn)?.slice(0, 10) ?? null,
         requestedAt: iso(row.departedAt) ?? iso(row.updatedAt) ?? '',
       })),
-    ].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
+    ].sort((a, b) => {
+      const rank = (item: PendingApprovalItem) => (item.kind === 'cheque_match_return' ? 0 : 1);
+      return rank(a) - rank(b) || a.requestedAt.localeCompare(b.requestedAt);
+    });
 
     return {
       items,
@@ -711,7 +714,7 @@ export async function loadViewerPendingApprovals(): Promise<PendingApprovals> {
     const claims = await verifySessionToken(token, requireSessionSecret());
     return await withTimeoutFallback(
       loadPendingApprovals(claims),
-      2_500,
+      6_000,
       EMPTY_PENDING_APPROVALS,
       'pending-approvals-neon',
     );

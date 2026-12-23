@@ -123,6 +123,7 @@ export async function returnChequeMatchToAdmin(
       purpose: cheque.purpose,
     });
     const previous = readChequeMatchCase(contract.payloadSnapshot);
+    if (previous?.status === 'returned_to_admin') fail('renewal_not_deliverable');
     const nowIso = new Date().toISOString();
     const name = await actorName(tx, claims.sub);
     const history: ChequeMatchHistoryEntry[] = [
@@ -159,6 +160,7 @@ export async function returnChequeMatchToAdmin(
       eventType: 'contract.renewal_cheque_returned_to_admin',
       fromStatus: contract.status,
       toStatus: contract.status,
+      note: reason,
       metadata: { chequeId: cheque.id, chequeNumber: cheque.chequeNumber, note: reason },
     });
 
@@ -237,6 +239,7 @@ export async function reviewReturnedChequeMatch(
         eventType: 'contract.renewal_cheque_returned_to_accountant',
         fromStatus: contract.status,
         toStatus: contract.status,
+        note: reason,
         metadata: { chequeId: current.chequeId, note: reason },
       });
       await notifyInTx(tx, {
@@ -321,6 +324,7 @@ export async function reviewReturnedChequeMatch(
       eventType: 'contract.renewal_cheque_returned_to_tenant',
       fromStatus: contract.status,
       toStatus: contract.status,
+      note: reason,
       metadata: { chequeId: current.chequeId, code: photoCode, note: reason },
     });
     const reference = contract.reference ?? contract.id.slice(0, 8).toUpperCase();

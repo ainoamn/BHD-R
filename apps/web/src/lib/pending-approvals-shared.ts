@@ -101,7 +101,7 @@ export function pendingApprovalHref(portal: string, item: PendingApprovalItem): 
   }
   const base = `/${portal}/properties/${encodeURIComponent(item.propertyId)}`;
   if (item.kind === 'renewal_term' || item.kind === 'renewal_docs' || item.kind === 'cheque_match_return') {
-    return `/owner/contracts/${encodeURIComponent(item.id)}`;
+    return `/${portal}/contracts/${encodeURIComponent(item.id)}`;
   }
   if (item.kind === 'contract') {
     return `${base}?section=contracts&focus=${encodeURIComponent(item.id)}`;
