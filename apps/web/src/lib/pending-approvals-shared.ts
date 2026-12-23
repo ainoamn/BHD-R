@@ -13,6 +13,7 @@ export type PendingApprovalItem = {
     | 'contract'
     | 'renewal_term'
     | 'renewal_docs'
+    | 'cheque_match_return'
     | 'stay_booking'
     | 'lease_reservation'
     | 'deposit_refund'
@@ -99,7 +100,7 @@ export function pendingApprovalHref(portal: string, item: PendingApprovalItem): 
     return `/${portal}/bookings/viewings/${encodeURIComponent(item.id)}`;
   }
   const base = `/${portal}/properties/${encodeURIComponent(item.propertyId)}`;
-  if (item.kind === 'renewal_term' || item.kind === 'renewal_docs') {
+  if (item.kind === 'renewal_term' || item.kind === 'renewal_docs' || item.kind === 'cheque_match_return') {
     return `/owner/contracts/${encodeURIComponent(item.id)}`;
   }
   if (item.kind === 'contract') {
@@ -281,6 +282,11 @@ export function pendingApprovalTitle(item: PendingApprovalItem, ar: boolean): st
     return ar
       ? 'مستندات التجديد بانتظار مراجعتك واعتماد الطلب'
       : 'Renewal documents awaiting your review and approval';
+  }
+  if (item.kind === 'cheque_match_return') {
+    return ar
+      ? 'المحاسب أعاد شيك التجديد — راجعه وأعده للمحاسب أو للمستأجر'
+      : 'The accountant returned a renewal cheque — review it and send it back to the accountant or the tenant';
   }
   if (item.contractType === 'sale') {
     return ar ? 'عقد بيع بانتظار اعتمادك' : 'Sale contract awaiting your approval';

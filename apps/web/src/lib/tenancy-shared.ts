@@ -30,6 +30,8 @@ export type TenancyContract = {
   /** Linked stay booking status (`confirmed`, `no_show`, …) when this is a daily-stay contract. */
   stayBookingStatus: string | null;
   createdAt: string;
+  /** Management returned a renewal document or cheque photo for correction. */
+  renewalCorrectionNeeded?: boolean;
 };
 
 export type TenancyContractGroup = {
@@ -243,7 +245,8 @@ export type TenancyAlertKind =
   | 'handover_accept'
   | 'handover_defects'
   | 'viewing_scheduled'
-  | 'viewing_pending';
+  | 'viewing_pending'
+  | 'renewal_docs_fix';
 
 export type TenancyAlert = {
   kind: TenancyAlertKind;
@@ -323,6 +326,18 @@ export function reservationHref(reservation: TenancyReservation): string | null 
 export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: string): TenancyAlert[] {
   const alerts: TenancyAlert[] = [];
   for (const contract of data.contracts) {
+    if (contract.renewalCorrectionNeeded) {
+      alerts.push({
+        kind: 'renewal_docs_fix',
+        id: contract.id,
+        reference: contract.reference,
+        href: `/tenant/contracts/${contract.id}`,
+        date: contract.endsOn,
+        amountMinor: null,
+        currency: contract.currency,
+        action: true,
+      });
+    }
     if (!SIGNABLE_CONTRACT.has(contract.status) || contract.tenantSigned) continue;
     alerts.push({
       kind: 'contract_sign',
@@ -490,6 +505,7 @@ export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: strin
     deposit_dispute: -1,
     rent_overdue: 0,
     invoice_overdue: 0,
+    renewal_docs_fix: 1,
     contract_sign: 1,
     reservation_payment: 2,
     reservation_sign: 3,
@@ -544,6 +560,10 @@ const ALERT_LABEL: Record<TenancyAlertKind, { ar: string; en: string }> = {
   viewing_pending: {
     ar: 'طلب معاينة بانتظار رد المالك',
     en: 'Viewing request awaiting the owner',
+  },
+  renewal_docs_fix: {
+    ar: 'الإدارة طلبت تصحيح مستند أو صورة شيك — أعد الرفع',
+    en: 'Management asked you to correct a document or cheque photo — upload it again',
   },
 };
 

@@ -46,6 +46,10 @@ function alertCopy(
       return t('Portal.alertRenewalContractsApproval', { count });
     case 'renewal_docs_review':
       return t('Portal.alertRenewalDocsReview', { count });
+    case 'cheque_match_return':
+      return locale === 'ar'
+        ? `${count} شيك تجديد أعاده المحاسب وبانتظار قرار الإدارة`
+        : `${count} renewal cheque${count === 1 ? '' : 's'} returned by the accountant and awaiting management`;
     case 'booking_requests':
       return t('Portal.alertBookingRequests', { count });
     case 'viewing_requests':
@@ -177,11 +181,13 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const renewalTermItems = approvals.items.filter((item) => item.kind === 'renewal_term');
   const newContractItems = contractItems.filter((item) => item.contractKind !== 'renewal');
   const renewalDocsItems = approvals.items.filter((item) => item.kind === 'renewal_docs');
+  const chequeMatchReturnItems = approvals.items.filter((item) => item.kind === 'cheque_match_return');
   const renewalContractItems = [
     ...contractItems.filter((item) => item.contractKind === 'renewal'),
     ...renewalTermItems,
   ];
   const firstRenewalDocs = renewalDocsItems[0] ?? null;
+  const firstChequeMatchReturn = chequeMatchReturnItems[0] ?? null;
   const firstNewContract = newContractItems[0] ?? null;
   const firstRenewalContract = renewalContractItems[0] ?? null;
   const firstReservation = approvals.items.find((item) => item.kind === 'lease_reservation');
@@ -226,6 +232,18 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
             href:
               renewalDocsItems.length === 1
                 ? pendingApprovalHref(portal, firstRenewalDocs)
+                : `/${portal}#pending-approvals`,
+          },
+        ]
+      : []),
+    ...(chequeMatchReturnItems.length && firstChequeMatchReturn
+      ? [
+          {
+            code: 'cheque_match_return',
+            count: chequeMatchReturnItems.length,
+            href:
+              chequeMatchReturnItems.length === 1
+                ? pendingApprovalHref(portal, firstChequeMatchReturn)
                 : `/${portal}#pending-approvals`,
           },
         ]
@@ -328,6 +346,7 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
         'contracts_approval_new',
         'contracts_approval_renewal',
         'renewal_docs_review',
+        'cheque_match_return',
       ].includes(alert.code),
   );
   const showFinance = financeLinks.length > 0 || opens(`/${portal}/accounting`);
@@ -719,7 +738,8 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
                   alert.code === 'contracts_approval_new'
                     ? ('contract-new' as const)
                     : alert.code === 'contracts_approval_renewal' ||
-                        alert.code === 'renewal_docs_review'
+                        alert.code === 'renewal_docs_review' ||
+                        alert.code === 'cheque_match_return'
                       ? ('contract-renewal' as const)
                       : ('approval' as const),
               })),

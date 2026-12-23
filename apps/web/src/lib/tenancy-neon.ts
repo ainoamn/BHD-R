@@ -890,6 +890,14 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
         source.type === 'stay_booking'
           ? (str(source.stayBookingId) ?? str(source.bookingId))
           : null;
+      const documentation = obj(payload.electronicDocumentation);
+      const renewalDocuments = Array.isArray(payload.renewalDocuments) ? payload.renewalDocuments : [];
+      const renewalCorrectionNeeded =
+        row.kind === 'renewal' &&
+        documentation.docsPendingAdminReview === true &&
+        renewalDocuments.some(
+          (item) => Boolean(item) && typeof item === 'object' && Boolean((item as { adminRejectedAt?: unknown }).adminRejectedAt),
+        );
       return {
         id: row.id,
         landlord,
@@ -911,6 +919,7 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
         checkOutTime: str(payload.checkOutTime),
         stayBookingStatus: stayBookingId ? (stayStatusById.get(stayBookingId) ?? null) : null,
         createdAt: iso(row.createdAt),
+        renewalCorrectionNeeded,
       };
     });
     const leaseItems: TenancyLease[] = leaseRows.map((row) => ({

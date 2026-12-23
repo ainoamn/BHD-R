@@ -988,7 +988,7 @@ function alertContractFrame(
   alert: MyTenancy['alerts'][number],
   data: MyTenancy,
 ): { tone: 'contract-new' | 'contract-renewal'; kind: string | null } | null {
-  if (alert.kind === 'contract_sign') {
+  if (alert.kind === 'contract_sign' || alert.kind === 'renewal_docs_fix') {
     const related = data.contracts.find((contract) => contract.id === alert.id);
     const kind = related?.kind ?? 'initial';
     return {

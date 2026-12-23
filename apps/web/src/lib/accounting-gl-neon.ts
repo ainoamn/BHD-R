@@ -2238,7 +2238,6 @@ export async function accountingDashboard(claims: SessionClaims) {
             eq(leases.organizationId, orgId),
             isNotNull(leases.renewalPendingContractId),
             sql`coalesce(${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview', 'false') <> 'true'`,
-            sql`coalesce(${contracts.payloadSnapshot}->'chequeMatch'->>'status', '') <> 'returned_to_admin'`,
           ),
         )
         .limit(20),

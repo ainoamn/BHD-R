@@ -432,11 +432,40 @@ async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApproval
           .orderBy(asc(contracts.updatedAt))
           .limit(ITEM_LIMIT)
       : Promise.resolve([]);
+    const chequeMatchReturnQuery = canDecideRenewalTerms
+      ? tx
+          .select({
+            id: contracts.id,
+            reference: contracts.reference,
+            propertyId: properties.id,
+            propertyNameAr: properties.nameAr,
+            propertyNameEn: properties.nameEn,
+            unitCode: units.code,
+            party: parties.displayName,
+            returnedAt: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'accountantAt'`,
+          })
+          .from(contracts)
+          .innerJoin(units, eq(units.id, contracts.unitId))
+          .innerJoin(properties, eq(properties.id, units.propertyId))
+          .leftJoin(parties, eq(parties.id, contracts.tenantPartyId))
+          .where(
+            and(
+              eq(contracts.organizationId, orgId),
+              eq(contracts.kind, 'renewal'),
+              eq(contracts.status, 'signed'),
+              sql`${contracts.payloadSnapshot}->'chequeMatch'->>'status' = 'returned_to_admin'`,
+              ...(ownerPartyId ? [eq(properties.ownerPartyId, ownerPartyId)] : []),
+            ),
+          )
+          .orderBy(asc(contracts.updatedAt))
+          .limit(ITEM_LIMIT)
+      : Promise.resolve([]);
 
     const [
       contractRows,
       renewalTermRows,
       renewalDocsRows,
+      chequeMatchReturnRows,
       bookingRows,
       reservationRows,
       refundRows,
@@ -447,6 +476,7 @@ async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApproval
       contractQuery,
       renewalTermQuery,
       renewalDocsQuery,
+      chequeMatchReturnQuery,
       bookingQuery,
       reservationQuery,
       refundQuery,
@@ -504,6 +534,20 @@ async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApproval
         contractKind: 'renewal' as const,
         fromOn: null,
         requestedAt: row.completedAt ?? '',
+      })),
+      ...chequeMatchReturnRows.map((row) => ({
+        kind: 'cheque_match_return' as const,
+        id: row.id,
+        reference: row.reference ?? row.id.slice(0, 8).toUpperCase(),
+        propertyId: row.propertyId,
+        propertyNameAr: row.propertyNameAr,
+        propertyNameEn: row.propertyNameEn,
+        unitCode: row.unitCode,
+        party: row.party,
+        contractType: 'lease' as const,
+        contractKind: 'renewal' as const,
+        fromOn: null,
+        requestedAt: row.returnedAt ?? '',
       })),
       ...bookingRows.map((row) => ({
         kind: 'stay_booking' as const,
@@ -647,7 +691,7 @@ async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApproval
 
     return {
       items,
-      contracts: contractRows.length + renewalTermRows.length + renewalDocsRows.length,
+      contracts: contractRows.length + renewalTermRows.length + renewalDocsRows.length + chequeMatchReturnRows.length,
       bookings: bookingRows.length,
       viewings: 0,
       reservations: items.filter((item) => item.kind === 'lease_reservation').length,
