@@ -3,6 +3,7 @@ import {
   formatChequeMatchWhen,
   type ChequeMatchHistoryEntry,
 } from '@/lib/cheque-match-return';
+import { noteForLocale } from '@/lib/note-translation';
 
 export function ChequeMatchHistory({
   history,
@@ -46,7 +47,9 @@ export function ChequeMatchHistory({
             <strong style={{ display: 'block', color: '#92400e' }}>
               {chequeMatchActionLabel(entry.action, ar)}
             </strong>
-            <p style={{ margin: '0.3rem 0 0', whiteSpace: 'pre-wrap' }}>{entry.note}</p>
+            <p dir="auto" style={{ margin: '0.3rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+              {noteForLocale(entry.note, ar ? 'ar' : 'en')}
+            </p>
             <p className="muted" style={{ margin: '0.3rem 0 0' }}>
               {[
                 entry.actorName || (ar ? 'مستخدم غير مسجّل' : 'Unrecorded user'),

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button, Card, CardContent } from '@bhd-r/ui';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
+import { noteForLocale } from '@/lib/note-translation';
 
 type Requirement = {
   code: string;
@@ -32,6 +33,41 @@ function splitUploadLabel(label: string) {
   return { title: label, meta: null as string | null };
 }
 
+function formatStamp(iso: string | null | undefined, ar: boolean) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(ar ? 'ar-OM' : 'en-GB', {
+    timeZone: 'Asia/Muscat',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+function ReadableNote({
+  title,
+  note,
+  meta,
+  locale,
+  previous = false,
+}: {
+  title: string;
+  note: string;
+  meta?: string;
+  locale: 'ar' | 'en';
+  previous?: boolean;
+}) {
+  const text = noteForLocale(note, locale);
+  if (!text) return null;
+  return (
+    <div className={`renewal-upload-note${previous ? ' renewal-upload-note--previous' : ''}`}>
+      <strong>{title}</strong>
+      {meta ? <span>{meta}</span> : null}
+      <p dir="auto">{text}</p>
+    </div>
+  );
+}
+
 export function RenewalDocumentsPanel({
   contractId,
   requirements,
@@ -45,6 +81,7 @@ export function RenewalDocumentsPanel({
   hideHeading?: boolean;
 }) {
   const ar = locale === 'ar';
+  const noteLocale = ar ? 'ar' : 'en';
   const router = useRouter();
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +140,7 @@ export function RenewalDocumentsPanel({
         <ul className="renewal-upload-list">
           {rows.map((row) => {
             const label = splitUploadLabel(ar ? row.labelAr : row.labelEn);
+            const previous = row.previousRejections ?? [];
             return (
               <li
                 key={row.code}
@@ -113,30 +151,38 @@ export function RenewalDocumentsPanel({
                   <span>
                     {label.meta ? `${label.meta} · ` : ''}
                     {row.rejected
-                      ? `${ar ? 'مرفوض — أعد الرفع' : 'Rejected — upload again'}${
-                          row.rejectedAt
-                            ? ` · ${new Date(row.rejectedAt).toLocaleString(
-                                ar ? 'ar-OM' : 'en-GB',
-                                {
-                                  timeZone: 'Asia/Muscat',
-                                  dateStyle: 'medium',
-                                  timeStyle: 'short',
-                                },
-                              )}`
-                            : ''
-                        }${row.rejectedByName ? ` · ${row.rejectedByName}` : ''}${
-                          row.rejectNote ? ` · ${row.rejectNote}` : ''
-                        }`
+                      ? [
+                          ar ? 'مرفوض — أعد الرفع' : 'Rejected — upload again',
+                          formatStamp(row.rejectedAt, ar),
+                          row.rejectedByName,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
                       : row.uploaded
-                        ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}${
-                            row.previousRejections?.[0]?.rejectNote
-                              ? ` · ${ar ? 'ملاحظة الرفض السابقة' : 'Previous rejection'}: ${row.previousRejections[0].rejectNote}`
-                              : ''
-                          }`
+                        ? `${ar ? 'مرفوع' : 'Uploaded'}${row.fileName ? ` · ${row.fileName}` : ''}`
                         : ar
                           ? 'بانتظار الرفع'
                           : 'Waiting for upload'}
                   </span>
+                  {row.rejected && row.rejectNote ? (
+                    <ReadableNote
+                      title={ar ? 'ملاحظة الرفض' : 'Rejection note'}
+                      note={row.rejectNote}
+                      locale={noteLocale}
+                    />
+                  ) : null}
+                  {previous.map((item) => (
+                    <ReadableNote
+                      key={`${item.rejectedAt}-${item.rejectNote}`}
+                      title={ar ? 'الملاحظات السابقة' : 'Previous notes'}
+                      note={item.rejectNote}
+                      meta={[formatStamp(item.rejectedAt, ar), item.rejectedByName]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      locale={noteLocale}
+                      previous
+                    />
+                  ))}
                 </div>
                 {row.uploaded && !row.rejected ? (
                   <em>{ar ? 'تم' : 'Done'}</em>

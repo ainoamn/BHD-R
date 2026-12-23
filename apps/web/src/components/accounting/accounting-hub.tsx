@@ -19,7 +19,7 @@ import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
 import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import { NoteTranslateBar } from '@/components/note-translate';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
-import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { NOTE_TRANSLATE_MAX, noteForLocale } from '@/lib/note-translation';
 import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
@@ -1383,7 +1383,7 @@ export function AccountingHub({
                                 }}
                               >
                                 <strong>{ar ? 'ملاحظة الإدارة بعد المراجعة:' : 'Management note after review:'}</strong>{' '}
-                                {renewalReview.chequeMatch.adminNote}
+                                {noteForLocale(renewalReview.chequeMatch.adminNote, ar ? 'ar' : 'en')}
                                 {renewalReview.chequeMatch.adminName
                                   ? ` · ${renewalReview.chequeMatch.adminName}`
                                   : ''}
@@ -2511,7 +2511,7 @@ export function AccountingHub({
                       renewalReview.chequeMatch.adminNote ? (
                         <p className="accounting-cheque-match__admin-note">
                           <strong>{ar ? 'ملاحظة الإدارة:' : 'Management note:'}</strong>{' '}
-                          {renewalReview.chequeMatch.adminNote}
+                          {noteForLocale(renewalReview.chequeMatch.adminNote, ar ? 'ar' : 'en')}
                         </p>
                       ) : null}
 

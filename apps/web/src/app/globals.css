@@ -10061,12 +10061,21 @@ body:has(.stays-booking-receipt) #main-content {
   inset-block-start: calc(100% + 0.55rem);
   inset-inline-end: 0;
   z-index: 60;
-  width: min(22rem, calc(100vw - 2rem));
-  padding: 0.85rem;
-  border: 1px solid #d7e1dc;
+  width: min(26rem, calc(100vw - 1.5rem));
+  padding: 0.9rem;
+  border: 1px solid #c5d4cc;
   border-radius: 0.9rem;
   background: #fff;
-  box-shadow: 0 16px 40px rgb(15 41 34 / 0.12);
+  color: #16324f;
+  box-shadow: 0 18px 44px rgb(15 41 34 / 0.18);
+}
+.header-stay-alerts__panel.is-portal {
+  position: fixed;
+  inset: auto;
+  z-index: 1400;
+  background: #fff;
+  opacity: 1;
+  isolation: isolate;
 }
 .header-stay-alerts__head {
   display: flex;
@@ -10090,30 +10099,36 @@ body:has(.stays-booking-receipt) #main-content {
 }
 .header-stay-alerts__item {
   display: grid;
-  gap: 0.15rem;
-  padding: 0.55rem 0.6rem;
+  gap: 0.22rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid #d5e2db;
   border-radius: 0.55rem;
   text-decoration: none;
-  color: inherit;
-  background: #f4f8f6;
+  color: #16324f;
+  background: #f3f7f5;
 }
 .header-stay-alerts__item:hover {
   background: #e8f1ec;
 }
 .header-stay-alerts__ref {
-  font-weight: 700;
-  font-size: 0.92rem;
+  font-weight: 800;
+  font-size: 0.95rem;
+  color: #16324f;
 }
 .header-stay-alerts__meta {
-  font-size: 0.82rem;
-  color: #5c6b64;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: #3d524a;
 }
 .header-stay-alerts__status {
-  font-size: 0.82rem;
+  font-size: 0.95rem;
+  font-weight: 750;
+  line-height: 1.45;
+  color: #16324f;
 }
 .header-stay-alerts__status.is-action {
   color: #9a3412;
-  font-weight: 700;
+  font-weight: 800;
 }
 .portal-approvals-bell .header-stay-alerts__bell {
   width: 2.45rem;
@@ -10158,9 +10173,9 @@ body:has(.stays-booking-receipt) #main-content {
 }
 .header-stay-alerts__section {
   margin: 0 0 0.35rem;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: #5c6b64;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #31443d;
 }
 .header-stay-alerts__links {
   display: flex;
@@ -42738,6 +42753,49 @@ button.handover-shots__item {
   margin-top: 0.12rem;
   color: #5a7188;
   font-size: 0.74rem;
+}
+.renewal-upload-list li:has(.renewal-upload-note) {
+  align-items: start;
+}
+.renewal-upload-note {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.45rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid rgb(159 18 57 / 0.24);
+  border-radius: 0.55rem;
+  background: #fff;
+  color: #1f2933;
+}
+.renewal-upload-note strong {
+  display: block;
+  color: #9f1239;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.renewal-upload-note span {
+  margin: 0;
+  color: #5a3a42;
+  font-size: 0.78rem;
+}
+.renewal-upload-note p {
+  margin: 0;
+  color: #1c1917;
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.renewal-upload-note--previous {
+  border-color: rgb(168 106 28 / 0.28);
+  background: #fff8ee;
+}
+.renewal-upload-note--previous strong {
+  color: #8a5414;
+}
+.renewal-upload-list li.is-rejected .renewal-upload-note p {
+  color: #1c1917;
 }
 .renewal-upload-list em {
   color: #0f6b4c;

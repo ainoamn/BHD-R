@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { HeaderAlertsPanel } from '@/components/header-alerts-panel';
 import {
   PENDING_APPROVALS_CHANGED_EVENT,
   pendingApprovalHref,
@@ -55,21 +56,7 @@ export function PortalApprovalsBell({
     };
   }, [load]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const closePanel = useCallback(() => setOpen(false), []);
 
   const total = data?.total ?? 0;
   const label = ar ? 'التنبيهات' : 'Notifications';
@@ -114,13 +101,13 @@ export function PortalApprovalsBell({
         ) : null}
       </button>
 
-      {open ? (
-        <div
-          id="portal-approvals-panel"
-          className="header-stay-alerts__panel"
-          role="dialog"
-          aria-label={ar ? 'بانتظار اعتمادك' : 'Awaiting your approval'}
-        >
+      <HeaderAlertsPanel
+        open={open}
+        anchorRef={rootRef}
+        panelId="portal-approvals-panel"
+        label={ar ? 'بانتظار اعتمادك' : 'Awaiting your approval'}
+        onClose={closePanel}
+      >
           <div className="header-stay-alerts__head">
             <strong>{ar ? 'بانتظار اعتمادك' : 'Awaiting your approval'}</strong>
             {loading ? <span className="muted">{ar ? 'تحديث…' : 'Updating…'}</span> : null}
@@ -136,7 +123,7 @@ export function PortalApprovalsBell({
                   <Link
                     href={pendingApprovalHref(portal, item)}
                     className="header-stay-alerts__item portal-approvals-bell__item"
-                    onClick={() => setOpen(false)}
+                    onClick={closePanel}
                   >
                     <span className="header-stay-alerts__status is-action">
                       {pendingApprovalTitle(item, ar)}
@@ -171,7 +158,7 @@ export function PortalApprovalsBell({
           <Link
             href={lawyer ? `/${portal}/legal` : `/${portal}/bookings`}
             className="header-stay-alerts__all"
-            onClick={() => setOpen(false)}
+            onClick={closePanel}
           >
             {lawyer
               ? ar
@@ -181,8 +168,7 @@ export function PortalApprovalsBell({
                 ? 'فتح الحجوزات والمعاينات'
                 : 'Open bookings & viewings'}
           </Link>
-        </div>
-      ) : null}
+      </HeaderAlertsPanel>
     </div>
   );
 }

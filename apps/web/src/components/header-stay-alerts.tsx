@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Link } from '@/i18n/navigation';
+import { HeaderAlertsPanel } from '@/components/header-alerts-panel';
 import { formatMoney } from '@/lib/format';
 import {
   readStayTripAlerts,
@@ -107,21 +108,7 @@ export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedI
     return () => window.removeEventListener(LIVE_CHANGE_EVENT, load);
   }, [signedIn]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const closePanel = useCallback(() => setOpen(false), []);
 
   const actionable = useMemo(() => {
     const alerted = new Set(alerts.map((alert) => alert.reference));
@@ -174,159 +161,148 @@ export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedI
         ) : null}
       </button>
 
-      {open ? (
-        <div
-          id="header-stay-alerts-panel"
-          className="header-stay-alerts__panel"
-          role="dialog"
-          aria-label={ar ? 'تنبيهاتي' : 'My alerts'}
-        >
-          <div className="header-stay-alerts__head">
-            <strong>{ar ? 'حجوزاتي وعقودي' : 'My bookings & contracts'}</strong>
-            {pending ? <span className="muted">{ar ? 'تحديث…' : 'Updating…'}</span> : null}
-          </div>
-          {empty ? (
-            <p className="muted header-stay-alerts__empty">
-              {ar
-                ? 'لا حجوزات ولا عقود بعد. بعد الحجز أو التعاقد تظهر هنا حالة الدفع والتوقيع والتذكيرات.'
-                : 'No bookings or contracts yet. After you book or sign, payment, signature and reminders appear here.'}
-            </p>
-          ) : (
-            <div className="header-stay-alerts__body">
-              {alerts.length ? (
-                <section>
-                  <h3 className="header-stay-alerts__section">
-                    {ar ? 'يحتاج انتباهك' : 'Needs your attention'}
-                  </h3>
-                  <ul className="header-stay-alerts__list">
-                    {alerts.slice(0, 6).map((alert) => (
-                      <li key={`${alert.kind}:${alert.id}`}>
-                        <Link
-                          href={alert.href}
-                          className="header-stay-alerts__item"
-                          onClick={() => setOpen(false)}
-                        >
-                          <span
-                            className={
-                              alert.action
-                                ? 'header-stay-alerts__status is-action'
-                                : 'header-stay-alerts__status'
-                            }
-                          >
-                            {tenancyAlertLabel(alert.kind, ar)}
-                          </span>
-                          <span className="header-stay-alerts__ref" dir="ltr">
-                            {alert.reference}
-                          </span>
-                          <span className="header-stay-alerts__meta">
-                            {[
-                              formatDate(alert.date),
-                              alert.amountMinor && alert.currency
-                                ? formatMoney(alert.amountMinor, alert.currency, locale)
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-
-              {items.length ? (
-                <section>
-                  <h3 className="header-stay-alerts__section">
-                    {ar ? 'الإقامات اليومية' : 'Daily stays'}
-                  </h3>
-                  <ul className="header-stay-alerts__list">
-                    {items.slice(0, 5).map((item) => (
-                      <li key={item.referenceCode}>
-                        <Link
-                          href={stayHref(item)}
-                          className="header-stay-alerts__item"
-                          onClick={() => setOpen(false)}
-                        >
-                          <span className="header-stay-alerts__ref" dir="ltr">
-                            {item.referenceCode}
-                          </span>
-                          <span className="header-stay-alerts__meta">
-                            {formatDate(item.checkInOn)} {arrow} {formatDate(item.checkOutOn)}
-                          </span>
-                          <span
-                            className={
-                              stayAlertNeedsAction(item.status)
-                                ? 'header-stay-alerts__status is-action'
-                                : 'header-stay-alerts__status'
-                            }
-                          >
-                            {stayStatusLabel(item.status, ar)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-
-              {contracts.length ? (
-                <section>
-                  <h3 className="header-stay-alerts__section">{ar ? 'عقودي' : 'My contracts'}</h3>
-                  <ul className="header-stay-alerts__list">
-                    {contracts.slice(0, 4).map((contract) => (
-                      <li key={contract.id}>
-                        <Link
-                          href={`/tenant/contracts/${contract.id}`}
-                          className="header-stay-alerts__item"
-                          onClick={() => setOpen(false)}
-                        >
-                          <span className="header-stay-alerts__ref" dir="ltr">
-                            {contract.reference}
-                          </span>
-                          <span className="header-stay-alerts__meta">
-                            {[
-                              tenancyUnitLabel(contract, ar),
-                              contract.startsOn && contract.endsOn
-                                ? `${formatDate(contract.startsOn)} ${arrow} ${formatDate(contract.endsOn)}`
-                                : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                          <span className="header-stay-alerts__status">
-                            {domainStatusLabel(contract.status, ar)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ) : null}
-            </div>
-          )}
-          <div className="header-stay-alerts__links">
-            {signedIn ? (
-              <Link
-                href="/tenant"
-                className="header-stay-alerts__all"
-                onClick={() => setOpen(false)}
-              >
-                {ar
-                  ? 'مساحة المستأجر: كل عقودي وفواتيري'
-                  : 'Tenant space: all my contracts & invoices'}
-              </Link>
-            ) : null}
-            <Link
-              href="/guest/stays"
-              className="header-stay-alerts__all header-stay-alerts__all--quiet"
-              onClick={() => setOpen(false)}
-            >
-              {ar ? 'صفحة الرحلات' : 'Trips page'}
-            </Link>
-          </div>
+      <HeaderAlertsPanel
+        open={open}
+        anchorRef={rootRef}
+        panelId="header-stay-alerts-panel"
+        label={ar ? 'تنبيهاتي' : 'My alerts'}
+        onClose={closePanel}
+      >
+        <div className="header-stay-alerts__head">
+          <strong>{ar ? 'حجوزاتي وعقودي' : 'My bookings & contracts'}</strong>
+          {pending ? <span className="muted">{ar ? 'تحديث…' : 'Updating…'}</span> : null}
         </div>
-      ) : null}
+        {empty ? (
+          <p className="muted header-stay-alerts__empty">
+            {ar
+              ? 'لا حجوزات ولا عقود بعد. بعد الحجز أو التعاقد تظهر هنا حالة الدفع والتوقيع والتذكيرات.'
+              : 'No bookings or contracts yet. After you book or sign, payment, signature and reminders appear here.'}
+          </p>
+        ) : (
+          <div className="header-stay-alerts__body">
+            {alerts.length ? (
+              <section>
+                <h3 className="header-stay-alerts__section">
+                  {ar ? 'يحتاج انتباهك' : 'Needs your attention'}
+                </h3>
+                <ul className="header-stay-alerts__list">
+                  {alerts.slice(0, 6).map((alert) => (
+                    <li key={`${alert.kind}:${alert.id}`}>
+                      <Link
+                        href={alert.href}
+                        className="header-stay-alerts__item"
+                        onClick={closePanel}
+                      >
+                        <span
+                          className={
+                            alert.action
+                              ? 'header-stay-alerts__status is-action'
+                              : 'header-stay-alerts__status'
+                          }
+                        >
+                          {tenancyAlertLabel(alert.kind, ar)}
+                        </span>
+                        <span className="header-stay-alerts__ref" dir="ltr">
+                          {alert.reference}
+                        </span>
+                        <span className="header-stay-alerts__meta">
+                          {[
+                            formatDate(alert.date),
+                            alert.amountMinor && alert.currency
+                              ? formatMoney(alert.amountMinor, alert.currency, locale)
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {items.length ? (
+              <section>
+                <h3 className="header-stay-alerts__section">
+                  {ar ? 'الإقامات اليومية' : 'Daily stays'}
+                </h3>
+                <ul className="header-stay-alerts__list">
+                  {items.slice(0, 5).map((item) => (
+                    <li key={item.referenceCode}>
+                      <Link href={stayHref(item)} className="header-stay-alerts__item" onClick={closePanel}>
+                        <span className="header-stay-alerts__ref" dir="ltr">
+                          {item.referenceCode}
+                        </span>
+                        <span className="header-stay-alerts__meta">
+                          {formatDate(item.checkInOn)} {arrow} {formatDate(item.checkOutOn)}
+                        </span>
+                        <span
+                          className={
+                            stayAlertNeedsAction(item.status)
+                              ? 'header-stay-alerts__status is-action'
+                              : 'header-stay-alerts__status'
+                          }
+                        >
+                          {stayStatusLabel(item.status, ar)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            {contracts.length ? (
+              <section>
+                <h3 className="header-stay-alerts__section">{ar ? 'عقودي' : 'My contracts'}</h3>
+                <ul className="header-stay-alerts__list">
+                  {contracts.slice(0, 4).map((contract) => (
+                    <li key={contract.id}>
+                      <Link
+                        href={`/tenant/contracts/${contract.id}`}
+                        className="header-stay-alerts__item"
+                        onClick={closePanel}
+                      >
+                        <span className="header-stay-alerts__ref" dir="ltr">
+                          {contract.reference}
+                        </span>
+                        <span className="header-stay-alerts__meta">
+                          {[
+                            tenancyUnitLabel(contract, ar),
+                            contract.startsOn && contract.endsOn
+                              ? `${formatDate(contract.startsOn)} ${arrow} ${formatDate(contract.endsOn)}`
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
+                        <span className="header-stay-alerts__status">
+                          {domainStatusLabel(contract.status, ar)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </div>
+        )}
+        <div className="header-stay-alerts__links">
+          {signedIn ? (
+            <Link href="/tenant" className="header-stay-alerts__all" onClick={closePanel}>
+              {ar ? 'مساحة المستأجر: كل عقودي وفواتيري' : 'Tenant space: all my contracts & invoices'}
+            </Link>
+          ) : null}
+          <Link
+            href="/guest/stays"
+            className="header-stay-alerts__all header-stay-alerts__all--quiet"
+            onClick={closePanel}
+          >
+            {ar ? 'صفحة الرحلات' : 'Trips page'}
+          </Link>
+        </div>
+      </HeaderAlertsPanel>
     </div>
   );
 }

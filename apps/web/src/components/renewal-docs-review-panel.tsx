@@ -7,7 +7,7 @@ import { VoidRenewalDocsButton } from '@/components/void-renewal-docs-button';
 import { DocFileThumb } from '@/components/doc-file-thumb';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
 import { NoteTranslateBar } from '@/components/note-translate';
-import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { NOTE_TRANSLATE_MAX, noteForLocale } from '@/lib/note-translation';
 import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 
 type Requirement = {
@@ -286,7 +286,7 @@ export function RenewalDocsReviewPanel({
             {row.rejectNote ? (
               <div>
                 <dt>{ar ? 'السبب' : 'Reason'}</dt>
-                <dd>{row.rejectNote}</dd>
+                <dd dir="auto">{noteForLocale(row.rejectNote, ar ? 'ar' : 'en')}</dd>
               </div>
             ) : null}
           </dl>
@@ -312,7 +312,7 @@ export function RenewalDocsReviewPanel({
                   </div>
                   <div>
                     <dt>{ar ? 'السبب' : 'Reason'}</dt>
-                    <dd>{item.rejectNote}</dd>
+                    <dd dir="auto">{noteForLocale(item.rejectNote, ar ? 'ar' : 'en')}</dd>
                   </div>
                 </dl>
               );
@@ -455,7 +455,7 @@ export function RenewalDocsReviewPanel({
       return [
         stamp?.full,
         row.rejectedByName ? `${ar ? 'بواسطة' : 'By'} ${row.rejectedByName}` : null,
-        row.rejectNote,
+        row.rejectNote ? noteForLocale(row.rejectNote, ar ? 'ar' : 'en') : null,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -475,7 +475,7 @@ export function RenewalDocsReviewPanel({
         ar ? 'رُفض سابقاً' : 'Previously rejected',
         previousStamp?.full,
         previous.rejectedByName ? `${ar ? 'بواسطة' : 'By'} ${previous.rejectedByName}` : null,
-        previous.rejectNote,
+        noteForLocale(previous.rejectNote, ar ? 'ar' : 'en'),
       ]
         .filter(Boolean)
         .join(' · ');

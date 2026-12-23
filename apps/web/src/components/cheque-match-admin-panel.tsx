@@ -7,7 +7,7 @@ import { NoteTranslateBar } from '@/components/note-translate';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
-import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { NOTE_TRANSLATE_MAX, noteForLocale } from '@/lib/note-translation';
 import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 
 function when(iso: string | null, ar: boolean): string {
@@ -90,7 +90,11 @@ export function ChequeMatchAdminPanel({
         }}
       >
         <strong>{ar ? 'ملاحظة المحاسب' : 'Accountant note'}</strong>
-        <p style={{ margin: '0.35rem 0 0', whiteSpace: 'pre-wrap' }}>{chequeMatch.accountantNote || '—'}</p>
+        <p dir="auto" style={{ margin: '0.35rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.55 }}>
+          {chequeMatch.accountantNote
+            ? noteForLocale(chequeMatch.accountantNote, ar ? 'ar' : 'en')
+            : '—'}
+        </p>
         <p className="muted" style={{ margin: '0.35rem 0 0' }}>
           {[chequeMatch.accountantName, when(chequeMatch.accountantAt, ar)].filter(Boolean).join(' · ')}
         </p>

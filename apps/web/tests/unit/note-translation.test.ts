@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hasNoteTranslation,
   joinNoteTranslation,
+  noteForLocale,
   noteLanguage,
   noteOriginal,
   otherLanguage,
@@ -34,6 +35,18 @@ describe('note translation helpers', () => {
     const second = joinNoteTranslation(noteOriginal(first), 'مصباح غرفة النوم مكسور', 'ar');
     expect(second.match(/— العربية —/g)).toHaveLength(1);
     expect(noteOriginal(second)).toBe('Broken lamp in the bedroom');
+  });
+
+  it('shows the reader the half of a bilingual note in their language', () => {
+    const joined = joinNoteTranslation(
+      'أعيد الطلب إلى المستأجر لإعادة رفع صورة الشيك',
+      'The request is returned to the tenant to upload the cheque photo again',
+      'en',
+    );
+    expect(noteForLocale(joined, 'ar')).toBe('أعيد الطلب إلى المستأجر لإعادة رفع صورة الشيك');
+    expect(noteForLocale(joined, 'en')).toBe(
+      'The request is returned to the tenant to upload the cheque photo again',
+    );
   });
 
   it('leaves notes without a marker untouched', () => {
