@@ -562,8 +562,8 @@ const ALERT_LABEL: Record<TenancyAlertKind, { ar: string; en: string }> = {
     en: 'Viewing request awaiting the owner',
   },
   renewal_docs_fix: {
-    ar: 'الإدارة طلبت تصحيح مستند أو صورة شيك — أعد الرفع',
-    en: 'Management asked you to correct a document or cheque photo — upload it again',
+    ar: 'تم إيقاف الخدمات حتى تصحيح المستند أو صورة الشيك',
+    en: 'Services are stopped until the document or cheque photo is corrected',
   },
 };
 

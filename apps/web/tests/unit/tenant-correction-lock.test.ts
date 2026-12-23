@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bookingCorrectionAllowed,
+  tenantCorrectionNoticePath,
   tenantCorrectionPathAllowed,
   type TenantCorrectionLock,
 } from '@/lib/tenant-correction-lock';
@@ -45,5 +46,12 @@ describe('tenant correction lock paths', () => {
     expect(tenantCorrectionPathAllowed('/ar/tenant/contracts', lock)).toBe(false);
     expect(bookingCorrectionAllowed(lock, 'BK-100')).toBe(true);
     expect(bookingCorrectionAllowed(lock, 'BK-200')).toBe(false);
+  });
+
+  it('shows the service-stop notice on the tenant home', () => {
+    expect(tenantCorrectionNoticePath('/ar/tenant', lock)).toBe(true);
+    expect(
+      tenantCorrectionNoticePath('/ar/tenant/contracts/a18df4ef-1111-4111-8111-111111111111', lock),
+    ).toBe(false);
   });
 });

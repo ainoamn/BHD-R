@@ -20,6 +20,7 @@ import {
   type TenancyStay,
 } from '@/lib/tenancy-shared';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
+import type { TenantCorrectionLock } from '@/lib/tenant-correction-lock';
 import { domainStatusLabel } from '@/lib/ui-labels';
 
 type AlertsResponse = {
@@ -50,7 +51,15 @@ function mergeAlerts(local: StayTripAlert[], remote: TenancyStay[]): StayTripAle
   );
 }
 
-export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedIn: boolean }) {
+export function HeaderStayAlerts({
+  locale,
+  signedIn,
+  correctionLock = null,
+}: {
+  locale: string;
+  signedIn: boolean;
+  correctionLock?: TenantCorrectionLock | null;
+}) {
   const ar = locale === 'ar';
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<StayTripAlert[]>([]);
@@ -115,10 +124,14 @@ export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedI
     const staysNeedingAction = items.filter(
       (item) => stayAlertNeedsAction(item.status) && !alerted.has(item.referenceCode),
     ).length;
-    return alerts.filter((alert) => alert.action).length + staysNeedingAction;
-  }, [alerts, items]);
+    return (
+      alerts.filter((alert) => alert.action).length +
+      staysNeedingAction +
+      (correctionLock?.locked ? 1 : 0)
+    );
+  }, [alerts, correctionLock?.locked, items]);
 
-  const empty = !items.length && !alerts.length && !contracts.length;
+  const empty = !items.length && !alerts.length && !contracts.length && !correctionLock?.locked;
   const arrow = ar ? '←' : '→';
   const dateFormat = new Intl.DateTimeFormat(ar ? 'ar-OM' : 'en-OM', { dateStyle: 'medium' });
   const formatDate = (value: string | null) => {
@@ -179,8 +192,31 @@ export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedI
               : 'No bookings or contracts yet. After you book or sign, payment, signature and reminders appear here.'}
           </p>
         ) : (
-          <div className="header-stay-alerts__body">
-            {alerts.length ? (
+            <div className="header-stay-alerts__body">
+              {correctionLock?.locked ? (
+                <section>
+                  <h3 className="header-stay-alerts__section">
+                    {ar ? 'إيقاف الخدمات' : 'Services paused'}
+                  </h3>
+                  <ul className="header-stay-alerts__list">
+                    <li>
+                      <Link href="/tenant" className="header-stay-alerts__item" onClick={closePanel}>
+                        <span className="header-stay-alerts__status is-action">
+                          {ar
+                            ? 'تم إيقاف الخدمات حتى إكمال المستندات الناقصة'
+                            : 'Services are stopped until the missing documents are completed'}
+                        </span>
+                        <span className="header-stay-alerts__meta">
+                          {ar
+                            ? 'ارفع المستندات المطلوبة لإعادة تشغيل الحساب.'
+                            : 'Upload the required documents to restore the account.'}
+                        </span>
+                      </Link>
+                    </li>
+                  </ul>
+                </section>
+              ) : null}
+              {alerts.length ? (
               <section>
                 <h3 className="header-stay-alerts__section">
                   {ar ? 'يحتاج انتباهك' : 'Needs your attention'}

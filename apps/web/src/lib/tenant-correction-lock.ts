@@ -23,6 +23,12 @@ export function tenantCorrectionLanding(pathname: string): boolean {
   return path === '/tenant' || path === '/tenant/';
 }
 
+/** Home and blocked pages show the stop notice instead of tenant services. */
+export function tenantCorrectionNoticePath(pathname: string, lock: TenantCorrectionLock): boolean {
+  if (!lock.locked) return false;
+  return tenantCorrectionLanding(pathname) || !tenantCorrectionPathAllowed(pathname, lock);
+}
+
 export function tenantCorrectionPathAllowed(pathname: string, lock: TenantCorrectionLock): boolean {
   if (!lock.locked) return true;
   if (tenantCorrectionLanding(pathname)) return true;

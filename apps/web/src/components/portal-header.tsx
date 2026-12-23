@@ -9,6 +9,7 @@ import { PortalApprovalsBell } from '@/components/portal-approvals-bell';
 import { lawyerParty } from '@/lib/portal-access';
 import { persistPortalSpacePref } from '@/lib/portal-space-pref';
 import type { PortalRole, Viewer } from '@/lib/types';
+import type { TenantCorrectionLock } from '@/lib/tenant-correction-lock';
 
 export function PortalHeader({
   portal,
@@ -16,12 +17,14 @@ export function PortalHeader({
   onOpenNav,
   navOpen = false,
   navPanelId,
+  correctionLock = null,
 }: {
   portal: PortalRole;
   viewer: Viewer;
   onOpenNav?: () => void;
   navOpen?: boolean;
   navPanelId?: string;
+  correctionLock?: TenantCorrectionLock | null;
 }) {
   const t = useTranslations();
   const locale = useLocale() as 'ar' | 'en';
@@ -120,7 +123,9 @@ export function PortalHeader({
           {portal === 'owner' || portal === 'developer' ? (
             <PortalApprovalsBell portal={portal} locale={locale} lawyer={lawyer} />
           ) : null}
-          {portal === 'tenant' ? <HeaderStayAlerts locale={locale} signedIn /> : null}
+          {portal === 'tenant' ? (
+            <HeaderStayAlerts locale={locale} signedIn correctionLock={correctionLock} />
+          ) : null}
 
           <ActiveAccountChip viewer={viewer} locale={locale} compact />
         </div>

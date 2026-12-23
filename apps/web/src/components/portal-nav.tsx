@@ -506,6 +506,7 @@ export function PortalNav({
         onOpenNav={() => setOpen((value) => !value)}
         navOpen={open}
         navPanelId={panelId}
+        correctionLock={correctionLock}
       />
 
       {open ? (

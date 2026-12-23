@@ -23,6 +23,7 @@ import { TenantCorrectionLockScreen } from '@/components/tenant-correction-lock-
 import { loadTenantCorrectionLock } from '@/lib/tenant-correction-lock-neon';
 import {
   EMPTY_TENANT_CORRECTION_LOCK,
+  tenantCorrectionNoticePath,
   tenantCorrectionPathAllowed,
 } from '@/lib/tenant-correction-lock';
 
@@ -47,6 +48,7 @@ export async function PortalShell({
     portal === 'tenant'
       ? await loadTenantCorrectionLock(viewer.id).catch(() => EMPTY_TENANT_CORRECTION_LOCK)
       : EMPTY_TENANT_CORRECTION_LOCK;
+  const correctionNotice = tenantCorrectionNoticePath(pathname, correctionLock);
   const correctionBlocked =
     correctionLock.locked && !tenantCorrectionPathAllowed(pathname, correctionLock);
   const activeSection = opsSectionFromPortalPath(pathname, portal);
@@ -102,21 +104,30 @@ export async function PortalShell({
         correctionLock={correctionLock.locked ? correctionLock : null}
       />
       <div className="portal-main">
-        {correctionBlocked ? (
+        {correctionNotice || correctionBlocked ? (
           <TenantCorrectionLockScreen locale={loc} lock={correctionLock} />
         ) : (
-          <PortalMainSlot
-            key={`${viewer.id}:${viewer.organizationId}:${portal}:${loc}`}
-            portal={portal}
-            locale={loc}
-            sections={sections}
-            legalManage={viewer.permissions.includes('legal.manage')}
-            lawyer={Boolean(lawyerParty(viewer))}
-            initialOps={initialOps}
-            initialTerms={initialTerms}
-          >
-            {children}
-          </PortalMainSlot>
+          <>
+            {correctionLock.locked ? (
+              <p className="tenant-correction-banner" role="alert">
+                {loc === 'ar'
+                  ? 'تم إيقاف الخدمات في الموقع حتى إكمال المستندات الناقصة. ارفع التصحيح المطلوب ثم تعود الخدمات.'
+                  : 'Site services are stopped until the missing documents are completed. Upload the required correction to restore them.'}
+              </p>
+            ) : null}
+            <PortalMainSlot
+              key={`${viewer.id}:${viewer.organizationId}:${portal}:${loc}`}
+              portal={portal}
+              locale={loc}
+              sections={sections}
+              legalManage={viewer.permissions.includes('legal.manage')}
+              lawyer={Boolean(lawyerParty(viewer))}
+              initialOps={initialOps}
+              initialTerms={initialTerms}
+            >
+              {children}
+            </PortalMainSlot>
+          </>
         )}
       </div>
     </div>
