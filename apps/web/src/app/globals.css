@@ -42806,6 +42806,30 @@ button.handover-shots__item {
 .renewal-upload-list .button {
   cursor: pointer;
 }
+.renewal-documents-panel .renewal-upload-list li.is-rejected,
+.renewal-documents-panel .renewal-upload-list li.is-pending {
+  grid-template-columns: 1fr;
+  align-items: stretch;
+}
+.renewal-documents-panel .renewal-upload-action,
+.tenant-contract-page .renewal-documents-panel .renewal-upload-action {
+  display: flex;
+  width: 100%;
+  min-height: 2.85rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.7rem;
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+.renewal-documents-panel .renewal-upload-action--retry,
+.tenant-contract-page .renewal-documents-panel .renewal-upload-action--retry {
+  min-height: 3.35rem;
+  margin-top: 0.15rem;
+  padding: 0.85rem 1.15rem;
+  font-size: 1.12rem;
+  letter-spacing: 0;
+  box-shadow: 0 10px 24px rgb(122 28 48 / 0.22);
+}
 .renewal-docs-review__actions {
   display: inline-flex;
   align-items: center;

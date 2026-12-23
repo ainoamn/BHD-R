@@ -144,7 +144,9 @@ export function RenewalDocumentsPanel({
             return (
               <li
                 key={row.code}
-                className={row.rejected ? 'is-rejected' : row.uploaded ? 'is-uploaded' : undefined}
+                className={
+                  row.rejected ? 'is-rejected' : row.uploaded ? 'is-uploaded' : 'is-pending'
+                }
               >
                 <div>
                   <strong>{label.title}</strong>
@@ -187,15 +189,21 @@ export function RenewalDocumentsPanel({
                 {row.uploaded && !row.rejected ? (
                   <em>{ar ? 'تم' : 'Done'}</em>
                 ) : (
-                  <label className="button button--secondary">
+                  <label
+                    className={
+                      row.rejected
+                        ? 'button button--primary renewal-upload-action renewal-upload-action--retry'
+                        : 'button button--secondary renewal-upload-action'
+                    }
+                  >
                     {busyCode === row.code
                       ? ar
                         ? 'جاري الرفع…'
                         : 'Uploading…'
                       : row.rejected
                         ? ar
-                          ? 'إعادة الرفع'
-                          : 'Upload again'
+                          ? 'إعادة الرفع الآن'
+                          : 'Upload again now'
                         : ar
                           ? 'رفع الملف'
                           : 'Upload file'}
@@ -270,10 +278,11 @@ export function RenewalDocumentsPanel({
     </>
   );
 
-  if (hideHeading) return <div className="renewal-documents-embed">{body}</div>;
+  if (hideHeading)
+    return <div className="renewal-documents-embed renewal-documents-panel">{body}</div>;
 
   return (
-    <Card>
+    <Card className="renewal-documents-panel">
       <CardContent>{body}</CardContent>
     </Card>
   );
