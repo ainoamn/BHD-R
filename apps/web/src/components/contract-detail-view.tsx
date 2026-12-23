@@ -145,6 +145,7 @@ export async function ContractDetailView({
           locale={currentLocale}
           viewerName={viewer.displayName}
           badges={badges}
+          canReplacePhotos={viewer.permissions.includes('document.replace')}
         />
         {portal !== 'tenant' ? (
           <div className="form-shell reservation-activity-log-wrap">
@@ -242,6 +243,7 @@ function SimpleContractView({
           contractId={contract.id}
           locale={locale}
           chequeMatch={contract.chequeMatch}
+          canReplacePhotos={viewer.permissions.includes('document.replace')}
         />
       ) : null}
 

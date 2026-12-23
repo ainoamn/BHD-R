@@ -2960,7 +2960,18 @@ export async function readReservationFileForStaff(
     file !== 'signature' &&
     file !== 'contract-signature' &&
     (!handoverPhoto || file === 'handover-recipient');
-  if (identity && !hasPermission(claims, 'reservation.manage')) return null;
+  if (file.startsWith('doc-')) {
+    if (!hasPermission(claims, 'reservation.manage')) return null;
+  } else if (file.startsWith('cheque-')) {
+    if (
+      !hasPermission(claims, 'reservation.manage') &&
+      !hasPermission(claims, 'cheque.review')
+    ) {
+      return null;
+    }
+  } else if (identity && !hasPermission(claims, 'reservation.manage')) {
+    return null;
+  }
   const { db } = getDatabase();
   const dataUrl = await db.transaction(async (transaction) => {
     // Avoid findLeaseReservation here: it pulls the full terms_snapshot (incl. embedded ID
@@ -3979,4 +3990,168 @@ export async function readHandoverPhotoForTenant(
   });
   const parsed = dataUrl ? DATA_URL.exec(dataUrl) : null;
   return parsed ? { mimeType: parsed[1]!, bytes: Buffer.from(parsed[2]!, 'base64') } : null;
+}
+
+function sniffBookingUpload(bytes: Buffer): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 8 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.readUInt32BE(4) === 0x0d0a1a0a) {
+    return 'image/png';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString('ascii', 0, 4) === 'RIFF' &&
+    bytes.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (bytes.length >= 5 && bytes.toString('ascii', 0, 5) === '%PDF-') return 'application/pdf';
+  return null;
+}
+
+/**
+ * Staff with document.replace edits or replaces a booking document or cheque photo.
+ * The replaced file returns to submitted so it is reviewed again.
+ */
+export async function replaceReservationFileForStaff(
+  claims: SessionClaims,
+  reservationId: string,
+  file: string,
+  input: { fileName: string; bytes: Buffer },
+): Promise<{ file: string; submittedAt: string }> {
+  if (!claims.organizationId || !hasPermission(claims, 'document.replace')) fail('forbidden');
+  const doc = /^doc-([a-z0-9_]{2,40})$/.exec(file);
+  const cheque = /^cheque-([a-z0-9_.-]{2,80})$/.exec(file);
+  if (!doc && !cheque) fail('not_found');
+  if (doc && !hasPermission(claims, 'reservation.manage')) fail('forbidden');
+  if (
+    cheque &&
+    !hasPermission(claims, 'reservation.manage') &&
+    !hasPermission(claims, 'cheque.review')
+  ) {
+    fail('forbidden');
+  }
+
+  const mime = sniffBookingUpload(input.bytes);
+  if (!mime || !REQUIREMENT_FILE_TYPES.includes(mime)) fail('invalid_file');
+  const dataUrl = `data:${mime};base64,${input.bytes.toString('base64')}`;
+  const maxChars = cheque ? CHEQUE_FILE_MAX_CHARS : REQUIREMENT_FILE_MAX_CHARS;
+  if (input.bytes.byteLength < 32 || dataUrl.length > maxChars) fail('invalid_file');
+
+  return withinViewerTenant(claims, async (tx) => {
+    await applySessionSettings(tx, {
+      statement_timeout: '20000',
+      ...viewerTenantSettings(claims),
+    });
+    const row = await loadForOwner(tx, claims, reservationId);
+    if (row.status === 'cancelled' || row.status === 'expired') fail('not_ready');
+    const submittedAt = new Date().toISOString();
+    const name = input.fileName.trim().slice(0, 120) || file;
+    const size = input.bytes.byteLength;
+
+    if (doc) {
+      const code = doc[1]!;
+      const requirements = row.lifecycle.requirements ?? [];
+      const target = requirements.find((item) => item.code === code);
+      if (!target?.file) fail('not_found');
+      const [stored] = await tx
+        .insert(workflowEvents)
+        .values({
+          organizationId: row.orgId,
+          actorUserId: claims.sub,
+          resourceType: 'reservation_document',
+          resourceId: row.id,
+          eventType: 'reservation.document_file',
+          metadata: {
+            referenceCode: row.snapshot.referenceCode,
+            code,
+            name,
+            mime,
+            size,
+            dataUrl,
+            replacedByStaff: true,
+          },
+        })
+        .returning({ id: workflowEvents.id });
+      const next = requirements.map((item) =>
+        item.code === code
+          ? {
+              ...item,
+              status: 'submitted' as const,
+              note: null,
+              autoApproved: false,
+              verifiedAt: null,
+              verifiedByName: null,
+              reviewedAt: null,
+              reviewedByName: null,
+              file: { eventId: stored!.id, name, mime, size, submittedAt },
+            }
+          : item,
+      );
+      await saveLifecycle(tx, row, { ...row.lifecycle, requirements: next });
+      await logEvent(tx, {
+        orgId: row.orgId,
+        actorUserId: claims.sub,
+        reservationId: row.id,
+        eventType: 'reservation.document_replaced',
+        status: row.status,
+        metadata: { referenceCode: row.snapshot.referenceCode, code },
+      });
+      return { file, submittedAt };
+    }
+
+    const key = cheque![1]!;
+    const submissions = row.lifecycle.chequeSubmissions ?? [];
+    const existing = submissions.find((item) => item.key === key);
+    if (!existing?.file) fail('not_found');
+    const [stored] = await tx
+      .insert(workflowEvents)
+      .values({
+        organizationId: row.orgId,
+        actorUserId: claims.sub,
+        resourceType: 'reservation_cheque',
+        resourceId: row.id,
+        eventType: 'reservation.cheque_file',
+        metadata: {
+          referenceCode: row.snapshot.referenceCode,
+          key,
+          name,
+          mime,
+          size,
+          bankName: existing.bankName,
+          accountHolderName: existing.accountHolderName,
+          accountNumber: existing.accountNumber,
+          chequeNumber: existing.chequeNumber,
+          dataUrl,
+          replacedByStaff: true,
+        },
+      })
+      .returning({ id: workflowEvents.id });
+    const next = submissions.map((item) =>
+      item.key === key
+        ? {
+            ...item,
+            status: 'submitted' as const,
+            note: null,
+            autoApproved: false,
+            reviewedAt: null,
+            reviewedByName: null,
+            verifiedAt: null,
+            verifiedByName: null,
+            file: { eventId: stored!.id, name, mime, size, submittedAt },
+          }
+        : item,
+    );
+    await saveLifecycle(tx, row, { ...row.lifecycle, chequeSubmissions: next });
+    await logEvent(tx, {
+      orgId: row.orgId,
+      actorUserId: claims.sub,
+      reservationId: row.id,
+      eventType: 'reservation.cheque_replaced',
+      status: row.status,
+      metadata: { referenceCode: row.snapshot.referenceCode, key },
+    });
+    return { file, submittedAt };
+  });
 }

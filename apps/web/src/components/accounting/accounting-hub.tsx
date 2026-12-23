@@ -20,6 +20,7 @@ import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import { NoteTranslateBar } from '@/components/note-translate';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
@@ -110,7 +111,7 @@ function AccountingTabPanel({
   );
 }
 
-type Caps = { manage: boolean; post: boolean };
+type Caps = { manage: boolean; post: boolean; replacePhotos?: boolean };
 type HubDash = {
   totalsByCurrency: Array<{
     currency: string;
@@ -174,6 +175,7 @@ type HubDash = {
       reviewNotes?: string | null;
       imageUrl?: string | null;
       imageContentType?: string | null;
+      photoCode?: string | null;
     }>;
     chequePhotos?: Array<{ code: string; fileName: string | null }>;
     chequeMatch?: ChequeMatchCase | null;
@@ -392,6 +394,7 @@ export function AccountingHub({
     reviewStatus: string;
     imageUrl?: string | null;
     imageContentType?: string | null;
+    photoCode?: string | null;
     loading?: boolean;
   } | null>(null);
   const [chequeMatchNote, setChequeMatchNote] = useState('');
@@ -1768,20 +1771,35 @@ export function AccountingHub({
                               : `Lease cheques (${renewalReview.cheques?.length ?? 0})`}
                           </h3>
                           {renewalReview.contractId && renewalReview.chequePhotos?.length ? (
-                            <p style={{ margin: '0 0 0.55rem' }}>
-                              {renewalReview.chequePhotos.map((photo) => (
-                                <a
-                                  key={photo.code}
-                                  className="button button--secondary"
-                                  href={`/api/owner/contracts/${encodeURIComponent(renewalReview.contractId!)}/renewal-documents/${encodeURIComponent(photo.code)}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  style={{ marginInlineEnd: '0.4rem' }}
-                                >
-                                  {ar ? 'عرض صورة الشيك المرفوعة' : 'View uploaded cheque photo'}
-                                </a>
-                              ))}
-                            </p>
+                            <div style={{ margin: '0 0 0.55rem', display: 'grid', gap: '0.45rem' }}>
+                              {renewalReview.chequePhotos.map((photo) => {
+                                const href = `/api/owner/contracts/${encodeURIComponent(renewalReview.contractId!)}/renewal-documents/${encodeURIComponent(photo.code)}`;
+                                return (
+                                  <div
+                                    key={photo.code}
+                                    style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}
+                                  >
+                                    <a
+                                      className="button button--secondary"
+                                      href={href}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                    >
+                                      {ar ? 'عرض صورة الشيك المرفوعة' : 'View uploaded cheque photo'}
+                                    </a>
+                                    {caps.replacePhotos ? (
+                                      <StaffPhotoReplace
+                                        ar={ar}
+                                        href={href}
+                                        uploadPath={href}
+                                        fileName={photo.fileName}
+                                        onReplaced={() => void refreshAll({ silent: true, force: true })}
+                                      />
+                                    ) : null}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           ) : null}
                           {renewalReview.cheques?.length ? (
                             <div className="accounting-hub__table-wrap">
@@ -2424,6 +2442,29 @@ export function AccountingHub({
                           >
                             {ar ? 'تكبير وعرض كامل' : 'Zoom and full view'}
                           </button>
+                          {caps.replacePhotos &&
+                          renewalReview.contractId &&
+                          chequeMatchModal.photoCode &&
+                          chequeMatchModal.imageUrl ? (
+                            <StaffPhotoReplace
+                              ar={ar}
+                              href={chequeMatchModal.imageUrl}
+                              uploadPath={`/api/owner/contracts/${encodeURIComponent(renewalReview.contractId)}/renewal-documents/${encodeURIComponent(chequeMatchModal.photoCode)}`}
+                              fileName={`${chequeMatchModal.chequeNumber}.jpg`}
+                              disabled={busyRowId === chequeMatchModal.id}
+                              onReplaced={() => {
+                                setChequeMatchModal((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        imageUrl: `${prev.imageUrl?.split('&t=')[0] ?? ''}&t=${Date.now()}`,
+                                      }
+                                    : prev,
+                                );
+                                void refreshAll({ silent: true, force: true });
+                              }}
+                            />
+                          ) : null}
                         </>
                       ) : (
                         <p className="accounting-cheque-match__missing">

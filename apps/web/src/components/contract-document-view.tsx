@@ -292,6 +292,7 @@ export function ContractDocumentView({
   locale,
   viewerName,
   badges,
+  canReplacePhotos = false,
 }: {
   contract: ContractDetail;
   doc: ContractDocument;
@@ -301,6 +302,7 @@ export function ContractDocumentView({
   locale: 'ar' | 'en';
   viewerName: string;
   badges?: { owner: BadgeChip[]; tenant: BadgeChip[]; property: BadgeChip[] };
+  canReplacePhotos?: boolean;
 }) {
   const ar = locale === 'ar';
   const bookingCopy = contract.bookingCopy ?? null;
@@ -392,6 +394,7 @@ export function ContractDocumentView({
           contractId={contract.id}
           locale={locale}
           chequeMatch={contract.chequeMatch}
+          canReplacePhotos={canReplacePhotos}
         />
       ) : null}
 
@@ -420,12 +423,15 @@ export function ContractDocumentView({
           </p>
           {portal !== 'tenant' &&
           contract.status === 'signed' &&
-          contract.docsPendingAdminReview ? (
+          (contract.docsPendingAdminReview ||
+            (canReplacePhotos &&
+              (contract.renewalRequirements ?? []).some((row) => row.uploaded))) ? (
             <RenewalDocsReviewPanel
               contractId={contract.id}
               requirements={contract.renewalRequirements ?? []}
               locale={locale}
               viewerName={viewerName}
+              canReplacePhotos={canReplacePhotos}
             />
           ) : null}
         </div>

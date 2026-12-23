@@ -8,6 +8,7 @@ import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 
 function when(iso: string | null, ar: boolean): string {
   if (!iso) return '';
@@ -20,10 +21,12 @@ export function ChequeMatchAdminPanel({
   contractId,
   locale,
   chequeMatch,
+  canReplacePhotos = false,
 }: {
   contractId: string;
   locale: string;
   chequeMatch: ChequeMatchCase;
+  canReplacePhotos?: boolean;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -112,6 +115,18 @@ export function ChequeMatchAdminPanel({
           >
             {ar ? 'عرض صورة الشيك وتكبيرها' : 'View and enlarge cheque photo'}
           </button>
+          {canReplacePhotos && chequeMatch.photoCode ? (
+            <div style={{ marginTop: '0.5rem' }}>
+              <StaffPhotoReplace
+                ar={ar}
+                href={photoHref}
+                uploadPath={`/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(chequeMatch.photoCode)}`}
+                fileName={`${chequeMatch.chequeNumber}.jpg`}
+                disabled={Boolean(busy)}
+                onReplaced={() => router.refresh()}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
       <label style={{ display: 'grid', gap: '0.35rem', marginBottom: '0.75rem' }}>

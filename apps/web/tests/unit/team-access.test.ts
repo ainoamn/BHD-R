@@ -92,6 +92,10 @@ describe('team capabilities', () => {
     expect(admin).not.toContain('refund_transfer');
     expect(admin).not.toContain('refund_approve');
     expect(admin).toContain('bookings');
+    expect(admin).toContain('document_photo_replace');
+    expect(grantableCapabilities(permissionsForRoles(['finance_manager']), ['finance_manager'])).not.toContain(
+      'document_photo_replace',
+    );
   });
 
   it('round-trips capabilities through stored permissions', () => {

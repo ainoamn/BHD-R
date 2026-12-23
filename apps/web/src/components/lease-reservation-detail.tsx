@@ -27,6 +27,7 @@ export type ReservationPermissions = {
   canSign: boolean;
   /** Accountant may approve cheque receipt match (not building management). */
   canReviewCheques: boolean;
+  canReplacePhotos: boolean;
 };
 
 export function reservationPermissions(claims: SessionClaims): ReservationPermissions {
@@ -34,6 +35,7 @@ export function reservationPermissions(claims: SessionClaims): ReservationPermis
     canManage: hasPermission(claims, 'reservation.manage'),
     canSign: hasPermission(claims, 'contract.create') && hasPermission(claims, 'contract.sign'),
     canReviewCheques: hasPermission(claims, 'cheque.review'),
+    canReplacePhotos: hasPermission(claims, 'document.replace'),
   };
 }
 
@@ -302,6 +304,7 @@ export function LeaseReservationDetail({
           canManage: permissions.canManage,
           canSign: permissions.canSign,
           canReviewCheques: permissions.canReviewCheques,
+          canReplacePhotos: permissions.canReplacePhotos,
         }}
         bookingSummary={bookingSummary}
         bookingDetails={bookingDetails}

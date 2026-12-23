@@ -8,6 +8,7 @@ import { DocFileThumb } from '@/components/doc-file-thumb';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
 import { NoteTranslateBar } from '@/components/note-translate';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
+import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 
 type Requirement = {
   code: string;
@@ -56,11 +57,13 @@ export function RenewalDocsReviewPanel({
   requirements,
   locale,
   viewerName,
+  canReplacePhotos = false,
 }: {
   contractId: string;
   requirements: Requirement[];
   locale: string;
   viewerName?: string;
+  canReplacePhotos?: boolean;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -426,6 +429,19 @@ export function RenewalDocsReviewPanel({
                   {ar ? 'رفض المستند' : 'Reject document'}
                 </button>
               )}
+              {canReplacePhotos ? (
+                <StaffPhotoReplace
+                  ar={ar}
+                  href={fileHref(contractId, row.code)}
+                  uploadPath={`/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(row.code)}`}
+                  fileName={row.fileName}
+                  disabled={busyCode === row.code}
+                  onReplaced={() => {
+                    setPreviewCode(null);
+                    router.refresh();
+                  }}
+                />
+              ) : null}
             </div>
           )}
         </>
@@ -519,6 +535,16 @@ export function RenewalDocsReviewPanel({
                     >
                       {ar ? 'معاينة' : 'Preview'}
                     </button>
+                    {canReplacePhotos ? (
+                      <StaffPhotoReplace
+                        ar={ar}
+                        href={fileHref(contractId, row.code)}
+                        uploadPath={`/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(row.code)}`}
+                        fileName={row.fileName}
+                        disabled={busyCode === row.code}
+                        onReplaced={() => router.refresh()}
+                      />
+                    ) : null}
                   </div>
                 ) : (
                   <em>{ar ? 'ناقص' : 'Missing'}</em>

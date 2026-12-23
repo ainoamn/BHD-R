@@ -2459,6 +2459,7 @@ export async function accountingDashboard(claims: SessionClaims) {
                 ? `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}&view=image`
                 : null,
               imageContentType: photo?.contentType ?? null,
+              photoCode,
             };
           }),
       })),
@@ -2467,6 +2468,7 @@ export async function accountingDashboard(claims: SessionClaims) {
       capabilities: {
         manage: canManageAccounting(claims),
         post: canPostAccounting(claims),
+        replacePhotos: hasPermission(claims, 'document.replace'),
       },
     };
   });

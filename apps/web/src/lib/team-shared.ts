@@ -372,6 +372,12 @@ export const CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
         en: 'Manage sales',
         permissions: ['sale.read', 'sale.manage'],
       },
+      {
+        id: 'document_photo_replace',
+        ar: 'تعديل صور المستندات والشيكات وإعادة رفعها',
+        en: 'Edit document and cheque photos and upload them again',
+        permissions: ['document.replace'],
+      },
     ],
   },
   {
@@ -688,11 +694,14 @@ export function grantableCapabilities(
   actorRoles: readonly string[],
 ): string[] {
   const owner = isOwner(actorRoles);
-  return TEAM_CAPABILITIES.filter(
-    (capability) =>
+  const teamManager = actorPermissions.includes('organization.members.write');
+  return TEAM_CAPABILITIES.filter((capability) => {
+    if (capability.id === 'document_photo_replace') return owner || teamManager;
+    return (
       (owner || !OWNER_ONLY_CAPABILITIES.has(capability.id)) &&
-      capability.permissions.every((permission) => actorPermissions.includes(permission)),
-  ).map((capability) => capability.id);
+      capability.permissions.every((permission) => actorPermissions.includes(permission))
+    );
+  }).map((capability) => capability.id);
 }
 
 export function permissionsForCapabilities(ids: readonly string[]): Permission[] {

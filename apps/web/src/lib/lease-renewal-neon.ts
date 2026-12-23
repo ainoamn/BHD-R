@@ -46,6 +46,7 @@ import {
 } from '@/lib/accounting-integrity';
 import { resolveApprovalPolicy } from '@/lib/approval-policy-neon';
 import { syncLeaseChequesFromRenewalSnapshotInTx } from '@/lib/accounting-ops-neon';
+import { applySessionSettings, viewerTenantSettings } from '@/lib/db-session-settings';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { muscatToday } from '@/lib/tenant-charges-neon';
 import { loadTenantContactChanges } from '@/lib/lease-tenant-phone-neon';
@@ -1912,6 +1913,151 @@ export async function uploadRenewalDocumentOnNeon(
         }),
       });
     }
+
+    return { code, uploadedAt };
+  });
+}
+
+/**
+ * Staff with document.replace edits or replaces an uploaded renewal document or cheque photo.
+ * The replaced file returns to management review.
+ */
+export async function replaceRenewalDocumentOnNeon(
+  claims: SessionClaims,
+  contractId: string,
+  input: { code: string; fileName: string; bytes: Buffer },
+): Promise<{ code: string; uploadedAt: string }> {
+  const orgId = claims.organizationId ?? fail('organization_required');
+  if (!hasPermission(claims, 'document.replace')) fail('forbidden');
+  if (!canReviewRenewalPackage(claims) && !hasPermission(claims, 'accounting.post')) {
+    fail('forbidden');
+  }
+  const code = input.code.trim().toLowerCase();
+  if (!/^[a-z0-9_]{2,40}$/.test(code)) fail('validation_failed');
+  const sniffed = sniffRenewalDocument(input.bytes);
+  if (!sniffed) fail('renewal_document_invalid');
+  if (input.bytes.byteLength < 32 || input.bytes.byteLength > 8 * 1024 * 1024) {
+    fail('renewal_document_invalid');
+  }
+
+  const { putPrivateObject, s3BucketsReady } = await import('@/lib/upload-property-media-neon');
+
+  return withinViewerTenant(claims, async (tx) => {
+    await applySessionSettings(tx, {
+      statement_timeout: '20000',
+      ...viewerTenantSettings(claims),
+    });
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${contractId}, 47))`);
+    const contract = await tx.query.contracts.findFirst({
+      where: and(
+        eq(contracts.id, contractId),
+        eq(contracts.organizationId, orgId),
+        eq(contracts.kind, 'renewal'),
+      ),
+    });
+    if (!contract) fail('contract_not_found');
+    if (contract.status !== 'signed') fail('renewal_not_deliverable');
+    const snapshot = (contract.payloadSnapshot ?? {}) as Record<string, unknown>;
+    const previousUploads = Array.isArray(snapshot.renewalDocuments)
+      ? (snapshot.renewalDocuments as RenewalDocumentUpload[])
+      : [];
+    const existingUpload = previousUploads.find((row) => row.code === code);
+    if (!existingUpload) fail('not_found');
+
+    const requirements = normalizeRenewalRequirements(
+      Array.isArray(snapshot.requirements)
+        ? (snapshot.requirements as RenewalRequirement[])
+        : undefined,
+    );
+    if (!requirements.some((row) => row.code === code)) fail('renewal_document_code');
+
+    let objectKey: string | null = null;
+    if (s3BucketsReady()) {
+      objectKey = `org/${orgId}/renewals/${contractId}/${code}-${Date.now()}.${sniffed.ext}`;
+      try {
+        await putPrivateObject(objectKey, input.bytes, sniffed.mime);
+      } catch (error) {
+        console.error(
+          'renewal document replace failed',
+          error instanceof Error ? error.message : '',
+        );
+        objectKey = null;
+      }
+    }
+
+    const uploadedAt = new Date().toISOString();
+    const fileName = input.fileName.trim().slice(0, 180) || `${code}.${sniffed.ext}`;
+    const actorName = await renewalActorName(tx, claims.sub);
+    let stored: RenewalDocumentUpload = {
+      code,
+      fileName,
+      contentType: sniffed.mime,
+      objectKey,
+      uploadedAt,
+      note: objectKey ? null : `inline:${input.bytes.toString('base64').slice(0, 12)}…`,
+    };
+    if (!objectKey && input.bytes.byteLength <= 1.5 * 1024 * 1024) {
+      stored = {
+        ...stored,
+        note: `data:${sniffed.mime};base64,${input.bytes.toString('base64')}`,
+      };
+    } else if (!objectKey) {
+      fail('renewal_document_storage');
+    }
+
+    const reviewHistory = previousReviewHistory(existingUpload);
+    stored = {
+      ...stored,
+      ...(reviewHistory.length ? { reviewHistory } : {}),
+      adminApprovedAt: null,
+      adminApprovedByUserId: null,
+      adminApprovedByName: null,
+      adminRejectedAt: null,
+      adminRejectedByUserId: null,
+      adminRejectedByName: null,
+      adminRejectNote: null,
+    };
+
+    const documentation =
+      snapshot.electronicDocumentation && typeof snapshot.electronicDocumentation === 'object'
+        ? { ...(snapshot.electronicDocumentation as Record<string, unknown>) }
+        : {};
+    documentation.docsPendingAdminReview = true;
+    const approval =
+      snapshot.approval && typeof snapshot.approval === 'object'
+        ? { ...(snapshot.approval as Record<string, unknown>), docsPendingAdminReview: true }
+        : { docsPendingAdminReview: true };
+
+    const nextDocs = [...previousUploads.filter((row) => row.code !== code), stored];
+    await tx
+      .update(contracts)
+      .set({
+        payloadSnapshot: {
+          ...snapshot,
+          requirements,
+          renewalDocuments: nextDocs,
+          electronicDocumentation: documentation,
+          approval,
+        },
+        updatedAt: new Date(),
+      })
+      .where(and(eq(contracts.id, contract.id), eq(contracts.organizationId, orgId)));
+
+    await tx.insert(workflowEvents).values({
+      organizationId: orgId,
+      actorUserId: claims.sub,
+      resourceType: 'contract',
+      resourceId: contract.id,
+      eventType: 'contract.renewal_document_replaced',
+      fromStatus: contract.status,
+      toStatus: contract.status,
+      metadata: {
+        code,
+        fileName,
+        previousFileName: existingUpload.fileName ?? null,
+        actorName,
+      },
+    });
 
     return { code, uploadedAt };
   });

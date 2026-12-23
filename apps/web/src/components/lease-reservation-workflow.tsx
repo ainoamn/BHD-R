@@ -24,6 +24,7 @@ import {
 import { LeaseRequirementsPicker } from '@/components/lease-requirements-picker';
 import { DocStatusMark, docStatusLabel } from '@/components/doc-status-mark';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
+import { StaffPhotoReplace } from '@/components/staff-photo-replace';
 import { compressPhoto } from '@/components/stays/stay-handover-form';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { meterIssueMessage, meterSideIssue } from '@/lib/meter-reading';
@@ -160,6 +161,7 @@ export type LeaseReservationWorkflowProps = {
   canSign: boolean;
   /** Accountant confirms cheque receipt; management only reviews identity documents. */
   canReviewCheques?: boolean;
+  canReplacePhotos?: boolean;
   /** Controlled stepper review index (completed stage), or null for the live stage. */
   viewing?: number | null | undefined;
   onViewingChange?: ((next: number | null) => void) | undefined;
@@ -711,6 +713,8 @@ function VerificationPanel({
   locale,
   busy,
   fileHref,
+  reservationId,
+  canReplacePhotos = false,
   onVerify,
   onVerifyCheque,
 }: Props & {
@@ -729,6 +733,7 @@ function VerificationPanel({
 }) {
   const ar = locale === 'ar';
   const t = (arText: string, enText: string) => (ar ? arText : enText);
+  const router = useRouter();
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -771,6 +776,16 @@ function VerificationPanel({
                   href={fileHref(`doc-${item.code}`)}
                   label={ar ? item.labelAr : item.labelEn || item.labelAr}
                   ar={ar}
+                />
+              ) : null}
+              {canReplacePhotos && item.file ? (
+                <StaffPhotoReplace
+                  ar={ar}
+                  href={fileHref(`doc-${item.code}`)}
+                  uploadPath={`/api/owner/bookings/${encodeURIComponent(reservationId)}/files/${encodeURIComponent(`doc-${item.code}`)}`}
+                  fileName={item.file.name}
+                  disabled={busy}
+                  onReplaced={() => router.refresh()}
                 />
               ) : null}
               <button
@@ -932,6 +947,16 @@ function VerificationPanel({
                   ar={ar}
                 />
               ) : null}
+              {canReplacePhotos && item.file ? (
+                <StaffPhotoReplace
+                  ar={ar}
+                  href={fileHref(`cheque-${item.key}`)}
+                  uploadPath={`/api/owner/bookings/${encodeURIComponent(reservationId)}/files/${encodeURIComponent(`cheque-${item.key}`)}`}
+                  fileName={item.file.name}
+                  disabled={busy}
+                  onReplaced={() => router.refresh()}
+                />
+              ) : null}
               <button
                 type="button"
                 className="button button--primary"
@@ -1071,6 +1096,7 @@ export function LeaseReservationWorkflow(serverProps: Props) {
     canManage,
     canSign,
     canReviewCheques = false,
+    canReplacePhotos = false,
     referenceCode,
   } = serverProps;
   const ar = locale === 'ar';
@@ -2810,6 +2836,8 @@ function RequirementsReview({
   busy,
   canManage,
   canReviewCheques = false,
+  canReplacePhotos = false,
+  reservationId,
   fileHref,
   onReview,
   onReviewCheque,
@@ -2818,6 +2846,7 @@ function RequirementsReview({
 }: Props & {
   busy: boolean;
   canReviewCheques?: boolean;
+  canReplacePhotos?: boolean;
   fileHref: (file: string) => string;
   onReview: (code: string, decision: 'approved' | 'rejected', note?: string) => Promise<void>;
   onReviewCheque?: (
@@ -2833,6 +2862,7 @@ function RequirementsReview({
 }) {
   const ar = locale === 'ar';
   const sale = mode === 'sale';
+  const router = useRouter();
   const preview = useContext(PreviewContext);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -3462,6 +3492,22 @@ function RequirementsReview({
                     : 'View file'}
               </button>
               ) : null}
+            {canReplacePhotos && stageHref ? (
+              <StaffPhotoReplace
+                ar={ar}
+                href={stageHref}
+                uploadPath={`/api/owner/bookings/${encodeURIComponent(reservationId)}/files/${encodeURIComponent(
+                  reviewChequeItem ? `cheque-${reviewChequeItem.key}` : `doc-${reviewItem?.code ?? ''}`,
+                )}`}
+                fileName={
+                  reviewChequeItem
+                    ? reviewChequeSubmitted?.file?.name
+                    : reviewItem?.file?.name
+                }
+                disabled={busy}
+                onReplaced={() => router.refresh()}
+              />
+            ) : null}
             {canDecide ? (
                   <button
                     type="button"
@@ -3666,6 +3712,16 @@ function RequirementsReview({
                             {ar ? 'عرض الملف' : 'View file'}
                           </button>
                         ) : null}
+                        {canReplacePhotos && item.file ? (
+                          <StaffPhotoReplace
+                            ar={ar}
+                            href={fileHref(`doc-${item.code}`)}
+                            uploadPath={`/api/owner/bookings/${encodeURIComponent(reservationId)}/files/${encodeURIComponent(`doc-${item.code}`)}`}
+                            fileName={item.file.name}
+                            disabled={busy}
+                            onReplaced={() => router.refresh()}
+                          />
+                        ) : null}
                       </div>
                       )}
                     </li>
@@ -3786,6 +3842,16 @@ function RequirementsReview({
                           >
                             {ar ? 'عرض الملف' : 'View file'}
                           </button>
+                        ) : null}
+                        {canReplacePhotos && href ? (
+                          <StaffPhotoReplace
+                            ar={ar}
+                            href={href}
+                            uploadPath={`/api/owner/bookings/${encodeURIComponent(reservationId)}/files/${encodeURIComponent(`cheque-${item.key}`)}`}
+                            fileName={row?.file?.name}
+                            disabled={busy}
+                            onReplaced={() => router.refresh()}
+                          />
                         ) : null}
                       </div>
                       )}
