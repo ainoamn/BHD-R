@@ -18,6 +18,7 @@ import {
   type TenancyContract,
   type TenancyStay,
 } from '@/lib/tenancy-shared';
+import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { domainStatusLabel } from '@/lib/ui-labels';
 
 type AlertsResponse = {
@@ -70,35 +71,40 @@ export function HeaderStayAlerts({ locale, signedIn }: { locale: string; signedI
 
   useEffect(() => {
     if (!signedIn) return;
-    startTransition(async () => {
-      try {
-        const response = await fetch('/api/public/me/alerts', {
-          credentials: 'same-origin',
-          headers: { accept: 'application/json' },
-          cache: 'no-store',
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (!response.ok) return;
-        const payload = (await response.json()) as AlertsResponse;
-        const remote = payload.stays ?? [];
-        for (const item of remote) {
-          rememberStayTripAlert({
-            id: item.id,
-            referenceCode: item.referenceCode,
-            status: item.status,
-            checkInOn: item.checkInOn,
-            checkOutOn: item.checkOutOn,
-            currency: item.currency,
-            totalMinor: item.totalMinor,
+    const load = () => {
+      startTransition(async () => {
+        try {
+          const response = await fetch('/api/public/me/alerts', {
+            credentials: 'same-origin',
+            headers: { accept: 'application/json' },
+            cache: 'no-store',
+            signal: AbortSignal.timeout(15_000),
           });
+          if (!response.ok) return;
+          const payload = (await response.json()) as AlertsResponse;
+          const remote = payload.stays ?? [];
+          for (const item of remote) {
+            rememberStayTripAlert({
+              id: item.id,
+              referenceCode: item.referenceCode,
+              status: item.status,
+              checkInOn: item.checkInOn,
+              checkOutOn: item.checkOutOn,
+              currency: item.currency,
+              totalMinor: item.totalMinor,
+            });
+          }
+          setItems(mergeAlerts(readStayTripAlerts(), remote));
+          setAlerts(payload.alerts ?? []);
+          setContracts(payload.contracts ?? []);
+        } catch {
+          setItems(readStayTripAlerts());
         }
-        setItems(mergeAlerts(readStayTripAlerts(), remote));
-        setAlerts(payload.alerts ?? []);
-        setContracts(payload.contracts ?? []);
-      } catch {
-        setItems(readStayTripAlerts());
-      }
-    });
+      });
+    };
+    load();
+    window.addEventListener(LIVE_CHANGE_EVENT, load);
+    return () => window.removeEventListener(LIVE_CHANGE_EVENT, load);
   }, [signedIn]);
 
   useEffect(() => {

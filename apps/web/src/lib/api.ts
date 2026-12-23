@@ -338,8 +338,15 @@ async function browserMutationOnce<T>(
       payload?.error?.details,
     );
   }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  if (response.status === 204) {
+    const { publishLocalLiveChange } = await import('@/lib/live-sync-client');
+    publishLocalLiveChange();
+    return undefined as T;
+  }
+  const payload = (await response.json()) as T;
+  const { publishLocalLiveChange } = await import('@/lib/live-sync-client');
+  publishLocalLiveChange();
+  return payload;
 }
 
 /** Authenticated GET via same-origin BFF → Nest. */
@@ -442,8 +449,15 @@ export async function browserNextMutation<T>(path: string, init: RequestInit): P
         payload?.error?.requestId,
       );
     }
-    if (response.status === 204) return undefined as T;
-    return response.json() as Promise<T>;
+    if (response.status === 204) {
+      const { publishLocalLiveChange } = await import('@/lib/live-sync-client');
+      publishLocalLiveChange();
+      return undefined as T;
+    }
+    const payload = (await response.json()) as T;
+    const { publishLocalLiveChange } = await import('@/lib/live-sync-client');
+    publishLocalLiveChange();
+    return payload;
   };
 
   // Prefer a warmed token; force-refresh after CSRF rejection or a stale tab product JWT.

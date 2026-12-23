@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { organizationLiveVersion, stayBookingLiveVersion } from '@/lib/live-changes-neon';
-import { readClaims } from '@/lib/portal-ops-data';
+import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,9 +32,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ v }, { headers: HEADERS });
     }
 
-    const claims = await readClaims();
-    if (!claims) {
-      return NextResponse.json({ error: { code: 'unauthorized' } }, { status: 401 });
+    let claims;
+    try {
+      claims = await requireLiveSession(request);
+    } catch (error) {
+      const mapped = guardErrorResponse(error);
+      return NextResponse.json(mapped.body, { status: mapped.status, headers: HEADERS });
     }
     if (!claims.organizationId) return NextResponse.json({ v: null }, { headers: HEADERS });
     const v = await organizationLiveVersion(claims.organizationId);

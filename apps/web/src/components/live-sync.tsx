@@ -8,14 +8,14 @@ import {
   productSessionMatchesTab,
   watchProductCookieOwner,
 } from '@/lib/identity/client';
+import { tabBoundAuthHeaders } from '@/lib/identity/window-session';
 import { readActiveAu } from '@/lib/identity/window-session';
-import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
-import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
-import { markOpsCacheStale } from '@/lib/portal-ops-client-cache';
+import { publishLocalLiveChange } from '@/lib/live-sync-client';
+import { LIVE_SYNC_CHANNEL } from '@/lib/live-sync-shared';
 
-const POLL_MS = 3_000;
-/** When live sync is unavailable (migration missing, signed out), check again rarely. */
-const BACKOFF_MS = 5 * 60_000;
+const POLL_MS = 1_000;
+/** When live sync is unavailable (migration missing, signed out), check again soon. */
+const BACKOFF_MS = 15_000;
 
 /**
  * Keeps the open page in step with changes made from any account or device.
@@ -48,12 +48,10 @@ export function LiveSync({ booking, reference }: { booking?: string; reference?:
       timer = window.setTimeout(() => void tick(), ms);
     };
 
-    const announce = async () => {
+    const announce = async (broadcast: boolean) => {
       if (hasHostileProductCookie()) return;
       if (!(await productSessionMatchesTab())) return;
-      markOpsCacheStale();
-      window.dispatchEvent(new Event(LIVE_CHANGE_EVENT));
-      window.dispatchEvent(new Event(PENDING_APPROVALS_CHANGED_EVENT));
+      publishLocalLiveChange({ broadcast });
       routerRef.current.refresh();
     };
 
@@ -65,13 +63,14 @@ export function LiveSync({ booking, reference }: { booking?: string; reference?:
         const response = await fetch(`/api/live/pulse${query}`, {
           credentials: 'same-origin',
           cache: 'no-store',
-          headers: { accept: 'application/json' },
+          headers: tabBoundAuthHeaders({ accept: 'application/json' }),
           signal: AbortSignal.timeout(8_000),
         });
+        if (response.status === 401) return schedule(POLL_MS);
         if (!response.ok) return schedule(BACKOFF_MS);
         const { v } = (await response.json()) as { v?: string | null };
         if (!v) return schedule(BACKOFF_MS);
-        if (lastRef.current !== null && v !== lastRef.current && !cancelled) await announce();
+        if (lastRef.current !== null && v !== lastRef.current && !cancelled) await announce(true);
         lastRef.current = v;
       } catch {
         /* network hiccup: try again on the next beat */
@@ -90,13 +89,26 @@ export function LiveSync({ booking, reference }: { booking?: string; reference?:
       if (au && ownerSub !== au) markHostileProductCookie(ownerSub);
     });
 
-    schedule(1_200);
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel(LIVE_SYNC_CHANNEL);
+      channel.onmessage = (event: MessageEvent) => {
+        if (event.data && typeof event.data === 'object' && event.data.type === 'live') {
+          void announce(false);
+        }
+      };
+    } catch {
+      channel = null;
+    }
+
+    schedule(400);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisible);
       stopWatch();
+      channel?.close();
     };
   }, [booking, reference]);
 

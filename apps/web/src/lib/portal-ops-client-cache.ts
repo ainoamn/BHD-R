@@ -163,6 +163,16 @@ export async function fetchOpsPayload(
   return task;
 }
 
+/** Wait out an older in-flight read, then fetch again so a live change is not painted from stale data. */
+export async function fetchOpsPayloadFresh(
+  portal: PortalRole,
+  section: OperationsSection,
+): Promise<OperationsWorkspacePayload> {
+  const pending = inflight.get(key(portal, section));
+  if (pending) await pending.catch(() => undefined);
+  return fetchOpsPayload(portal, section);
+}
+
 /** True while a section payload request is in flight (the visible page's first load included). */
 export function hasOpsInflight(): boolean {
   return inflight.size > 0;

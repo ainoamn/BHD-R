@@ -40,9 +40,13 @@ export function invalidateTenantSpaceCache(): void {
   inflight = null;
 }
 
-export async function warmTenantSpace(): Promise<TenantSpacePayload | null> {
+export async function warmTenantSpace(force = false): Promise<TenantSpacePayload | null> {
+  if (force) {
+    if (inflight) await inflight.catch(() => null);
+    invalidateTenantSpaceCache();
+  }
   const cached = getTenantSpaceCache();
-  if (cached && isTenantSpaceCacheFresh()) return cached;
+  if (!force && cached && isTenantSpaceCacheFresh()) return cached;
   if (inflight) return inflight;
   inflight = (async () => {
     try {

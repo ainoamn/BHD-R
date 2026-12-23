@@ -12,6 +12,7 @@ import {
 import { BadgeChips } from '@/components/badges/badge-chips';
 import { IdentityAvatar, VerifiedMark } from '@/components/identity/verified-mark';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { badgeSubjectKey } from '@/lib/badges-shared';
 import type { IdentityMark } from '@/lib/identity-shared';
 import {
@@ -1598,6 +1599,10 @@ export function TeamManager({ locale, active }: { locale: 'ar' | 'en'; active: b
 
   useEffect(() => {
     if (active) void load();
+    if (!active) return;
+    const onLive = () => void load();
+    window.addEventListener(LIVE_CHANGE_EVENT, onLive);
+    return () => window.removeEventListener(LIVE_CHANGE_EVENT, onLive);
   }, [active, load]);
 
   const noticeRef = useRef<HTMLParagraphElement>(null);

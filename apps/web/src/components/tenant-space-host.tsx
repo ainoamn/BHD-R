@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { TenantSpaceContent } from '@/components/tenant-space';
 import { hasHostileProductCookie } from '@/lib/identity/client';
+import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { useSoftPortalPathname } from '@/lib/soft-portal-nav';
 import { EMPTY_TENANCY } from '@/lib/tenancy-shared';
 import { tenantSoftViewFromPath } from '@/lib/tenant-soft-nav';
@@ -41,10 +42,13 @@ export function TenantSpaceHost({ locale, active }: { locale: 'ar' | 'en'; activ
       setPayload(null);
       load(true);
     };
+    const onLive = () => load(true);
     window.addEventListener('bhd:account-rebound', onRebound);
+    window.addEventListener(LIVE_CHANGE_EVENT, onLive);
     return () => {
       cancelled = true;
       window.removeEventListener('bhd:account-rebound', onRebound);
+      window.removeEventListener(LIVE_CHANGE_EVENT, onLive);
     };
   }, [active]);
 

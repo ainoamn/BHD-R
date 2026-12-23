@@ -6,6 +6,7 @@ import type { OperationsSection, OperationsWorkspacePayload } from '@/lib/portal
 import {
   emptyOpsPayload,
   fetchOpsPayload,
+  fetchOpsPayloadFresh,
   getOpsCache,
   isOpsCacheFresh,
   setOpsCache,
@@ -135,7 +136,7 @@ export function OperationsWorkspaceClient({
   useEffect(() => {
     let cancelled = false;
     const onLiveChange = () => {
-      void fetchOpsPayload(portal, section).then((fresh) => {
+      void fetchOpsPayloadFresh(portal, section).then((fresh) => {
         if (!cancelled && fresh && !fresh.loadError) {
           setPayload(fresh);
           setStatusReady(true);

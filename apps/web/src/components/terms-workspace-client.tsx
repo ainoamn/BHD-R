@@ -6,6 +6,7 @@ import {
   BookingTermsWorkspaceView,
   type TermsWorkspacePayload,
 } from '@/components/booking-terms-workspace-view';
+import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 
 /**
  * Soft-nav host for /owner/terms and /developer/terms.
@@ -33,32 +34,38 @@ export function TermsWorkspaceClient({
   }, [initialPayload]);
 
   useEffect(() => {
-    if (!active || payload) return;
+    if (!active) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch(
-          `/api/portal/terms?portal=${encodeURIComponent(portal)}&locale=${encodeURIComponent(locale)}`,
-          {
-            method: 'GET',
-            credentials: 'same-origin',
-            cache: 'no-store',
-            headers: { accept: 'application/json' },
-            signal: AbortSignal.timeout(20_000),
-          },
-        );
-        if (!response.ok) throw new Error(`terms ${response.status}`);
-        const body = (await response.json()) as TermsWorkspacePayload;
-        if (!cancelled) {
-          setPayload(body);
-          setLoadError(false);
+    const load = () => {
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/portal/terms?portal=${encodeURIComponent(portal)}&locale=${encodeURIComponent(locale)}`,
+            {
+              method: 'GET',
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: { accept: 'application/json' },
+              signal: AbortSignal.timeout(20_000),
+            },
+          );
+          if (!response.ok) throw new Error(`terms ${response.status}`);
+          const body = (await response.json()) as TermsWorkspacePayload;
+          if (!cancelled) {
+            setPayload(body);
+            setLoadError(false);
+          }
+        } catch {
+          if (!cancelled && !payload) setLoadError(true);
         }
-      } catch {
-        if (!cancelled) setLoadError(true);
-      }
-    })();
+      })();
+    };
+    if (!payload) load();
+    const onLive = () => load();
+    window.addEventListener(LIVE_CHANGE_EVENT, onLive);
     return () => {
       cancelled = true;
+      window.removeEventListener(LIVE_CHANGE_EVENT, onLive);
     };
   }, [active, payload, portal, locale]);
 
