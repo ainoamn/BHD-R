@@ -2272,7 +2272,7 @@ export async function voidTenantRenewalDraftOnNeon(
           ...snapshot,
           voidReason: 'abandoned_incomplete',
           voidedAt: now.toISOString(),
-          voidNote: note?.trim().slice(0, 500) || null,
+          voidNote: note?.trim().slice(0, 2000) || null,
           voidedByUserId: claims.sub,
         },
         updatedAt: now,
@@ -2329,7 +2329,7 @@ export async function voidRenewalForDocumentMismatchOnNeon(
       ...(contract.payloadSnapshot as Record<string, unknown>),
       voidReason: incomplete ? 'abandoned_incomplete' : 'document_mismatch',
       voidedAt: now.toISOString(),
-      voidNote: note?.trim().slice(0, 500) || null,
+      voidNote: note?.trim().slice(0, 2000) || null,
       voidedByUserId: claims.sub,
     };
     await tx
@@ -2940,7 +2940,7 @@ export async function rejectRenewalDocumentOnNeon(
   }
   const normalized = code.trim().toLowerCase();
   if (!/^[a-z0-9_]{2,40}$/.test(normalized)) fail('validation_failed');
-  const reason = note.trim().slice(0, 400);
+  const reason = note.trim().slice(0, 2000);
   if (reason.length < 3) fail('reason_required');
 
   return withinViewerTenant(claims, async (tx) => {

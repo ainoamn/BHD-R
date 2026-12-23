@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { NoteTranslateBar } from '@/components/note-translate';
 import { browserMutation } from '@/lib/api';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import {
   approvalStatusLabel,
   approvalTypeLabel,
@@ -395,15 +397,25 @@ export function ApprovalsHub({
                   <div className="approvals-hub__side">
                     {decidable ? (
                       <div className="approvals-hub__decide">
-                        <input
-                          type="text"
-                          maxLength={500}
+                        <textarea
+                          rows={3}
+                          maxLength={NOTE_TRANSLATE_MAX}
                           value={notes[row.id] ?? ''}
+                          disabled={busy === row.id}
                           onChange={(event) =>
                             setNotes((current) => ({ ...current, [row.id]: event.target.value }))
                           }
                           placeholder={ar ? 'ملاحظة القرار (اختياري)' : 'Decision note (optional)'}
                           aria-label={ar ? 'ملاحظة القرار' : 'Decision note'}
+                        />
+                        <NoteTranslateBar
+                          value={notes[row.id] ?? ''}
+                          onChange={(next) =>
+                            setNotes((current) => ({ ...current, [row.id]: next }))
+                          }
+                          locale={locale}
+                          max={NOTE_TRANSLATE_MAX}
+                          disabled={busy === row.id}
                         />
                         <button
                           type="button"

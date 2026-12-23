@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     if (!UUID.test(leaseId)) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
-    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 2000) : '';
     const orgId = claims.organizationId;
 
     const result = await withinViewerTenant(claims, async (tx) => {

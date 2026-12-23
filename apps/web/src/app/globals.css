@@ -37911,11 +37911,20 @@ button.handover-shots__item {
   align-items: center;
   gap: 0.4rem;
 }
-.approvals-hub__decide input {
+.approvals-hub__decide input,
+.approvals-hub__decide textarea {
   width: 13rem;
   padding: 0.45rem 0.7rem;
   border: 1px solid rgb(9 45 36 / 0.16);
   border-radius: 0.6rem;
+  font: inherit;
+}
+.approvals-hub__decide textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+.approvals-hub__decide .note-translate {
+  flex: 1 1 100%;
 }
 .approvals-hub__error {
   margin: 0;
@@ -38018,7 +38027,8 @@ button.handover-shots__item {
     padding: 0.2rem 0.8rem;
     border: 0;
   }
-  .approvals-hub__decide input {
+  .approvals-hub__decide input,
+  .approvals-hub__decide textarea {
     width: 100%;
   }
 }

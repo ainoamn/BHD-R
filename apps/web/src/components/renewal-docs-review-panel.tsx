@@ -6,6 +6,8 @@ import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { VoidRenewalDocsButton } from '@/components/void-renewal-docs-button';
 import { DocFileThumb } from '@/components/doc-file-thumb';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
+import { NoteTranslateBar } from '@/components/note-translate';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 
 type Requirement = {
   code: string;
@@ -65,6 +67,8 @@ export function RenewalDocsReviewPanel({
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
+  const [rejectCode, setRejectCode] = useState<string | null>(null);
+  const [rejectNote, setRejectNote] = useState('');
   const [extraLabel, setExtraLabel] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
   const [rows, setRows] = useState(requirements);
@@ -137,15 +141,18 @@ export function RenewalDocsReviewPanel({
     }
   }
 
-  async function rejectDocument(code: string) {
-    const note = window.prompt(
-      ar
-        ? 'اكتب سبب الرفض. سيُطلب من المستأجر إعادة رفع المستند.'
-        : 'Enter the rejection reason. The tenant will be asked to upload the document again.',
-      '',
-    );
-    if (note == null) return;
-    if (note.trim().length < 3) {
+  function openReject(code: string) {
+    setPreviewCode(null);
+    setRejectCode(code);
+    setRejectNote('');
+    setError(null);
+  }
+
+  async function rejectDocument() {
+    const code = rejectCode;
+    if (!code) return;
+    const note = rejectNote.trim();
+    if (note.length < 3) {
       setError(ar ? 'سبب الرفض مطلوب.' : 'A rejection reason is required.');
       return;
     }
@@ -172,20 +179,24 @@ export function RenewalDocsReviewPanel({
             rejected: true,
             rejectedAt,
             rejectedByName: actorName,
-            rejectNote: note.trim(),
+            rejectNote: note,
           }
         : row,
     );
     setRows(nextRows);
+    setRejectCode(null);
     setPreviewCode(code);
     try {
       await browserNextMutation(
         `/api/owner/contracts/${encodeURIComponent(contractId)}/renewal-documents/${encodeURIComponent(code)}/reject`,
-        { method: 'POST', body: JSON.stringify({ note: note.trim() }) },
+        { method: 'POST', body: JSON.stringify({ note }) },
       );
       router.refresh();
     } catch (caught) {
       setRows(previousRows);
+      setRejectCode(code);
+      setRejectNote(note);
+      setPreviewCode(null);
       setError(humanizeBrowserError(caught, ar));
     } finally {
       setBusyCode(null);
@@ -410,7 +421,7 @@ export function RenewalDocsReviewPanel({
                   type="button"
                   className="file-preview__button renewal-docs-review__reject"
                   disabled={busyCode === row.code}
-                  onClick={() => void rejectDocument(row.code)}
+                  onClick={() => openReject(row.code)}
                 >
                   {ar ? 'رفض المستند' : 'Reject document'}
                 </button>
@@ -561,6 +572,82 @@ export function RenewalDocsReviewPanel({
       {error ? (
         <div className="notice notice--danger" role="alert">
           {error}
+        </div>
+      ) : null}
+      {rejectCode ? (
+        <div
+          className="renewal-docs-review__reject-note"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ar ? 'سبب رفض المستند' : 'Document rejection reason'}
+          style={{
+            border: '1px solid #9f1239',
+            background: '#fff1f2',
+            borderRadius: '12px',
+            padding: '0.9rem 1rem',
+            display: 'grid',
+            gap: '0.55rem',
+          }}
+        >
+          <strong>{ar ? 'سبب رفض المستند' : 'Document rejection reason'}</strong>
+          <p className="muted" style={{ margin: 0 }}>
+            {ar
+              ? 'اكتب سبب الرفض. بعد التأكيد يُطلب من المستأجر إعادة رفع المستند.'
+              : 'Write the rejection reason. After confirmation the tenant is asked to upload the document again.'}
+          </p>
+          <textarea
+            rows={4}
+            maxLength={NOTE_TRANSLATE_MAX}
+            value={rejectNote}
+            disabled={Boolean(busyCode)}
+            onChange={(event) => setRejectNote(event.target.value)}
+            placeholder={
+              ar ? 'مثال: الصورة غير واضحة أو المستند منتهٍ' : 'e.g. The photo is unclear or the document has expired'
+            }
+            style={{
+              width: '100%',
+              minHeight: '6.5rem',
+              border: '1px solid #fda4af',
+              borderRadius: '8px',
+              padding: '0.65rem 0.75rem',
+              font: 'inherit',
+            }}
+          />
+          <NoteTranslateBar
+            value={rejectNote}
+            onChange={setRejectNote}
+            locale={ar ? 'ar' : 'en'}
+            max={NOTE_TRANSLATE_MAX}
+            disabled={Boolean(busyCode)}
+          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="button"
+              style={{ background: '#9f1239', borderColor: '#9f1239', color: '#fff' }}
+              disabled={Boolean(busyCode)}
+              onClick={() => void rejectDocument()}
+            >
+              {busyCode === rejectCode
+                ? ar
+                  ? 'جاري الرفض…'
+                  : 'Rejecting…'
+                : ar
+                  ? 'رفض المستند'
+                  : 'Reject document'}
+            </button>
+            <button
+              type="button"
+              className="button button--quiet"
+              disabled={Boolean(busyCode)}
+              onClick={() => {
+                setRejectCode(null);
+                setRejectNote('');
+              }}
+            >
+              {ar ? 'إلغاء' : 'Cancel'}
+            </button>
+          </div>
         </div>
       ) : null}
       <VoidRenewalDocsButton contractId={contractId} locale={locale} />

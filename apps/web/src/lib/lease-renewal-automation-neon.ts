@@ -735,7 +735,7 @@ export async function decideRenewalTermProposalOnNeon(
     }
 
     const nowIso = new Date().toISOString();
-    const trimmedNote = note?.trim().slice(0, 500) || null;
+    const trimmedNote = note?.trim().slice(0, 2000) || null;
     const proposal: TenantTermProposal = {
       ...raw,
       // Persist the end date the owner actually accepted when they modified the request.

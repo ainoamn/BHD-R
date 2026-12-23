@@ -2702,6 +2702,11 @@
   font-size: 0.82rem;
 }
 
+.accounting-hub__form--modal textarea {
+  min-height: 4.6rem;
+  resize: vertical;
+}
+
 .accounting-field--wide {
   grid-column: 1 / -1;
 }

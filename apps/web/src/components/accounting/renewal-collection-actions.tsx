@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { ModalPortal } from '@/components/modal-portal';
+import { NoteTranslateBar } from '@/components/note-translate';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import {
   collectionActionLabel,
@@ -11,6 +12,7 @@ import {
   type CollectionKind,
 } from '@/lib/accounting-collection-action';
 import { browserNextMutation } from '@/lib/api';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 
 export function RenewalCollectionActions({
   locale,
@@ -192,6 +194,7 @@ export function RenewalCollectionActions({
                 <span>{ar ? 'ملاحظة' : 'Note'}</span>
                 <textarea
                   rows={5}
+                  maxLength={NOTE_TRANSLATE_MAX}
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                   placeholder={
@@ -207,6 +210,13 @@ export function RenewalCollectionActions({
                   }
                 />
               </label>
+              <NoteTranslateBar
+                value={note}
+                onChange={setNote}
+                locale={locale}
+                max={NOTE_TRANSLATE_MAX}
+                disabled={busy}
+              />
               <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
               <div className="accounting-hub__actions accounting-collection-dialog__actions">
                 <button

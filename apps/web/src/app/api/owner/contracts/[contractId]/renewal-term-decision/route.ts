@@ -12,7 +12,7 @@ type RouteContext = { params: Promise<{ contractId: string }> };
 
 const bodySchema = z.object({
   decision: z.enum(['approved', 'rejected']),
-  note: z.string().trim().max(500).optional(),
+  note: z.string().trim().max(2000).optional(),
   /** Owner-chosen end date when approving with a modification. */
   endsOn: z
     .string()

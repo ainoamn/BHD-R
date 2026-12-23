@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Button, Card, CardContent, Field } from '@bhd-r/ui';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { ModalPortal } from '@/components/modal-portal';
+import { NoteTranslateBar } from '@/components/note-translate';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 
 type Proposal = {
   endsOn: string;
@@ -318,7 +320,7 @@ export function OwnerRenewalTermDecisionPanel({
               id="renewal-modify-note"
               className="textarea"
               rows={3}
-              maxLength={500}
+              maxLength={NOTE_TRANSLATE_MAX}
               value={note}
               disabled={busy}
               onChange={(event) => setNote(event.target.value)}
@@ -327,6 +329,13 @@ export function OwnerRenewalTermDecisionPanel({
                   ? 'مثال: نوافق على تاريخ أقرب ضمن سياسة العقار'
                   : 'e.g. We approve an earlier date within the property policy'
               }
+            />
+            <NoteTranslateBar
+              value={note}
+              onChange={setNote}
+              locale={ar ? 'ar' : 'en'}
+              max={NOTE_TRANSLATE_MAX}
+              disabled={busy}
             />
           </label>
           <div className="renewal-term-alert__actions">
@@ -370,7 +379,7 @@ export function OwnerRenewalTermDecisionPanel({
               id="renewal-reject-note"
               className="textarea"
               rows={3}
-              maxLength={500}
+              maxLength={NOTE_TRANSLATE_MAX}
               value={note}
               disabled={busy}
               onChange={(event) => setNote(event.target.value)}
@@ -379,6 +388,13 @@ export function OwnerRenewalTermDecisionPanel({
                   ? 'مثال: المدة المقترحة أقصر من الحد الأدنى للعقار'
                   : 'e.g. The proposed term is shorter than the property minimum'
               }
+            />
+            <NoteTranslateBar
+              value={note}
+              onChange={setNote}
+              locale={ar ? 'ar' : 'en'}
+              max={NOTE_TRANSLATE_MAX}
+              disabled={busy}
             />
           </label>
           <div className="renewal-term-alert__actions">

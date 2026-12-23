@@ -2,8 +2,10 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Button, Field } from '@bhd-r/ui';
+import { Button } from '@bhd-r/ui';
+import { NoteTranslateBar } from '@/components/note-translate';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 
 export function VoidRenewalDocsButton({
   contractId,
@@ -48,12 +50,25 @@ export function VoidRenewalDocsButton({
 
   return (
     <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.75rem' }}>
-      <Field
-        id="void-docs-note"
-        label={ar ? 'سبب الإلغاء (اختياري)' : 'Void reason (optional)'}
-        value={note}
-        onChange={(event) => setNote(event.target.value)}
-      />
+      <label className="field" htmlFor="void-docs-note">
+        <span className="field__label">{ar ? 'سبب الإلغاء (اختياري)' : 'Void reason (optional)'}</span>
+        <textarea
+          id="void-docs-note"
+          className="textarea"
+          rows={3}
+          maxLength={NOTE_TRANSLATE_MAX}
+          value={note}
+          disabled={busy}
+          onChange={(event) => setNote(event.target.value)}
+        />
+        <NoteTranslateBar
+          value={note}
+          onChange={setNote}
+          locale={ar ? 'ar' : 'en'}
+          max={NOTE_TRANSLATE_MAX}
+          disabled={busy}
+        />
+      </label>
       <Button
         type="button"
         className="button--secondary"

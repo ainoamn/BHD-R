@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type RouteContext = { params: Promise<{ contractId: string }> };
 
 const bodySchema = z.object({
-  note: z.string().trim().max(500).optional(),
+  note: z.string().trim().max(2000).optional(),
 });
 
 /** POST — void a renewal when uploaded documents do not match. */

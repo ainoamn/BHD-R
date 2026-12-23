@@ -10,6 +10,7 @@ import {
 } from '@/lib/cheque-match-return';
 import { appLink, notifyInTx } from '@/lib/email-notify';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { findRenewalChequePhotoCode } from '@/lib/renewal-cheque-photo';
 import { slimRenewalChequeSnapshot } from '@/lib/renewal-cheque-photo-neon';
 
@@ -79,7 +80,7 @@ export async function returnChequeMatchToAdmin(
 ): Promise<ChequeMatchCase> {
   const orgId = claims.organizationId ?? fail('organization_required');
   if (!canReadAccounting(claims) || !canPostAccounting(claims)) fail('forbidden');
-  const reason = note.trim().slice(0, 500);
+  const reason = note.trim().slice(0, NOTE_TRANSLATE_MAX);
   if (reason.length < 3) fail('reason_required');
 
   return withinViewerTenant(claims, async (tx) => {
@@ -197,7 +198,7 @@ export async function reviewReturnedChequeMatch(
 ): Promise<ChequeMatchCase> {
   const orgId = claims.organizationId ?? fail('organization_required');
   if (!canAdminReview(claims)) fail('forbidden');
-  const reason = input.note.trim().slice(0, 500);
+  const reason = input.note.trim().slice(0, NOTE_TRANSLATE_MAX);
   if (reason.length < 3) fail('reason_required');
 
   return withinViewerTenant(claims, async (tx) => {

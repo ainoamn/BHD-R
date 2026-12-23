@@ -17,7 +17,9 @@ import { CollectionEventLogButton } from '@/components/accounting/collection-eve
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
 import { ChequeMatchHistory } from '@/components/cheque-match-history';
+import { NoteTranslateBar } from '@/components/note-translate';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
@@ -1516,8 +1518,9 @@ export function AccountingHub({
                             {ar
                               ? 'ملاحظة المحاسب (اختياري — تُرفق عند اعتماد الإيجار أو مطابقة الشيك أو طلب الاستثناء)'
                               : 'Accountant note (optional — attached to rent approval, cheque matching, or exception)'}
-                            <input
-                              type="text"
+                            <textarea
+                              rows={3}
+                              maxLength={NOTE_TRANSLATE_MAX}
                               value={renewalNote}
                               onChange={(event) => setRenewalNote(event.target.value)}
                               placeholder={
@@ -1527,6 +1530,13 @@ export function AccountingHub({
                               }
                             />
                           </label>
+                          <NoteTranslateBar
+                            value={renewalNote}
+                            onChange={setRenewalNote}
+                            locale={locale}
+                            max={NOTE_TRANSLATE_MAX}
+                            disabled={busy}
+                          />
                         </div>
 
                         <div className="accounting-form-section">
@@ -1983,8 +1993,9 @@ export function AccountingHub({
                   <div className="accounting-hub__form accounting-hub__form--modal">
                     <label>
                       {ar ? 'ملاحظة المحاسب / سبب طلب الاستثناء' : 'Accountant note / exception reason'}
-                      <input
-                        type="text"
+                      <textarea
+                        rows={3}
+                        maxLength={NOTE_TRANSLATE_MAX}
                         value={renewalNote}
                         onChange={(event) => setRenewalNote(event.target.value)}
                         placeholder={
@@ -1994,6 +2005,13 @@ export function AccountingHub({
                         }
                       />
                     </label>
+                    <NoteTranslateBar
+                      value={renewalNote}
+                      onChange={setRenewalNote}
+                      locale={locale}
+                      max={NOTE_TRANSLATE_MAX}
+                      disabled={busy}
+                    />
                   </div>
 
                   {renewalNotice ? <p className="notice notice--info">{renewalNotice}</p> : null}
@@ -2146,8 +2164,9 @@ export function AccountingHub({
                       {ar
                         ? 'ملاحظة المحاسب (اختياري — يمكنك الاعتماد بدون ملاحظة)'
                         : 'Accountant note (optional — you can approve without a note)'}
-                      <input
-                        type="text"
+                      <textarea
+                        rows={3}
+                        maxLength={NOTE_TRANSLATE_MAX}
                         value={invoiceApproveNote}
                         onChange={(event) => setInvoiceApproveNote(event.target.value)}
                         placeholder={
@@ -2157,6 +2176,13 @@ export function AccountingHub({
                         }
                       />
                     </label>
+                    <NoteTranslateBar
+                      value={invoiceApproveNote}
+                      onChange={setInvoiceApproveNote}
+                      locale={locale}
+                      max={NOTE_TRANSLATE_MAX}
+                      disabled={busyRowId === invoiceApproveModal.id}
+                    />
                     <NoteAttachmentField
                       locale={locale}
                       files={invoiceApproveFiles}
@@ -2463,8 +2489,9 @@ export function AccountingHub({
                         <div className="accounting-hub__form accounting-hub__form--modal">
                           <label>
                             {ar ? 'ملاحظة المطابقة (اختياري)' : 'Matching note (optional)'}
-                            <input
-                              type="text"
+                            <textarea
+                              rows={3}
+                              maxLength={NOTE_TRANSLATE_MAX}
                               value={chequeMatchNote}
                               onChange={(event) => setChequeMatchNote(event.target.value)}
                               placeholder={
@@ -2474,6 +2501,13 @@ export function AccountingHub({
                               }
                             />
                           </label>
+                          <NoteTranslateBar
+                            value={chequeMatchNote}
+                            onChange={setChequeMatchNote}
+                            locale={locale}
+                            max={NOTE_TRANSLATE_MAX}
+                            disabled={busyRowId === chequeMatchModal.id}
+                          />
                           <NoteAttachmentField
                             locale={locale}
                             files={chequeMatchFiles}
@@ -2661,7 +2695,7 @@ export function AccountingHub({
                         setChequeReturnError(null);
                       }}
                       rows={4}
-                      maxLength={500}
+                      maxLength={NOTE_TRANSLATE_MAX}
                       placeholder={
                         ar
                           ? 'مثال: رقم الشيك في الصورة لا يطابق الشيك الورقي'
@@ -2669,6 +2703,16 @@ export function AccountingHub({
                       }
                     />
                   </label>
+                  <NoteTranslateBar
+                    value={chequeReturnNote}
+                    onChange={(next) => {
+                      setChequeReturnNote(next);
+                      setChequeReturnError(null);
+                    }}
+                    locale={locale}
+                    max={NOTE_TRANSLATE_MAX}
+                    disabled={busyRowId === chequeMatchModal.id}
+                  />
                   {chequeReturnError ? (
                     <p role="alert" className="accounting-cheque-match__error">
                       {chequeReturnError}

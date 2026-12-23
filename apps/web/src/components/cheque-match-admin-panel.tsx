@@ -3,9 +3,11 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
+import { NoteTranslateBar } from '@/components/note-translate';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import { ChequeMatchHistory } from '@/components/cheque-match-history';
 import type { ChequeMatchCase } from '@/lib/cheque-match-return';
+import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 
 function when(iso: string | null, ar: boolean): string {
   if (!iso) return '';
@@ -118,7 +120,8 @@ export function ChequeMatchAdminPanel({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           rows={4}
-          maxLength={500}
+          maxLength={NOTE_TRANSLATE_MAX}
+          disabled={Boolean(busy)}
           placeholder={
             ar
               ? 'اكتب ملاحظتك للمحاسب أو للمستأجر'
@@ -132,6 +135,13 @@ export function ChequeMatchAdminPanel({
             padding: '0.65rem 0.75rem',
             font: 'inherit',
           }}
+        />
+        <NoteTranslateBar
+          value={note}
+          onChange={setNote}
+          locale={ar ? 'ar' : 'en'}
+          max={NOTE_TRANSLATE_MAX}
+          disabled={Boolean(busy)}
         />
       </label>
       {error ? (
