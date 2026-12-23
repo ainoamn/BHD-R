@@ -57,6 +57,8 @@ import {
   type AccountCodeMap,
 } from '@/lib/accounting-posting';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
+import { readChequeMatchCase } from '@/lib/cheque-match-return';
+import { findRenewalChequePhotoCode, renewalUploadHasFile } from '@/lib/renewal-cheque-photo';
 import {
   buildFieldKeyring,
   decryptField,
@@ -1952,11 +1954,12 @@ function renewalChequePhotos(snapshot: unknown): Array<{ code: string; fileName:
   if (!Array.isArray(uploads)) return [];
   return uploads
     .filter(
-      (row): row is { code: string; fileName?: string | null } =>
+      (row): row is { code: string; fileName?: string | null; hasFile?: boolean; objectKey?: string | null; note?: string | null; adminRejectedAt?: string | null } =>
         Boolean(row) &&
         typeof row === 'object' &&
         typeof (row as { code?: unknown }).code === 'string' &&
-        String((row as { code: string }).code).startsWith('rent_cheque_'),
+        String((row as { code: string }).code).startsWith('rent_cheque_') &&
+        renewalUploadHasFile(row as { code: string }),
     )
     .map((row) => ({
       code: row.code,
@@ -2196,7 +2199,34 @@ export async function accountingDashboard(claims: SessionClaims) {
           propertyNameAr: properties.nameAr,
           propertyNameEn: properties.nameEn,
           unitCode: units.code,
-          payloadSnapshot: contracts.payloadSnapshot,
+          payloadSnapshot: sql<unknown>`case
+            when ${contracts.id} is null then null
+            else jsonb_build_object(
+              'cheques', ${contracts.payloadSnapshot}->'cheques',
+              'chequeInstructions', ${contracts.payloadSnapshot}->'chequeInstructions',
+              'chequeMatch', ${contracts.payloadSnapshot}->'chequeMatch',
+              'renewalDocuments', (
+                select coalesce(
+                  jsonb_agg(
+                    jsonb_build_object(
+                      'code', doc.value->>'code',
+                      'fileName', doc.value->>'fileName',
+                      'contentType', doc.value->>'contentType',
+                      'objectKey', doc.value->>'objectKey',
+                      'adminRejectedAt', doc.value->>'adminRejectedAt',
+                      'hasFile',
+                        coalesce(doc.value->>'objectKey', '') <> ''
+                        or coalesce(doc.value->>'note', '') like 'data:%'
+                    )
+                    order by doc.ordinality
+                  ),
+                  '[]'::jsonb
+                )
+                from jsonb_array_elements(coalesce(${contracts.payloadSnapshot}->'renewalDocuments', '[]'::jsonb))
+                  with ordinality as doc(value, ordinality)
+              )
+            )
+          end`,
         })
         .from(leases)
         .leftJoin(contracts, eq(contracts.id, leases.renewalPendingContractId))
@@ -2208,6 +2238,7 @@ export async function accountingDashboard(claims: SessionClaims) {
             eq(leases.organizationId, orgId),
             isNotNull(leases.renewalPendingContractId),
             sql`coalesce(${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview', 'false') <> 'true'`,
+            sql`coalesce(${contracts.payloadSnapshot}->'chequeMatch'->>'status', '') <> 'returned_to_admin'`,
           ),
         )
         .limit(20),
@@ -2310,6 +2341,7 @@ export async function accountingDashboard(claims: SessionClaims) {
               currency: cheques.currency,
               reviewStatus: cheques.reviewStatus,
               reviewNotes: cheques.reviewNotes,
+              purpose: cheques.purpose,
             })
             .from(cheques)
             .where(
@@ -2376,6 +2408,7 @@ export async function accountingDashboard(claims: SessionClaims) {
         unitCode: row.unitCode ?? null,
         waiveRequestRef: waiveReqByLease.get(row.leaseId) ?? null,
         chequePhotos: renewalChequePhotos(row.payloadSnapshot),
+        chequeMatch: readChequeMatchCase(row.payloadSnapshot),
         openInvoices: renewalOpenInvoices
           .filter((inv) => inv.leaseId === row.leaseId && inv.status !== 'paid')
           .map((inv) => ({
@@ -2402,16 +2435,33 @@ export async function accountingDashboard(claims: SessionClaims) {
           })),
         cheques: renewalCheques
           .filter((chq) => chq.leaseId === row.leaseId)
-          .map((chq) => ({
-            id: chq.id,
-            chequeNumber: chq.chequeNumber,
-            bankName: chq.bankName,
-            dueOn: String(chq.dueOn),
-            amountMinor: chq.amountMinor.toString(),
-            currency: chq.currency,
-            reviewStatus: chq.reviewStatus,
-            reviewNotes: chq.reviewNotes ?? null,
-          })),
+          .map((chq) => {
+            const photoCode = findRenewalChequePhotoCode(row.payloadSnapshot, {
+              dueOn: String(chq.dueOn).slice(0, 10),
+              amountMinor: chq.amountMinor.toString(),
+              chequeNumber: chq.chequeNumber,
+              purpose: chq.purpose,
+            });
+            const photo = Array.isArray((row.payloadSnapshot as { renewalDocuments?: unknown } | null)?.renewalDocuments)
+              ? ((row.payloadSnapshot as { renewalDocuments: Array<{ code?: string; contentType?: string | null }> }).renewalDocuments.find(
+                  (doc) => doc.code === photoCode,
+                ) ?? null)
+              : null;
+            return {
+              id: chq.id,
+              chequeNumber: chq.chequeNumber,
+              bankName: chq.bankName,
+              dueOn: String(chq.dueOn),
+              amountMinor: chq.amountMinor.toString(),
+              currency: chq.currency,
+              reviewStatus: chq.reviewStatus,
+              reviewNotes: chq.reviewNotes ?? null,
+              imageUrl: photoCode
+                ? `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}&view=image`
+                : null,
+              imageContentType: photo?.contentType ?? null,
+            };
+          }),
       })),
       needsSetup: accounts === 0 || posted === 0,
       recentActivity,

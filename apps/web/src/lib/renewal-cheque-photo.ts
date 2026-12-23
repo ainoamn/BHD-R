@@ -18,6 +18,7 @@ type StoredUpload = {
   note?: string | null;
   contentType?: string | null;
   adminRejectedAt?: string | null;
+  hasFile?: boolean;
 };
 
 function isoDate(value: unknown): string {
@@ -67,6 +68,7 @@ function uploads(snapshot: unknown): StoredUpload[] {
 
 export function renewalUploadHasFile(upload: StoredUpload | undefined): boolean {
   if (!upload || upload.adminRejectedAt) return false;
+  if (upload.hasFile === true) return true;
   if (typeof upload.objectKey === 'string' && upload.objectKey.trim()) return true;
   const note = typeof upload.note === 'string' ? upload.note : '';
   return note.startsWith('data:');

@@ -209,7 +209,20 @@ export interface OperationsContext {
       renewalPendingContractId?: string | null;
       renewalPendingEndsOn?: string | null;
       renewalDocsPendingAdminReview?: boolean;
+      renewalChequeMatchStatus?: string | null;
       depositMinor?: string | null;
+      reference?: string | null;
+      propertyNameAr?: string | null;
+      propertyNameEn?: string | null;
+      unitCode?: string | null;
+      tenantName?: string | null;
+    }
+  >;
+  chequeMatchReturnLeases?: Array<
+    OptionRow & {
+      unitId?: string;
+      renewalPendingContractId?: string | null;
+      renewalChequeMatchStatus?: string | null;
       reference?: string | null;
       propertyNameAr?: string | null;
       propertyNameEn?: string | null;
@@ -3309,6 +3322,7 @@ export function OperationsConsole({
   const clearancePendingLeases = context.clearancePendingLeases ?? [];
   const renewalDocsReviewLeases = context.renewalDocsReviewLeases ?? [];
   const renewalPendingLeases = context.renewalPendingLeases ?? [];
+  const chequeMatchReturnLeases = context.chequeMatchReturnLeases ?? [];
   const transactionDrafts = context.transactionDrafts ?? [];
   const leasingDrafts = transactionDrafts.filter((row) => row.kind === 'renewal' || !row.kind);
   const bookingDrafts = transactionDrafts.filter((row) => row.kind === 'booking');
@@ -3423,6 +3437,7 @@ export function OperationsConsole({
     cancelRequestedLeases.length +
     clearancePendingLeases.length +
     renewalDocsReviewLeases.length +
+    chequeMatchReturnLeases.length +
     renewalPendingLeases.length +
     leasingDrafts.length;
   const bookingNoticeCount =
@@ -4717,6 +4732,42 @@ export function OperationsConsole({
                     {ar ? 'تصفية محاسب' : 'Clear'}
                   </button>
                 ),
+              }))}
+            />
+          ) : null}
+
+          {chequeMatchReturnLeases.length ? (
+            <OpsNoticeList
+              ar={ar}
+              tone="urgent"
+              label={ar ? 'شيك معاد من المحاسب' : 'Cheque returned by the accountant'}
+              title={ar ? 'شيك تجديد بانتظار قرار الإدارة' : 'Renewal cheque awaiting management'}
+              lead={
+                ar
+                  ? 'راجع ملاحظة المحاسب، ثم أعد الشيك للمحاسب أو للمستأجر مع ملاحظتك.'
+                  : 'Review the accountant note, then return the cheque to the accountant or the tenant with your note.'
+              }
+              count={chequeMatchReturnLeases.length}
+              columns={[
+                { key: 'item', ar: 'العقد', en: 'Lease' },
+                { key: 'status', ar: 'الحالة', en: 'Status' },
+              ]}
+              rows={chequeMatchReturnLeases.slice(0, 12).map((row) => ({
+                id: safeString(row.id),
+                cells: [
+                  <strong key="item">{leaseAlertLabel(row, locale)}</strong>,
+                  <span key="status" className="ops-notice-pill ops-notice-pill--urgent">
+                    {ar ? 'معاد من المحاسب' : 'Returned by accountant'}
+                  </span>,
+                ],
+                actions: row.renewalPendingContractId ? (
+                  <a
+                    className="ops-action ops-action--primary"
+                    href={`/${locale}/owner/contracts/${encodeURIComponent(row.renewalPendingContractId)}`}
+                  >
+                    {ar ? 'مراجعة ملاحظة المحاسب' : 'Review accountant note'}
+                  </a>
+                ) : null,
               }))}
             />
           ) : null}

@@ -241,12 +241,16 @@ export async function loadOpsContextExtras(
         .select({
           id: contracts.id,
           docsPending: sql<boolean>`coalesce((${contracts.payloadSnapshot}->'electronicDocumentation'->>'docsPendingAdminReview')::boolean, false)`,
+          chequeMatchStatus: sql<string | null>`${contracts.payloadSnapshot}->'chequeMatch'->>'status'`,
         })
         .from(contracts)
         .where(and(eq(contracts.organizationId, orgId), inArray(contracts.id, pendingRenewalIds)))
     : [];
   const docsPendingByContract = new Map(
     pendingRenewalDocs.map((row) => [row.id, Boolean(row.docsPending)]),
+  );
+  const chequeMatchByContract = new Map(
+    pendingRenewalDocs.map((row) => [row.id, row.chequeMatchStatus ?? null]),
   );
   const leaseItems = leaseRows.map((row) => ({
     ...row,
@@ -255,6 +259,9 @@ export async function loadOpsContextExtras(
     renewalDocsPendingAdminReview: row.renewalPendingContractId
       ? Boolean(docsPendingByContract.get(row.renewalPendingContractId))
       : false,
+    renewalChequeMatchStatus: row.renewalPendingContractId
+      ? (chequeMatchByContract.get(row.renewalPendingContractId) ?? null)
+      : null,
   }));
   const leaseAlertName = (row: (typeof leaseItems)[number]) =>
     [row.reference, row.propertyNameAr || row.propertyNameEn, row.unitCode, row.tenantName]
@@ -281,8 +288,14 @@ export async function loadOpsContextExtras(
     ),
     renewalPendingLeases: labelled(
       leaseItems.filter(
-        (row) => Boolean(row.renewalPendingContractId) && !row.renewalDocsPendingAdminReview,
+        (row) =>
+          Boolean(row.renewalPendingContractId) &&
+          !row.renewalDocsPendingAdminReview &&
+          row.renewalChequeMatchStatus !== 'returned_to_admin',
       ),
+    ),
+    chequeMatchReturnLeases: labelled(
+      leaseItems.filter((row) => row.renewalChequeMatchStatus === 'returned_to_admin'),
     ),
     /** Incomplete transactions the owner can resume (renewals + unpaid booking holds). */
     transactionDrafts: [

@@ -9,6 +9,7 @@ import {
 } from '@/lib/collection-event-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
+import { markChequeMatchMatched } from '@/lib/cheque-match-return-neon';
 import { chequeHasMatchImage, loadChequeMatchPhoto } from '@/lib/renewal-cheque-photo-neon';
 
 export const runtime = 'nodejs';
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
         headers: {
           'content-type': photo.contentType,
           'content-disposition': `inline; filename="${photo.fileName.replace(/"/g, '')}"`,
-          'cache-control': 'private, no-store',
+          'cache-control': 'private, max-age=120',
         },
       });
     }
@@ -175,6 +176,7 @@ export async function POST(request: Request) {
           toStatus: 'in_hand',
           metadata: attachments.length ? { attachments } : {},
         });
+        await markChequeMatchMatched(tx, orgId, existing);
 
         return {
           status: 200 as const,

@@ -31,10 +31,13 @@ export function FilePreviewDialog({
   file,
   ar,
   onClose,
+  zIndex,
 }: {
   file: PreviewFile;
   ar: boolean;
   onClose: () => void;
+  /** Raise the preview above another modal, such as cheque matching. */
+  zIndex?: number;
 }) {
   const [asImage, setAsImage] = useState(true);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -153,6 +156,7 @@ export function FilePreviewDialog({
         aria-modal="true"
         aria-label={file.label}
         dir={ar ? 'rtl' : 'ltr'}
+        style={zIndex ? { zIndex } : undefined}
         onClick={(event) => {
           if (event.target === event.currentTarget) onClose();
         }}

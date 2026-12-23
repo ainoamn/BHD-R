@@ -15,6 +15,8 @@ import { AccountingChequesPanel } from '@/components/accounting/accounting-chequ
 import { RenewalCollectionActions } from '@/components/accounting/renewal-collection-actions';
 import { CollectionEventLogButton } from '@/components/accounting/collection-event-log';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
+import { FilePreviewDialog, type PreviewFile } from '@/components/file-preview';
+import type { ChequeMatchCase } from '@/lib/cheque-match-return';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 import { ListReportButton } from '@/components/list-report-panel';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
@@ -166,8 +168,11 @@ type HubDash = {
       currency: string;
       reviewStatus: string;
       reviewNotes?: string | null;
+      imageUrl?: string | null;
+      imageContentType?: string | null;
     }>;
     chequePhotos?: Array<{ code: string; fileName: string | null }>;
+    chequeMatch?: ChequeMatchCase | null;
   }>;
   capabilities: Caps;
 };
@@ -387,6 +392,9 @@ export function AccountingHub({
   } | null>(null);
   const [chequeMatchNote, setChequeMatchNote] = useState('');
   const [chequeMatchFiles, setChequeMatchFiles] = useState<File[]>([]);
+  const [chequeReturnNote, setChequeReturnNote] = useState('');
+  const [chequeReturnError, setChequeReturnError] = useState<string | null>(null);
+  const [chequePhotoPreview, setChequePhotoPreview] = useState<PreviewFile | null>(null);
   const [invoiceApproveModal, setInvoiceApproveModal] = useState<{
     id: string;
     invoiceNumber: string;
@@ -514,6 +522,19 @@ export function AccountingHub({
     },
     [focusId, pathname, searchParams],
   );
+
+  useEffect(() => {
+    if (!renewalReview) return;
+    for (const chq of renewalReview.cheques ?? []) {
+      if (chq.reviewStatus !== 'pending' || !chq.imageUrl) continue;
+      if (chq.imageContentType === 'application/pdf') {
+        void fetch(chq.imageUrl, { credentials: 'same-origin' }).catch(() => undefined);
+        continue;
+      }
+      const image = new Image();
+      image.src = chq.imageUrl;
+    }
+  }, [renewalReview]);
 
   useEffect(() => {
     const sync = () => {
@@ -1066,12 +1087,17 @@ export function AccountingHub({
                     const pendingCheques = reviewCheques.filter((chq) => chq.reviewStatus === 'pending');
                     const openChequeMatch = (chq: (typeof reviewCheques)[number]) => {
                       setChequeMatchNote(renewalNote);
+                      setChequeReturnNote('');
+                      setChequeReturnError(null);
+                      setChequePhotoPreview(null);
+                      const knownUrl = chq.imageUrl ?? null;
                       setChequeMatchModal({
                         ...chq,
-                        imageUrl: null,
-                        imageContentType: null,
-                        loading: true,
+                        imageUrl: knownUrl,
+                        imageContentType: chq.imageContentType ?? null,
+                        loading: !knownUrl,
                       });
+                      if (knownUrl) return;
                       void fetch(
                         `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
                         { credentials: 'include' },
@@ -1156,17 +1182,48 @@ export function AccountingHub({
                               marginBottom: '0.75rem',
                             }}
                           >
-                            <h3 style={{ margin: '0 0 0.55rem', color: '#991b1b', fontSize: '0.98rem' }}>
-                              {ar ? 'الشيك المطلوب مطابقته واعتماده' : 'Cheque awaiting match and approval'}
+                            <h3 style={{ margin: '0 0 0.35rem', color: '#991b1b', fontSize: '0.98rem' }}>
+                              {pendingCheques.length > 1
+                                ? ar
+                                  ? `الشيكات المطلوب مطابقتها واعتمادها (${pendingCheques.length})`
+                                  : `Cheques awaiting match and approval (${pendingCheques.length})`
+                                : ar
+                                  ? 'الشيك المطلوب مطابقته واعتماده'
+                                  : 'Cheque awaiting match and approval'}
                             </h3>
-                            {pendingCheques.map((chq) => (
+                            {pendingCheques.length > 1 ? (
+                              <p style={{ margin: '0 0 0.55rem', color: '#9f1239', fontSize: '0.86rem' }}>
+                                {ar
+                                  ? 'كل شيك له بطاقة مستقلة. طابق كل صورة على حدة ثم اعتمد الاستلام أو أرجع الشيك.'
+                                  : 'Each cheque has its own card. Match each photo separately, then approve receipt or return the cheque.'}
+                              </p>
+                            ) : null}
+                            {renewalReview.chequeMatch?.status === 'returned_to_accountant' &&
+                            renewalReview.chequeMatch.adminNote ? (
+                              <div
+                                style={{
+                                  border: '1px solid #b45309',
+                                  background: '#fffbeb',
+                                  borderRadius: '8px',
+                                  padding: '0.65rem 0.75rem',
+                                  marginBottom: '0.55rem',
+                                  color: '#92400e',
+                                }}
+                              >
+                                <strong>{ar ? 'ملاحظة الإدارة بعد المراجعة:' : 'Management note after review:'}</strong>{' '}
+                                {renewalReview.chequeMatch.adminNote}
+                                {renewalReview.chequeMatch.adminName
+                                  ? ` · ${renewalReview.chequeMatch.adminName}`
+                                  : ''}
+                              </div>
+                            ) : null}
+                            {pendingCheques.map((chq, index) => (
                               <div
                                 key={chq.id}
                                 style={{
                                   display: 'flex',
                                   flexWrap: 'wrap',
                                   alignItems: 'center',
-                                  justifyContent: 'space-between',
                                   gap: '0.65rem',
                                   padding: '0.65rem 0.75rem',
                                   border: '1px solid #f1a8b2',
@@ -1175,7 +1232,44 @@ export function AccountingHub({
                                   marginBottom: '0.45rem',
                                 }}
                               >
-                                <div>
+                                {chq.imageUrl && chq.imageContentType !== 'application/pdf' ? (
+                                  <img
+                                    src={chq.imageUrl}
+                                    alt=""
+                                    style={{
+                                      width: '72px',
+                                      height: '52px',
+                                      objectFit: 'cover',
+                                      borderRadius: '6px',
+                                      border: '1px solid #fecdd3',
+                                      background: '#fff1f2',
+                                    }}
+                                  />
+                                ) : chq.imageUrl ? (
+                                  <span
+                                    style={{
+                                      display: 'grid',
+                                      placeItems: 'center',
+                                      width: '72px',
+                                      height: '52px',
+                                      borderRadius: '6px',
+                                      background: '#fff1f2',
+                                      color: '#9f1239',
+                                      fontWeight: 700,
+                                      fontSize: '0.75rem',
+                                    }}
+                                  >
+                                    PDF
+                                  </span>
+                                ) : null}
+                                <div style={{ flex: '1 1 12rem', minWidth: 0 }}>
+                                  {pendingCheques.length > 1 ? (
+                                    <div style={{ color: '#9f1239', fontWeight: 700, fontSize: '0.78rem' }}>
+                                      {ar
+                                        ? `الشيك ${index + 1} من ${pendingCheques.length}`
+                                        : `Cheque ${index + 1} of ${pendingCheques.length}`}
+                                    </div>
+                                  ) : null}
                                   <strong>{chq.chequeNumber}</strong>
                                   <div className="accounting-hub__muted">
                                     {ar ? 'الاستحقاق' : 'Due'} {chq.dueOn}
@@ -2029,7 +2123,10 @@ export function AccountingHub({
                     <button
                       type="button"
                       className="button button--quiet"
-                      onClick={() => setChequeMatchModal(null)}
+                      onClick={() => {
+                        setChequePhotoPreview(null);
+                        setChequeMatchModal(null);
+                      }}
                     >
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
@@ -2072,9 +2169,25 @@ export function AccountingHub({
 
                   <div className="accounting-form-section">
                     <h3>{ar ? 'صورة الشيك المرفوعة' : 'Uploaded cheque image'}</h3>
+                    {renewalReview.chequeMatch?.status === 'returned_to_accountant' &&
+                    renewalReview.chequeMatch.chequeId === chequeMatchModal.id &&
+                    renewalReview.chequeMatch.adminNote ? (
+                      <p
+                        style={{
+                          border: '1px solid #b45309',
+                          background: '#fffbeb',
+                          borderRadius: '8px',
+                          padding: '0.65rem 0.75rem',
+                          color: '#92400e',
+                        }}
+                      >
+                        <strong>{ar ? 'ملاحظة الإدارة:' : 'Management note:'}</strong>{' '}
+                        {renewalReview.chequeMatch.adminNote}
+                      </p>
+                    ) : null}
                     {chequeMatchModal.loading ? (
                       <p className="accounting-hub__muted">
-                        {ar ? 'جارٍ تحميل صورة الشيك...' : 'Loading cheque image...'}
+                        {ar ? 'جارٍ تجهيز صورة الشيك...' : 'Preparing cheque image...'}
                       </p>
                     ) : chequeMatchModal.imageUrl ? (
                       <div
@@ -2087,21 +2200,74 @@ export function AccountingHub({
                         }}
                       >
                         {chequeMatchModal.imageContentType === 'application/pdf' ? (
-                          <a
+                          <button
+                            type="button"
                             className="button button--secondary"
-                            href={chequeMatchModal.imageUrl}
-                            target="_blank"
-                            rel="noreferrer"
+                            onClick={() =>
+                              setChequePhotoPreview({
+                                href: chequeMatchModal.imageUrl!,
+                                label: chequeMatchModal.chequeNumber,
+                              })
+                            }
                           >
-                            {ar ? 'فتح صورة الشيك' : 'Open cheque image'}
-                          </a>
+                            {ar ? 'عرض صورة الشيك' : 'Open cheque image'}
+                          </button>
                         ) : (
-                          <img
-                            src={chequeMatchModal.imageUrl}
-                            alt={chequeMatchModal.chequeNumber}
-                            style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '6px' }}
-                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setChequePhotoPreview({
+                                href: chequeMatchModal.imageUrl!,
+                                label: ar
+                                  ? `صورة الشيك ${chequeMatchModal.chequeNumber}`
+                                  : `Cheque photo ${chequeMatchModal.chequeNumber}`,
+                              })
+                            }
+                            style={{
+                              display: 'block',
+                              width: '100%',
+                              border: 0,
+                              background: 'transparent',
+                              padding: 0,
+                              cursor: 'zoom-in',
+                            }}
+                          >
+                            <img
+                              src={chequeMatchModal.imageUrl}
+                              alt={chequeMatchModal.chequeNumber}
+                              style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '6px' }}
+                            />
+                          </button>
                         )}
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'center',
+                            gap: '0.45rem',
+                            marginTop: '0.55rem',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="button button--secondary"
+                            onClick={() =>
+                              setChequePhotoPreview({
+                                href: chequeMatchModal.imageUrl!,
+                                label: ar
+                                  ? `صورة الشيك ${chequeMatchModal.chequeNumber}`
+                                  : `Cheque photo ${chequeMatchModal.chequeNumber}`,
+                                details: (
+                                  <span>
+                                    {chequeMatchModal.dueOn} · {money(chequeMatchModal.amountMinor, chequeMatchModal.currency, ar)}
+                                  </span>
+                                ),
+                              })
+                            }
+                          >
+                            {ar ? 'تكبير وعرض كامل' : 'Zoom and full view'}
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <p
@@ -2142,6 +2308,113 @@ export function AccountingHub({
                         files={chequeMatchFiles}
                         onChange={setChequeMatchFiles}
                       />
+                    </div>
+                  ) : null}
+
+                  {caps.post ? (
+                    <div
+                      className="accounting-form-section"
+                      style={{
+                        border: '1px solid #f1a8b2',
+                        background: '#fff1f2',
+                        borderRadius: '10px',
+                        padding: '0.75rem 0.85rem',
+                      }}
+                    >
+                      <h3 style={{ margin: '0 0 0.35rem', color: '#9f1239', fontSize: '0.95rem' }}>
+                        {ar ? 'إرجاع الشيك إلى الإدارة' : 'Return the cheque to management'}
+                      </h3>
+                      <p className="accounting-hub__muted" style={{ margin: '0 0 0.45rem' }}>
+                        {ar
+                          ? 'إذا لم تطابق الصورة أو وُجد سبب آخر، اكتب الملاحظة ثم أرجع الطلب. الإدارة تراجعه وتعيده إليك أو إلى المستأجر.'
+                          : 'If the photo does not match, or there is another reason, write the note and return the request. Management reviews it and sends it back to you or to the tenant.'}
+                      </p>
+                      <label>
+                        {ar ? 'ملاحظة الإرجاع (مطلوبة)' : 'Return note (required)'}
+                        <textarea
+                          value={chequeReturnNote}
+                          onChange={(event) => {
+                            setChequeReturnNote(event.target.value);
+                            setChequeReturnError(null);
+                          }}
+                          rows={3}
+                          maxLength={500}
+                          placeholder={
+                            ar
+                              ? 'مثال: رقم الشيك في الصورة لا يطابق الشيك الورقي'
+                              : 'e.g. The cheque number on the photo does not match the physical cheque'
+                          }
+                          style={{
+                            width: '100%',
+                            minHeight: '4.8rem',
+                            border: '1px solid #f1a8b2',
+                            borderRadius: '8px',
+                            padding: '0.55rem 0.7rem',
+                            font: 'inherit',
+                          }}
+                        />
+                      </label>
+                      {chequeReturnError ? (
+                        <p role="alert" style={{ color: '#991b1b', fontWeight: 600, margin: '0.4rem 0 0' }}>
+                          {chequeReturnError}
+                        </p>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="button"
+                        style={{ marginTop: '0.55rem', background: '#9f1239', borderColor: '#9f1239', color: '#fff' }}
+                        disabled={busyRowId === chequeMatchModal.id}
+                        onClick={() => {
+                          const target = chequeMatchModal;
+                          const note = chequeReturnNote.trim();
+                          if (note.length < 3) {
+                            setChequeReturnError(
+                              ar
+                                ? 'اكتب ملاحظة الإرجاع قبل إرسال الطلب إلى الإدارة.'
+                                : 'Write the return note before sending the request to management.',
+                            );
+                            return;
+                          }
+                          void (async () => {
+                            setBusyRowId(target.id);
+                            setRenewalNotice(null);
+                            try {
+                              await browserNextMutation('/api/owner/accounting/cheque-match-return', {
+                                method: 'POST',
+                                body: JSON.stringify({ chequeId: target.id, note }),
+                              });
+                              setChequePhotoPreview(null);
+                              setChequeMatchModal(null);
+                              setRenewalReview(null);
+                              setChequeReturnNote('');
+                              setRenewalNotice(
+                                ar
+                                  ? `أُرجع الشيك ${target.chequeNumber} إلى الإدارة مع ملاحظتك.`
+                                  : `Cheque ${target.chequeNumber} was returned to management with your note.`,
+                              );
+                              void refreshAll({ silent: true, force: true });
+                            } catch (err) {
+                              setChequeReturnError(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : ar
+                                    ? 'تعذر إرجاع الشيك إلى الإدارة.'
+                                    : 'Failed to return the cheque to management.',
+                              );
+                            } finally {
+                              setBusyRowId(null);
+                            }
+                          })();
+                        }}
+                      >
+                        {busyRowId === chequeMatchModal.id
+                          ? ar
+                            ? 'جارٍ الإرجاع...'
+                            : 'Returning...'
+                          : ar
+                            ? 'إرجاع إلى الإدارة مع الملاحظة'
+                            : 'Return to management with note'}
+                      </button>
                     </div>
                   ) : null}
 
@@ -2262,13 +2535,25 @@ export function AccountingHub({
                     <button
                       type="button"
                       className="button button--quiet"
-                      onClick={() => setChequeMatchModal(null)}
+                      onClick={() => {
+                        setChequePhotoPreview(null);
+                        setChequeMatchModal(null);
+                      }}
                     >
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
                 </div>
               </div>
+            ) : null}
+
+            {chequePhotoPreview ? (
+              <FilePreviewDialog
+                file={chequePhotoPreview}
+                ar={ar}
+                zIndex={1300}
+                onClose={() => setChequePhotoPreview(null)}
+              />
             ) : null}
 
             {contractPreviewId && renewalReview ? (

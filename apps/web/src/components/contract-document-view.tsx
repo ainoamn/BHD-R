@@ -38,6 +38,7 @@ import {
   TenantRenewalTermPanel,
 } from './renewal-term-panels';
 import { RenewalDocsReviewPanel } from './renewal-docs-review-panel';
+import { ChequeMatchAdminPanel } from './cheque-match-admin-panel';
 import { ELECTRONIC_RENEWAL_NOTICE } from '@/lib/electronic-renewal-notice';
 import { DOCUMENT_ANTI_FORGERY, shortSeal } from '@/lib/document-authenticity';
 import { DocumentAuthenticityStrip } from './document-authenticity-strip';
@@ -383,6 +384,16 @@ export function ContractDocumentView({
                 : 'Leasing'}
         </Link>
       </header>
+
+      {portal !== 'tenant' &&
+      contract.kind === 'renewal' &&
+      contract.chequeMatch?.status === 'returned_to_admin' ? (
+        <ChequeMatchAdminPanel
+          contractId={contract.id}
+          locale={locale}
+          chequeMatch={contract.chequeMatch}
+        />
+      ) : null}
 
       {portal !== 'tenant' &&
       contract.kind === 'renewal' &&

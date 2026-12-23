@@ -23,6 +23,7 @@ import {
   users,
 } from '@bhd-r/db';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
+import { readChequeMatchCase } from '@/lib/cheque-match-return';
 import {
   bookingTermsDocument,
   termsBlocksFromStored,
@@ -160,6 +161,7 @@ export interface ContractDetail {
       }
     | undefined;
   docsPendingAdminReview?: boolean | undefined;
+  chequeMatch?: import('@/lib/cheque-match-return').ChequeMatchCase | undefined;
   /** Full document view; only the Neon reader fills it. */
   document?: ContractDocument;
   /** Copy of the signed booking agreement a website rent or purchase contract completes. */
@@ -788,6 +790,7 @@ export async function loadContractDetailFromNeon(
       | 'renewalAutomationEnabled'
       | 'electronicNotice'
       | 'docsPendingAdminReview'
+      | 'chequeMatch'
     > => {
       const renewalRequirements =
         detail.renewalRequirements ?? renewalRequirementsFromSnapshot(snapshot);
@@ -803,6 +806,7 @@ export async function loadContractDetailFromNeon(
         | 'renewalAutomationEnabled'
         | 'electronicNotice'
         | 'docsPendingAdminReview'
+        | 'chequeMatch'
       > = {};
       if (renewalRequirements?.length) out.renewalRequirements = renewalRequirements;
       if (proposal && typeof proposal === 'object') {
@@ -840,6 +844,10 @@ export async function loadContractDetailFromNeon(
         }
       }
       if (documentation?.docsPendingAdminReview) out.docsPendingAdminReview = true;
+      if (portal !== 'tenant') {
+        const chequeMatch = readChequeMatchCase(snapshot);
+        if (chequeMatch) out.chequeMatch = chequeMatch;
+      }
       return out;
     })(),
   };
