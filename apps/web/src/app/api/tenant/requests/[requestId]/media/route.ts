@@ -33,6 +33,9 @@ export async function POST(request: Request, context: { params: Promise<{ reques
     const mapped = guardErrorResponse(error);
     return NextResponse.json(mapped.body, { status: mapped.status });
   }
+  const { tenantCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
+  const blocked = await tenantCorrectionBlock(claims.sub);
+  if (blocked) return blocked;
   const limited = assertRouteRateLimit({
     key: hashRateKey(['tenant-request-media', claims.sub, clientIp(request)]),
     limit: 20,

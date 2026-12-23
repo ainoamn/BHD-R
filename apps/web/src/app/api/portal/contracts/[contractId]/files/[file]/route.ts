@@ -24,6 +24,19 @@ export async function GET(
     return NextResponse.json({ error: { code: 'not_found' } }, { status: 404 });
   }
 
+  if (portalParam === 'tenant') {
+    const { getViewer } = await import('@/lib/viewer');
+    const { loadTenantCorrectionLock } = await import('@/lib/tenant-correction-lock-neon');
+    const viewer = await getViewer();
+    if (viewer) {
+      const lock = await loadTenantCorrectionLock(viewer.id);
+      if (lock.locked && !lock.items.some((item) => item.kind === 'renewal' && item.id === contractId)) {
+        const { tenantCorrectionLockedResponse } = await import('@/lib/tenant-correction-lock-neon');
+        return tenantCorrectionLockedResponse();
+      }
+    }
+  }
+
   try {
     const found = await readContractFile(contractId, portal, file as ContractFileKind);
     if (!found) {

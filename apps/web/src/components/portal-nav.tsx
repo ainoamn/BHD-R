@@ -19,6 +19,7 @@ import { isTenantSoftBasePath } from '@/lib/tenant-soft-nav';
 import { warmTenantSpace } from '@/lib/tenant-space-client-cache';
 import { readActiveAu } from '@/lib/identity/window-session';
 import type { PortalRole, Viewer } from '@/lib/types';
+import type { TenantCorrectionLock } from '@/lib/tenant-correction-lock';
 
 type NavItem = { path: string; label: string; mark: string; children?: NavItem[] };
 type NavGroup = { id: string; label: string; items: NavItem[] };
@@ -315,6 +316,7 @@ export function PortalNav({
   viewer,
   staysEnabled = false,
   initialCollapsed = false,
+  correctionLock = null,
 }: {
   portal: PortalRole;
   viewer: Viewer;
@@ -322,6 +324,8 @@ export function PortalNav({
   staysEnabled?: boolean;
   /** Desktop rail preference from the nav cookie. */
   initialCollapsed?: boolean;
+  /** When set, the tenant sidebar only opens the documents that must be corrected. */
+  correctionLock?: TenantCorrectionLock | null;
 }) {
   const t = useTranslations();
   const pathname = useSoftPortalPathname();
@@ -350,7 +354,26 @@ export function PortalNav({
         ? navGroups.tenant.filter((group) => group.id !== 'ops')
         : navGroups[portal];
   const opens = (item: NavItem) => canOpenPortalPath(viewer, portal, item.path);
-  const groups = baseGroups
+  const groups = (
+    correctionLock?.locked
+      ? [
+          {
+            id: 'correction',
+            label: ar ? 'التصحيح المطلوب' : 'Required correction',
+            items: [
+              { path: '', label: ar ? 'تنبيه التصحيح' : 'Correction notice', mark: '!' },
+              ...correctionLock.items.map((item) => ({
+                path: item.href.startsWith('/tenant/')
+                  ? item.href.slice('/tenant'.length)
+                  : item.href,
+                label: item.reference,
+                mark: '↥',
+              })),
+            ],
+          },
+        ]
+      : baseGroups
+  )
     .map((group) => ({
       ...group,
       items: group.items.filter(opens).map((item) =>
@@ -371,7 +394,8 @@ export function PortalNav({
       return item.children.some(isActive);
     }
     const [basePath = '', query] = item.path.split('?');
-    const href = `${root}${basePath}`;
+    const href =
+      correctionLock?.locked && basePath.startsWith('/book/') ? basePath : `${root}${basePath}`;
     if (basePath === '/contracts' && query) {
       return (
         pathname === href && searchParams.get('kind') === new URLSearchParams(query).get('kind')
@@ -411,6 +435,9 @@ export function PortalNav({
     );
   };
 
+  const correctionNav = Boolean(correctionLock?.locked);
+  const itemLabel = (item: NavItem) => (correctionNav ? item.label : t(item.label));
+
   const renderLink = (item: NavItem) => {
     const basePath = item.path.split('?')[0] ?? '';
     const sectionName = basePath.replace(/^\//, '');
@@ -418,21 +445,23 @@ export function PortalNav({
       isOperationsSection(sectionName) && opsSectionsForPortal(portal).includes(sectionName)
         ? sectionName
         : null;
+    const outsidePortal = correctionNav && item.path.startsWith('/book/');
     return (
       <PortalIntentLink
         key={item.path || 'root'}
         portal={portal}
-        href={`${root}${item.path}`}
+        href={outsidePortal ? item.path : `${root}${item.path}`}
         section={section}
         softPath={
-          SOFT_PORTAL_PATHS.has(basePath) || (portal === 'tenant' && isTenantSoftBasePath(basePath))
+          !outsidePortal &&
+          (SOFT_PORTAL_PATHS.has(basePath) || (portal === 'tenant' && isTenantSoftBasePath(basePath)))
         }
         active={isActive(item)}
         mark={item.mark}
-        title={railed ? t(item.label) : undefined}
+        title={railed ? itemLabel(item) : undefined}
         onNavigate={() => setOpen(false)}
       >
-        {t(item.label)}
+        {itemLabel(item)}
       </PortalIntentLink>
     );
   };
@@ -561,7 +590,7 @@ export function PortalNav({
         <nav className="portal-nav" aria-label={t(`Portal.${portal}`)}>
           {groups.map((group) => (
             <div key={group.id} className="portal-nav__group">
-              <p className="portal-nav__group-label">{t(group.label)}</p>
+              <p className="portal-nav__group-label">{correctionNav ? group.label : t(group.label)}</p>
               {group.items.map((item) => {
                 if (!item.children) return renderLink(item);
                 const active = isActive(item);

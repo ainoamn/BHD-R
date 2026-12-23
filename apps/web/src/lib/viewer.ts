@@ -202,6 +202,17 @@ export async function requirePortal(locale: string, portal: PortalRole): Promise
     redirect(`/${locale}/portal?denied=${portal}`);
     throw new Error('unreachable');
   }
+  if (portal === 'tenant') {
+    const { headers } = await import('next/headers');
+    const { loadTenantCorrectionLock } = await import('@/lib/tenant-correction-lock-neon');
+    const { tenantCorrectionPathAllowed } = await import('@/lib/tenant-correction-lock');
+    const lock = await loadTenantCorrectionLock(viewer.id);
+    const pathname = (await headers()).get('x-pathname') ?? '';
+    if (lock.locked && pathname && !tenantCorrectionPathAllowed(pathname, lock)) {
+      redirect(`/${locale}/tenant`);
+      throw new Error('unreachable');
+    }
+  }
   return viewer;
 }
 

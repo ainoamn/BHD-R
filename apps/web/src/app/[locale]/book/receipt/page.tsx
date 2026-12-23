@@ -43,8 +43,12 @@ export default async function LeaseBookingReceiptPage({
   if (!viewer) {
     redirect(`/${locale}/login?next=${encodeURIComponent(leaseReceiptPath(locale, ref))}`);
   }
-
   const own = await loadLeaseBookingForViewer(viewer.id, ref).catch(() => null);
+  if (own) {
+    const { tenantBookingCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantBookingCorrectionScreen(locale, viewer.id, ref);
+    if (locked) return locked;
+  }
   const claims = own ? null : await readClaims();
   const reservationId =
     !own && claims ? await leaseReservationIdForStaff(claims, ref).catch(() => null) : null;

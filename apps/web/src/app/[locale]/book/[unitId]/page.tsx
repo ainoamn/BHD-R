@@ -54,6 +54,9 @@ export default async function BookUnitPage({
     const next = `/${locale}/book/${unitId}${requestedMode ? `?mode=${requestedMode}` : ''}`;
     redirect(`/${locale}/login?next=${encodeURIComponent(next)}`);
   }
+  const { tenantCorrectionScreen } = await import('@/lib/tenant-correction-page');
+  const locked = await tenantCorrectionScreen(locale, viewer.id);
+  if (locked) return locked;
   if (!hasDatabaseUrl()) redirect(`/${locale}/units/${unitId}`);
 
   const unitResult = await withTimedResult(loadPublicUnitFromNeon(unitId), 8_000, 'book-unit');

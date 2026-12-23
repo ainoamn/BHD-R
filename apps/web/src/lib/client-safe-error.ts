@@ -67,6 +67,7 @@ const KNOWN_CODES = new Set([
   'renewal_consent_required',
   'renewal_documents_incomplete',
   'renewal_docs_pending_review',
+  'tenant_correction_locked',
   'renewal_document_rejected',
   'renewal_cheques_required',
   'deliver_failed',
@@ -210,6 +211,7 @@ export function statusForSafeCode(code: string): number {
     case 'csrf_rejected':
     case 'forbidden':
     case 'sandbox_disabled':
+    case 'tenant_correction_locked':
       return 403;
     case 'not_found':
     case 'unit_unavailable':

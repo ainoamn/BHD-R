@@ -32,6 +32,9 @@ export async function POST(request: Request, context: RouteContext) {
     const mapped = guardErrorResponse(error);
     return NextResponse.json(mapped.body, { status: mapped.status });
   }
+  const { tenantCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
+  const blocked = await tenantCorrectionBlock(claims.sub);
+  if (blocked) return blocked;
 
   const { contractId } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(contractId)) {

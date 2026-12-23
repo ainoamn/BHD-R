@@ -22,6 +22,10 @@ export async function POST(request: Request, context: { params: Promise<{ refere
   } catch (error) {
     return leaseBookingErrorResponse(error);
   }
+  const { reference: correctionRef } = await context.params;
+  const { bookingCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
+  const blocked = await bookingCorrectionBlock(claims.sub, correctionRef, true);
+  if (blocked) return blocked;
 
   const limited = assertRouteRateLimit({
     key: hashRateKey(['lease-attestation', claims.sub, clientIp(request)]),

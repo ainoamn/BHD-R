@@ -42960,3 +42960,60 @@ button.handover-shots__item {
     grid-template-columns: 1fr;
   }
 }
+
+.tenant-correction-lock {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 46rem;
+  padding: 1.1rem 1.15rem 1.25rem;
+  border: 1px solid rgb(154 52 18 / 0.22);
+  border-radius: 0.95rem;
+  background: #fff;
+  color: #1c1917;
+}
+.tenant-correction-lock__kicker {
+  margin: 0;
+  color: #9a3412;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.tenant-correction-lock h1 {
+  margin: 0;
+  color: #16324f;
+  font-size: 1.35rem;
+  line-height: 1.35;
+}
+.tenant-correction-lock p {
+  margin: 0;
+  color: #3d4c46;
+  font-size: 0.98rem;
+  line-height: 1.65;
+}
+.tenant-correction-lock ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tenant-correction-lock li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid #ead7cf;
+  border-radius: 0.7rem;
+  background: #fff8f5;
+}
+.tenant-correction-lock li strong {
+  display: block;
+  color: #16324f;
+}
+.tenant-correction-lock li span {
+  display: block;
+  margin-top: 0.15rem;
+  color: #5a463f;
+  font-size: 0.86rem;
+}

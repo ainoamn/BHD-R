@@ -55,6 +55,12 @@ export default async function LeaseBookingSignPage({
   if (!viewer) {
     redirect(`/${locale}/login?next=${encodeURIComponent(leaseSignPath(locale, referenceCode))}`);
   }
+  const ownBooking = await loadLeaseBookingForViewer(viewer.id, referenceCode).catch(() => null);
+  if (ownBooking) {
+    const { tenantBookingCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantBookingCorrectionScreen(locale, viewer.id, referenceCode);
+    if (locked) return locked;
+  }
 
   const viewOnly =
     query.view === '1' || (Array.isArray(query.view) ? query.view[0] === '1' : false);

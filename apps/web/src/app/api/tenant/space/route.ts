@@ -12,6 +12,9 @@ export async function GET() {
   if (!viewer || !viewer.portals.includes('tenant')) {
     return NextResponse.json({ error: { code: 'unauthorized' } }, { status: 401 });
   }
+  const { tenantCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
+  const blocked = await tenantCorrectionBlock(viewer.id);
+  if (blocked) return blocked;
   let failed = false;
   const [data, badges] = await Promise.all([
     loadMyTenancy(viewer.id).catch((error: unknown) => {

@@ -55,6 +55,11 @@ export default async function GuestStaysPage({
     typeof refRaw === 'string' ? refRaw : Array.isArray(refRaw) ? refRaw[0] : undefined;
 
   const viewer = await getViewer();
+  if (viewer) {
+    const { tenantCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantCorrectionScreen(locale, viewer.id);
+    if (locked) return locked;
+  }
   let items: GuestBooking[] = [];
   if (viewer) {
     if (hasDatabaseUrl()) {

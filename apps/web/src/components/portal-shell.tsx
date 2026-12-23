@@ -19,6 +19,12 @@ import { PORTAL_NAV_COOKIE } from '@/lib/portal-nav-state';
 import { isStaysPlatformEnabled } from '@/lib/stays-flags';
 import { requirePortalShell } from '@/lib/viewer';
 import type { PortalRole } from '@/lib/types';
+import { TenantCorrectionLockScreen } from '@/components/tenant-correction-lock-screen';
+import { loadTenantCorrectionLock } from '@/lib/tenant-correction-lock-neon';
+import {
+  EMPTY_TENANT_CORRECTION_LOCK,
+  tenantCorrectionPathAllowed,
+} from '@/lib/tenant-correction-lock';
 
 export async function PortalShell({
   locale,
@@ -37,6 +43,12 @@ export async function PortalShell({
     canOpenSection(viewer, portal, section),
   );
   const pathname = (await headers()).get('x-pathname') ?? '';
+  const correctionLock =
+    portal === 'tenant'
+      ? await loadTenantCorrectionLock(viewer.id).catch(() => EMPTY_TENANT_CORRECTION_LOCK)
+      : EMPTY_TENANT_CORRECTION_LOCK;
+  const correctionBlocked =
+    correctionLock.locked && !tenantCorrectionPathAllowed(pathname, correctionLock);
   const activeSection = opsSectionFromPortalPath(pathname, portal);
   let initialOps: {
     section: NonNullable<typeof activeSection>;
@@ -87,20 +99,25 @@ export async function PortalShell({
         viewer={viewer}
         staysEnabled={staysEnabled}
         initialCollapsed={navCollapsed}
+        correctionLock={correctionLock.locked ? correctionLock : null}
       />
       <div className="portal-main">
-        <PortalMainSlot
-          key={`${viewer.id}:${viewer.organizationId}:${portal}:${loc}`}
-          portal={portal}
-          locale={loc}
-          sections={sections}
-          legalManage={viewer.permissions.includes('legal.manage')}
-          lawyer={Boolean(lawyerParty(viewer))}
-          initialOps={initialOps}
-          initialTerms={initialTerms}
-        >
-          {children}
-        </PortalMainSlot>
+        {correctionBlocked ? (
+          <TenantCorrectionLockScreen locale={loc} lock={correctionLock} />
+        ) : (
+          <PortalMainSlot
+            key={`${viewer.id}:${viewer.organizationId}:${portal}:${loc}`}
+            portal={portal}
+            locale={loc}
+            sections={sections}
+            legalManage={viewer.permissions.includes('legal.manage')}
+            lawyer={Boolean(lawyerParty(viewer))}
+            initialOps={initialOps}
+            initialTerms={initialTerms}
+          >
+            {children}
+          </PortalMainSlot>
+        )}
       </div>
     </div>
   );

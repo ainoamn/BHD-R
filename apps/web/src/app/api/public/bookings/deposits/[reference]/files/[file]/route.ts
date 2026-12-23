@@ -27,6 +27,9 @@ export async function GET(
     return NextResponse.json(mapped.body, { status: mapped.status });
   }
   const { reference, file } = await context.params;
+  const { bookingCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
+  const blocked = await bookingCorrectionBlock(claims.sub, reference, true);
+  if (blocked) return blocked;
   if (!FILE.test(file)) return NextResponse.json({ error: { code: 'not_found' } }, { status: 404 });
 
   try {

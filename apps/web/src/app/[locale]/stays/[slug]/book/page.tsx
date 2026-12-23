@@ -96,6 +96,11 @@ export default async function StayBookPage({
 
   const [detail, viewer] = await Promise.all([loadStayDetail(slug, unitId), getViewer()]);
   if (!detail) notFound();
+  if (viewer) {
+    const { tenantCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantCorrectionScreen(locale, viewer.id);
+    if (locked) return locked;
+  }
 
   const title = localizedName(locale, detail.titleAr, detail.titleEn);
   const cover = toPublicMediaSrc(detail.coverImageUrl) ?? detail.coverImageUrl ?? null;

@@ -239,7 +239,14 @@ export default async function GuestStayDetailPage({
   // never waits on the (possibly cold) API.
   if (referenceCode && hasDatabaseUrl()) booking = await fromNeonByRef(referenceCode);
 
-  if (!booking && (await getViewer())) {
+  const stayViewer = await getViewer();
+  if (stayViewer) {
+    const { tenantCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantCorrectionScreen(locale, stayViewer.id);
+    if (locked) return locked;
+  }
+
+  if (!booking && stayViewer) {
     booking = await apiFetch<GuestBooking>(
       `/v1/guest/stays/bookings/${encodeURIComponent(bookingId)}`,
     ).catch((error: unknown) => {

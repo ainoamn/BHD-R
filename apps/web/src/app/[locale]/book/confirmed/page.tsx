@@ -77,6 +77,11 @@ export default async function LeaseBookingConfirmedPage({
       : null;
   let booking = own ?? staff;
   if (!booking) notFound();
+  if (own) {
+    const { tenantBookingCorrectionScreen } = await import('@/lib/tenant-correction-page');
+    const locked = await tenantBookingCorrectionScreen(locale, viewer.id, ref);
+    if (locked) return locked;
+  }
   const asTenantActor = Boolean(own);
   if (!booking.depositPaidAt && booking.status === 'pending') {
     redirect(leasePaymentPath(locale, booking.sessionReference, booking.referenceCode));
