@@ -9,6 +9,7 @@ import {
 } from '@/lib/collection-event-neon';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
+import { chequeHasMatchImage, loadChequeMatchPhoto } from '@/lib/renewal-cheque-photo-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,15 +25,33 @@ export async function GET(request: Request) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
     const orgId = claims.organizationId;
-    const chequeId = new URL(request.url).searchParams.get('chequeId')?.trim();
+    const params = new URL(request.url).searchParams;
+    const chequeId = params.get('chequeId')?.trim();
     if (!chequeId) {
       return NextResponse.json({ message: 'Missing chequeId' }, { status: 400 });
+    }
+
+    if (params.get('view') === 'image') {
+      const photo = await withinViewerTenant(claims, (tx) =>
+        loadChequeMatchPhoto(tx, orgId, chequeId, { withBytes: true }),
+      );
+      if (!photo?.bytes) {
+        return NextResponse.json({ message: 'Cheque image not found' }, { status: 404 });
+      }
+      return new NextResponse(new Uint8Array(photo.bytes), {
+        headers: {
+          'content-type': photo.contentType,
+          'content-disposition': `inline; filename="${photo.fileName.replace(/"/g, '')}"`,
+          'cache-control': 'private, no-store',
+        },
+      });
     }
 
     const row = await withinViewerTenant(claims, async (tx) => {
       const [chq] = await tx
         .select({
           id: cheques.id,
+          leaseId: cheques.leaseId,
           chequeNumber: cheques.chequeNumber,
           bankName: cheques.bankName,
           amountMinor: cheques.amountMinor,
@@ -49,6 +68,7 @@ export async function GET(request: Request) {
         .limit(1);
 
       if (!chq) return null;
+      const photo = await loadChequeMatchPhoto(tx, orgId, chq.id);
       return {
         id: chq.id,
         chequeNumber: chq.chequeNumber,
@@ -60,9 +80,8 @@ export async function GET(request: Request) {
         reviewNotes: chq.reviewNotes,
         internalRef: chq.internalRef,
         purpose: chq.purpose,
-        imageUrl: chq.attachmentMediaId
-          ? `/api/media/${encodeURIComponent(chq.attachmentMediaId)}`
-          : null,
+        imageUrl: photo?.imageUrl ?? null,
+        imageContentType: photo?.contentType ?? null,
       };
     });
 
@@ -113,6 +132,11 @@ export async function POST(request: Request) {
         const [existing] = await tx
           .select({
             id: cheques.id,
+            leaseId: cheques.leaseId,
+            chequeNumber: cheques.chequeNumber,
+            dueOn: cheques.dueOn,
+            amountMinor: cheques.amountMinor,
+            purpose: cheques.purpose,
             reviewNotes: cheques.reviewNotes,
             attachmentMediaId: cheques.attachmentMediaId,
           })
@@ -123,7 +147,7 @@ export async function POST(request: Request) {
         if (!existing) {
           return { status: 404 as const, payload: { message: 'Cheque not found' } };
         }
-        if (!existing.attachmentMediaId) {
+        if (!(await chequeHasMatchImage(tx, orgId, existing))) {
           return {
             status: 400 as const,
             payload: { message: 'Cheque image must be uploaded by tenant before approval' },

@@ -382,6 +382,7 @@ export function AccountingHub({
     currency: string;
     reviewStatus: string;
     imageUrl?: string | null;
+    imageContentType?: string | null;
     loading?: boolean;
   } | null>(null);
   const [chequeMatchNote, setChequeMatchNote] = useState('');
@@ -1056,6 +1057,44 @@ export function AccountingHub({
                       };
                       return ar ? (map[s] ?? s) : s;
                     };
+                    const reviewCheques = [...(renewalReview.cheques ?? [])].sort((left, right) => {
+                      const leftPending = left.reviewStatus === 'pending' ? 0 : 1;
+                      const rightPending = right.reviewStatus === 'pending' ? 0 : 1;
+                      if (leftPending !== rightPending) return leftPending - rightPending;
+                      return left.dueOn.localeCompare(right.dueOn);
+                    });
+                    const pendingCheques = reviewCheques.filter((chq) => chq.reviewStatus === 'pending');
+                    const openChequeMatch = (chq: (typeof reviewCheques)[number]) => {
+                      setChequeMatchNote(renewalNote);
+                      setChequeMatchModal({
+                        ...chq,
+                        imageUrl: null,
+                        imageContentType: null,
+                        loading: true,
+                      });
+                      void fetch(
+                        `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
+                        { credentials: 'include' },
+                      )
+                        .then((res) => (res.ok ? res.json() : null))
+                        .then((data) => {
+                          setChequeMatchModal((prev) =>
+                            prev && prev.id === chq.id
+                              ? {
+                                  ...prev,
+                                  imageUrl: data?.imageUrl ?? null,
+                                  imageContentType: data?.imageContentType ?? null,
+                                  loading: false,
+                                }
+                              : prev,
+                          );
+                        })
+                        .catch(() => {
+                          setChequeMatchModal((prev) =>
+                            prev && prev.id === chq.id ? { ...prev, loading: false } : prev,
+                          );
+                        });
+                    };
                     return (
                       <>
                         <div
@@ -1105,6 +1144,61 @@ export function AccountingHub({
                             </li>
                           </ul>
                         </div>
+
+                        {pendingCheques.length ? (
+                          <div
+                            className="accounting-form-section"
+                            style={{
+                              border: '2px solid #dc2626',
+                              background: '#fff1f2',
+                              borderRadius: '10px',
+                              padding: '0.85rem 1rem',
+                              marginBottom: '0.75rem',
+                            }}
+                          >
+                            <h3 style={{ margin: '0 0 0.55rem', color: '#991b1b', fontSize: '0.98rem' }}>
+                              {ar ? 'الشيك المطلوب مطابقته واعتماده' : 'Cheque awaiting match and approval'}
+                            </h3>
+                            {pendingCheques.map((chq) => (
+                              <div
+                                key={chq.id}
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '0.65rem',
+                                  padding: '0.65rem 0.75rem',
+                                  border: '1px solid #f1a8b2',
+                                  borderRadius: '8px',
+                                  background: '#fff',
+                                  marginBottom: '0.45rem',
+                                }}
+                              >
+                                <div>
+                                  <strong>{chq.chequeNumber}</strong>
+                                  <div className="accounting-hub__muted">
+                                    {ar ? 'الاستحقاق' : 'Due'} {chq.dueOn}
+                                    {' · '}
+                                    {money(chq.amountMinor, chq.currency, ar)}
+                                    {' · '}
+                                    {chqStatusAr(chq.reviewStatus)}
+                                  </div>
+                                </div>
+                                {caps.manage || caps.post ? (
+                                  <button
+                                    type="button"
+                                    className="button button--primary"
+                                    style={{ background: '#9f1239', borderColor: '#9f1239', color: '#fff' }}
+                                    onClick={() => openChequeMatch(chq)}
+                                  >
+                                    {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
+                                  </button>
+                                ) : null}
+                              </div>
+                            ))}
+                          </div>
+                        ) : null}
 
                         <div className="accounting-form-section">
                           <h3>{ar ? 'تفاصيل العقد' : 'Contract details'}</h3>
@@ -1427,7 +1521,7 @@ export function AccountingHub({
                                   </tr>
                                 </thead>
                                 <tbody>
-                                  {renewalReview.cheques.map((chq) => {
+                                  {reviewCheques.map((chq) => {
                                     const isDep = /DEP/i.test(chq.chequeNumber);
                                     const isRent = /RENT/i.test(chq.chequeNumber);
                                     return (
@@ -1435,7 +1529,10 @@ export function AccountingHub({
                                         key={chq.id}
                                         style={
                                           chq.reviewStatus === 'pending'
-                                            ? { background: '#fffbeb' }
+                                            ? {
+                                                background: '#fff1f2',
+                                                boxShadow: 'inset 0 0 0 2px #dc2626',
+                                              }
                                             : undefined
                                         }
                                       >
@@ -1508,37 +1605,7 @@ export function AccountingHub({
                                                 type="button"
                                                 role="menuitem"
                                                 className="accounting-act accounting-act--match"
-                                                onClick={() => {
-                                                  setChequeMatchNote(renewalNote);
-                                                  setChequeMatchModal({
-                                                    ...chq,
-                                                    imageUrl: null,
-                                                    loading: true,
-                                                  });
-                                                  void fetch(
-                                                    `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}`,
-                                                    { credentials: 'include' },
-                                                  )
-                                                    .then((res) => (res.ok ? res.json() : null))
-                                                    .then((data) => {
-                                                      setChequeMatchModal((prev) =>
-                                                        prev && prev.id === chq.id
-                                                          ? {
-                                                              ...prev,
-                                                              imageUrl: data?.imageUrl ?? null,
-                                                              loading: false,
-                                                            }
-                                                          : prev,
-                                                      );
-                                                    })
-                                                    .catch(() => {
-                                                      setChequeMatchModal((prev) =>
-                                                        prev && prev.id === chq.id
-                                                          ? { ...prev, loading: false }
-                                                          : prev,
-                                                      );
-                                                    });
-                                                }}
+                                                onClick={() => openChequeMatch(chq)}
                                               >
                                                 {ar ? 'عرض ومطابقة الشيك' : 'Review & match cheque'}
                                               </button>
@@ -2019,11 +2086,22 @@ export function AccountingHub({
                           textAlign: 'center',
                         }}
                       >
-                        <img
-                          src={chequeMatchModal.imageUrl}
-                          alt={chequeMatchModal.chequeNumber}
-                          style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '6px' }}
-                        />
+                        {chequeMatchModal.imageContentType === 'application/pdf' ? (
+                          <a
+                            className="button button--secondary"
+                            href={chequeMatchModal.imageUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {ar ? 'فتح صورة الشيك' : 'Open cheque image'}
+                          </a>
+                        ) : (
+                          <img
+                            src={chequeMatchModal.imageUrl}
+                            alt={chequeMatchModal.chequeNumber}
+                            style={{ maxWidth: '100%', maxHeight: '340px', borderRadius: '6px' }}
+                          />
+                        )}
                       </div>
                     ) : (
                       <p
