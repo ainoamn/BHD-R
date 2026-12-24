@@ -18,12 +18,14 @@ import { browserNextMutation } from '@/lib/api';
 function ModalShell({
   open,
   title,
+  locale,
   onClose,
   children,
   tone,
 }: {
   open: boolean;
   title: string;
+  locale: 'ar' | 'en';
   onClose: () => void;
   children: ReactNode;
   tone?: 'expense' | 'income' | 'purchase' | 'sale' | 'journal';
@@ -46,7 +48,7 @@ function ModalShell({
             <h2>{title}</h2>
           </div>
           <button type="button" className="button button--quiet" onClick={onClose}>
-            ×
+            {locale === 'en' ? 'Close' : 'إغلاق'}
           </button>
         </header>
         {children}
@@ -96,6 +98,7 @@ export function AccountingExpenseIncomeModal({
     <ModalShell
       open={open}
       title={ar ? 'إضافة صرف أو دخل' : 'Add expense or income'}
+      locale={locale}
       onClose={onClose}
       tone={kind}
     >
@@ -359,6 +362,7 @@ export function AccountingTradingModal({
     <ModalShell
       open={open}
       title={ar ? 'إضافة مشتريات أو مبيعات' : 'Add purchase or sale'}
+      locale={locale}
       onClose={onClose}
       tone={kind}
     >

@@ -3031,12 +3031,6 @@ export function AccountingHub({
               >
                 <div
                   className="accounting-hub__modal-card accounting-doc-modal"
-                  style={{
-                    width: 'min(820px, 95vw)',
-                    maxWidth: '820px',
-                    maxHeight: '88vh',
-                    overflowY: 'auto',
-                  }}
                 >
                   <div className="accounting-hub__modal-head">
                     <h2>

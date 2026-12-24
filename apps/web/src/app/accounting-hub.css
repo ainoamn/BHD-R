@@ -2634,21 +2634,6 @@
   width: min(48rem, calc(100vw - 1.25rem));
 }
 
-.accounting-hub__modal-card--expense {
-  border-top: 4px solid #e11d48;
-}
-.accounting-hub__modal-card--income {
-  border-top: 4px solid #059669;
-}
-.accounting-hub__modal-card--purchase {
-  border-top: 4px solid #7c3aed;
-}
-.accounting-hub__modal-card--sale {
-  border-top: 4px solid #0e7490;
-}
-.accounting-hub__modal-card--journal {
-  border-top: 4px solid #2563eb;
-}
 
 .accounting-hub__form--modal {
   gap: 0.5rem;
@@ -5317,7 +5302,8 @@ button.cheque-cms__pill:hover {
 }
 
 .accounting-journal-table {
-  min-width: 38rem;
+  min-width: 0;
+  width: 100%;
 }
 
 .accounting-journal-table input.accounting-hub__line-debit {
@@ -5427,6 +5413,66 @@ button.cheque-cms__pill:hover {
   border-radius: 8px;
   padding: 0.65rem 0.75rem;
   font: inherit;
+}
+
+/* Unified accounting entry windows: one width, one chrome, sized to the viewport. */
+.accounting-hub__modal-card.accounting-doc-modal:not(.accounting-renewal-review):not(.accounting-cheque-match),
+.accounting-hub__modal-card--form.accounting-doc-modal,
+.accounting-hub__modal-card--journal.accounting-doc-modal,
+.accounting-hub__modal-card.accounting-receipt-modal,
+.cheque-lifecycle__dialog-card.accounting-doc-modal,
+.cheque-cms__manual-modal.accounting-doc-modal,
+.accounting-collection-dialog.accounting-doc-modal,
+.accounting-task.accounting-doc-modal,
+.accounting-cheque-reject.accounting-doc-modal,
+.ops-modal__card.accounting-doc-modal,
+.deposit-payout-modal .ops-modal__card.accounting-doc-modal {
+  width: min(94vw, 48rem);
+  max-width: min(94vw, 48rem);
+  max-height: min(90dvh, 52rem);
+  padding: 1rem 1.05rem 1.05rem;
+  border-radius: 1rem;
+  display: grid;
+  gap: 0.65rem;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.accounting-hub__modal-card.accounting-doc-modal .accounting-hub__modal-head,
+.cheque-lifecycle__dialog-card.accounting-doc-modal .accounting-hub__modal-head,
+.ops-modal__card.accounting-doc-modal > header {
+  align-items: center;
+}
+
+.accounting-hub__modal-card.accounting-doc-modal .accounting-hub__modal-head h2,
+.accounting-hub__modal-card.accounting-doc-modal .accounting-hub__modal-head h3,
+.cheque-lifecycle__dialog-card.accounting-doc-modal h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+@media (max-width: 720px) {
+  .accounting-hub__modal {
+    padding: 0.5rem;
+    align-items: end;
+  }
+
+  .accounting-hub__modal-card.accounting-doc-modal:not(.accounting-renewal-review):not(.accounting-cheque-match),
+  .accounting-hub__modal-card--form.accounting-doc-modal,
+  .accounting-hub__modal-card--journal.accounting-doc-modal,
+  .accounting-hub__modal-card.accounting-receipt-modal,
+  .cheque-lifecycle__dialog-card.accounting-doc-modal,
+  .cheque-cms__manual-modal.accounting-doc-modal,
+  .accounting-collection-dialog.accounting-doc-modal,
+  .accounting-task.accounting-doc-modal,
+  .accounting-cheque-reject.accounting-doc-modal,
+  .ops-modal__card.accounting-doc-modal,
+  .deposit-payout-modal .ops-modal__card.accounting-doc-modal {
+    width: min(100vw - 0.75rem, 48rem);
+    max-width: min(100vw - 0.75rem, 48rem);
+    max-height: min(92dvh, 52rem);
+    padding: 0.85rem;
+  }
 }
 
 @media (max-width: 900px) {

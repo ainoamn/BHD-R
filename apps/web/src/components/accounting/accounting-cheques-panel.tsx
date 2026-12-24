@@ -1358,7 +1358,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
               </div>
               <button
                 type="button"
-                className="button button--quiet button--sm"
+                className="button button--quiet"
                 onClick={() => setManualAddOpen(false)}
               >
                 {ar ? 'إغلاق' : 'Close'}
