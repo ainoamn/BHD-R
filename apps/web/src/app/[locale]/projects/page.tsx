@@ -6,7 +6,7 @@ import {
   SectionShell,
 } from '@/components/marketplace/section-shell';
 import { ProjectsBrowse } from '@/components/projects/projects-browse';
-import { DEVELOPMENT_PROJECTS } from '@/lib/development-projects-catalogue';
+import { loadLiveProjects } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +47,7 @@ export default async function ProjectsPage({ params }: { params: Promise<{ local
       }
       tabs={PROJECT_TABS('projects')}
     >
-      <ProjectsBrowse locale={locale} projects={DEVELOPMENT_PROJECTS} />
+      <ProjectsBrowse locale={locale} projects={await loadLiveProjects()} />
     </SectionShell>
   );
 }

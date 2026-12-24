@@ -1,0 +1,128 @@
+.marketplace-workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.marketplace-workspace__head h1 {
+  margin: 0;
+  color: var(--oman-deep, #092d24);
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+}
+
+.marketplace-workspace__head p {
+  margin: 0.3rem 0 0;
+  color: #4b635c;
+  line-height: 1.7;
+}
+
+.marketplace-workspace__tabs,
+.marketplace-workspace__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.marketplace-workspace__tabs a,
+.marketplace-workspace__card,
+.marketplace-workspace__panel {
+  border: 1px solid #d7e4de;
+  background: #fff;
+  border-radius: 0.85rem;
+}
+
+.marketplace-workspace__tabs a {
+  padding: 0.4rem 0.75rem;
+  color: #0f3d32;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.marketplace-workspace__tabs a.is-active {
+  background: #0f3d32;
+  color: #fff;
+  border-color: #0f3d32;
+}
+
+.marketplace-workspace__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.marketplace-workspace__card,
+.marketplace-workspace__panel {
+  padding: 0.9rem 1rem;
+}
+
+.marketplace-workspace__card h2,
+.marketplace-workspace__panel h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.02rem;
+}
+
+.marketplace-workspace__meta {
+  margin: 0;
+  color: #4b635c;
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.marketplace-workspace__price {
+  margin: 0.45rem 0 0;
+  font-weight: 800;
+}
+
+.marketplace-workspace__form {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.marketplace-workspace__form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.marketplace-workspace__form label {
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.marketplace-workspace__form input,
+.marketplace-workspace__form select,
+.marketplace-workspace__form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.3rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.marketplace-workspace__wide {
+  grid-column: 1 / -1;
+}
+
+.marketplace-workspace table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.marketplace-workspace th,
+.marketplace-workspace td {
+  padding: 0.45rem 0.35rem;
+  border-bottom: 1px solid #e5eee9;
+  text-align: start;
+}
+
+@media (max-width: 720px) {
+  .marketplace-workspace__form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -5,8 +5,10 @@ import {
   AUCTION_TABS,
   SectionShell,
 } from '@/components/marketplace/section-shell';
+import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { bilingualAlternates } from '@/lib/seo';
+import { getViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +36,10 @@ export default async function MyAuctionsPage({
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('auctions');
-  const signIn = `/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/auctions/my`)}`;
+  const viewer = await getViewer();
+  if (viewer?.portals.includes('owner')) redirect(`/${locale}/owner/auctions/my`);
+  if (viewer?.portals.includes('developer')) redirect(`/${locale}/developer/auctions/my`);
+  const signIn = `/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/auctions/my`)}`;
 
   return (
     <SectionShell

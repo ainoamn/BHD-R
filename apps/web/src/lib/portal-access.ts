@@ -199,6 +199,22 @@ export function canOpenPortalPath(access: PortalAccess, portal: PortalRole, path
     }
     return canOpenSection(access, portal, section);
   }
+  const marketplace =
+    basePath === '/auctions' ||
+    basePath.startsWith('/auctions/') ||
+    basePath === '/projects' ||
+    basePath.startsWith('/projects/') ||
+    basePath === '/services' ||
+    basePath.startsWith('/services/');
+  if (marketplace) {
+    if (portal === 'tenant') return false;
+    if (scopedOwnerParty(access) || isFieldOpsOnly(access) || lawyerParty(access)) return false;
+    const write = basePath.endsWith('/new');
+    const neededPerms = write
+      ? ['property.create', 'property.update']
+      : ['property.read', 'property.create', 'property.update'];
+    return neededPerms.some((permission) => access.permissions.includes(permission));
+  }
   const needed = PAGE_PERMISSIONS[basePath];
   // Tenant never inherits owner-only page permissions.
   if (portal === 'tenant') return !needed;

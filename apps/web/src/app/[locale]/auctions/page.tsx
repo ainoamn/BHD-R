@@ -7,8 +7,7 @@ import {
   SectionShell,
 } from '@/components/marketplace/section-shell';
 import { Link } from '@/i18n/navigation';
-import { listResolvedAuctions } from '@/lib/auctions-catalogue';
-import { loadAuctionBidsMap } from '@/lib/auctions-bids-neon';
+import { loadLiveAuctions } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -50,8 +49,7 @@ export default async function AuctionsPage({
       ? statusRaw
       : 'all';
 
-  const bids = await loadAuctionBidsMap();
-  const auctions = listResolvedAuctions(Date.now(), bids);
+  const auctions = await loadLiveAuctions();
 
   return (
     <SectionShell

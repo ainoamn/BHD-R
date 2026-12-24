@@ -7,8 +7,7 @@ import {
   AUCTION_TABS,
   SectionShell,
 } from '@/components/marketplace/section-shell';
-import { getResolvedAuction } from '@/lib/auctions-catalogue';
-import { loadAuctionBids } from '@/lib/auctions-bids-neon';
+import { loadLiveAuction } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +19,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, id } = await params;
   const ar = locale !== 'en';
-  const auction = getResolvedAuction(id);
+  const auction = await loadLiveAuction(id);
   if (!auction) return { title: ar ? 'مزاد' : 'Auction' };
   return {
     title: ar ? auction.titleAr : auction.titleEn,
@@ -41,8 +40,7 @@ export default async function AuctionDetailPage({
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('auctions');
 
-  const bids = await loadAuctionBids(id);
-  const auction = getResolvedAuction(id, Date.now(), bids);
+  const auction = await loadLiveAuction(id);
   if (!auction) notFound();
 
   return (

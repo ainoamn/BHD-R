@@ -57,6 +57,43 @@ const staysNavGroup: NavGroup = {
   ],
 };
 
+const marketplaceNavGroup: NavGroup = {
+  id: 'marketplace',
+  label: 'Portal.groupMarketplace',
+  items: [
+    {
+      path: '/auctions',
+      label: 'Portal.auctions',
+      mark: 'ز',
+      children: [
+        { path: '/auctions?status=active', label: 'Portal.auctionsCurrent', mark: '●' },
+        { path: '/auctions?status=upcoming', label: 'Portal.auctionsUpcoming', mark: '◌' },
+        { path: '/auctions/my', label: 'Portal.auctionsMine', mark: '◎' },
+        { path: '/auctions/new', label: 'Portal.auctionsCreate', mark: '+' },
+      ],
+    },
+    {
+      path: '/projects',
+      label: 'Portal.development',
+      mark: 'ش',
+      children: [
+        { path: '/projects', label: 'Portal.projectsAll', mark: '◫' },
+        { path: '/projects?view=mine', label: 'Portal.projectsMine', mark: '◎' },
+        { path: '/projects/new', label: 'Portal.projectsCreate', mark: '+' },
+      ],
+    },
+    {
+      path: '/services',
+      label: 'Portal.services',
+      mark: 'م',
+      children: [
+        { path: '/services', label: 'Portal.servicesBrowse', mark: '◫' },
+        { path: '/services/requests', label: 'Portal.servicesRequests', mark: '✉' },
+      ],
+    },
+  ],
+};
+
 const navGroups: Record<PortalRole, NavGroup[]> = {
   platform: [
     {
@@ -223,6 +260,15 @@ function insertStaysGroup(groups: NavGroup[]): NavGroup[] {
   return next;
 }
 
+function insertMarketplaceGroup(groups: NavGroup[]): NavGroup[] {
+  const pipelineIndex = groups.findIndex((group) => group.id === 'pipeline');
+  const staysIndex = groups.findIndex((group) => group.id === 'stays');
+  const insertAt = staysIndex >= 0 ? staysIndex + 1 : pipelineIndex >= 0 ? pipelineIndex + 1 : groups.length;
+  const next = [...groups];
+  next.splice(insertAt, 0, marketplaceNavGroup);
+  return next;
+}
+
 /**
  * Soft-switch only for panes hosted inside PortalMainSlot (ops sections + tenant space + terms).
  * Other RSC pages (stays, settings, dashboard) must use a real navigation — soft pushState
@@ -347,12 +393,14 @@ export function PortalNav({
   const root = `/${portal}`;
   const canManageProperties =
     viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
-  const baseGroups =
+  const withStays =
     staysEnabled && (portal === 'owner' || portal === 'developer')
       ? insertStaysGroup(navGroups[portal])
       : portal === 'tenant' && !viewer.roles.includes('tenant')
         ? navGroups.tenant.filter((group) => group.id !== 'ops')
         : navGroups[portal];
+  const baseGroups =
+    portal === 'owner' || portal === 'developer' ? insertMarketplaceGroup(withStays) : withStays;
   const opens = (item: NavItem) => canOpenPortalPath(viewer, portal, item.path);
   const groups = (
     correctionLock?.locked
@@ -428,6 +476,45 @@ export function PortalNav({
     }
     if (basePath === '/stays' && item.path === '/stays') {
       return pathname === href || pathname.startsWith(`${href}/`);
+    }
+    if (basePath === '/auctions') {
+      const auctionsRoot = `${root}/auctions`;
+      if (item.path === '/auctions/new') return pathname === `${auctionsRoot}/new`;
+      if (item.path === '/auctions/my') return pathname === `${auctionsRoot}/my`;
+      if (pathname === `${auctionsRoot}/new` || pathname === `${auctionsRoot}/my`) return false;
+      const status = searchParams.get('status');
+      if (item.path === '/auctions?status=upcoming') {
+        return pathname === auctionsRoot && status === 'upcoming';
+      }
+      if (item.path === '/auctions?status=active') {
+        return (
+          (pathname === auctionsRoot && status !== 'upcoming') ||
+          (pathname.startsWith(`${auctionsRoot}/`) &&
+            pathname !== `${auctionsRoot}/new` &&
+            pathname !== `${auctionsRoot}/my`)
+        );
+      }
+    }
+    if (basePath === '/projects') {
+      const projectsRoot = `${root}/projects`;
+      if (item.path === '/projects/new') return pathname === `${projectsRoot}/new`;
+      if (pathname === `${projectsRoot}/new`) return false;
+      if (item.path === '/projects?view=mine') {
+        return pathname === projectsRoot && searchParams.get('view') === 'mine';
+      }
+      if (item.path === '/projects') {
+        return (
+          (pathname === projectsRoot && searchParams.get('view') !== 'mine') ||
+          (pathname.startsWith(`${projectsRoot}/`) && pathname !== `${projectsRoot}/new`)
+        );
+      }
+    }
+    if (basePath === '/services') {
+      const servicesRoot = `${root}/services`;
+      if (item.path === '/services/requests') return pathname === `${servicesRoot}/requests`;
+      if (item.path === '/services') {
+        return pathname === servicesRoot;
+      }
     }
     return (
       pathname === href ||

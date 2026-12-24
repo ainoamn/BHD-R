@@ -46,6 +46,7 @@ export type DevelopmentProject = {
   amenitiesEn: string[];
   developerNameAr: string;
   developerNameEn: string;
+  organizationId?: string;
   coverGradient: string;
   paymentPlans: DevelopmentPaymentPlan[];
   milestones: DevelopmentMilestone[];

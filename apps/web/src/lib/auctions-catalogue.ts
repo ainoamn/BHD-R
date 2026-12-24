@@ -37,6 +37,11 @@ export type AuctionListing = {
   featured?: boolean;
   /** Base status hint; runtime status may override from clocks */
   status: AuctionStatus;
+  organizationId?: string;
+  createdByUserId?: string;
+  /** Absolute schedule for workspace-created auctions. */
+  startsAt?: string;
+  endsAt?: string;
 };
 
 export type ResolvedAuction = Omit<
@@ -235,8 +240,8 @@ export function resolveAuction(
 ): ResolvedAuction {
   // Re-anchor from a stable day bucket so SSR/client stay close
   const day = Math.floor(now / 86_400_000) * 86_400_000;
-  const start = day + listing.startOffsetHours * 3600_000;
-  const end = day + listing.endOffsetHours * 3600_000;
+  const start = listing.startsAt ? Date.parse(listing.startsAt) : day + listing.startOffsetHours * 3600_000;
+  const end = listing.endsAt ? Date.parse(listing.endsAt) : day + listing.endOffsetHours * 3600_000;
   const bids = [...extraBids].sort((a, b) => b.amount - a.amount);
   const topBid = bids[0]?.amount;
   const currentBid = Math.max(listing.currentBid, topBid ?? 0);

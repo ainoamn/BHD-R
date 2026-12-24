@@ -5,8 +5,10 @@ import {
   AUCTION_TABS,
   SectionShell,
 } from '@/components/marketplace/section-shell';
+import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { bilingualAlternates } from '@/lib/seo';
+import { getViewer } from '@/lib/viewer';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +36,10 @@ export default async function CreateAuctionPage({
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('auctions');
-  const signIn = `/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/auctions/new`)}`;
+  const viewer = await getViewer();
+  if (viewer?.portals.includes('owner')) redirect(`/${locale}/owner/auctions/new`);
+  if (viewer?.portals.includes('developer')) redirect(`/${locale}/developer/auctions/new`);
+  const signIn = `/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/auctions/new`)}`;
 
   return (
     <SectionShell
@@ -74,8 +79,8 @@ export default async function CreateAuctionPage({
       </div>
       <p className="ap-empty" style={{ marginTop: '1rem' }}>
         {ar
-          ? 'نموذج الإنشاء الكامل سيُفعَّل داخل مساحة المالك قريباً.'
-          : 'The full create form will open inside the owner workspace soon.'}
+          ? 'سجّل الدخول لفتح نافذة إنشاء المزاد داخل مساحة العمل.'
+          : 'Sign in to open the create-auction window inside the workspace.'}
       </p>
     </SectionShell>
   );

@@ -7,7 +7,7 @@ import {
   SectionShell,
 } from '@/components/marketplace/section-shell';
 import { ProjectDetailView } from '@/components/projects/project-detail-view';
-import { getDevelopmentProject } from '@/lib/development-projects-catalogue';
+import { loadLiveProject } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale, id } = await params;
   const ar = locale !== 'en';
-  const project = getDevelopmentProject(id);
+  const project = await loadLiveProject(id);
   if (!project) return { title: ar ? 'مشروع' : 'Project' };
   return {
     title: ar ? project.titleAr : project.titleEn,
@@ -40,7 +40,7 @@ export default async function ProjectDetailPage({
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('projects');
 
-  const project = getDevelopmentProject(id);
+  const project = await loadLiveProject(id);
   if (!project) notFound();
 
   return (

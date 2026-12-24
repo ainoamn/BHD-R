@@ -1,0 +1,116 @@
+import { notFound } from 'next/navigation';
+import { WorkspaceAuctionDetailDesk, WorkspaceAuctionsDesk } from '@/components/marketplace/workspace-auctions-desk';
+import { WorkspaceProjectDetailDesk, WorkspaceProjectsDesk } from '@/components/marketplace/workspace-projects-desk';
+import { WorkspaceServicesDesk } from '@/components/marketplace/workspace-services-desk';
+import { loadLiveAuction, loadLiveAuctions, loadLiveProject, loadLiveProjects } from '@/lib/marketplace-live';
+import { loadWorkspaceServiceRequests } from '@/lib/marketplace-store-neon';
+import { getViewer, requirePortalPath } from '@/lib/viewer';
+
+type Portal = 'owner' | 'developer';
+
+function localeOf(raw: string): 'ar' | 'en' {
+  return raw === 'en' ? 'en' : 'ar';
+}
+
+export async function renderWorkspaceAuctionsPage(input: {
+  locale: string;
+  portal: Portal;
+  view: 'all' | 'active' | 'upcoming' | 'mine' | 'new';
+  path: string;
+}) {
+  await requirePortalPath(input.portal, input.path);
+  const viewer = await getViewer();
+  const auctions = await loadLiveAuctions();
+  return (
+    <WorkspaceAuctionsDesk
+      locale={localeOf(input.locale)}
+      portal={input.portal}
+      auctions={auctions}
+      view={input.view}
+      organizationId={viewer?.organizationId ?? null}
+    />
+  );
+}
+
+export async function renderWorkspaceAuctionDetailPage(input: {
+  locale: string;
+  portal: Portal;
+  id: string;
+}) {
+  await requirePortalPath(input.portal, '/auctions');
+  const viewer = await getViewer();
+  const auction = await loadLiveAuction(input.id);
+  if (!auction) notFound();
+  return (
+    <WorkspaceAuctionDetailDesk
+      locale={localeOf(input.locale)}
+      portal={input.portal}
+      auction={auction}
+      canManage={Boolean(
+        auction.organizationId && viewer?.organizationId && auction.organizationId === viewer.organizationId,
+      )}
+    />
+  );
+}
+
+export async function renderWorkspaceProjectsPage(input: {
+  locale: string;
+  portal: Portal;
+  view: 'all' | 'mine' | 'new';
+  path: string;
+}) {
+  await requirePortalPath(input.portal, input.path);
+  const viewer = await getViewer();
+  const projects = await loadLiveProjects();
+  return (
+    <WorkspaceProjectsDesk
+      locale={localeOf(input.locale)}
+      portal={input.portal}
+      projects={projects}
+      view={input.view}
+      organizationId={viewer?.organizationId ?? null}
+    />
+  );
+}
+
+export async function renderWorkspaceProjectDetailPage(input: {
+  locale: string;
+  portal: Portal;
+  id: string;
+}) {
+  await requirePortalPath(input.portal, '/projects');
+  const viewer = await getViewer();
+  const project = await loadLiveProject(input.id);
+  if (!project) notFound();
+  return (
+    <WorkspaceProjectDetailDesk
+      locale={localeOf(input.locale)}
+      portal={input.portal}
+      project={project}
+      canManage={Boolean(
+        project.organizationId && viewer?.organizationId && project.organizationId === viewer.organizationId,
+      )}
+    />
+  );
+}
+
+export async function renderWorkspaceServicesPage(input: {
+  locale: string;
+  portal: Portal;
+  view: 'browse' | 'requests';
+  path: string;
+}) {
+  await requirePortalPath(input.portal, input.path);
+  const viewer = await getViewer();
+  const requests = viewer?.organizationId
+    ? await loadWorkspaceServiceRequests(viewer.organizationId)
+    : [];
+  return (
+    <WorkspaceServicesDesk
+      locale={localeOf(input.locale)}
+      portal={input.portal}
+      view={input.view}
+      requests={requests}
+    />
+  );
+}

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getResolvedAuction } from '@/lib/auctions-catalogue';
+import { loadLiveAuction } from '@/lib/marketplace-live';
 import { loadAuctionBids, placeAuctionBid } from '@/lib/auctions-bids-neon';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export async function POST(
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
-  const listing = getResolvedAuction(id);
+  const listing = await loadLiveAuction(id);
   if (!listing) {
     return NextResponse.json({ ok: false, error: 'not_found' }, { status: 404 });
   }
@@ -43,6 +43,6 @@ export async function POST(
   if (!bids.some((b) => b.id === result.bid.id)) {
     bids.unshift(result.bid);
   }
-  const auction = getResolvedAuction(id, Date.now(), bids);
+  const auction = await loadLiveAuction(id);
   return NextResponse.json({ ok: true, bid: result.bid, auction });
 }
