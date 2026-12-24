@@ -8,9 +8,11 @@ import {
 } from '@/components/accounting/accounting-serial-fields';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import type { LedgerAccountType } from '@/lib/accounting-gl';
 import { browserNextMutation } from '@/lib/api';
+import { filesToNoteAttachments } from '@/lib/collection-event';
 
 type Account = {
   id: string;
@@ -85,6 +87,7 @@ export function AccountingJournalComposerModal({
   const ar = locale === 'ar';
   const trust = useAccountingTrustConfirm(locale);
   const [form, setForm] = useState(emptyForm);
+  const [files, setFiles] = useState<File[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
   const nextReference = useNextJournalReference(open, form.occurredOn);
 
@@ -185,6 +188,7 @@ export function AccountingJournalComposerModal({
               });
               if (!ok) return;
               try {
+                const attachments = files.length ? await filesToNoteAttachments(files) : [];
                 const created = await browserNextMutation<{ journal?: { id?: string } }>(
                   '/api/owner/accounting/journals',
                   {
@@ -196,6 +200,7 @@ export function AccountingJournalComposerModal({
                       ...(form.documentNumber.trim()
                         ? { documentNumber: form.documentNumber.trim() }
                         : {}),
+                      ...(attachments.length ? { attachments } : {}),
                       lines: activeLines.map((line) => ({
                         accountId: line.accountId,
                         debitMinor: toMinor(line.debit),
@@ -209,6 +214,7 @@ export function AccountingJournalComposerModal({
                   },
                 );
                 setForm(emptyForm());
+                setFiles([]);
                 onSaved(created.journal?.id);
                 onClose();
               } catch {
@@ -409,6 +415,8 @@ export function AccountingJournalComposerModal({
               </p>
             )}
           </section>
+
+          <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
 
           <AccountingOptionalDetails locale={locale}>
             <AccountingPropertyUnitFields

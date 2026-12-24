@@ -9,10 +9,15 @@ import {
 import { accountingErrorResponse } from '@/lib/accounting-gl-http';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
+import {
+  parseNoteAttachments,
+  recordJournalAttachments,
+  storeNoteAttachments,
+} from '@/lib/collection-event-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 20;
+export const maxDuration = 30;
 
 export async function GET(request: Request) {
   if (!hasDatabaseUrl()) {
@@ -49,11 +54,13 @@ export async function POST(request: Request) {
       sourceId?: string;
       post?: boolean;
       documentNumber?: string;
+      attachments?: unknown;
       lines?: JournalLineInput[];
     } | null;
     if (!body?.occurredOn || !body.description || !Array.isArray(body.lines)) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
+    const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
     const journal = await createJournal(claims, {
       occurredOn: body.occurredOn,
       description: body.description,
@@ -63,6 +70,7 @@ export async function POST(request: Request) {
       ...(body.sourceId ? { sourceId: body.sourceId } : {}),
       ...(typeof body.post === 'boolean' ? { post: body.post } : {}),
     });
+    await recordJournalAttachments(claims, journal.id, attachments);
     return NextResponse.json({ journal }, { status: 201 });
   } catch (error) {
     return accountingErrorResponse(error, 'POST /api/owner/accounting/journals');

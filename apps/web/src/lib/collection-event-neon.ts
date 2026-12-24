@@ -157,6 +157,51 @@ export async function storeNoteAttachments(
   return stored;
 }
 
+export async function recordJournalAttachments(
+  claims: SessionClaims,
+  journalId: string,
+  attachments: NoteAttachmentView[],
+): Promise<void> {
+  if (!attachments.length) return;
+  if (!canManageAccounting(claims) || !claims.organizationId) fail('forbidden');
+  if (!UUID.test(journalId)) fail('invalid_input');
+  await withinViewerTenant(claims, async (tx) => {
+    const [entry] = await tx
+      .select({ id: journalEntries.id, status: journalEntries.status })
+      .from(journalEntries)
+      .where(and(eq(journalEntries.id, journalId), eq(journalEntries.organizationId, claims.organizationId!)))
+      .limit(1);
+    if (!entry) fail('not_found');
+    await tx.insert(workflowEvents).values({
+      organizationId: claims.organizationId!,
+      actorUserId: claims.sub,
+      resourceType: 'journal_entry',
+      resourceId: journalId,
+      eventType: 'journal.attachments',
+      toStatus: entry.status,
+      note: attachments.map((file) => file.fileName).join('، ').slice(0, 2000),
+      metadata: { attachments },
+    });
+  });
+}
+
+export async function recordChequeAttachments(
+  claims: SessionClaims,
+  chequeId: string,
+  attachments: NoteAttachmentView[],
+): Promise<void> {
+  if (!attachments.length) return;
+  await withinViewerTenant(claims, async (tx) => {
+    await recordCollectionEvent(tx, claims, {
+      resourceType: 'cheque',
+      resourceId: chequeId,
+      eventType: 'cheque.attachments',
+      note: attachments.map((file) => file.fileName).join('، ').slice(0, 2000),
+      metadata: { attachments },
+    });
+  });
+}
+
 async function contractForLease(tx: Tx, orgId: string, leaseId: string | null) {
   if (!leaseId) return { contractId: null as string | null, unitId: null as string | null };
   const [lease] = await tx

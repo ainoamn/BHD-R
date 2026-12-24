@@ -476,6 +476,8 @@ const WORKFLOW_EVENTS: Record<string, { ar: string; en: string }> = {
     en: 'Property ownership transferred',
   },
   'journal.created': { ar: 'إنشاء قيد محاسبي', en: 'Journal created' },
+  'journal.attachments': { ar: 'رفع مستندات القيد', en: 'Journal documents uploaded' },
+  'cheque.attachments': { ar: 'رفع مستندات الشيك', en: 'Cheque documents uploaded' },
   'journal.posted': { ar: 'ترحيل قيد محاسبي', en: 'Journal posted' },
   'journal.reversed': { ar: 'عكس قيد محاسبي', en: 'Journal reversed' },
   'journal.discarded': { ar: 'تجاهل قيد محاسبي', en: 'Journal discarded' },

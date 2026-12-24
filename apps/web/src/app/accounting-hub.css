@@ -1546,6 +1546,26 @@
   font-weight: 500;
 }
 
+.accounting-doc-modal .note-attachment-field input[type='file'],
+.accounting-hub__form--modal .note-attachment-field input[type='file'],
+.cheque-lifecycle__dialog-card .note-attachment-field input[type='file'],
+.accounting-drawer__panel .note-attachment-field input[type='file'] {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.55rem 0.7rem;
+  border: 1.5px solid #7f97a8;
+  border-radius: 0.7rem;
+  background: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.accounting-journal-attachments {
+  display: grid;
+  gap: 0.45rem;
+}
+
 .note-attachment-field ul,
 .collection-event-log__files {
   display: flex;
@@ -5299,6 +5319,21 @@ button.cheque-cms__pill:hover {
   background: #fff;
   font: inherit;
   font-size: 0.82rem;
+}
+
+.accounting-doc-modal .accounting-hub__form--modal .note-attachment-field input[type='file'],
+.accounting-doc-modal .note-attachment-field input[type='file'],
+.cheque-lifecycle__dialog-card.accounting-doc-modal .note-attachment-field input[type='file'],
+.accounting-drawer__panel.accounting-doc-modal .note-attachment-field input[type='file'] {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.55rem 0.7rem;
+  border: 1.5px solid #7f97a8;
+  border-radius: 0.7rem;
+  background: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 .accounting-journal-table {

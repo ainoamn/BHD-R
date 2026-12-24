@@ -77,6 +77,7 @@ export function collectionEventLabel(eventType: string, ar: boolean): string | n
     'collection.task': ['تحويل إلى المهام', 'Turned into a task'],
     'payment.received': ['تسجيل دفعة', 'Payment recorded'],
     'request.opened': ['طلب', 'Request'],
+    'cheque.attachments': ['رفع مستندات الشيك', 'Cheque documents uploaded'],
     ...Object.fromEntries(
       Object.entries(CHEQUE_OP_LABEL).map(([key, label]) => [`cheque.${key}`, label]),
     ),

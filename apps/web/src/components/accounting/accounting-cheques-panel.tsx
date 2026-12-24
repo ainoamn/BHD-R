@@ -332,6 +332,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [manualReceived, setManualReceived] = useState(true);
   const [manualNotes, setManualNotes] = useState('');
   const [manualDocumentNumber, setManualDocumentNumber] = useState('');
+  const [manualFiles, setManualFiles] = useState<File[]>([]);
   const [dialogDocumentNumber, setDialogDocumentNumber] = useState('');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -1412,6 +1413,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                   setBusy(true);
                   setNotice(null);
                   try {
+                    const attachments = manualFiles.length
+                      ? await filesToNoteAttachments(manualFiles)
+                      : [];
                     await browserNextMutation('/api/owner/accounting/cheques', {
                       method: 'POST',
                       body: JSON.stringify({
@@ -1426,6 +1430,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           ...(manualNotes.trim() ? { notes: manualNotes.trim() } : {}),
                           documentNumber:
                             manualDocumentNumber.trim() || manualNumber.trim(),
+                          ...(attachments.length ? { attachments } : {}),
                         },
                       }),
                     });
@@ -1434,6 +1439,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                     setManualAmount('');
                     setManualNotes('');
                     setManualDocumentNumber('');
+                    setManualFiles([]);
                     setManualAddOpen(false);
                     setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
                     refreshChequesQuietly();
@@ -1531,6 +1537,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 />
                 {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
               </label>
+              <NoteAttachmentField locale={locale} files={manualFiles} onChange={setManualFiles} />
               <AccountingOptionalDetails locale={locale}>
                 <label className="accounting-field--wide">
                   {ar ? 'ملاحظات السجل' : 'Register notes'}

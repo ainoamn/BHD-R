@@ -4,10 +4,15 @@ import { accountingErrorResponse } from '@/lib/accounting-gl-http';
 import { createOpsEntry, type OpsEntryKind } from '@/lib/accounting-ops-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
+import {
+  parseNoteAttachments,
+  recordJournalAttachments,
+  storeNoteAttachments,
+} from '@/lib/collection-event-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 20;
+export const maxDuration = 30;
 
 const KINDS = new Set<OpsEntryKind>(['income', 'purchase', 'sale']);
 
@@ -32,6 +37,7 @@ export async function POST(request: Request) {
       unitId?: string;
       partyId?: string;
       documentNumber?: string;
+      attachments?: unknown;
     } | null;
     if (
       !body?.kind ||
@@ -42,6 +48,7 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
+    const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
     const result = await createOpsEntry(claims, {
       kind: body.kind as OpsEntryKind,
       description: body.description,
@@ -54,6 +61,7 @@ export async function POST(request: Request) {
       ...(body.partyId ? { partyId: body.partyId } : {}),
       ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
     });
+    await recordJournalAttachments(claims, result.journal.id, attachments);
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     return accountingErrorResponse(error, 'POST /api/owner/accounting/ops');

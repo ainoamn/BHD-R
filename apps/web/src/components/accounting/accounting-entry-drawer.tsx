@@ -9,7 +9,9 @@ import {
 import { AccountingRecordActions } from '@/components/accounting/accounting-record-actions';
 import { AccountingSerialFields } from '@/components/accounting/accounting-serial-fields';
 import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { filesToNoteAttachments, type NoteAttachmentView } from '@/lib/collection-event';
 import {
   accountingMailtoShare,
   accountingWhatsappShare,
@@ -54,6 +56,7 @@ type JournalDetail = {
     note: string | null;
     occurredAt: string;
   }>;
+  attachments?: NoteAttachmentView[];
 };
 
 function money(minor: string, currency: string, ar: boolean) {
@@ -88,15 +91,19 @@ export function AccountingEntryDrawer({
   const [sending, setSending] = useState(false);
   const [documentNumber, setDocumentNumber] = useState('');
   const [savingNumber, setSavingNumber] = useState(false);
+  const [files, setFiles] = useState<File[]>([]);
+  const [savingFiles, setSavingFiles] = useState(false);
 
   useEffect(() => {
     if (!journalId) {
       setDetail(null);
+      setFiles([]);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setFiles([]);
     void fetch(`/api/owner/accounting/journals/${encodeURIComponent(journalId)}`, {
       credentials: 'same-origin',
       cache: 'no-store',
@@ -244,6 +251,67 @@ export function AccountingEntryDrawer({
             <p className="accounting-drawer__desc">
               {accountingDisplayText(detail.description, locale)}
             </p>
+
+            <div className="accounting-journal-attachments">
+              <strong>{ar ? 'المستندات' : 'Documents'}</strong>
+              {detail.attachments?.length ? (
+                <ul className="collection-event-log__files">
+                  {detail.attachments.map((file) => (
+                    <li key={file.id}>
+                      <a href={file.url} target="_blank" rel="noreferrer">
+                        {file.fileName}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="accounting-hub__muted">
+                  {ar ? 'لا مستندات مرفوعة بعد' : 'No documents uploaded yet'}
+                </p>
+              )}
+              <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
+              <button
+                type="button"
+                className="button button--quiet"
+                disabled={savingFiles || files.length === 0}
+                onClick={() => {
+                  void (async () => {
+                    setSavingFiles(true);
+                    setError(null);
+                    try {
+                      const attachments = await filesToNoteAttachments(files);
+                      const saved = await browserNextMutation<{ journal: JournalDetail }>(
+                        `/api/owner/accounting/journals/${detail.id}`,
+                        {
+                          method: 'PATCH',
+                          body: JSON.stringify({ attachments }),
+                        },
+                      );
+                      setDetail(saved.journal);
+                      setFiles([]);
+                    } catch (err) {
+                      setError(
+                        err instanceof ApiError
+                          ? err.message
+                          : ar
+                            ? 'تعذر رفع المستندات'
+                            : 'Could not upload the documents',
+                      );
+                    } finally {
+                      setSavingFiles(false);
+                    }
+                  })();
+                }}
+              >
+                {savingFiles
+                  ? ar
+                    ? 'جارٍ الرفع…'
+                    : 'Uploading…'
+                  : ar
+                    ? 'رفع المستندات'
+                    : 'Upload documents'}
+              </button>
+            </div>
 
             <h3>{ar ? 'قيد اليومية' : 'Journal voucher'}</h3>
             <div className="accounting-receipt-voucher__table-wrap">

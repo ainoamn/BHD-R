@@ -2358,37 +2358,39 @@ export function AccountingHub({
                     onOccurredOn={setReceiptDate}
                   />
 
-                  <details className="accounting-optional-details">
-                    <summary>{ar ? 'ملاحظات ومرفقات' : 'Notes and attachments'}</summary>
-                    <div className="accounting-optional-details__body accounting-hub__form accounting-hub__form--modal">
-                      <label>
-                        {ar ? 'ملاحظات سند القبض' : 'Receipt notes'}
-                        <textarea
-                          rows={2}
-                          maxLength={NOTE_TRANSLATE_MAX}
+                  <div className="accounting-hub__form accounting-hub__form--modal">
+                    <NoteAttachmentField
+                      locale={locale}
+                      files={invoiceApproveFiles}
+                      onChange={setInvoiceApproveFiles}
+                    />
+                    <details className="accounting-optional-details">
+                      <summary>{ar ? 'ملاحظات' : 'Notes'}</summary>
+                      <div className="accounting-optional-details__body">
+                        <label>
+                          {ar ? 'ملاحظات سند القبض' : 'Receipt notes'}
+                          <textarea
+                            rows={2}
+                            maxLength={NOTE_TRANSLATE_MAX}
+                            value={invoiceApproveNote}
+                            onChange={(event) => setInvoiceApproveNote(event.target.value)}
+                            placeholder={
+                              ar
+                                ? 'مثال: تم التحقق من التحويل البنكي / الإيصال'
+                                : 'e.g. Verified bank transfer / receipt'
+                            }
+                          />
+                        </label>
+                        <NoteTranslateBar
                           value={invoiceApproveNote}
-                          onChange={(event) => setInvoiceApproveNote(event.target.value)}
-                          placeholder={
-                            ar
-                              ? 'مثال: تم التحقق من التحويل البنكي / الإيصال'
-                              : 'e.g. Verified bank transfer / receipt'
-                          }
+                          onChange={setInvoiceApproveNote}
+                          locale={locale}
+                          max={NOTE_TRANSLATE_MAX}
+                          disabled={busyRowId === invoiceApproveModal.id}
                         />
-                      </label>
-                      <NoteTranslateBar
-                        value={invoiceApproveNote}
-                        onChange={setInvoiceApproveNote}
-                        locale={locale}
-                        max={NOTE_TRANSLATE_MAX}
-                        disabled={busyRowId === invoiceApproveModal.id}
-                      />
-                      <NoteAttachmentField
-                        locale={locale}
-                        files={invoiceApproveFiles}
-                        onChange={setInvoiceApproveFiles}
-                      />
-                    </div>
-                  </details>
+                      </div>
+                    </details>
+                  </div>
 
                   <div className="accounting-hub__actions">
                     <button
@@ -2744,37 +2746,39 @@ export function AccountingHub({
                           onCreditAccountId={setReceiptCreditId}
                           onOccurredOn={setReceiptDate}
                         />
-                        <details className="accounting-optional-details">
-                          <summary>{ar ? 'ملاحظات ومرفقات' : 'Notes and attachments'}</summary>
-                          <div className="accounting-optional-details__body accounting-hub__form accounting-hub__form--modal">
-                            <label>
-                              {ar ? 'ملاحظات سند القبض' : 'Receipt notes'}
-                              <textarea
-                                rows={2}
-                                maxLength={NOTE_TRANSLATE_MAX}
+                        <div className="accounting-hub__form accounting-hub__form--modal">
+                          <NoteAttachmentField
+                            locale={locale}
+                            files={chequeMatchFiles}
+                            onChange={setChequeMatchFiles}
+                          />
+                          <details className="accounting-optional-details">
+                            <summary>{ar ? 'ملاحظات' : 'Notes'}</summary>
+                            <div className="accounting-optional-details__body">
+                              <label>
+                                {ar ? 'ملاحظات سند القبض' : 'Receipt notes'}
+                                <textarea
+                                  rows={2}
+                                  maxLength={NOTE_TRANSLATE_MAX}
+                                  value={chequeMatchNote}
+                                  onChange={(event) => setChequeMatchNote(event.target.value)}
+                                  placeholder={
+                                    ar
+                                      ? 'مثال: تمت المطابقة مع الشيك الورقي الأصلي واستلامه'
+                                      : 'e.g. Verified against physical cheque and received'
+                                  }
+                                />
+                              </label>
+                              <NoteTranslateBar
                                 value={chequeMatchNote}
-                                onChange={(event) => setChequeMatchNote(event.target.value)}
-                                placeholder={
-                                  ar
-                                    ? 'مثال: تمت المطابقة مع الشيك الورقي الأصلي واستلامه'
-                                    : 'e.g. Verified against physical cheque and received'
-                                }
+                                onChange={setChequeMatchNote}
+                                locale={locale}
+                                max={NOTE_TRANSLATE_MAX}
+                                disabled={busyRowId === chequeMatchModal.id}
                               />
-                            </label>
-                            <NoteTranslateBar
-                              value={chequeMatchNote}
-                              onChange={setChequeMatchNote}
-                              locale={locale}
-                              max={NOTE_TRANSLATE_MAX}
-                              disabled={busyRowId === chequeMatchModal.id}
-                            />
-                            <NoteAttachmentField
-                              locale={locale}
-                              files={chequeMatchFiles}
-                              onChange={setChequeMatchFiles}
-                            />
-                          </div>
-                        </details>
+                            </div>
+                          </details>
+                        </div>
                         </>
                       ) : null}
 

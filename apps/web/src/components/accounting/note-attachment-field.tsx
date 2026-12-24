@@ -6,15 +6,17 @@ export function NoteAttachmentField({
   locale,
   files,
   onChange,
+  label,
 }: {
   locale: 'ar' | 'en';
   files: File[];
   onChange: (files: File[]) => void;
+  label?: string;
 }) {
   const ar = locale === 'ar';
   return (
     <label className="note-attachment-field">
-      <span>{ar ? 'مرفقات الملاحظة' : 'Note attachments'}</span>
+      <span>{label || (ar ? 'رفع المستندات' : 'Upload documents')}</span>
       <input
         type="file"
         multiple

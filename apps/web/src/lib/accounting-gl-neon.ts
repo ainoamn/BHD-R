@@ -51,6 +51,7 @@ import {
   journalDocumentNumber,
   normalizeDocumentNumber,
 } from '@/lib/accounting-document-number';
+import { attachmentViews } from '@/lib/collection-event';
 import {
   channelFromMethod,
   expenseCodeFromCategory,
@@ -471,6 +472,7 @@ export async function getJournal(claims: SessionClaims, id: string) {
           fromStatus: workflowEvents.fromStatus,
           toStatus: workflowEvents.toStatus,
           note: workflowEvents.note,
+          metadata: workflowEvents.metadata,
           occurredAt: workflowEvents.occurredAt,
           actorUserId: workflowEvents.actorUserId,
         })
@@ -515,9 +517,21 @@ export async function getJournal(claims: SessionClaims, id: string) {
       partyPhone: partyContact?.phone ?? null,
       partyName: partyContact?.displayName ?? contactLine?.partyName ?? null,
       trail: trail.map((row) => ({
-        ...row,
+        id: row.id,
+        eventType: row.eventType,
+        fromStatus: row.fromStatus,
+        toStatus: row.toStatus,
+        note: row.note,
         occurredAt: row.occurredAt.toISOString(),
+        actorUserId: row.actorUserId,
       })),
+      attachments: trail.flatMap((row) =>
+        attachmentViews(
+          row.metadata && typeof row.metadata === 'object'
+            ? (row.metadata as { attachments?: unknown }).attachments
+            : [],
+        ),
+      ),
     };
   });
 }
@@ -1899,10 +1913,11 @@ export async function createExpenseGl(
       eventType: 'expense.created',
       toStatus: row.status,
     });
+    let journalId: string | null = null;
     if (input.postJournal !== false && total > 0n) {
       const map = await ensureAccountCodeMap(tx, orgId);
       const tax = BigInt(input.taxMinor && /^\d+$/.test(input.taxMinor) ? input.taxMinor : '0');
-      await postSourceDocumentInTx(tx, {
+      const journal = await postSourceDocumentInTx(tx, {
         organizationId: orgId,
         actorUserId: claims.sub,
         occurredOn: input.issuedOn,
@@ -1925,8 +1940,9 @@ export async function createExpenseGl(
           tax > 0n ? tax.toString() : undefined,
         ),
       });
+      journalId = journal.id;
     }
-    return row;
+    return { ...row, journalId };
   });
 }
 

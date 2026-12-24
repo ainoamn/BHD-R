@@ -11,7 +11,11 @@ import {
   listAccountingCheques,
   syncAccountingChequesFromContracts,
 } from '@/lib/accounting-ops-neon';
-import { parseNoteAttachments, storeNoteAttachments } from '@/lib/collection-event-neon';
+import {
+  parseNoteAttachments,
+  recordChequeAttachments,
+  storeNoteAttachments,
+} from '@/lib/collection-event-neon';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
 
@@ -104,6 +108,7 @@ export async function POST(request: Request) {
           notes?: string;
           received?: boolean;
           documentNumber?: string;
+          attachments?: unknown;
         };
       } | null
     )?.manual;
@@ -114,31 +119,31 @@ export async function POST(request: Request) {
       manual.dueOn &&
       manual.leaseId
     ) {
-      return NextResponse.json(
-        await createManualAccountingCheque(claims, {
-          chequeNumber: manual.chequeNumber,
-          bankName: manual.bankName,
-          amountMinor: manual.amountMinor,
-          dueOn: manual.dueOn,
-          leaseId: manual.leaseId,
-          ...(manual.currency !== undefined ? { currency: manual.currency } : {}),
-          ...(manual.purpose
-            ? {
-                purpose: manual.purpose as
-                  | 'rent'
-                  | 'vat'
-                  | 'deposit'
-                  | 'maintenance'
-                  | 'manual'
-                  | 'renewal',
-              }
-            : {}),
-          ...(manual.notes !== undefined ? { notes: manual.notes } : {}),
-          ...(manual.received !== undefined ? { received: manual.received } : {}),
-          ...(manual.documentNumber !== undefined ? { documentNumber: manual.documentNumber } : {}),
-        }),
-        { status: 201 },
-      );
+      const attachments = await storeNoteAttachments(claims, parseNoteAttachments(manual.attachments));
+      const created = await createManualAccountingCheque(claims, {
+        chequeNumber: manual.chequeNumber,
+        bankName: manual.bankName,
+        amountMinor: manual.amountMinor,
+        dueOn: manual.dueOn,
+        leaseId: manual.leaseId,
+        ...(manual.currency !== undefined ? { currency: manual.currency } : {}),
+        ...(manual.purpose
+          ? {
+              purpose: manual.purpose as
+                | 'rent'
+                | 'vat'
+                | 'deposit'
+                | 'maintenance'
+                | 'manual'
+                | 'renewal',
+            }
+          : {}),
+        ...(manual.notes !== undefined ? { notes: manual.notes } : {}),
+        ...(manual.received !== undefined ? { received: manual.received } : {}),
+        ...(manual.documentNumber !== undefined ? { documentNumber: manual.documentNumber } : {}),
+      });
+      await recordChequeAttachments(claims, created.id, attachments);
+      return NextResponse.json(created, { status: 201 });
     }
     if (body?.depositBatch?.chequeIds?.length) {
       return NextResponse.json(

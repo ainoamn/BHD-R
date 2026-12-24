@@ -12,8 +12,10 @@ import {
   useNextJournalReference,
 } from '@/components/accounting/accounting-serial-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
+import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import { browserNextMutation } from '@/lib/api';
+import { filesToNoteAttachments } from '@/lib/collection-event';
 
 function ModalShell({
   open,
@@ -91,6 +93,7 @@ export function AccountingExpenseIncomeModal({
     partyId: '',
     linkTo: 'property' as 'property' | 'tenant' | 'owner',
   });
+  const [files, setFiles] = useState<File[]>([]);
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.issuedOn);
 
@@ -151,6 +154,7 @@ export function AccountingExpenseIncomeModal({
               const narration = form.notes.trim()
                 ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
                 : form.description;
+              const attachments = files.length ? await filesToNoteAttachments(files) : [];
               if (kind === 'income') {
                 await browserNextMutation('/api/owner/accounting/ops', {
                   method: 'POST',
@@ -163,6 +167,7 @@ export function AccountingExpenseIncomeModal({
                     ...(form.documentNumber.trim()
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
+                    ...(attachments.length ? { attachments } : {}),
                     ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                     ...(form.unitId ? { unitId: form.unitId } : {}),
                     ...(form.partyId ? { partyId: form.partyId } : {}),
@@ -181,6 +186,7 @@ export function AccountingExpenseIncomeModal({
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
                     ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
+                    ...(attachments.length ? { attachments } : {}),
                     ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                     ...(form.unitId ? { unitId: form.unitId } : {}),
                     ...(form.partyId ? { partyId: form.partyId } : {}),
@@ -194,6 +200,7 @@ export function AccountingExpenseIncomeModal({
                 documentNumber: '',
                 amount: '',
               }));
+              setFiles([]);
               onDone();
               onClose();
             } catch {
@@ -282,6 +289,7 @@ export function AccountingExpenseIncomeModal({
             />
           </label>
         </div>
+        <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
             <label className="accounting-field--wide">
@@ -355,6 +363,7 @@ export function AccountingTradingModal({
     propertyId: '',
     unitId: '',
   });
+  const [files, setFiles] = useState<File[]>([]);
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.occurredOn);
 
@@ -408,6 +417,7 @@ export function AccountingTradingModal({
               const narration = form.notes.trim()
                 ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
                 : form.description;
+              const attachments = files.length ? await filesToNoteAttachments(files) : [];
               await browserNextMutation('/api/owner/accounting/ops', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -419,6 +429,7 @@ export function AccountingTradingModal({
                   ...(form.documentNumber.trim()
                     ? { documentNumber: form.documentNumber.trim() }
                     : {}),
+                  ...(attachments.length ? { attachments } : {}),
                   ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                   ...(form.unitId ? { unitId: form.unitId } : {}),
                 }),
@@ -430,6 +441,7 @@ export function AccountingTradingModal({
                 documentNumber: '',
                 amount: '',
               }));
+              setFiles([]);
               onDone();
               onClose();
             } catch {
@@ -520,6 +532,7 @@ export function AccountingTradingModal({
             />
           </label>
         </div>
+        <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
             <label className="accounting-field--wide">

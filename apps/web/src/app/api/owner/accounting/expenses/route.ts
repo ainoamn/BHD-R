@@ -8,10 +8,15 @@ import {
 import { accountingErrorResponse } from '@/lib/accounting-gl-http';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { requireLiveSession } from '@/lib/next-route-guard';
+import {
+  parseNoteAttachments,
+  recordJournalAttachments,
+  storeNoteAttachments,
+} from '@/lib/collection-event-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 20;
+export const maxDuration = 30;
 
 export async function GET(request: Request) {
   if (!hasDatabaseUrl()) {
@@ -53,10 +58,12 @@ export async function POST(request: Request) {
       partyId?: string;
       notes?: string;
       documentNumber?: string;
+      attachments?: unknown;
     } | null;
     if (!body?.category || !body.description || !body.amountMinor || !body.issuedOn) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
     }
+    const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
     const expense = await createExpenseGl(claims, {
       category: body.category,
       description: body.description,
@@ -71,6 +78,9 @@ export async function POST(request: Request) {
       ...(body.notes ? { notes: body.notes } : {}),
       ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
     });
+    if (expense.journalId) {
+      await recordJournalAttachments(claims, expense.journalId, attachments);
+    }
     return NextResponse.json({ expense }, { status: 201 });
   } catch (error) {
     return accountingErrorResponse(error, 'POST /api/owner/accounting/expenses');
