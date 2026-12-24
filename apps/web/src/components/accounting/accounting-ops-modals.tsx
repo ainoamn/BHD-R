@@ -2,14 +2,9 @@
 
 import { useState, type ReactNode } from 'react';
 import {
-  AccountingDocFacts,
-  AccountingPostingPreview,
-  expensePreviewLines,
-  incomePreviewLines,
+  AccountingOptionalDetails,
   omrInputToMinor,
   omrLabel,
-  purchasePreviewLines,
-  salePreviewLines,
 } from '@/components/accounting/accounting-document';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import {
@@ -22,14 +17,12 @@ import { browserNextMutation } from '@/lib/api';
 
 function ModalShell({
   open,
-  kicker,
   title,
   onClose,
   children,
   tone,
 }: {
   open: boolean;
-  kicker: string;
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -50,7 +43,6 @@ function ModalShell({
       >
         <header className="accounting-hub__modal-head">
           <div>
-            <p className="accounting-doc-kicker">{kicker}</p>
             <h2>{title}</h2>
           </div>
           <button type="button" className="button button--quiet" onClick={onClose}>
@@ -99,15 +91,10 @@ export function AccountingExpenseIncomeModal({
   });
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.issuedOn);
-  const preview =
-    kind === 'income'
-      ? incomePreviewLines({ method: form.method, amountMinor, ar })
-      : expensePreviewLines({ category: form.category, amountMinor, ar });
 
   return (
     <ModalShell
       open={open}
-      kicker={kind === 'income' ? (ar ? 'سند قبض' : 'Receipt voucher') : ar ? 'سند صرف' : 'Payment voucher'}
       title={ar ? 'إضافة صرف أو دخل' : 'Add expense or income'}
       onClose={onClose}
       tone={kind}
@@ -222,112 +209,80 @@ export function AccountingExpenseIncomeModal({
             setForm((current) => ({ ...current, documentNumber: value }))
           }
         />
-        <AccountingDocFacts
-          items={[
-            {
-              label: ar ? 'نوع السند' : 'Voucher type',
-              value: kind === 'income' ? (ar ? 'دخل' : 'Income') : ar ? 'صرف' : 'Expense',
-            },
-            { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
-            {
-              label: ar ? 'الطريقة' : 'Method',
-              value:
-                kind === 'expense'
-                  ? ar
-                    ? 'بنك'
-                    : 'Bank'
-                  : form.method === 'cash'
-                    ? ar
-                      ? 'نقداً'
-                      : 'Cash'
-                    : form.method === 'cheque'
-                      ? ar
-                        ? 'شيك'
-                        : 'Cheque'
-                      : ar
-                        ? 'بنك'
-                        : 'Bank',
-            },
-            {
-              label: ar ? 'مبلغ السند' : 'Voucher amount',
-              value: amountMinor !== '0' ? omrLabel(amountMinor, ar) : '—',
-              amount: true,
-            },
-          ]}
-        />
-        <section className="accounting-form-section">
-          <h3>{ar ? 'بيانات السند' : 'Voucher details'}</h3>
-          <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+        <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+          <label>
+            {ar ? 'النوع' : 'Type'}
+            <select
+              value={kind}
+              onChange={(event) => setKind(event.target.value as 'expense' | 'income')}
+            >
+              <option value="expense">{ar ? 'صرف / مصروف' : 'Expense'}</option>
+              <option value="income">{ar ? 'دخل' : 'Income'}</option>
+            </select>
+          </label>
+          {kind === 'expense' ? (
             <label>
-              {ar ? 'النوع' : 'Type'}
+              {ar ? 'التصنيف' : 'Category'}
+              <input
+                value={form.category}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, category: event.target.value }))
+                }
+                required
+              />
+            </label>
+          ) : (
+            <label>
+              {ar ? 'طريقة القبض' : 'Collection method'}
               <select
-                value={kind}
-                onChange={(event) => setKind(event.target.value as 'expense' | 'income')}
+                value={form.method}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, method: event.target.value }))
+                }
               >
-                <option value="expense">{ar ? 'صرف / مصروف' : 'Expense'}</option>
-                <option value="income">{ar ? 'دخل' : 'Income'}</option>
+                <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
+                <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
+                <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
               </select>
             </label>
-            {kind === 'expense' ? (
-              <label>
-                {ar ? 'التصنيف' : 'Category'}
-                <input
-                  value={form.category}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, category: event.target.value }))
-                  }
-                  required
-                />
-              </label>
-            ) : (
-              <label>
-                {ar ? 'طريقة القبض' : 'Collection method'}
-                <select
-                  value={form.method}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, method: event.target.value }))
-                  }
-                >
-                  <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
-                  <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
-                  <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
-                </select>
-              </label>
-            )}
-            <label>
-              {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
-              <input
-                inputMode="decimal"
-                value={form.amount}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, amount: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label>
-              {ar ? 'التاريخ' : 'Date'}
-              <input
-                type="date"
-                value={form.issuedOn}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, issuedOn: event.target.value }))
-                }
-                required
-              />
-            </label>
+          )}
+          <label>
+            {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
+            <input
+              inputMode="decimal"
+              value={form.amount}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, amount: event.target.value }))
+              }
+              required
+            />
+          </label>
+          <label>
+            {ar ? 'التاريخ' : 'Date'}
+            <input
+              type="date"
+              value={form.issuedOn}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, issuedOn: event.target.value }))
+              }
+              required
+            />
+          </label>
+          <label className="accounting-field--wide">
+            {ar ? 'البيان' : 'Narration'}
+            <input
+              value={form.description}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, description: event.target.value }))
+              }
+              required
+            />
+          </label>
+        </div>
+        <AccountingOptionalDetails locale={locale}>
+          <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
             <label className="accounting-field--wide">
-              {ar ? 'البيان' : 'Narration'}
-              <input
-                value={form.description}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, description: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="accounting-field--wide">
-              {ar ? 'ملاحظات (اختياري)' : 'Notes (optional)'}
+              {ar ? 'ملاحظات' : 'Notes'}
               <textarea
                 rows={2}
                 value={form.notes}
@@ -337,9 +292,6 @@ export function AccountingExpenseIncomeModal({
               />
             </label>
           </div>
-        </section>
-        <section className="accounting-form-section">
-          <h3>{ar ? 'الربط بالعقار' : 'Property link'}</h3>
           <AccountingPropertyUnitFields
             locale={locale}
             propertyId={form.propertyId}
@@ -349,21 +301,7 @@ export function AccountingExpenseIncomeModal({
             showLink
             onChange={(next) => setForm((current) => ({ ...current, ...next }))}
           />
-        </section>
-        <AccountingPostingPreview
-          locale={locale}
-          title={ar ? 'قيد الترحيل' : 'Posting journal'}
-          hint={
-            kind === 'income'
-              ? ar
-                ? 'مدين حساب التحصيل، ودائن حساب الإيراد.'
-                : 'Debit the collection account and credit revenue.'
-              : ar
-                ? 'مدين حساب المصروف، ودائن البنك كما يُرحَّل في الدفتر.'
-                : 'Debit the expense account and credit the bank, as posted to the books.'
-          }
-          lines={preview}
-        />
+        </AccountingOptionalDetails>
         <div className="accounting-hub__actions">
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
@@ -416,15 +354,10 @@ export function AccountingTradingModal({
   });
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.occurredOn);
-  const preview =
-    kind === 'purchase'
-      ? purchasePreviewLines({ method: form.method, amountMinor, ar })
-      : salePreviewLines({ method: form.method, amountMinor, ar });
 
   return (
     <ModalShell
       open={open}
-      kicker={kind === 'purchase' ? (ar ? 'سند مشتريات' : 'Purchase voucher') : ar ? 'سند مبيعات' : 'Sale voucher'}
       title={ar ? 'إضافة مشتريات أو مبيعات' : 'Add purchase or sale'}
       onClose={onClose}
       tone={kind}
@@ -511,96 +444,82 @@ export function AccountingTradingModal({
             setForm((current) => ({ ...current, documentNumber: value }))
           }
         />
-        <AccountingDocFacts
-          items={[
-            {
-              label: ar ? 'نوع السند' : 'Voucher type',
-              value: kind === 'purchase' ? (ar ? 'مشتريات' : 'Purchase') : ar ? 'مبيعات' : 'Sale',
-            },
-            { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
-            { label: ar ? 'الطريقة' : 'Method', value: form.method },
-            {
-              label: ar ? 'مبلغ السند' : 'Voucher amount',
-              value: amountMinor !== '0' ? omrLabel(amountMinor, ar) : '—',
-              amount: true,
-            },
-          ]}
-        />
-        <section className="accounting-form-section">
-          <h3>{ar ? 'بيانات السند' : 'Voucher details'}</h3>
+        <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+          <label>
+            {ar ? 'النوع' : 'Type'}
+            <select
+              value={kind}
+              onChange={(event) => {
+                const next = event.target.value as 'purchase' | 'sale';
+                setKind(next);
+                setForm((current) => ({
+                  ...current,
+                  method:
+                    current.method === 'payable' || current.method === 'receivable'
+                      ? 'bank'
+                      : current.method,
+                }));
+              }}
+            >
+              <option value="purchase">{ar ? 'مشتريات' : 'Purchase'}</option>
+              <option value="sale">{ar ? 'مبيعات' : 'Sale'}</option>
+            </select>
+          </label>
+          <label>
+            {ar ? 'طريقة الدفع / التحصيل' : 'Pay / collect via'}
+            <select
+              value={form.method}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, method: event.target.value }))
+              }
+            >
+              <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
+              <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
+              <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
+              {kind === 'purchase' ? (
+                <option value="payable">{ar ? 'آجل (موردون)' : 'On credit (payables)'}</option>
+              ) : (
+                <option value="receivable">{ar ? 'آجل (ذمم)' : 'On credit (receivables)'}</option>
+              )}
+            </select>
+          </label>
+          <label>
+            {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
+            <input
+              inputMode="decimal"
+              value={form.amount}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, amount: event.target.value }))
+              }
+              required
+            />
+          </label>
+          <label>
+            {ar ? 'التاريخ' : 'Date'}
+            <input
+              type="date"
+              value={form.occurredOn}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, occurredOn: event.target.value }))
+              }
+              required
+            />
+          </label>
+          <label className="accounting-field--wide">
+            {ar ? 'البيان' : 'Narration'}
+            <input
+              value={form.description}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, description: event.target.value }))
+              }
+              required
+            />
+          </label>
+        </div>
+        <AccountingOptionalDetails locale={locale}>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
-            <label>
-              {ar ? 'النوع' : 'Type'}
-              <select
-                value={kind}
-                onChange={(event) => {
-                  const next = event.target.value as 'purchase' | 'sale';
-                  setKind(next);
-                  setForm((current) => ({
-                    ...current,
-                    method:
-                      current.method === 'payable' || current.method === 'receivable'
-                        ? 'bank'
-                        : current.method,
-                  }));
-                }}
-              >
-                <option value="purchase">{ar ? 'مشتريات' : 'Purchase'}</option>
-                <option value="sale">{ar ? 'مبيعات' : 'Sale'}</option>
-              </select>
-            </label>
-            <label>
-              {ar ? 'طريقة الدفع / التحصيل' : 'Pay / collect via'}
-              <select
-                value={form.method}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, method: event.target.value }))
-                }
-              >
-                <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
-                <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
-                <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
-                {kind === 'purchase' ? (
-                  <option value="payable">{ar ? 'آجل (موردون)' : 'On credit (payables)'}</option>
-                ) : (
-                  <option value="receivable">{ar ? 'آجل (ذمم)' : 'On credit (receivables)'}</option>
-                )}
-              </select>
-            </label>
-            <label>
-              {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
-              <input
-                inputMode="decimal"
-                value={form.amount}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, amount: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label>
-              {ar ? 'التاريخ' : 'Date'}
-              <input
-                type="date"
-                value={form.occurredOn}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, occurredOn: event.target.value }))
-                }
-                required
-              />
-            </label>
             <label className="accounting-field--wide">
-              {ar ? 'البيان' : 'Narration'}
-              <input
-                value={form.description}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, description: event.target.value }))
-                }
-                required
-              />
-            </label>
-            <label className="accounting-field--wide">
-              {ar ? 'ملاحظات (اختياري)' : 'Notes (optional)'}
+              {ar ? 'ملاحظات' : 'Notes'}
               <textarea
                 rows={2}
                 value={form.notes}
@@ -610,30 +529,13 @@ export function AccountingTradingModal({
               />
             </label>
           </div>
-        </section>
-        <section className="accounting-form-section">
-          <h3>{ar ? 'الربط بالعقار' : 'Property link'}</h3>
           <AccountingPropertyUnitFields
             locale={locale}
             propertyId={form.propertyId}
             unitId={form.unitId}
             onChange={(next) => setForm((current) => ({ ...current, ...next }))}
           />
-        </section>
-        <AccountingPostingPreview
-          locale={locale}
-          title={ar ? 'قيد الترحيل' : 'Posting journal'}
-          hint={
-            kind === 'purchase'
-              ? ar
-                ? 'مدين المشتريات، ودائن البنك أو الموردين حسب طريقة السداد.'
-                : 'Debit purchases and credit the bank or payables for the chosen method.'
-              : ar
-                ? 'مدين التحصيل أو الذمم، ودائن المبيعات.'
-                : 'Debit collection or receivables and credit sales.'
-          }
-          lines={preview}
-        />
+        </AccountingOptionalDetails>
         <div className="accounting-hub__actions">
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}

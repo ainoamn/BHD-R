@@ -2675,13 +2675,61 @@
 }
 
 .accounting-serial-fields {
-  margin: 0 0 0.55rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.accounting-serial-fields label {
+  display: grid;
+  gap: 0.18rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.accounting-serial-fields input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.15rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
 }
 
 .accounting-serial-fields input[readonly] {
   background: #f8fafc;
   color: #0f172a;
   font-variant-numeric: tabular-nums;
+}
+
+.accounting-optional-details {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.65rem;
+  background: #f8fafc;
+}
+
+.accounting-optional-details > summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.accounting-optional-details__body {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.accounting-optional-details textarea {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .accounting-hub__form-grid--modal {
@@ -5216,12 +5264,18 @@ button.cheque-cms__pill:hover {
   font-size: 1.05rem;
 }
 
-.accounting-hub__modal-card--form.accounting-doc-modal,
-.accounting-hub__modal-card--journal.accounting-doc-modal {
-  width: min(52rem, calc(100vw - 1.25rem));
+.accounting-hub__modal-card--form.accounting-doc-modal {
+  width: min(40rem, calc(100vw - 1.25rem));
   max-height: min(92vh, 880px);
   padding: 1rem 1.05rem 1.05rem;
-  gap: 0.75rem;
+  gap: 0.65rem;
+}
+
+.accounting-hub__modal-card--journal.accounting-doc-modal {
+  width: min(48rem, calc(100vw - 1.25rem));
+  max-height: min(92vh, 880px);
+  padding: 1rem 1.05rem 1.05rem;
+  gap: 0.65rem;
 }
 
 .accounting-doc-modal .accounting-form-section {
@@ -5263,7 +5317,7 @@ button.cheque-cms__pill:hover {
 }
 
 .accounting-journal-table {
-  min-width: 46rem;
+  min-width: 38rem;
 }
 
 .accounting-journal-table input.accounting-hub__line-debit {
@@ -5356,7 +5410,7 @@ button.cheque-cms__pill:hover {
   .accounting-hub__modal-card--form.accounting-doc-modal,
   .cheque-cms__manual-modal.accounting-doc-modal,
   .cheque-lifecycle__dialog-card.accounting-doc-modal {
-    width: min(100vw - 0.75rem, 52rem);
+    width: min(100vw - 0.75rem, 48rem);
     padding: 0.85rem;
   }
 

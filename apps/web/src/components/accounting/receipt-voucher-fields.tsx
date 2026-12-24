@@ -81,21 +81,12 @@ export function ReceiptVoucherFields({
 }) {
   const ar = locale === 'ar';
   const options = accountOptions(accounts, ar);
-  const debit = accounts?.find((row) => row.id === debitAccountId) ?? null;
-  const credit = accounts?.find((row) => row.id === creditAccountId) ?? null;
   const balanced = receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn });
 
   return (
     <div className="accounting-receipt-voucher">
       <div className="accounting-receipt-voucher__toolbar">
-        <div>
-          <h3>{ar ? 'قيد سند القبض' : 'Receipt journal'}</h3>
-          <p>
-            {ar
-              ? 'مدين حساب الوحدة، ودائن حساب العقار داخل حساب المالك.'
-              : 'Debit the unit account and credit the property account inside the owner account.'}
-          </p>
-        </div>
+        <h3>{ar ? 'قيد سند القبض' : 'Receipt journal'}</h3>
         <label>
           {ar ? 'تاريخ السند' : 'Voucher date'}
           <input
@@ -142,7 +133,6 @@ export function ReceiptVoucherFields({
                     </option>
                   ))}
                 </select>
-                {debit ? <small>{ar ? debit.nameAr : debit.nameEn}</small> : null}
               </td>
               <td className="num">{debitAccountId ? amountLabel : '—'}</td>
               <td className="num">—</td>
@@ -163,7 +153,6 @@ export function ReceiptVoucherFields({
                     </option>
                   ))}
                 </select>
-                {credit ? <small>{ar ? credit.nameAr : credit.nameEn}</small> : null}
               </td>
               <td className="num">—</td>
               <td className="num">{creditAccountId ? amountLabel : '—'}</td>
@@ -187,10 +176,6 @@ export function ReceiptVoucherFields({
       {debitAccountId && creditAccountId && debitAccountId === creditAccountId ? (
         <p className="accounting-receipt-voucher__empty">
           {ar ? 'الحساب المدين يجب أن يختلف عن الحساب الدائن.' : 'Debit and credit accounts must differ.'}
-        </p>
-      ) : balanced ? (
-        <p className="accounting-receipt-voucher__balanced">
-          {ar ? 'القيد متوازن: المدين يساوي الدائن.' : 'Balanced: debit equals credit.'}
         </p>
       ) : null}
     </div>

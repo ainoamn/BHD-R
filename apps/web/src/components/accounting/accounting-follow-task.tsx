@@ -443,11 +443,6 @@ export function AccountingFollowTask({
               locale={locale}
               serial={kind === 'journal' ? title : existing?.reference ?? doneRef ?? '—'}
               documentNumber={title}
-              serialHint={
-                ar
-                  ? 'المهمة لا تُصدر قيداً. يظهر رقم المهمة المتسلسل بعد الإسناد، ورقم المستند هو مرجع البند.'
-                  : 'A task does not issue a journal. The task serial appears after assignment, and the document number is the source reference.'
-              }
             />
             <div className="accounting-task__source">
               <strong>{title}</strong>

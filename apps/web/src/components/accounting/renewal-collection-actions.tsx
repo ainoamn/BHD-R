@@ -175,11 +175,6 @@ export function RenewalCollectionActions({
                 locale={locale}
                 serial="—"
                 documentNumber={title}
-                serialHint={
-                  locale === 'ar'
-                    ? 'هذه نافذة متابعة وليست قيداً. رقم المستند هو مرجع الفاتورة أو الشيك أو العقد.'
-                    : 'This is a follow-up window, not a journal. The document number is the invoice, cheque, or contract reference.'
-                }
               />
               <p className="accounting-collection-dialog__meta">{title}</p>
               {action === 'postpone' || action === 'follow_up' ? (

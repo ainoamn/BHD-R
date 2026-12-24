@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { AccountingDocFacts } from '@/components/accounting/accounting-document';
+import { AccountingOptionalDetails } from '@/components/accounting/accounting-document';
 import {
   AccountingSerialFields,
   useNextJournalReference,
@@ -113,7 +113,6 @@ export function AccountingJournalComposerModal({
       <div className="accounting-hub__modal-card accounting-hub__modal-card--form accounting-hub__modal-card--journal accounting-doc-modal">
         <header className="accounting-hub__modal-head">
           <div>
-            <p className="accounting-doc-kicker">{ar ? 'قيد يومية' : 'Journal voucher'}</p>
             <h2 id="journal-composer-title">{ar ? 'إضافة قيد يومية' : 'Add journal entry'}</h2>
           </div>
           <button type="button" className="button button--quiet" onClick={onClose}>
@@ -227,97 +226,46 @@ export function AccountingJournalComposerModal({
             }
           />
 
-          <AccountingDocFacts
-            items={[
-              { label: ar ? 'تاريخ القيد' : 'Entry date', value: form.occurredOn },
-              {
-                label: ar ? 'الترحيل' : 'Posting',
-                value: form.post ? (ar ? 'ترحيل فوري' : 'Post now') : ar ? 'مسودة' : 'Draft',
-              },
-              {
-                label: ar ? 'حالة القيد' : 'Balance',
-                value: lineBalance.ok
-                  ? ar
-                    ? 'متوازن'
-                    : 'Balanced'
-                  : ar
-                    ? 'غير متوازن'
-                    : 'Unbalanced',
-              },
-              {
-                label: ar ? 'مبلغ القيد' : 'Voucher amount',
-                value: lineBalance.ok ? money(lineBalance.debit.toString(), 'OMR', ar) : '—',
-                amount: true,
-              },
-            ]}
-          />
-
-          <section className="accounting-form-section">
-            <h3>{ar ? 'رأس القيد' : 'Voucher header'}</h3>
-            <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
-              <label>
-                {ar ? 'التاريخ' : 'Date'}
-                <input
-                  type="date"
-                  value={form.occurredOn}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, occurredOn: event.target.value }))
-                  }
-                  required
-                />
-              </label>
-              <label>
-                {ar ? 'الترحيل فوراً' : 'Post immediately'}
-                <select
-                  value={form.post ? 'yes' : 'no'}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, post: event.target.value === 'yes' }))
-                  }
-                  disabled={!canPost}
-                >
-                  <option value="yes">{ar ? 'نعم' : 'Yes'}</option>
-                  <option value="no">{ar ? 'مسودة' : 'Draft'}</option>
-                </select>
-              </label>
-              <label className="accounting-field--wide">
-                {ar ? 'البيان' : 'Narration'}
-                <input
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, description: event.target.value }))
-                  }
-                  required
-                />
-              </label>
-            </div>
-          </section>
-
-          <section className="accounting-form-section">
-            <h3>{ar ? 'الربط بالعقار' : 'Property link'}</h3>
-            <AccountingPropertyUnitFields
-              locale={locale}
-              propertyId={form.propertyId}
-              unitId={form.unitId}
-              onChange={(next) =>
-                setForm((current) => ({
-                  ...current,
-                  propertyId: next.propertyId,
-                  unitId: next.unitId,
-                }))
-              }
-            />
-          </section>
+          <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+            <label>
+              {ar ? 'التاريخ' : 'Date'}
+              <input
+                type="date"
+                value={form.occurredOn}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, occurredOn: event.target.value }))
+                }
+                required
+              />
+            </label>
+            <label>
+              {ar ? 'الترحيل' : 'Posting'}
+              <select
+                value={form.post ? 'yes' : 'no'}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, post: event.target.value === 'yes' }))
+                }
+                disabled={!canPost}
+              >
+                <option value="yes">{ar ? 'ترحيل فوري' : 'Post now'}</option>
+                <option value="no">{ar ? 'مسودة' : 'Draft'}</option>
+              </select>
+            </label>
+            <label className="accounting-field--wide">
+              {ar ? 'البيان' : 'Narration'}
+              <input
+                value={form.description}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, description: event.target.value }))
+                }
+                required
+              />
+            </label>
+          </div>
 
           <section className="accounting-receipt-voucher accounting-doc-voucher">
             <div className="accounting-receipt-voucher__toolbar">
-              <div>
-                <h3>{ar ? 'أسطر القيد' : 'Journal lines'}</h3>
-                <p>
-                  {ar
-                    ? 'كل سطر حساب واحد: مدين أو دائن، والمجموع يجب أن يتوازن.'
-                    : 'Each line is one account, debit or credit, and the totals must balance.'}
-                </p>
-              </div>
+              <h3>{ar ? 'أسطر القيد' : 'Journal lines'}</h3>
               <button
                 type="button"
                 className="button button--quiet"
@@ -335,31 +283,17 @@ export function AccountingJournalComposerModal({
               <table className="accounting-receipt-voucher__table accounting-journal-table">
                 <thead>
                   <tr>
-                    <th>{ar ? 'البيان' : 'Narration'}</th>
                     <th>{ar ? 'الحساب' : 'Account'}</th>
+                    <th>{ar ? 'البيان' : 'Narration'}</th>
                     <th>{ar ? 'مدين' : 'Debit'}</th>
                     <th>{ar ? 'دائن' : 'Credit'}</th>
-                    <th>{ar ? 'ملاحظة' : 'Memo'}</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {form.lines.map((line, index) => {
-                    const account = accounts.find((row) => row.id === line.accountId) ?? null;
-                    const narration = line.debit
-                      ? ar
-                        ? 'من حـ'
-                        : 'Dr'
-                      : line.credit
-                        ? ar
-                          ? 'إلى حـ'
-                          : 'Cr'
-                        : ar
-                          ? 'سطر'
-                          : 'Line';
                     return (
                       <tr key={index}>
-                        <td>{narration}</td>
                         <td>
                           <select
                             value={line.accountId}
@@ -380,7 +314,20 @@ export function AccountingJournalComposerModal({
                               </option>
                             ))}
                           </select>
-                          {account ? <small>{ar ? account.nameAr : account.nameEn}</small> : null}
+                        </td>
+                        <td>
+                          <input
+                            placeholder={ar ? 'البيان' : 'Narration'}
+                            value={line.memo}
+                            aria-label={ar ? 'البيان' : 'Narration'}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const lines = [...current.lines];
+                                lines[index] = { ...lines[index]!, memo: event.target.value };
+                                return { ...current, lines };
+                              })
+                            }
+                          />
                         </td>
                         <td>
                           <input
@@ -423,20 +370,6 @@ export function AccountingJournalComposerModal({
                           />
                         </td>
                         <td>
-                          <input
-                            placeholder={ar ? 'ملاحظة' : 'Memo'}
-                            value={line.memo}
-                            aria-label={ar ? 'ملاحظة' : 'Memo'}
-                            onChange={(event) =>
-                              setForm((current) => {
-                                const lines = [...current.lines];
-                                lines[index] = { ...lines[index]!, memo: event.target.value };
-                                return { ...current, lines };
-                              })
-                            }
-                          />
-                        </td>
-                        <td>
                           <button
                             type="button"
                             className="button button--quiet button--sm"
@@ -461,23 +394,36 @@ export function AccountingJournalComposerModal({
                     <td colSpan={2}>{ar ? 'المجموع' : 'Total'}</td>
                     <td className="num">{money(lineBalance.debit.toString(), 'OMR', ar)}</td>
                     <td className="num">{money(lineBalance.credit.toString(), 'OMR', ar)}</td>
-                    <td colSpan={2} />
+                    <td />
                   </tr>
                 </tfoot>
               </table>
             </div>
             {lineBalance.ok ? (
               <p className="accounting-receipt-voucher__balanced">
-                {ar ? 'القيد متوازن: المدين يساوي الدائن.' : 'Balanced: debit equals credit.'}
+                {ar ? 'القيد متوازن' : 'Balanced'}
               </p>
             ) : (
               <p className="accounting-receipt-voucher__empty">
-                {ar
-                  ? `القيد غير متوازن — مدين ${money(lineBalance.debit.toString(), 'OMR', ar)} · دائن ${money(lineBalance.credit.toString(), 'OMR', ar)}`
-                  : `Unbalanced — debit ${money(lineBalance.debit.toString(), 'OMR', ar)} · credit ${money(lineBalance.credit.toString(), 'OMR', ar)}`}
+                {ar ? 'القيد غير متوازن' : 'Unbalanced'}
               </p>
             )}
           </section>
+
+          <AccountingOptionalDetails locale={locale}>
+            <AccountingPropertyUnitFields
+              locale={locale}
+              propertyId={form.propertyId}
+              unitId={form.unitId}
+              onChange={(next) =>
+                setForm((current) => ({
+                  ...current,
+                  propertyId: next.propertyId,
+                  unitId: next.unitId,
+                }))
+              }
+            />
+          </AccountingOptionalDetails>
 
           <div className="accounting-hub__actions">
             <button type="button" className="button button--quiet" onClick={onClose}>

@@ -9,9 +9,9 @@ import { filesToNoteAttachments, type NoteAttachmentInput } from '@/lib/collecti
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
   AccountingDocFacts,
+  AccountingOptionalDetails,
   minorToOmrInput,
   omrInputToMinor,
-  omrLabel,
 } from '@/components/accounting/accounting-document';
 import {
   AccountingSerialFields,
@@ -1354,13 +1354,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
           <div className="cheque-lifecycle__dialog-card cheque-cms__manual-modal accounting-doc-modal">
             <div className="cheque-cms__manual-head accounting-hub__modal-head">
               <div>
-                <p className="accounting-doc-kicker">{ar ? 'سجل الشيكات' : 'Cheque register'}</p>
                 <h3>{ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}</h3>
-                <p>
-                  {ar
-                    ? 'سند تسجيل شيك مرتبط بعقد نشط، للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول.'
-                    : 'A register voucher linked to an active lease, for rent, deposit, maintenance, or any off-schedule cheque.'}
-                </p>
               </div>
               <button
                 type="button"
@@ -1430,9 +1424,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           purpose: manualPurpose,
                           received: manualReceived,
                           ...(manualNotes.trim() ? { notes: manualNotes.trim() } : {}),
-                          ...(manualDocumentNumber.trim()
-                            ? { documentNumber: manualDocumentNumber.trim() }
-                            : {}),
+                          documentNumber:
+                            manualDocumentNumber.trim() || manualNumber.trim(),
                         },
                       }),
                     });
@@ -1459,111 +1452,77 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
               <AccountingSerialFields
                 locale={locale}
                 serial={nextChequeReference}
-                documentNumber={manualDocumentNumber || manualNumber}
+                documentNumber={manualDocumentNumber}
                 onDocumentNumber={setManualDocumentNumber}
-                serialHint={
-                  ar
-                    ? 'الرقم المتسلسل يصدر عند ترحيل قيد الاستلام. رقم الشيك يُستخدم كرقم قيد يدوي ما لم تُدخل رقماً آخر.'
-                    : 'The sequential number is issued when the receipt journal posts. The cheque number is the manual number unless you enter another.'
-                }
               />
-              <AccountingDocFacts
-                items={[
-                  {
-                    label: ar ? 'العقد' : 'Lease',
-                    value: leaseOptions.find((row) => row.id === manualLeaseId)?.label || '—',
-                  },
-                  { label: ar ? 'رقم الشيك' : 'Cheque no.', value: manualNumber.trim() || '—' },
-                  { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn || '—' },
-                  {
-                    label: ar ? 'مبلغ الشيك' : 'Cheque amount',
-                    value:
-                      omrInputToMinor(manualAmount) !== '0'
-                        ? omrLabel(omrInputToMinor(manualAmount), ar)
-                        : '—',
-                    amount: true,
-                  },
-                ]}
-              />
-              <section className="accounting-form-section">
-                <h3>{ar ? 'بيانات الشيك' : 'Cheque details'}</h3>
-                <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
-                  <label>
-                    {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
-                    <select
-                      value={manualLeaseId}
-                      onChange={(event) => setManualLeaseId(event.target.value)}
-                      required
-                    >
-                      <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
-                      {leaseOptions.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {ar ? 'الغرض' : 'Purpose'}
-                    <select
-                      value={manualPurpose}
-                      onChange={(event) => setManualPurpose(event.target.value)}
-                    >
-                      <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
-                      <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
-                      <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
-                      <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
-                      <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
-                      <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
-                    </select>
-                  </label>
-                  <label>
-                    {ar ? 'رقم الشيك' : 'Cheque number'}
-                    <input
-                      type="text"
-                      value={manualNumber}
-                      onChange={(event) => setManualNumber(event.target.value)}
-                      required
-                    />
-                  </label>
-                  <label>
-                    {ar ? 'البنك' : 'Bank'}
-                    <input
-                      type="text"
-                      value={manualBank}
-                      onChange={(event) => setManualBank(event.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.000"
-                      value={manualAmount}
-                      onChange={(event) => setManualAmount(event.target.value)}
-                      required
-                    />
-                  </label>
-                  <label>
-                    {ar ? 'تاريخ الاستحقاق' : 'Due date'}
-                    <input
-                      type="date"
-                      value={manualDueOn}
-                      onChange={(event) => setManualDueOn(event.target.value)}
-                      required
-                    />
-                  </label>
-                  <label className="accounting-field--wide">
-                    {ar ? 'ملاحظات السجل (اختياري)' : 'Register notes (optional)'}
-                    <textarea
-                      rows={2}
-                      value={manualNotes}
-                      onChange={(event) => setManualNotes(event.target.value)}
-                    />
-                  </label>
-                </div>
-              </section>
+              <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+                <label>
+                  {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
+                  <select
+                    value={manualLeaseId}
+                    onChange={(event) => setManualLeaseId(event.target.value)}
+                    required
+                  >
+                    <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
+                    {leaseOptions.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {ar ? 'الغرض' : 'Purpose'}
+                  <select
+                    value={manualPurpose}
+                    onChange={(event) => setManualPurpose(event.target.value)}
+                  >
+                    <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
+                    <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
+                    <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
+                    <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
+                    <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
+                    <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
+                  </select>
+                </label>
+                <label>
+                  {ar ? 'رقم الشيك' : 'Cheque number'}
+                  <input
+                    type="text"
+                    value={manualNumber}
+                    onChange={(event) => setManualNumber(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  {ar ? 'البنك' : 'Bank'}
+                  <input
+                    type="text"
+                    value={manualBank}
+                    onChange={(event) => setManualBank(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.000"
+                    value={manualAmount}
+                    onChange={(event) => setManualAmount(event.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  {ar ? 'تاريخ الاستحقاق' : 'Due date'}
+                  <input
+                    type="date"
+                    value={manualDueOn}
+                    onChange={(event) => setManualDueOn(event.target.value)}
+                    required
+                  />
+                </label>
+              </div>
               <label className="accounting-hub__check">
                 <input
                   type="checkbox"
@@ -1572,15 +1531,16 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 />
                 {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
               </label>
-              <p className="accounting-doc-note">
-                {manualReceived
-                  ? ar
-                    ? 'يُسجَّل الشيك في اليد. قيد الاستلام يُرحَّل عند اعتماد الشيك في دورة التحصيل.'
-                    : 'The cheque is registered in hand. The receipt journal posts when the cheque is approved in the collection cycle.'
-                  : ar
-                    ? 'يبقى الشيك بانتظار الاستلام حتى يعتمد المحاسب الأصل.'
-                    : 'The cheque stays pending until the accountant matches the original.'}
-              </p>
+              <AccountingOptionalDetails locale={locale}>
+                <label className="accounting-field--wide">
+                  {ar ? 'ملاحظات السجل' : 'Register notes'}
+                  <textarea
+                    rows={2}
+                    value={manualNotes}
+                    onChange={(event) => setManualNotes(event.target.value)}
+                  />
+                </label>
+              </AccountingOptionalDetails>
               <div className="cheque-lifecycle__dialog-actions accounting-hub__actions">
                 <button
                   type="button"

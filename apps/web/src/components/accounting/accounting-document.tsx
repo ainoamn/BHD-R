@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { cashAccountCode, channelFromMethod, expenseCodeFromCategory } from '@/lib/accounting-posting';
 import { formatMoney } from '@/lib/format';
 
@@ -173,6 +174,22 @@ export function AccountingDocFacts({ items }: { items: AccountingDocFact[] }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+export function AccountingOptionalDetails({
+  locale,
+  children,
+}: {
+  locale: 'ar' | 'en';
+  children: ReactNode;
+}) {
+  const ar = locale === 'ar';
+  return (
+    <details className="accounting-optional-details">
+      <summary>{ar ? 'تفاصيل إضافية' : 'More details'}</summary>
+      <div className="accounting-optional-details__body">{children}</div>
+    </details>
   );
 }
 
