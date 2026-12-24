@@ -4,6 +4,7 @@ import { WorkspaceProjectDetailDesk, WorkspaceProjectsDesk } from '@/components/
 import { WorkspaceServicesDesk } from '@/components/marketplace/workspace-services-desk';
 import { loadLiveAuction, loadLiveAuctions, loadLiveProject, loadLiveProjects } from '@/lib/marketplace-live';
 import { loadWorkspaceServiceRequests } from '@/lib/marketplace-store-neon';
+import type { MarketplaceKind } from '@/lib/marketplace-directory';
 import { getViewer, requirePortalPath } from '@/lib/viewer';
 
 type Portal = 'owner' | 'developer';
@@ -99,6 +100,9 @@ export async function renderWorkspaceServicesPage(input: {
   portal: Portal;
   view: 'browse' | 'requests';
   path: string;
+  kind?: 'all' | MarketplaceKind;
+  requestKind?: 'valuation' | MarketplaceKind;
+  entryId?: string;
 }) {
   await requirePortalPath(input.portal, input.path);
   const viewer = await getViewer();
@@ -111,6 +115,9 @@ export async function renderWorkspaceServicesPage(input: {
       portal={input.portal}
       view={input.view}
       requests={requests}
+      kind={input.kind ?? 'all'}
+      {...(input.requestKind ? { requestKind: input.requestKind } : {})}
+      {...(input.entryId ? { entryId: input.entryId } : {})}
     />
   );
 }

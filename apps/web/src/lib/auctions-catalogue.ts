@@ -269,6 +269,10 @@ export function resolveAuction(
     endTime: end,
     status: resolveStatus(start, end, now),
     bids,
+    ...(listing.organizationId ? { organizationId: listing.organizationId } : {}),
+    ...(listing.createdByUserId ? { createdByUserId: listing.createdByUserId } : {}),
+    ...(listing.startsAt ? { startsAt: listing.startsAt } : {}),
+    ...(listing.endsAt ? { endsAt: listing.endsAt } : {}),
   };
 }
 

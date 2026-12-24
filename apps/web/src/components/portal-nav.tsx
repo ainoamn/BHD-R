@@ -88,6 +88,9 @@ const marketplaceNavGroup: NavGroup = {
       mark: 'م',
       children: [
         { path: '/services', label: 'Portal.servicesBrowse', mark: '◫' },
+        { path: '/services?kind=office', label: 'Portal.servicesOffices', mark: '⌂' },
+        { path: '/services?kind=appraiser', label: 'Portal.servicesAppraisers', mark: '⚖' },
+        { path: '/services?kind=insurer', label: 'Portal.servicesInsurance', mark: '✓' },
         { path: '/services/requests', label: 'Portal.servicesRequests', mark: '✉' },
       ],
     },
@@ -512,8 +515,14 @@ export function PortalNav({
     if (basePath === '/services') {
       const servicesRoot = `${root}/services`;
       if (item.path === '/services/requests') return pathname === `${servicesRoot}/requests`;
+      const kind = searchParams.get('kind');
+      if (item.path === '/services?kind=office') return pathname === servicesRoot && kind === 'office';
+      if (item.path === '/services?kind=appraiser') {
+        return pathname === servicesRoot && kind === 'appraiser';
+      }
+      if (item.path === '/services?kind=insurer') return pathname === servicesRoot && kind === 'insurer';
       if (item.path === '/services') {
-        return pathname === servicesRoot;
+        return pathname === servicesRoot && !kind;
       }
     }
     return (

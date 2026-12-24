@@ -1,4 +1,7 @@
 import { Link } from '@/i18n/navigation';
+import { Icon } from '@/components/pmh-icon';
+import { MarketplaceDeskShell } from '@/components/marketplace/marketplace-desk-nav';
+import { WorkspaceProjectList } from '@/components/marketplace/workspace-project-list';
 import {
   projectStatusLabel,
   unitStatusLabel,
@@ -24,59 +27,76 @@ export function WorkspaceProjectsDesk({
   organizationId: string | null;
 }) {
   const ar = locale === 'ar';
-  const root = `/${portal}/projects`;
   const filtered =
     view === 'mine'
       ? projects.filter((row) => row.organizationId && row.organizationId === organizationId)
       : projects;
+  const selling = projects.filter((row) => row.status === 'selling').length;
+  const mine = projects.filter((row) => row.organizationId && row.organizationId === organizationId).length;
+  const units = projects.reduce((sum, row) => sum + row.units.length, 0);
+  const available = projects.reduce(
+    (sum, row) => sum + row.units.filter((unit) => unit.status === 'available').length,
+    0,
+  );
 
   return (
-    <section className="marketplace-workspace">
-      <header className="marketplace-workspace__head">
-        <h1>{ar ? 'التطوير العقاري' : 'Real estate development'}</h1>
-        <p>
-          {ar
-            ? 'أضف المشاريع وتابع وحداتها وحالتها من مساحة العمل، ثم تظهر في الدليل العام.'
-            : 'Add and manage projects from the workspace; published projects appear in the public directory.'}
-        </p>
-      </header>
-      <nav className="marketplace-workspace__tabs">
-        <Link href={root} className={view === 'all' ? 'is-active' : undefined}>
-          {ar ? 'المشاريع' : 'Projects'}
-        </Link>
-        <Link href={`${root}?view=mine`} className={view === 'mine' ? 'is-active' : undefined}>
-          {ar ? 'مشاريعي' : 'My projects'}
-        </Link>
-        <Link href={`${root}/new`} className={view === 'new' ? 'is-active' : undefined}>
-          {ar ? 'إضافة مشروع' : 'Add project'}
-        </Link>
-      </nav>
+    <MarketplaceDeskShell
+      locale={locale}
+      portal={portal}
+      section={view === 'mine' ? 'projects-mine' : view === 'new' ? 'projects-new' : 'projects-all'}
+      title={
+        view === 'new'
+          ? ar
+            ? 'إضافة مشروع'
+            : 'Add project'
+          : view === 'mine'
+            ? ar
+              ? 'مشاريعي'
+              : 'My projects'
+            : ar
+              ? 'التطوير العقاري'
+              : 'Real estate development'
+      }
+      intro={
+        view === 'new'
+          ? ar
+            ? 'أضف مشروعاً ووحدته الأولى ليظهر في دليل التطوير العام.'
+            : 'Add a project and its first unit so it appears in the public development directory.'
+          : ar
+            ? 'تابع المشاريع ووحداتها كما في دليل التطوير، وأدر مشاريع منظمتك من هنا.'
+            : 'Follow projects and units as in the development directory, and manage your organisation’s projects here.'
+      }
+    >
+      {view !== 'new' ? (
+        <section className="marketplace-desk__kpis" aria-label={ar ? 'ملخص المشاريع' : 'Project summary'}>
+          <article>
+            <strong>{projects.length}</strong>
+            <span>{ar ? 'المشاريع' : 'Projects'}</span>
+            <small>{ar ? 'في الدليل' : 'In the directory'}</small>
+          </article>
+          <article>
+            <strong>{selling}</strong>
+            <span>{ar ? 'للبيع' : 'Selling'}</span>
+            <small>{ar ? 'وحدات معروضة' : 'Units on offer'}</small>
+          </article>
+          <article>
+            <strong>{available}</strong>
+            <span>{ar ? 'وحدات متاحة' : 'Available units'}</span>
+            <small>{ar ? `من أصل ${units}` : `of ${units}`}</small>
+          </article>
+          <article>
+            <strong>{mine}</strong>
+            <span>{ar ? 'مشاريعي' : 'Mine'}</span>
+            <small>{ar ? 'منظمتك' : 'Your organisation'}</small>
+          </article>
+        </section>
+      ) : null}
       {view === 'new' ? (
         <WorkspaceProjectCreateForm locale={locale} portal={portal} />
-      ) : filtered.length === 0 ? (
-        <p className="marketplace-workspace__meta">
-          {ar ? 'لا توجد مشاريع في هذا القسم.' : 'No projects in this section.'}
-        </p>
       ) : (
-        <div className="marketplace-workspace__grid">
-          {filtered.map((project) => (
-            <article key={project.id} className="marketplace-workspace__card">
-              <p className="marketplace-workspace__meta">{projectStatusLabel(project.status, ar)}</p>
-              <h2>{ar ? project.titleAr : project.titleEn}</h2>
-              <p className="marketplace-workspace__meta">{ar ? project.cityAr : project.cityEn}</p>
-              <p className="marketplace-workspace__meta">
-                {project.units.length} {ar ? 'وحدات' : 'units'}
-              </p>
-              <div className="marketplace-workspace__actions" style={{ marginTop: '0.7rem' }}>
-                <Link className="button button--secondary button--small" href={`${root}/${project.id}`}>
-                  {ar ? 'إدارة المشروع' : 'Manage project'}
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
+        <WorkspaceProjectList locale={locale} portal={portal} projects={filtered} />
       )}
-    </section>
+    </MarketplaceDeskShell>
   );
 }
 
@@ -92,51 +112,81 @@ export function WorkspaceProjectDetailDesk({
   canManage: boolean;
 }) {
   const ar = locale === 'ar';
+  const available = project.units.filter((unit) => unit.status === 'available').length;
   return (
-    <section className="marketplace-workspace">
-      <header className="marketplace-workspace__head">
-        <h1>{ar ? project.titleAr : project.titleEn}</h1>
+    <MarketplaceDeskShell
+      locale={locale}
+      portal={portal}
+      section="project-detail"
+      title={ar ? project.titleAr : project.titleEn}
+      intro={`${ar ? project.cityAr : project.cityEn} · ${projectStatusLabel(project.status, ar)}`}
+    >
+      <div
+        className="marketplace-desk__cover"
+        style={{ background: project.coverGradient }}
+      >
+        <h2>{ar ? project.titleAr : project.titleEn}</h2>
         <p>
-          {ar ? project.cityAr : project.cityEn} · {projectStatusLabel(project.status, ar)}
-        </p>
-      </header>
-      <div className="marketplace-workspace__panel">
-        <p className="marketplace-workspace__meta">{ar ? project.descriptionAr : project.descriptionEn}</p>
-        <p className="marketplace-workspace__meta">
-          {ar ? 'التسليم' : 'Delivery'}: {project.deliveryDate}
+          {ar ? 'التسليم' : 'Delivery'} {project.deliveryDate} · {available}{' '}
+          {ar ? 'وحدات متاحة' : 'available units'}
         </p>
       </div>
+      <section className="pmh-card">
+        <header className="pmh-card__head">
+          <h2>
+            <span className="pmh-card__icon">
+              <Icon name="home" />
+            </span>
+            {ar ? 'عن المشروع' : 'About the project'}
+          </h2>
+          <Link className="pmh-card__link" href={`/projects/${project.id}`}>
+            {ar ? 'الصفحة العامة' : 'Public page'}
+          </Link>
+        </header>
+        <p className="marketplace-desk__hint">{ar ? project.descriptionAr : project.descriptionEn}</p>
+      </section>
       {canManage ? <WorkspaceProjectManageForm locale={locale} project={project} /> : null}
-      <div className="marketplace-workspace__panel">
-        <h2>{ar ? 'الوحدات' : 'Units'}</h2>
+      <section className="pmh-card">
+        <header className="pmh-card__head">
+          <h2>
+            <span className="pmh-card__icon">
+              <Icon name="list" />
+            </span>
+            {ar ? 'الوحدات' : 'Units'}
+          </h2>
+        </header>
         {project.units.length === 0 ? (
-          <p className="marketplace-workspace__meta">{ar ? 'لا توجد وحدات بعد.' : 'No units yet.'}</p>
+          <p className="pmh-empty">{ar ? 'لا توجد وحدات بعد.' : 'No units yet.'}</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>{ar ? 'النوع' : 'Type'}</th>
-                <th>{ar ? 'المساحة' : 'Area'}</th>
-                <th>{ar ? 'السعر' : 'Price'}</th>
-                <th>{ar ? 'الحالة' : 'Status'}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {project.units.map((unit) => (
-                <tr key={unit.id}>
-                  <td>{ar ? unit.typeAr : unit.typeEn}</td>
-                  <td>{unit.area} m²</td>
-                  <td>{formatOmr(unit.priceOmr, locale)}</td>
-                  <td>{unitStatusLabel(unit.status, ar)}</td>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{ar ? 'النوع' : 'Type'}</th>
+                  <th>{ar ? 'المساحة' : 'Area'}</th>
+                  <th>{ar ? 'السعر' : 'Price'}</th>
+                  <th>{ar ? 'الحالة' : 'Status'}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {project.units.map((unit) => (
+                  <tr key={unit.id}>
+                    <td>{ar ? unit.typeAr : unit.typeEn}</td>
+                    <td>{unit.area} m²</td>
+                    <td>{formatOmr(unit.priceOmr, locale)}</td>
+                    <td>{unitStatusLabel(unit.status, ar)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
+      </section>
+      <div className="marketplace-desk__actions">
+        <Link className="button button--quiet" href={`/${portal}/projects`}>
+          {ar ? 'العودة للمشاريع' : 'Back to projects'}
+        </Link>
       </div>
-      <Link className="button button--quiet" href={`/${portal}/projects`}>
-        {ar ? 'العودة للمشاريع' : 'Back to projects'}
-      </Link>
-    </section>
+    </MarketplaceDeskShell>
   );
 }

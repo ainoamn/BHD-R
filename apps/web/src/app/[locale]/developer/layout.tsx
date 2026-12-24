@@ -3,6 +3,8 @@ import { PortalShell } from '@/components/portal-shell';
 import { privatePortalRobots } from '@/lib/seo';
 import '../../portal-adaptive.css';
 import '../../badges-verification.css';
+import '../../auctions-projects.css';
+import '../../marketplace.css';
 import '../../marketplace-workspace.css';
 
 export const metadata: Metadata = {

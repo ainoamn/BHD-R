@@ -42,16 +42,23 @@ export function WorkspaceProjectCreateForm({
       router.push(`/${portal}/projects/${result.project.id}`);
       router.refresh();
     } catch {
-      setError(ar ? 'تعذر حفظ المشروع.' : 'Could not save the project.');
+      setError(ar ? 'تعذر حفظ المشروع. راجع الاسم والمدينة وتاريخ التسليم.' : 'Could not save the project.');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="marketplace-workspace__panel marketplace-workspace__form" onSubmit={onSubmit}>
-      <h2>{ar ? 'إضافة مشروع' : 'Add project'}</h2>
-      <div className="marketplace-workspace__form-grid">
+    <form className="pmh-card marketplace-desk__form" onSubmit={onSubmit}>
+      <header className="pmh-card__head">
+        <h2>{ar ? 'بيانات المشروع' : 'Project details'}</h2>
+      </header>
+      <p className="marketplace-desk__hint">
+        {ar
+          ? 'بعد الحفظ يظهر المشروع في دليل التطوير، ويمكنك إضافة الوحدات وتحديث الحالة من صفحة الإدارة.'
+          : 'After saving, the project appears in the development directory. Add units and update status from the manage page.'}
+      </p>
+      <div className="marketplace-desk__form-grid">
         <label>
           {ar ? 'اسم المشروع' : 'Project name'}
           <input name="titleAr" required minLength={3} />
@@ -72,7 +79,7 @@ export function WorkspaceProjectCreateForm({
           {ar ? 'تاريخ التسليم' : 'Delivery date'}
           <input name="deliveryDate" type="date" required />
         </label>
-        <label className="marketplace-workspace__wide">
+        <label className="marketplace-desk__wide">
           {ar ? 'الوصف' : 'Description'}
           <textarea name="descriptionAr" rows={4} />
         </label>
@@ -85,14 +92,16 @@ export function WorkspaceProjectCreateForm({
           <input name="unitPriceOmr" type="number" min={0} />
         </label>
         <label>
-          {ar ? 'مساحة الوحدة' : 'Unit area'}
+          {ar ? 'مساحة الوحدة م²' : 'Unit area m²'}
           <input name="unitArea" type="number" min={0} />
         </label>
       </div>
-      {error ? <p className="marketplace-workspace__meta">{error}</p> : null}
-      <button className="button button--primary" type="submit" disabled={busy}>
-        {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ المشروع' : 'Save project'}
-      </button>
+      {error ? <p className="marketplace-desk__error">{error}</p> : null}
+      <div className="marketplace-desk__actions">
+        <button className="button button--primary" type="submit" disabled={busy}>
+          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ المشروع' : 'Save project'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -107,12 +116,14 @@ export function WorkspaceProjectManageForm({
   const ar = locale === 'ar';
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<ProjectStatus>(project.status);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setBusy(true);
+    setError(null);
     try {
       await browserNextMutation(`/api/owner/marketplace/projects/${project.id}`, {
         method: 'PATCH',
@@ -124,15 +135,19 @@ export function WorkspaceProjectManageForm({
         }),
       });
       router.refresh();
+    } catch {
+      setError(ar ? 'تعذر حفظ التعديل.' : 'Could not save the changes.');
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="marketplace-workspace__panel marketplace-workspace__form" onSubmit={save}>
-      <h2>{ar ? 'إدارة المشروع' : 'Manage project'}</h2>
-      <div className="marketplace-workspace__form-grid">
+    <form className="pmh-card marketplace-desk__form" onSubmit={save}>
+      <header className="pmh-card__head">
+        <h2>{ar ? 'إدارة المشروع' : 'Manage project'}</h2>
+      </header>
+      <div className="marketplace-desk__form-grid">
         <label>
           {ar ? 'الحالة' : 'Status'}
           <select value={status} onChange={(event) => setStatus(event.target.value as ProjectStatus)}>
@@ -143,20 +158,23 @@ export function WorkspaceProjectManageForm({
         </label>
         <label>
           {ar ? 'إضافة وحدة' : 'Add unit'}
-          <input name="unitTypeAr" />
+          <input name="unitTypeAr" placeholder={ar ? 'نوع الوحدة' : 'Unit type'} />
         </label>
         <label>
           {ar ? 'سعر الوحدة' : 'Unit price'}
           <input name="unitPriceOmr" type="number" min={0} />
         </label>
         <label>
-          {ar ? 'مساحة الوحدة' : 'Unit area'}
+          {ar ? 'مساحة الوحدة م²' : 'Unit area m²'}
           <input name="unitArea" type="number" min={0} />
         </label>
       </div>
-      <button className="button button--primary" type="submit" disabled={busy}>
-        {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ التعديل' : 'Save changes'}
-      </button>
+      {error ? <p className="marketplace-desk__error">{error}</p> : null}
+      <div className="marketplace-desk__actions">
+        <button className="button button--primary" type="submit" disabled={busy}>
+          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ التعديل' : 'Save changes'}
+        </button>
+      </div>
     </form>
   );
 }

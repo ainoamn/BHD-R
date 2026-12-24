@@ -51,16 +51,27 @@ export function WorkspaceAuctionCreateForm({
       router.push(`/${portal}/auctions/${result.auction.id}`);
       router.refresh();
     } catch {
-      setError(ar ? 'تعذر إنشاء المزاد. راجع البيانات ثم أعد المحاولة.' : 'Could not create the auction.');
+      setError(
+        ar
+          ? 'تعذر إنشاء المزاد. راجع العنوان والسعر وجدول البداية والنهاية ثم أعد المحاولة.'
+          : 'Could not create the auction. Check the title, price and schedule, then try again.',
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="marketplace-workspace__panel marketplace-workspace__form" onSubmit={onSubmit}>
-      <h2>{ar ? 'إنشاء مزاد' : 'Create auction'}</h2>
-      <div className="marketplace-workspace__form-grid">
+    <form className="pmh-card marketplace-desk__form" onSubmit={onSubmit}>
+      <header className="pmh-card__head">
+        <h2>{ar ? 'بيانات المزاد' : 'Auction details'}</h2>
+      </header>
+      <p className="marketplace-desk__hint">
+        {ar
+          ? 'يُنشر المزاد في الدليل العام بعد الحفظ، ويمكنك متابعة المزايدات وإغلاقه من صفحة الإدارة.'
+          : 'The auction appears in the public catalogue after saving. You can review bids and close it from the manage page.'}
+      </p>
+      <div className="marketplace-desk__form-grid">
         <label>
           {ar ? 'عنوان المزاد' : 'Auction title'}
           <input name="titleAr" required minLength={3} />
@@ -97,18 +108,20 @@ export function WorkspaceAuctionCreateForm({
           {ar ? 'الحمامات' : 'Bathrooms'}
           <input name="bathrooms" type="number" min={0} defaultValue={0} />
         </label>
-        <label className="marketplace-workspace__wide">
+        <label className="marketplace-desk__check">
+          <input name="featured" type="checkbox" /> {ar ? 'إظهاره كمزاد مميز' : 'Mark as featured'}
+        </label>
+        <label className="marketplace-desk__wide">
           {ar ? 'الوصف' : 'Description'}
           <textarea name="descriptionAr" rows={4} />
         </label>
-        <label>
-          <input name="featured" type="checkbox" /> {ar ? 'مزاد مميز' : 'Featured auction'}
-        </label>
       </div>
-      {error ? <p className="marketplace-workspace__meta">{error}</p> : null}
-      <button className="button button--primary" type="submit" disabled={busy}>
-        {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'نشر المزاد' : 'Publish auction'}
-      </button>
+      {error ? <p className="marketplace-desk__error">{error}</p> : null}
+      <div className="marketplace-desk__actions">
+        <button className="button button--primary" type="submit" disabled={busy}>
+          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'نشر المزاد' : 'Publish auction'}
+        </button>
+      </div>
     </form>
   );
 }
@@ -123,28 +136,36 @@ export function WorkspaceAuctionCloseButton({
   const ar = locale === 'ar';
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   return (
-    <button
-      type="button"
-      className="button button--secondary"
-      disabled={busy}
-      onClick={() => {
-        void (async () => {
-          setBusy(true);
-          try {
-            await browserNextMutation(`/api/owner/marketplace/auctions/${auctionId}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ close: true }),
-            });
-            router.refresh();
-          } finally {
-            setBusy(false);
-          }
-        })();
-      }}
-    >
-      {busy ? (ar ? 'جارٍ الإغلاق…' : 'Closing…') : ar ? 'إغلاق المزاد' : 'Close auction'}
-    </button>
+    <div className="marketplace-desk__actions">
+      <button
+        type="button"
+        className="button button--secondary"
+        disabled={busy}
+        onClick={() => {
+          void (async () => {
+            if (!window.confirm(ar ? 'إغلاق هذا المزاد الآن؟' : 'Close this auction now?')) return;
+            setBusy(true);
+            setError(null);
+            try {
+              await browserNextMutation(`/api/owner/marketplace/auctions/${auctionId}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ close: true }),
+              });
+              router.refresh();
+            } catch {
+              setError(ar ? 'تعذر إغلاق المزاد.' : 'Could not close the auction.');
+            } finally {
+              setBusy(false);
+            }
+          })();
+        }}
+      >
+        {busy ? (ar ? 'جارٍ الإغلاق…' : 'Closing…') : ar ? 'إغلاق المزاد' : 'Close auction'}
+      </button>
+      {error ? <p className="marketplace-desk__error">{error}</p> : null}
+    </div>
   );
 }

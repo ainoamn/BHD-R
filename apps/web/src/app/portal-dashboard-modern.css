@@ -3456,6 +3456,7 @@
 .portal-layout[data-portal='owner'] .settings-desk,
 .portal-layout[data-portal='owner'] .legal-board,
 .portal-layout[data-portal='owner'] .stays-portal,
+.portal-layout[data-portal='owner'] .marketplace-desk,
 .portal-layout[data-portal='owner'] .lrw,
 .portal-layout[data-portal='owner'] .lrw__card {
   border: 1px solid #cfd6dd !important;
@@ -3967,7 +3968,8 @@
 .portal-layout[data-portal='owner'] .obd-head,
 .portal-layout[data-portal='owner'] .dash-hero,
 .portal-layout[data-portal='owner'] .pmh-hero,
-.portal-layout[data-portal='owner'] .stays-portal__header {
+.portal-layout[data-portal='owner'] .stays-portal__header,
+.portal-layout[data-portal='owner'] .marketplace-desk .stays-portal__header {
   align-items: center !important;
   gap: 0.65rem !important;
   padding: 0.45rem 0.75rem !important;
@@ -3992,7 +3994,8 @@
 .portal-layout[data-portal='owner'] .obd-head h1,
 .portal-layout[data-portal='owner'] .dash-hero h1,
 .portal-layout[data-portal='owner'] .pmh-hero__body h1,
-.portal-layout[data-portal='owner'] .stays-portal__header h1 {
+.portal-layout[data-portal='owner'] .stays-portal__header h1,
+.portal-layout[data-portal='owner'] .marketplace-desk .stays-portal__header h1 {
   margin: 0 !important;
   font-size: 1.08rem !important;
   font-weight: 800 !important;
@@ -4008,7 +4011,8 @@
 .portal-layout[data-portal='owner'] .obd-head__meta,
 .portal-layout[data-portal='owner'] .dash-hero__lede,
 .portal-layout[data-portal='owner'] .pmh-hero__body p,
-.portal-layout[data-portal='owner'] .stays-portal__header p {
+.portal-layout[data-portal='owner'] .stays-portal__header p,
+.portal-layout[data-portal='owner'] .marketplace-desk .stays-portal__header p {
   margin: 0 !important;
   max-width: 52rem !important;
   color: #4b5563 !important;

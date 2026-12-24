@@ -8,7 +8,7 @@ export async function requireMarketplaceManager(request: Request): Promise<
 > {
   const claims = await requireLiveSession(request, {
     requireCsrf: true,
-    anyPermission: ['property.create', 'property.update', 'property.read'],
+    anyPermission: ['property.create', 'property.update'],
   });
   if (!claims.organizationId) {
     return NextResponse.json({ error: { code: 'forbidden' } }, { status: 403 });

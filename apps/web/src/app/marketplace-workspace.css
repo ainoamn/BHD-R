@@ -1,128 +1,265 @@
-.marketplace-workspace {
+/* Marketplace desks inside owner/developer workspace — follows stays chrome + public ap/mkt lists */
+
+.marketplace-desk {
+  --pmh-line: #e1e9e5;
+  --pmh-soft: #f6f9f7;
+  padding: 0.85rem 0.95rem 1.1rem;
+}
+
+.marketplace-desk .stays-portal__header {
   display: grid;
-  gap: 1rem;
+  gap: 0.2rem;
+}
+
+.marketplace-desk__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.marketplace-desk__kpis article {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  background: #fff;
+  border: 1px solid var(--pmh-line, #e1e9e5);
+  border-radius: 0.7rem;
+}
+
+.marketplace-desk__kpis strong {
+  color: var(--oman-deep, #092d24);
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.marketplace-desk__kpis span,
+.marketplace-desk__kpis small {
+  color: #5c6b66;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.marketplace-desk__board .ap-row {
+  padding-inline: 0.35rem;
+}
+
+.marketplace-desk__board .ap-row h3 {
+  font-size: 1rem;
+}
+
+.marketplace-desk .pmh-card {
   min-width: 0;
 }
 
-.marketplace-workspace__head h1 {
-  margin: 0;
-  color: var(--oman-deep, #092d24);
-  font-size: clamp(1.25rem, 2vw, 1.65rem);
-}
-
-.marketplace-workspace__head p {
-  margin: 0.3rem 0 0;
-  color: #4b635c;
-  line-height: 1.7;
-}
-
-.marketplace-workspace__tabs,
-.marketplace-workspace__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.marketplace-workspace__tabs a,
-.marketplace-workspace__card,
-.marketplace-workspace__panel {
-  border: 1px solid #d7e4de;
-  background: #fff;
-  border-radius: 0.85rem;
-}
-
-.marketplace-workspace__tabs a {
-  padding: 0.4rem 0.75rem;
-  color: #0f3d32;
-  text-decoration: none;
-  font-weight: 700;
-  font-size: 0.86rem;
-}
-
-.marketplace-workspace__tabs a.is-active {
-  background: #0f3d32;
-  color: #fff;
-  border-color: #0f3d32;
-}
-
-.marketplace-workspace__grid {
+.marketplace-desk__form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr));
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
-.marketplace-workspace__card,
-.marketplace-workspace__panel {
-  padding: 0.9rem 1rem;
-}
-
-.marketplace-workspace__card h2,
-.marketplace-workspace__panel h2 {
-  margin: 0 0 0.35rem;
-  font-size: 1.02rem;
-}
-
-.marketplace-workspace__meta {
-  margin: 0;
-  color: #4b635c;
-  font-size: 0.86rem;
-  line-height: 1.6;
-}
-
-.marketplace-workspace__price {
-  margin: 0.45rem 0 0;
-  font-weight: 800;
-}
-
-.marketplace-workspace__form {
-  display: grid;
-  gap: 0.7rem;
-}
-
-.marketplace-workspace__form-grid {
+.marketplace-desk__form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
+  gap: 0.75rem 0.85rem;
 }
 
-.marketplace-workspace__form label {
+.marketplace-desk__form label {
   display: grid;
   gap: 0.28rem;
+  color: var(--oman-deep, #092d24);
   font-size: 0.82rem;
   font-weight: 700;
 }
 
-.marketplace-workspace__form input,
-.marketplace-workspace__form select,
-.marketplace-workspace__form textarea {
+.marketplace-desk__form input,
+.marketplace-desk__form select,
+.marketplace-desk__form textarea {
   width: 100%;
   box-sizing: border-box;
-  min-height: 2.3rem;
-  padding: 0.4rem 0.55rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
+  min-height: 2.45rem;
+  padding: 0.45rem 0.65rem;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #d5e0db;
+  border-radius: 0.55rem;
   font: inherit;
 }
 
-.marketplace-workspace__wide {
+.marketplace-desk__form textarea {
+  min-height: 6.5rem;
+  resize: vertical;
+}
+
+.marketplace-desk__form input:focus,
+.marketplace-desk__form select:focus,
+.marketplace-desk__form textarea:focus {
+  outline: 2px solid rgb(8 163 159 / 0.28);
+  border-color: #08a39f;
+}
+
+.marketplace-desk__wide {
   grid-column: 1 / -1;
 }
 
-.marketplace-workspace table {
+.marketplace-desk__check {
+  display: flex !important;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.45rem;
+}
+
+.marketplace-desk__check input {
+  width: 1rem;
+  min-height: 1rem;
+}
+
+.marketplace-desk__hint,
+.marketplace-desk__error,
+.marketplace-desk__ok {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.marketplace-desk__hint {
+  color: #5c6b66;
+}
+
+.marketplace-desk__error {
+  color: #b42318;
+  font-weight: 700;
+}
+
+.marketplace-desk__ok {
+  color: #0b5f5c;
+  font-weight: 700;
+}
+
+.marketplace-desk__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.marketplace-desk__detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(16rem, 0.85fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.marketplace-desk__media {
+  overflow: hidden;
+  border: 1px solid var(--pmh-line, #e1e9e5);
+  border-radius: 0.75rem;
+  background: #d9e4e2;
+  aspect-ratio: 16 / 10;
+}
+
+.marketplace-desk__media img {
+  display: block;
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.86rem;
+  height: 100%;
+  object-fit: cover;
 }
 
-.marketplace-workspace th,
-.marketplace-workspace td {
-  padding: 0.45rem 0.35rem;
-  border-bottom: 1px solid #e5eee9;
-  text-align: start;
+.marketplace-desk__cover {
+  display: grid;
+  align-content: end;
+  min-height: 12rem;
+  padding: 1rem 1.1rem;
+  color: #fff;
+  border-radius: 0.75rem;
 }
 
-@media (max-width: 720px) {
-  .marketplace-workspace__form-grid {
+.marketplace-desk__cover h2,
+.marketplace-desk__cover p {
+  margin: 0;
+}
+
+.marketplace-desk__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.marketplace-desk__facts div {
+  padding: 0.55rem 0.65rem;
+  background: #f6f9f7;
+  border-radius: 0.5rem;
+}
+
+.marketplace-desk__facts span {
+  display: block;
+  color: #5c6b66;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.marketplace-desk__facts strong {
+  color: var(--oman-deep, #092d24);
+  font-size: 0.95rem;
+}
+
+.marketplace-desk .mkt-grid {
+  margin-top: 0.35rem;
+}
+
+.marketplace-desk .mkt-card {
+  box-shadow: none;
+}
+
+.marketplace-desk .mkt-card__actions button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.7rem;
+  color: #0b5f5c;
+  background: rgb(8 163 159 / 0.1);
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.portal-layout[data-portal='owner'] .marketplace-desk__kpis article,
+.portal-layout[data-portal='owner'] .marketplace-desk .pmh-card,
+.portal-layout[data-portal='owner'] .marketplace-desk .mkt-card,
+.portal-layout[data-portal='owner'] .marketplace-desk .ap-row__media,
+.portal-layout[data-portal='owner'] .marketplace-desk .ap-row__cover,
+.portal-layout[data-portal='owner'] .marketplace-desk__media,
+.portal-layout[data-portal='owner'] .marketplace-desk__cover {
+  border-radius: 0.35rem;
+}
+
+.portal-layout[data-portal='owner'] .marketplace-desk .ap-tools input[type='search'],
+.portal-layout[data-portal='owner'] .marketplace-desk .ap-seg,
+.portal-layout[data-portal='owner'] .marketplace-desk__form input,
+.portal-layout[data-portal='owner'] .marketplace-desk__form select,
+.portal-layout[data-portal='owner'] .marketplace-desk__form textarea {
+  border-radius: 0.25rem;
+}
+
+@media (max-width: 900px) {
+  .marketplace-desk__kpis,
+  .marketplace-desk__detail,
+  .marketplace-desk__form-grid,
+  .marketplace-desk__facts {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .marketplace-desk .ap-row {
+    grid-template-columns: minmax(5.5rem, 7.5rem) minmax(0, 1fr);
+  }
+
+  .marketplace-desk .ap-row__side {
+    grid-column: 1 / -1;
+    justify-items: start;
+    text-align: start;
   }
 }
