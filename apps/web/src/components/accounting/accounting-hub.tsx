@@ -283,6 +283,27 @@ function TabMark({ id }: { id: string }) {
   );
 }
 
+function renewalAccountantActionLabel(
+  row: {
+    chequeMatch?: { status?: string } | null;
+    cheques?: Array<{ reviewStatus: string }>;
+    openInvoices?: unknown[];
+  },
+  ar: boolean,
+) {
+  if (row.chequeMatch?.status === 'returned_to_admin') {
+    return ar ? 'بانتظار قرار الإدارة' : 'Awaiting management decision';
+  }
+  const pendingCheques = (row.cheques ?? []).filter((chq) => chq.reviewStatus === 'pending').length;
+  if (pendingCheques > 0) {
+    return ar ? 'مطابقة الشيك واستلامه' : 'Match cheque and confirm receipt';
+  }
+  if ((row.openInvoices ?? []).length > 0) {
+    return ar ? 'تسوية الفاتورة ثم الاعتماد' : 'Settle the invoice, then approve';
+  }
+  return ar ? 'اعتماد تفعيل التجديد' : 'Approve renewal activation';
+}
+
 function money(minor: string | null | undefined, currency = 'OMR', ar = true) {
   if (!minor || !/^-?\d+$/.test(minor)) return '—';
   const negative = minor.startsWith('-');
@@ -1084,8 +1105,8 @@ export function AccountingHub({
                     !
                   </span>
                   {ar
-                    ? `طلب مطابقة الشيك واستلامه بعد اعتماد الإدارة (${dash.pendingRenewals.length})`
-                    : `Match the cheque and confirm receipt after management approval (${dash.pendingRenewals.length})`}
+                    ? `طلبات التجديد بانتظار المحاسب بعد اعتماد الإدارة (${dash.pendingRenewals.length})`
+                    : `Renewal requests awaiting the accountant after management approval (${dash.pendingRenewals.length})`}
                 </h2>
                 <div className="accounting-hub__table-wrap">
                   <table className="accounting-hub__table">
@@ -1140,13 +1161,7 @@ export function AccountingHub({
                                   setRenewalNotice(null);
                                 }}
                               >
-                                {row.chequeMatch?.status === 'returned_to_admin'
-                                  ? ar
-                                    ? 'بانتظار قرار الإدارة'
-                                    : 'Awaiting management decision'
-                                  : ar
-                                    ? 'مطابقة الشيك واستلامه'
-                                    : 'Match cheque and confirm receipt'}
+                                {renewalAccountantActionLabel(row, ar)}
                               </button>
                               {row.waiveRequestRef ? (
                                 <span
