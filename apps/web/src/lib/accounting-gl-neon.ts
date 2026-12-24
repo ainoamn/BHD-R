@@ -281,7 +281,11 @@ async function listAccountsInTx(
 
 export async function listLedgerAccounts(claims: SessionClaims) {
   if (!canReadAccounting(claims)) fail('forbidden');
-  return withinViewerTenant(claims, (tx) => listAccountsInTx(tx, claims.organizationId!));
+  const { ensureAllPropertyUnitAccountsInTx } = await import('@/lib/accounting-dimension-accounts-neon');
+  return withinViewerTenant(claims, async (tx) => {
+    await ensureAllPropertyUnitAccountsInTx(tx, claims.organizationId!);
+    return listAccountsInTx(tx, claims.organizationId!);
+  });
 }
 
 export async function createLedgerAccount(
@@ -2197,9 +2201,12 @@ export async function accountingDashboard(claims: SessionClaims) {
           endsOn: leases.renewalPendingEndsOn,
           contractRef: contracts.reference,
           tenantName: parties.displayName,
+          propertyId: properties.id,
+          unitId: units.id,
           propertyNameAr: properties.nameAr,
           propertyNameEn: properties.nameEn,
           unitCode: units.code,
+          unitNameAr: units.nameAr,
           payloadSnapshot: sql<unknown>`case
             when ${contracts.id} is null then null
             else jsonb_build_object(
@@ -2404,8 +2411,11 @@ export async function accountingDashboard(claims: SessionClaims) {
         contractRef: row.contractRef ?? row.leaseId.slice(0, 8),
         endsOn: row.endsOn ? String(row.endsOn) : null,
         tenantName: row.tenantName ?? null,
+        propertyId: row.propertyId ?? null,
+        unitId: row.unitId ?? null,
         propertyName: row.propertyNameAr || row.propertyNameEn || null,
         unitCode: row.unitCode ?? null,
+        unitName: row.unitNameAr ?? null,
         waiveRequestRef: waiveReqByLease.get(row.leaseId) ?? null,
         chequePhotos: renewalChequePhotos(row.payloadSnapshot),
         chequeMatch: readChequeMatchCase(row.payloadSnapshot),

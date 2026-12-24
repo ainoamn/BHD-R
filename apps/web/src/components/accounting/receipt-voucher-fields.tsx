@@ -72,12 +72,12 @@ export function ReceiptVoucherFields({
       <h3>{ar ? 'سند القبض' : 'Receipt voucher'}</h3>
       <p>
         {ar
-          ? 'اختر الحساب المدين والحساب الدائن وتاريخ الاستلام قبل الاعتماد. يُرحَّل قيد متوازن فور التأكيد.'
-          : 'Choose the debit account, credit account, and receipt date before approval. A balanced journal posts on confirmation.'}
+          ? 'المدين حساب الوحدة، والدائن حساب العقار. المبلغ ينتقل من حساب العقار إلى حساب الوحدة، ويُرحَّل قيد متوازن فور التأكيد.'
+          : 'Debit the unit account and credit the property account. The amount moves from the property account to the unit account, and a balanced journal posts on confirmation.'}
       </p>
       <div className="accounting-receipt-voucher__grid">
         <label>
-          {ar ? 'الحساب المدين' : 'Debit account'}
+          {ar ? 'الحساب المدين — الوحدة' : 'Debit account — unit'}
           <select
             value={debitAccountId}
             disabled={disabled || options.length === 0}
@@ -92,7 +92,7 @@ export function ReceiptVoucherFields({
           </select>
         </label>
         <label>
-          {ar ? 'الحساب الدائن' : 'Credit account'}
+          {ar ? 'الحساب الدائن — العقار' : 'Credit account — property'}
           <select
             value={creditAccountId}
             disabled={disabled || options.length === 0}

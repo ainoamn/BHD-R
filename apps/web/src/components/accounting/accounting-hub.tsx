@@ -40,10 +40,10 @@ import { AccountingEntryDrawer } from '@/components/accounting/accounting-entry-
 import { AccountingJournalComposerModal } from '@/components/accounting/accounting-journal-composer';
 import {
   ReceiptVoucherFields,
-  accountIdByCode,
   muscatTodayClient,
   receiptVoucherReady,
 } from '@/components/accounting/receipt-voucher-fields';
+import { propertyAccountCode, unitAccountCode } from '@/lib/accounting-dimension-accounts';
 import {
   AccountingExpenseIncomeModal,
   AccountingTradingModal,
@@ -147,8 +147,11 @@ type HubDash = {
     contractRef: string;
     endsOn: string | null;
     tenantName: string | null;
+    propertyId?: string | null;
+    unitId?: string | null;
     propertyName: string | null;
     unitCode: string | null;
+    unitName?: string | null;
     waiveRequestRef?: string | null;
     openInvoices?: Array<{
       id: string;
@@ -325,15 +328,13 @@ function todayIso() {
 
 function defaultReceiptVoucher(
   accounts: Account[] | null,
-  kind: 'invoice' | 'cheque',
-  cheque?: { purpose?: string | null; chequeNumber?: string },
+  dims?: { propertyId?: string | null; unitId?: string | null },
 ) {
-  const deposit =
-    kind === 'cheque' &&
-    (/deposit|تأمين|عربون/i.test(cheque?.purpose ?? '') || /-DEP-/i.test(cheque?.chequeNumber ?? ''));
+  const debitCode = dims?.unitId ? unitAccountCode(dims.unitId) : '';
+  const creditCode = dims?.propertyId ? propertyAccountCode(dims.propertyId) : '';
   return {
-    debitAccountId: accountIdByCode(accounts, kind === 'cheque' ? '1140' : '1000'),
-    creditAccountId: accountIdByCode(accounts, deposit ? '2100' : '1200'),
+    debitAccountId: accounts?.find((row) => row.code === debitCode && row.active)?.id ?? '',
+    creditAccountId: accounts?.find((row) => row.code === creditCode && row.active)?.id ?? '',
     occurredOn: muscatTodayClient(),
   };
 }
@@ -583,11 +584,7 @@ export function AccountingHub({
     if (!accounts?.length) return;
     if (!invoiceApproveModal && !chequeMatchModal) return;
     if (receiptDebitId && receiptCreditId) return;
-    const voucher = defaultReceiptVoucher(
-      accounts,
-      chequeMatchModal ? 'cheque' : 'invoice',
-      chequeMatchModal ?? undefined,
-    );
+    const voucher = defaultReceiptVoucher(accounts, renewalReview ?? undefined);
     if (!receiptDebitId && voucher.debitAccountId) setReceiptDebitId(voucher.debitAccountId);
     if (!receiptCreditId && voucher.creditAccountId) setReceiptCreditId(voucher.creditAccountId);
     if (!receiptDate) setReceiptDate(voucher.occurredOn);
@@ -598,7 +595,23 @@ export function AccountingHub({
     receiptCreditId,
     receiptDate,
     receiptDebitId,
+    renewalReview,
   ]);
+
+  const loadReceiptDimensionAccounts = (kind: 'invoice' | 'cheque', id: string) => {
+    void fetchAccountingJson<{
+      debitAccountId: string;
+      creditAccountId: string;
+      accounts: Account[];
+    }>(`/api/owner/accounting/receipt-accounts?kind=${kind}&id=${encodeURIComponent(id)}`)
+      .then((payload) => {
+        if (payload.accounts?.length) setAccounts(payload.accounts);
+        if (payload.debitAccountId) setReceiptDebitId(payload.debitAccountId);
+        if (payload.creditAccountId) setReceiptCreditId(payload.creditAccountId);
+        invalidateAccountingCache('/api/owner/accounting/accounts');
+      })
+      .catch(() => undefined);
+  };
 
   useEffect(() => {
     if (!renewalReview) return;
@@ -1319,10 +1332,11 @@ export function AccountingHub({
                       setChequeRejectOpen(false);
                       setChequeMatchConfirm(null);
                       const knownUrl = chq.imageUrl ?? null;
-                      const voucher = defaultReceiptVoucher(accounts, 'cheque', chq);
+                      const voucher = defaultReceiptVoucher(accounts, renewalReview);
                       setReceiptDebitId(voucher.debitAccountId);
                       setReceiptCreditId(voucher.creditAccountId);
                       setReceiptDate(voucher.occurredOn);
+                      loadReceiptDimensionAccounts('cheque', chq.id);
                       setChequeMatchModal({
                         ...chq,
                         imageUrl: knownUrl,
@@ -1710,10 +1724,11 @@ export function AccountingHub({
                                                 className="accounting-act accounting-act--approve"
                                                 disabled={busyRowId === inv.id}
                                                 onClick={() => {
-                                                  const voucher = defaultReceiptVoucher(accounts, 'invoice');
+                                                  const voucher = defaultReceiptVoucher(accounts, renewalReview);
                                                   setReceiptDebitId(voucher.debitAccountId);
                                                   setReceiptCreditId(voucher.creditAccountId);
                                                   setReceiptDate(voucher.occurredOn);
+                                                  loadReceiptDimensionAccounts('invoice', inv.id);
                                                   setInvoiceApproveNote('');
                                                   setInvoiceApproveFiles([]);
                                                   setInvoiceApproveModal({
