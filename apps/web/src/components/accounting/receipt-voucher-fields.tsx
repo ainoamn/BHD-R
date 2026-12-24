@@ -46,6 +46,7 @@ export function ReceiptVoucherFields({
   debitAccountId,
   creditAccountId,
   occurredOn,
+  ownerName,
   disabled,
   onDebitAccountId,
   onCreditAccountId,
@@ -56,6 +57,7 @@ export function ReceiptVoucherFields({
   debitAccountId: string;
   creditAccountId: string;
   occurredOn: string;
+  ownerName?: string | null;
   disabled?: boolean;
   onDebitAccountId: (value: string) => void;
   onCreditAccountId: (value: string) => void;
@@ -72,9 +74,14 @@ export function ReceiptVoucherFields({
       <h3>{ar ? 'سند القبض' : 'Receipt voucher'}</h3>
       <p>
         {ar
-          ? 'المدين حساب الوحدة، والدائن حساب العقار. المبلغ ينتقل من حساب العقار إلى حساب الوحدة، ويُرحَّل قيد متوازن فور التأكيد.'
-          : 'Debit the unit account and credit the property account. The amount moves from the property account to the unit account, and a balanced journal posts on confirmation.'}
+          ? 'المدين حساب الوحدة، والدائن حساب العقار. حساب العقار يظهر داخل حساب المالك، فتجتمع عقارات المالك الواحد تحت حسابه.'
+          : 'Debit the unit account and credit the property account. The property account sits inside the owner account, so one owner’s properties stay together.'}
       </p>
+      {ownerName ? (
+        <p className="accounting-receipt-voucher__owner">
+          {ar ? 'حساب المالك:' : 'Owner account:'} <strong>{ownerName}</strong>
+        </p>
+      ) : null}
       <div className="accounting-receipt-voucher__grid">
         <label>
           {ar ? 'الحساب المدين — الوحدة' : 'Debit account — unit'}

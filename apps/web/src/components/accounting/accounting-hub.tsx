@@ -200,6 +200,7 @@ type Account = {
   type: LedgerAccountType;
   active: boolean;
   system: boolean;
+  parentId?: string | null;
 };
 type JournalRow = {
   id: string;
@@ -324,6 +325,29 @@ function money(minor: string | null | undefined, currency = 'OMR', ar = true) {
 
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
+}
+
+function chartAccountRows(accounts: Account[]) {
+  const byParent = new Map<string, Account[]>();
+  const ids = new Set(accounts.map((row) => row.id));
+  for (const account of accounts) {
+    const parent = account.parentId && ids.has(account.parentId) ? account.parentId : '';
+    const list = byParent.get(parent) ?? [];
+    list.push(account);
+    byParent.set(parent, list);
+  }
+  for (const list of byParent.values()) {
+    list.sort((left, right) => left.code.localeCompare(right.code, 'en'));
+  }
+  const rows: Array<Account & { depth: number }> = [];
+  const walk = (parent: string, depth: number) => {
+    for (const account of byParent.get(parent) ?? []) {
+      rows.push({ ...account, depth });
+      walk(account.id, depth + 1);
+    }
+  };
+  walk('', 0);
+  return rows;
 }
 
 function defaultReceiptVoucher(
@@ -461,6 +485,7 @@ export function AccountingHub({
   const [receiptDebitId, setReceiptDebitId] = useState('');
   const [receiptCreditId, setReceiptCreditId] = useState('');
   const [receiptDate, setReceiptDate] = useState(muscatTodayClient);
+  const [receiptOwnerName, setReceiptOwnerName] = useState<string | null>(null);
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -602,12 +627,14 @@ export function AccountingHub({
     void fetchAccountingJson<{
       debitAccountId: string;
       creditAccountId: string;
+      ownerName?: string;
       accounts: Account[];
     }>(`/api/owner/accounting/receipt-accounts?kind=${kind}&id=${encodeURIComponent(id)}`)
       .then((payload) => {
         if (payload.accounts?.length) setAccounts(payload.accounts);
         if (payload.debitAccountId) setReceiptDebitId(payload.debitAccountId);
         if (payload.creditAccountId) setReceiptCreditId(payload.creditAccountId);
+        setReceiptOwnerName(payload.ownerName ?? null);
         invalidateAccountingCache('/api/owner/accounting/accounts');
       })
       .catch(() => undefined);
@@ -2286,6 +2313,7 @@ export function AccountingHub({
                     debitAccountId={receiptDebitId}
                     creditAccountId={receiptCreditId}
                     occurredOn={receiptDate}
+                    ownerName={receiptOwnerName}
                     disabled={busyRowId === invoiceApproveModal.id}
                     onDebitAccountId={setReceiptDebitId}
                     onCreditAccountId={setReceiptCreditId}
@@ -2657,6 +2685,7 @@ export function AccountingHub({
                           debitAccountId={receiptDebitId}
                           creditAccountId={receiptCreditId}
                           occurredOn={receiptDate}
+                          ownerName={receiptOwnerName}
                           disabled={busyRowId === chequeMatchModal.id}
                           onDebitAccountId={setReceiptDebitId}
                           onCreditAccountId={setReceiptCreditId}
@@ -3547,8 +3576,8 @@ export function AccountingHub({
             title={ar ? 'دليل الحسابات' : 'Chart of accounts'}
             hint={
               ar
-                ? 'الحسابات المستخدمة في القيود والتقارير — هيّئ الدليل ثم أضف حسابات مخصّصة عند الحاجة.'
-                : 'Accounts used by journals and reports — bootstrap the chart, then add custom accounts as needed.'
+                ? 'حساب المالك يجمع عقاراته، وتحت كل عقار حسابات وحداته. الحسابات الأخرى للقيود والتقارير.'
+                : 'Each owner account groups that owner’s properties, and each property holds its unit accounts.'
             }
             stats={[
               {
@@ -3656,10 +3685,12 @@ export function AccountingHub({
                   </tr>
                 </thead>
                 <tbody>
-                  {(accounts ?? []).map((account) => (
+                  {chartAccountRows(accounts ?? []).map((account) => (
                     <tr key={account.id}>
                       <td>{account.code}</td>
-                      <td>{ar ? account.nameAr : account.nameEn}</td>
+                      <td style={{ paddingInlineStart: `${0.4 + account.depth * 1.1}rem` }}>
+                        {ar ? account.nameAr : account.nameEn}
+                      </td>
                       <td>{accountingAccountTypeLabel(account.type, locale)}</td>
                     </tr>
                   ))}

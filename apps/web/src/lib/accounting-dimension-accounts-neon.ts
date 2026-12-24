@@ -1,8 +1,9 @@
 import 'server-only';
 import { and, eq } from 'drizzle-orm';
-import { cheques, invoices, leases, ledgerAccounts, properties, units } from '@bhd-r/db';
+import { cheques, invoices, leases, ledgerAccounts, parties, properties, units } from '@bhd-r/db';
 import {
   dimensionAccountName,
+  ownerAccountCode,
   propertyAccountCode,
   unitAccountCode,
 } from '@/lib/accounting-dimension-accounts';
@@ -17,6 +18,9 @@ export type ReceiptDimensionAccounts = {
   creditCode: string;
   debitNameAr: string;
   creditNameAr: string;
+  ownerPartyId: string;
+  ownerAccountId: string;
+  ownerName: string;
 };
 
 async function accountIdByCode(tx: GlTx, organizationId: string, code: string) {
@@ -28,15 +32,19 @@ async function accountIdByCode(tx: GlTx, organizationId: string, code: string) {
   return row?.id ?? null;
 }
 
-async function ensurePropertyAccount(
+async function ensureOwnerAccount(
   tx: GlTx,
   organizationId: string,
-  property: { id: string; nameAr: string; nameEn: string },
+  owner: { id: string; displayName: string },
 ) {
-  const code = propertyAccountCode(property.id);
+  const code = ownerAccountCode(owner.id);
   const existing = await accountIdByCode(tx, organizationId, code);
   if (existing) return existing;
-  const names = dimensionAccountName(property.nameAr, property.nameEn, 'عقار');
+  const names = dimensionAccountName(
+    `حساب المالك — ${owner.displayName}`,
+    `Owner account — ${owner.displayName}`,
+    'مالك',
+  );
   const [created] = await tx
     .insert(ledgerAccounts)
     .values({
@@ -53,6 +61,50 @@ async function ensurePropertyAccount(
     })
     .returning({ id: ledgerAccounts.id });
   return created?.id ?? (await accountIdByCode(tx, organizationId, code)) ?? fail('account_missing');
+}
+
+async function ensurePropertyAccount(
+  tx: GlTx,
+  organizationId: string,
+  property: { id: string; nameAr: string; nameEn: string },
+  ownerAccountId: string,
+) {
+  const code = propertyAccountCode(property.id);
+  const [existing] = await tx
+    .select({ id: ledgerAccounts.id, parentId: ledgerAccounts.parentId })
+    .from(ledgerAccounts)
+    .where(and(eq(ledgerAccounts.organizationId, organizationId), eq(ledgerAccounts.code, code)))
+    .limit(1);
+  if (existing) {
+    if (existing.parentId !== ownerAccountId) {
+      await tx
+        .update(ledgerAccounts)
+        .set({ parentId: ownerAccountId })
+        .where(eq(ledgerAccounts.id, existing.id));
+    }
+    return existing.id;
+  }
+  const names = dimensionAccountName(property.nameAr, property.nameEn, 'عقار');
+  const [created] = await tx
+    .insert(ledgerAccounts)
+    .values({
+      organizationId,
+      parentId: ownerAccountId,
+      code,
+      nameAr: names.nameAr,
+      nameEn: names.nameEn,
+      type: 'liability',
+      active: true,
+      system: false,
+    })
+    .onConflictDoNothing({
+      target: [ledgerAccounts.organizationId, ledgerAccounts.code],
+    })
+    .returning({ id: ledgerAccounts.id });
+  const id = created?.id ?? (await accountIdByCode(tx, organizationId, code));
+  if (!id) fail('account_missing');
+  await tx.update(ledgerAccounts).set({ parentId: ownerAccountId }).where(eq(ledgerAccounts.id, id));
+  return id;
 }
 
 async function ensureUnitAccount(
@@ -97,8 +149,11 @@ export async function ensurePropertyUnitAccountsInTx(
       id: properties.id,
       nameAr: properties.nameAr,
       nameEn: properties.nameEn,
+      ownerPartyId: properties.ownerPartyId,
+      ownerName: parties.displayName,
     })
     .from(properties)
+    .innerJoin(parties, eq(parties.id, properties.ownerPartyId))
     .where(and(eq(properties.id, propertyId), eq(properties.organizationId, organizationId)))
     .limit(1);
   const [unit] = await tx
@@ -113,7 +168,11 @@ export async function ensurePropertyUnitAccountsInTx(
     .where(and(eq(units.id, unitId), eq(units.organizationId, organizationId)))
     .limit(1);
   if (!property || !unit || unit.propertyId !== property.id) fail('not_found');
-  const creditAccountId = await ensurePropertyAccount(tx, organizationId, property);
+  const ownerAccountId = await ensureOwnerAccount(tx, organizationId, {
+    id: property.ownerPartyId,
+    displayName: property.ownerName,
+  });
+  const creditAccountId = await ensurePropertyAccount(tx, organizationId, property, ownerAccountId);
   const debitAccountId = await ensureUnitAccount(tx, organizationId, unit, creditAccountId);
   return {
     propertyId: property.id,
@@ -124,6 +183,9 @@ export async function ensurePropertyUnitAccountsInTx(
     creditCode: propertyAccountCode(property.id),
     debitNameAr: unit.nameAr,
     creditNameAr: property.nameAr,
+    ownerPartyId: property.ownerPartyId,
+    ownerAccountId,
+    ownerName: property.ownerName,
   };
 }
 

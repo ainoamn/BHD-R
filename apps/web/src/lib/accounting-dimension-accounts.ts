@@ -1,4 +1,8 @@
-/** Stable ledger codes for property and unit accounts named after the building/unit. */
+/** Stable ledger codes for owner, property, and unit accounts. */
+
+export function ownerAccountCode(ownerPartyId: string): string {
+  return `OWN-${ownerPartyId.replace(/-/g, '').slice(0, 16).toUpperCase()}`;
+}
 
 export function propertyAccountCode(propertyId: string): string {
   return `PRP-${propertyId.replace(/-/g, '').slice(0, 16).toUpperCase()}`;

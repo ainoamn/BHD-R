@@ -4976,6 +4976,12 @@ button.cheque-cms__pill:hover {
   font-size: 0.92rem;
 }
 
+.accounting-receipt-voucher__owner {
+  margin: 0;
+  color: #0f172a;
+  font-size: 0.82rem;
+}
+
 .accounting-receipt-voucher > p {
   margin: 0;
   color: #475569;
