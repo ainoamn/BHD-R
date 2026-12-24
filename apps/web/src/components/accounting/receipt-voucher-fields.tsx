@@ -40,6 +40,20 @@ export function receiptVoucherReady(input: {
   );
 }
 
+function accountLabel(account: ReceiptVoucherAccount, ar: boolean) {
+  return `${ar ? account.nameAr : account.nameEn} · ${account.code}`;
+}
+
+function accountOptions(accounts: ReceiptVoucherAccount[] | null, ar: boolean) {
+  const rank = (code: string) =>
+    code.startsWith('UNT-') ? 0 : code.startsWith('PRP-') ? 1 : code.startsWith('OWN-') ? 2 : 3;
+  return (accounts ?? [])
+    .filter((row) => row.active)
+    .slice()
+    .sort((left, right) => rank(left.code) - rank(right.code) || left.code.localeCompare(right.code, 'en'))
+    .map((account) => ({ account, label: accountLabel(account, ar) }));
+}
+
 export function ReceiptVoucherFields({
   locale,
   accounts,
@@ -47,6 +61,7 @@ export function ReceiptVoucherFields({
   creditAccountId,
   occurredOn,
   ownerName,
+  amountLabel,
   disabled,
   onDebitAccountId,
   onCreditAccountId,
@@ -58,63 +73,31 @@ export function ReceiptVoucherFields({
   creditAccountId: string;
   occurredOn: string;
   ownerName?: string | null;
+  amountLabel: string;
   disabled?: boolean;
   onDebitAccountId: (value: string) => void;
   onCreditAccountId: (value: string) => void;
   onOccurredOn: (value: string) => void;
 }) {
   const ar = locale === 'ar';
-  const options = (accounts ?? [])
-    .filter((row) => row.active)
-    .slice()
-    .sort((left, right) => left.code.localeCompare(right.code, 'en'));
+  const options = accountOptions(accounts, ar);
+  const debit = accounts?.find((row) => row.id === debitAccountId) ?? null;
+  const credit = accounts?.find((row) => row.id === creditAccountId) ?? null;
+  const balanced = receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn });
 
   return (
     <div className="accounting-receipt-voucher">
-      <h3>{ar ? 'سند القبض' : 'Receipt voucher'}</h3>
-      <p>
-        {ar
-          ? 'المدين حساب الوحدة، والدائن حساب العقار. حساب العقار يظهر داخل حساب المالك، فتجتمع عقارات المالك الواحد تحت حسابه.'
-          : 'Debit the unit account and credit the property account. The property account sits inside the owner account, so one owner’s properties stay together.'}
-      </p>
-      {ownerName ? (
-        <p className="accounting-receipt-voucher__owner">
-          {ar ? 'حساب المالك:' : 'Owner account:'} <strong>{ownerName}</strong>
-        </p>
-      ) : null}
-      <div className="accounting-receipt-voucher__grid">
+      <div className="accounting-receipt-voucher__toolbar">
+        <div>
+          <h3>{ar ? 'قيد سند القبض' : 'Receipt journal'}</h3>
+          <p>
+            {ar
+              ? 'مدين حساب الوحدة، ودائن حساب العقار داخل حساب المالك.'
+              : 'Debit the unit account and credit the property account inside the owner account.'}
+          </p>
+        </div>
         <label>
-          {ar ? 'الحساب المدين — الوحدة' : 'Debit account — unit'}
-          <select
-            value={debitAccountId}
-            disabled={disabled || options.length === 0}
-            onChange={(event) => onDebitAccountId(event.target.value)}
-          >
-            <option value="">{ar ? 'اختر الحساب المدين' : 'Select debit account'}</option>
-            {options.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.code} — {ar ? account.nameAr : account.nameEn}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {ar ? 'الحساب الدائن — العقار' : 'Credit account — property'}
-          <select
-            value={creditAccountId}
-            disabled={disabled || options.length === 0}
-            onChange={(event) => onCreditAccountId(event.target.value)}
-          >
-            <option value="">{ar ? 'اختر الحساب الدائن' : 'Select credit account'}</option>
-            {options.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.code} — {ar ? account.nameAr : account.nameEn}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {ar ? 'تاريخ الاستلام' : 'Receipt date'}
+          {ar ? 'تاريخ السند' : 'Voucher date'}
           <input
             type="date"
             value={occurredOn}
@@ -124,6 +107,78 @@ export function ReceiptVoucherFields({
           />
         </label>
       </div>
+
+      {ownerName ? (
+        <p className="accounting-receipt-voucher__owner">
+          {ar ? 'حساب المالك' : 'Owner account'}
+          <strong>{ownerName}</strong>
+        </p>
+      ) : null}
+
+      <div className="accounting-receipt-voucher__table-wrap">
+        <table className="accounting-receipt-voucher__table">
+          <thead>
+            <tr>
+              <th>{ar ? 'البيان' : 'Narration'}</th>
+              <th>{ar ? 'الحساب' : 'Account'}</th>
+              <th>{ar ? 'مدين' : 'Debit'}</th>
+              <th>{ar ? 'دائن' : 'Credit'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{ar ? 'من حـ / الوحدة' : 'Dr unit'}</td>
+              <td>
+                <select
+                  value={debitAccountId}
+                  disabled={disabled || options.length === 0}
+                  onChange={(event) => onDebitAccountId(event.target.value)}
+                  aria-label={ar ? 'الحساب المدين — الوحدة' : 'Debit account — unit'}
+                >
+                  <option value="">{ar ? 'اختر حساب الوحدة' : 'Select unit account'}</option>
+                  {options.map(({ account, label }) => (
+                    <option key={account.id} value={account.id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {debit ? <small>{ar ? debit.nameAr : debit.nameEn}</small> : null}
+              </td>
+              <td className="num">{debitAccountId ? amountLabel : '—'}</td>
+              <td className="num">—</td>
+            </tr>
+            <tr>
+              <td>{ar ? 'إلى حـ / العقار' : 'Cr property'}</td>
+              <td>
+                <select
+                  value={creditAccountId}
+                  disabled={disabled || options.length === 0}
+                  onChange={(event) => onCreditAccountId(event.target.value)}
+                  aria-label={ar ? 'الحساب الدائن — العقار' : 'Credit account — property'}
+                >
+                  <option value="">{ar ? 'اختر حساب العقار' : 'Select property account'}</option>
+                  {options.map(({ account, label }) => (
+                    <option key={account.id} value={account.id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                {credit ? <small>{ar ? credit.nameAr : credit.nameEn}</small> : null}
+              </td>
+              <td className="num">—</td>
+              <td className="num">{creditAccountId ? amountLabel : '—'}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={2}>{ar ? 'المجموع' : 'Total'}</td>
+              <td className="num">{balanced ? amountLabel : '—'}</td>
+              <td className="num">{balanced ? amountLabel : '—'}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
       {options.length === 0 ? (
         <p className="accounting-receipt-voucher__empty">
           {ar ? 'دليل الحسابات غير محمّل بعد.' : 'The chart of accounts is not loaded yet.'}
@@ -132,6 +187,10 @@ export function ReceiptVoucherFields({
       {debitAccountId && creditAccountId && debitAccountId === creditAccountId ? (
         <p className="accounting-receipt-voucher__empty">
           {ar ? 'الحساب المدين يجب أن يختلف عن الحساب الدائن.' : 'Debit and credit accounts must differ.'}
+        </p>
+      ) : balanced ? (
+        <p className="accounting-receipt-voucher__balanced">
+          {ar ? 'القيد متوازن: المدين يساوي الدائن.' : 'Balanced: debit equals credit.'}
         </p>
       ) : null}
     </div>

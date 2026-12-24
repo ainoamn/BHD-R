@@ -2271,18 +2271,12 @@ export function AccountingHub({
                 aria-label={ar ? 'تأكيد اعتماد استلام الإيجار' : 'Confirm rent receipt approval'}
                 style={{ zIndex: 1150 }}
               >
-                <div
-                  className="accounting-hub__modal-card"
-                  style={{
-                    width: 'min(640px, 94vw)',
-                    maxWidth: '640px',
-                  }}
-                >
+                <div className="accounting-hub__modal-card accounting-receipt-modal">
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {ar
-                        ? `اعتماد استلام الإيجار — ${invoiceApproveModal.invoiceNumber}`
-                        : `Approve rent receipt — ${invoiceApproveModal.invoiceNumber}`}
+                        ? `سند قبض — ${invoiceApproveModal.invoiceNumber}`
+                        : `Receipt voucher — ${invoiceApproveModal.invoiceNumber}`}
                     </h2>
                     <button
                       type="button"
@@ -2293,19 +2287,28 @@ export function AccountingHub({
                     </button>
                   </div>
 
-                  <div className="accounting-form-section" style={{ lineHeight: 1.8 }}>
-                    <p>
-                      <strong>{ar ? 'رقم الفاتورة:' : 'Invoice #:'}</strong> {invoiceApproveModal.invoiceNumber}
-                      {' · '}
-                      <strong>{ar ? 'الاستحقاق:' : 'Due:'}</strong> {invoiceApproveModal.dueOn}
-                    </p>
-                    <p>
-                      <strong>{ar ? 'المبلغ:' : 'Amount:'}</strong>{' '}
-                      {money(invoiceApproveModal.leftMinor, invoiceApproveModal.currency, ar)}
-                      {' · '}
-                      <strong>{ar ? 'المستأجر:' : 'Tenant:'}</strong> {renewalReview.tenantName || '—'}
-                    </p>
-                  </div>
+                  <dl className="accounting-receipt-facts">
+                    <div>
+                      <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+                      <dd>{renewalReview.tenantName || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>{ar ? 'العقار / الوحدة' : 'Property / unit'}</dt>
+                      <dd>
+                        {[renewalReview.propertyName, renewalReview.unitName || renewalReview.unitCode]
+                          .filter(Boolean)
+                          .join(' · ') || '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{ar ? 'الاستحقاق' : 'Due'}</dt>
+                      <dd>{invoiceApproveModal.dueOn}</dd>
+                    </div>
+                    <div className="is-amount">
+                      <dt>{ar ? 'مبلغ السند' : 'Voucher amount'}</dt>
+                      <dd>{money(invoiceApproveModal.leftMinor, invoiceApproveModal.currency, ar)}</dd>
+                    </div>
+                  </dl>
 
                   <ReceiptVoucherFields
                     locale={locale}
@@ -2314,6 +2317,7 @@ export function AccountingHub({
                     creditAccountId={receiptCreditId}
                     occurredOn={receiptDate}
                     ownerName={receiptOwnerName}
+                    amountLabel={money(invoiceApproveModal.leftMinor, invoiceApproveModal.currency, ar)}
                     disabled={busyRowId === invoiceApproveModal.id}
                     onDebitAccountId={setReceiptDebitId}
                     onCreditAccountId={setReceiptCreditId}
@@ -2426,8 +2430,8 @@ export function AccountingHub({
                           ? 'جارٍ الاعتماد...'
                           : 'Approving...'
                         : ar
-                          ? 'تأكيد اعتماد استلام الإيجار'
-                          : 'Confirm rent receipt approval'}
+                          ? 'اعتماد سند القبض'
+                          : 'Approve receipt voucher'}
                     </button>
                     <AccountingRowMenu
                       locale={locale}
@@ -2686,6 +2690,7 @@ export function AccountingHub({
                           creditAccountId={receiptCreditId}
                           occurredOn={receiptDate}
                           ownerName={receiptOwnerName}
+                          amountLabel={money(chequeMatchModal.amountMinor, chequeMatchModal.currency, ar)}
                           disabled={busyRowId === chequeMatchModal.id}
                           onDebitAccountId={setReceiptDebitId}
                           onCreditAccountId={setReceiptCreditId}
