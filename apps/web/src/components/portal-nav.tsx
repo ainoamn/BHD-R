@@ -26,11 +26,10 @@ type NavGroup = { id: string; label: string; items: NavItem[] };
 
 const PROPERTIES_MANAGE_PATH = '/properties?mode=manage';
 
-const propertiesNavItem: NavItem = {
-  path: '/properties',
-  label: 'Common.properties',
-  mark: '▤',
-  children: [
+const propertiesNavGroup: NavGroup = {
+  id: 'properties',
+  label: 'Portal.groupProperties',
+  items: [
     { path: '/properties?offering=rent', label: 'Portal.propertiesForRent', mark: '⌂' },
     { path: '/properties?offering=sale', label: 'Portal.propertiesForSale', mark: '◆' },
     { path: '/stays', label: 'Portal.propertiesDailyStay', mark: '▦' },
@@ -57,43 +56,36 @@ const staysNavGroup: NavGroup = {
   ],
 };
 
-const marketplaceNavGroup: NavGroup = {
-  id: 'marketplace',
-  label: 'Portal.groupMarketplace',
+const auctionsNavGroup: NavGroup = {
+  id: 'auctions',
+  label: 'Portal.groupAuctions',
   items: [
-    {
-      path: '/auctions',
-      label: 'Portal.auctions',
-      mark: 'ز',
-      children: [
-        { path: '/auctions?status=active', label: 'Portal.auctionsCurrent', mark: '●' },
-        { path: '/auctions?status=upcoming', label: 'Portal.auctionsUpcoming', mark: '◌' },
-        { path: '/auctions/my', label: 'Portal.auctionsMine', mark: '◎' },
-        { path: '/auctions/new', label: 'Portal.auctionsCreate', mark: '+' },
-      ],
-    },
-    {
-      path: '/projects',
-      label: 'Portal.development',
-      mark: 'ش',
-      children: [
-        { path: '/projects', label: 'Portal.projectsAll', mark: '◫' },
-        { path: '/projects?view=mine', label: 'Portal.projectsMine', mark: '◎' },
-        { path: '/projects/new', label: 'Portal.projectsCreate', mark: '+' },
-      ],
-    },
-    {
-      path: '/services',
-      label: 'Portal.services',
-      mark: 'م',
-      children: [
-        { path: '/services', label: 'Portal.servicesBrowse', mark: '◫' },
-        { path: '/services?kind=office', label: 'Portal.servicesOffices', mark: '⌂' },
-        { path: '/services?kind=appraiser', label: 'Portal.servicesAppraisers', mark: '⚖' },
-        { path: '/services?kind=insurer', label: 'Portal.servicesInsurance', mark: '✓' },
-        { path: '/services/requests', label: 'Portal.servicesRequests', mark: '✉' },
-      ],
-    },
+    { path: '/auctions?status=active', label: 'Portal.auctionsCurrent', mark: '●' },
+    { path: '/auctions?status=upcoming', label: 'Portal.auctionsUpcoming', mark: '◌' },
+    { path: '/auctions/my', label: 'Portal.auctionsMine', mark: '◎' },
+    { path: '/auctions/new', label: 'Portal.auctionsCreate', mark: '+' },
+  ],
+};
+
+const projectsNavGroup: NavGroup = {
+  id: 'projects',
+  label: 'Portal.groupProjects',
+  items: [
+    { path: '/projects', label: 'Portal.projectsAll', mark: '◫' },
+    { path: '/projects?view=mine', label: 'Portal.projectsMine', mark: '◎' },
+    { path: '/projects/new', label: 'Portal.projectsCreate', mark: '+' },
+  ],
+};
+
+const servicesNavGroup: NavGroup = {
+  id: 'services',
+  label: 'Portal.groupServices',
+  items: [
+    { path: '/services', label: 'Portal.servicesBrowse', mark: '◫' },
+    { path: '/services?kind=office', label: 'Portal.servicesOffices', mark: '⌂' },
+    { path: '/services?kind=appraiser', label: 'Portal.servicesAppraisers', mark: '⚖' },
+    { path: '/services?kind=insurer', label: 'Portal.servicesInsurance', mark: '✓' },
+    { path: '/services/requests', label: 'Portal.servicesRequests', mark: '✉' },
   ],
 };
 
@@ -124,7 +116,6 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
       label: 'Portal.groupCore',
       items: [
         { path: '', label: 'Common.dashboard', mark: '⌂' },
-        propertiesNavItem,
         { path: '/contacts', label: 'Common.contacts', mark: '◎' },
       ],
     },
@@ -179,7 +170,6 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
       label: 'Portal.groupCore',
       items: [
         { path: '', label: 'Common.dashboard', mark: '⌂' },
-        propertiesNavItem,
         { path: '/contacts', label: 'Common.contacts', mark: '◎' },
       ],
     },
@@ -255,20 +245,19 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
   ],
 };
 
-function insertStaysGroup(groups: NavGroup[]): NavGroup[] {
-  const pipelineIndex = groups.findIndex((group) => group.id === 'pipeline');
-  if (pipelineIndex < 0) return [...groups, staysNavGroup];
+function insertCatalogGroups(groups: NavGroup[], staysEnabled: boolean): NavGroup[] {
+  const coreIndex = groups.findIndex((group) => group.id === 'core');
+  const insertAt = coreIndex >= 0 ? coreIndex + 1 : 0;
   const next = [...groups];
-  next.splice(pipelineIndex + 1, 0, staysNavGroup);
-  return next;
-}
-
-function insertMarketplaceGroup(groups: NavGroup[]): NavGroup[] {
-  const pipelineIndex = groups.findIndex((group) => group.id === 'pipeline');
-  const staysIndex = groups.findIndex((group) => group.id === 'stays');
-  const insertAt = staysIndex >= 0 ? staysIndex + 1 : pipelineIndex >= 0 ? pipelineIndex + 1 : groups.length;
-  const next = [...groups];
-  next.splice(insertAt, 0, marketplaceNavGroup);
+  next.splice(
+    insertAt,
+    0,
+    propertiesNavGroup,
+    ...(staysEnabled ? [staysNavGroup] : []),
+    auctionsNavGroup,
+    projectsNavGroup,
+    servicesNavGroup,
+  );
   return next;
 }
 
@@ -396,14 +385,12 @@ export function PortalNav({
   const root = `/${portal}`;
   const canManageProperties =
     viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
-  const withStays =
-    staysEnabled && (portal === 'owner' || portal === 'developer')
-      ? insertStaysGroup(navGroups[portal])
+  const baseGroups =
+    portal === 'owner' || portal === 'developer'
+      ? insertCatalogGroups(navGroups[portal], staysEnabled)
       : portal === 'tenant' && !viewer.roles.includes('tenant')
         ? navGroups.tenant.filter((group) => group.id !== 'ops')
         : navGroups[portal];
-  const baseGroups =
-    portal === 'owner' || portal === 'developer' ? insertMarketplaceGroup(withStays) : withStays;
   const opens = (item: NavItem) => canOpenPortalPath(viewer, portal, item.path);
   const groups = (
     correctionLock?.locked
@@ -427,16 +414,19 @@ export function PortalNav({
   )
     .map((group) => ({
       ...group,
-      items: group.items.filter(opens).map((item) =>
-        item.children
-          ? {
-              ...item,
-              children: item.children.filter(
-                (child) => child.path !== PROPERTIES_MANAGE_PATH || canManageProperties,
-              ),
-            }
-          : item,
-      ),
+      items: group.items
+        .filter(opens)
+        .filter((item) => item.path !== PROPERTIES_MANAGE_PATH || canManageProperties)
+        .map((item) =>
+          item.children
+            ? {
+                ...item,
+                children: item.children.filter(
+                  (child) => child.path !== PROPERTIES_MANAGE_PATH || canManageProperties,
+                ),
+              }
+            : item,
+        ),
     }))
     .filter((group) => group.items.length);
 

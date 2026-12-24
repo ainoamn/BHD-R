@@ -279,6 +279,22 @@
   color: var(--pd-accent);
 }
 
+.portal-layout[data-portal='owner'] .obd-catalogues {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.portal-layout[data-portal='owner'] .obd-catalogue .obd-quick {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.portal-layout[data-portal='owner'] .obd-catalogue .obd-chip {
+  justify-content: flex-start;
+  width: 100%;
+}
+
 .portal-layout[data-portal='owner'] .obd-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1331,6 +1347,7 @@
    Compact screens
 ———————————————————————————————————————————————— */
 @media (max-width: 1100px) {
+  .portal-layout[data-portal='owner'] .obd-catalogues,
   .portal-layout[data-portal='owner'] .obd-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1391,6 +1408,7 @@
 }
 
 @media (max-width: 520px) {
+  .portal-layout[data-portal='owner'] .obd-catalogues,
   .portal-layout[data-portal='owner'] .obd-kpis,
   .portal-layout[data-portal='tenant'] .tnd-bento {
     grid-template-columns: 1fr;

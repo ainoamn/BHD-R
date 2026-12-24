@@ -8,7 +8,7 @@ import {
   pendingApprovalHref,
   type PendingApprovals,
 } from '@/lib/pending-approvals-shared';
-import { canOpenPortalPath } from '@/lib/portal-access';
+import { canOpenPortalPath, scopedOwnerParty } from '@/lib/portal-access';
 import { loadPortalOverview } from '@/lib/portal-overview-data';
 import { loadTenancySummary } from '@/lib/tenancy-neon';
 import { withTimeoutFallback } from '@/lib/with-timeout';
@@ -177,6 +177,8 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const opens = (href: string) =>
     !href.startsWith(`/${portal}`) ||
     canOpenPortalPath(viewer, portal, href.slice(portal.length + 1));
+  const canManageProperties =
+    viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
   const contractItems = approvals.items.filter((item) => item.kind === 'contract');
   const renewalTermItems = approvals.items.filter((item) => item.kind === 'renewal_term');
   const newContractItems = contractItems.filter((item) => item.contractKind !== 'renewal');
@@ -338,6 +340,61 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
     { href: `/${portal}/bookings`, label: t('Common.bookings') },
     { href: `/${portal}/maintenance`, label: t('Common.maintenance') },
   ].filter((link) => opens(link.href));
+  const catalogueSections = [
+    {
+      key: 'properties',
+      title: t('Portal.groupProperties'),
+      hint: ar ? 'العرض والإدارة والإضافة.' : 'Listing, management and adding.',
+      links: [
+        { href: `/${portal}/properties?offering=rent`, label: t('Portal.propertiesForRent') },
+        { href: `/${portal}/properties?offering=sale`, label: t('Portal.propertiesForSale') },
+        { href: `/${portal}/stays`, label: t('Portal.propertiesDailyStay') },
+        { href: `/${portal}/properties`, label: t('Portal.allProperties') },
+        ...(canManageProperties
+          ? [{ href: `/${portal}/properties?mode=manage`, label: t('Portal.manageProperties') }]
+          : []),
+        { href: `/${portal}/properties/new`, label: t('Portal.addProperty') },
+      ],
+    },
+    {
+      key: 'auctions',
+      title: t('Portal.groupAuctions'),
+      hint: ar ? 'الحالية والقادمة ومزاداتي.' : 'Live, upcoming and mine.',
+      links: [
+        { href: `/${portal}/auctions?status=active`, label: t('Portal.auctionsCurrent') },
+        { href: `/${portal}/auctions?status=upcoming`, label: t('Portal.auctionsUpcoming') },
+        { href: `/${portal}/auctions/my`, label: t('Portal.auctionsMine') },
+        { href: `/${portal}/auctions/new`, label: t('Portal.auctionsCreate') },
+      ],
+    },
+    {
+      key: 'projects',
+      title: t('Portal.groupProjects'),
+      hint: ar ? 'الدليل ومشاريعي والإضافة.' : 'Directory, mine and adding.',
+      links: [
+        { href: `/${portal}/projects`, label: t('Portal.projectsAll') },
+        { href: `/${portal}/projects?view=mine`, label: t('Portal.projectsMine') },
+        { href: `/${portal}/projects/new`, label: t('Portal.projectsCreate') },
+      ],
+    },
+    {
+      key: 'services',
+      title: t('Portal.groupServices'),
+      hint: ar ? 'المكاتب والتثمين والتأمين.' : 'Offices, valuation and insurance.',
+      links: [
+        { href: `/${portal}/services`, label: t('Portal.servicesBrowse') },
+        { href: `/${portal}/services?kind=office`, label: t('Portal.servicesOffices') },
+        { href: `/${portal}/services?kind=appraiser`, label: t('Portal.servicesAppraisers') },
+        { href: `/${portal}/services?kind=insurer`, label: t('Portal.servicesInsurance') },
+        { href: `/${portal}/services/requests`, label: t('Portal.servicesRequests') },
+      ],
+    },
+  ]
+    .map((section) => ({
+      ...section,
+      links: section.links.filter((link) => opens(link.href)),
+    }))
+    .filter((section) => section.links.length > 0);
 
   const operationalAlerts = alerts.filter(
     (alert) =>
@@ -526,6 +583,28 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
           ) : null}
         </div>
       </header>
+
+      {catalogueSections.length ? (
+        <section className="obd-catalogues" aria-label={ar ? 'أقسام العمل' : 'Workspace sections'}>
+          {catalogueSections.map((section) => (
+            <nav key={section.key} className="obd-panel obd-catalogue" aria-label={section.title}>
+              <div className="obd-panel__head">
+                <div>
+                  <h2>{section.title}</h2>
+                  <p>{section.hint}</p>
+                </div>
+              </div>
+              <div className="obd-quick">
+                {section.links.map((link) => (
+                  <Link key={link.href} href={link.href} className="obd-chip" prefetch>
+                    {link.label}
+                  </Link>
+                ))}
+              </div>
+            </nav>
+          ))}
+        </section>
+      ) : null}
 
       <section className="obd-kpis" aria-label={t('Portal.liveStats')}>
         {kpis.map((kpi) => {

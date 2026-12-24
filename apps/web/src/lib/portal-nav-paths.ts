@@ -64,10 +64,30 @@ const PORTAL_PATHS: Record<PortalRole, string[]> = {
 };
 
 const STAYS_PATHS = ['/stays', '/stays/calendar', '/stays/rates', '/stays/setup'];
+const CATALOG_PATHS = [
+  '/properties?offering=rent',
+  '/properties?offering=sale',
+  '/properties?mode=manage',
+  '/auctions?status=active',
+  '/auctions?status=upcoming',
+  '/auctions/my',
+  '/auctions/new',
+  '/projects',
+  '/projects?view=mine',
+  '/projects/new',
+  '/services',
+  '/services?kind=office',
+  '/services?kind=appraiser',
+  '/services?kind=insurer',
+  '/services/requests',
+];
 
 export function portalNavHrefs(portal: PortalRole, staysEnabled = false): string[] {
   const base = PORTAL_PATHS[portal].map((path) => `/${portal}${path}`);
-  if (portal === 'owner' || portal === 'developer') base.push(`/${portal}/properties/new`);
+  if (portal === 'owner' || portal === 'developer') {
+    base.push(`/${portal}/properties/new`);
+    base.push(...CATALOG_PATHS.map((path) => `/${portal}${path}`));
+  }
   if (!staysEnabled || (portal !== 'owner' && portal !== 'developer')) return base;
   return [...base, ...STAYS_PATHS.map((path) => `/${portal}${path}`)];
 }
