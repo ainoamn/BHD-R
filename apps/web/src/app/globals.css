@@ -42488,10 +42488,10 @@ button.handover-shots__item {
 .tenant-contract-page__summary,
 .tenant-contract-page__panel {
   display: grid;
-  gap: 0.7rem;
-  padding: 0.85rem 0.95rem;
+  gap: 0.45rem;
+  padding: 0.55rem 0.7rem;
   border: 1px solid rgb(29 78 137 / 0.12);
-  border-radius: 0.85rem;
+  border-radius: 0.75rem;
   background: #fff;
 }
 .tenant-contract-page__head {
@@ -42509,19 +42509,19 @@ button.handover-shots__item {
   letter-spacing: 0.01em;
 }
 .tenant-contract-page__head h1 {
-  margin: 0.12rem 0 0;
+  margin: 0.06rem 0 0;
   color: #16324f;
-  font-size: 1.22rem;
-  line-height: 1.3;
+  font-size: 1.02rem;
+  line-height: 1.25;
 }
 .tenant-contract-page__ref {
   display: inline-flex;
-  margin: 0.35rem 0 0;
-  padding: 0.12rem 0.45rem;
+  margin: 0.18rem 0 0;
+  padding: 0.06rem 0.38rem;
   border-radius: 999px;
   background: #eef4fb;
   color: #1d4e89;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 800;
 }
 .tenant-contract-page__head p:not(.tenant-contract-page__kicker):not(.tenant-contract-page__ref) {
@@ -42532,45 +42532,49 @@ button.handover-shots__item {
 .tenant-contract-page__fact-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
+  gap: 0.28rem;
   margin: 0;
 }
 .tenant-contract-page__fact-grid > div {
-  display: grid;
-  gap: 0.18rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.08rem 0.4rem;
   min-width: 0;
-  padding: 0.55rem 0.65rem;
+  padding: 0.26rem 0.42rem;
   border: 1px solid rgb(29 78 137 / 0.1);
-  border-radius: 0.65rem;
+  border-radius: 0.45rem;
   background: #f7fafc;
 }
 .tenant-contract-page__fact-grid dt {
   margin: 0;
   color: #5a7188;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 700;
 }
 .tenant-contract-page__fact-grid dd {
   margin: 0;
   color: #16324f;
-  font-size: 0.92rem;
+  font-size: 0.78rem;
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .tenant-contract-page__period {
-  grid-column: 1 / -1;
+  grid-column: auto;
   background: linear-gradient(180deg, #f4f8fc, #eef4fb) !important;
 }
 .tenant-contract-page__period dd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem 0.7rem;
+  justify-content: flex-end;
+  gap: 0.18rem 0.35rem;
 }
 .tenant-contract-page__period dd span:nth-child(2) {
   color: #5a7188;
-  font-size: 0.78rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 .tenant-contract-page__steps {
