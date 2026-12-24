@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
 import { and, eq } from 'drizzle-orm';
-import { cheques, invoices, payments } from '@bhd-r/db';
-import { canReadAccounting, syncOperationalGl } from '@/lib/accounting-gl-neon';
+import { cheques, invoices } from '@bhd-r/db';
+import { canPostAccounting, canReadAccounting, syncOperationalGl } from '@/lib/accounting-gl-neon';
+import { applyChequeOperationInTx } from '@/lib/accounting-ops-neon';
+import {
+  loadReceiptVoucherAccounts,
+  markInvoicePaidFromVoucher,
+  parseReceiptVoucher,
+  postInvoiceReceiptVoucherInTx,
+} from '@/lib/accounting-receipt-voucher-neon';
 import {
   parseNoteAttachments,
   recordCollectionEvent,
@@ -15,6 +22,28 @@ import { chequeHasMatchImage, loadChequeMatchPhoto } from '@/lib/renewal-cheque-
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 20;
+
+const VOUCHER_ERRORS: Record<string, { status: number; message: string }> = {
+  invalid_accounts: { status: 400, message: 'اختر حساباً مديناً وحساباً دائناً مختلفين' },
+  invalid_date: { status: 400, message: 'تاريخ سند القبض غير صالح' },
+  invalid_input: { status: 400, message: 'لا يمكن اعتماد هذا الاستلام' },
+  account_missing: { status: 400, message: 'أحد الحسابات غير موجود أو غير نشط في دليل الحسابات' },
+  period_locked: { status: 409, message: 'الفترة المالية مقفلة — لا يمكن ترحيل سند القبض' },
+  unbalanced: { status: 409, message: 'قيد سند القبض غير متوازن' },
+  invalid_transition: { status: 409, message: 'حالة الشيك لا تسمح باعتماد الاستلام' },
+  not_found: { status: 404, message: 'السجل غير موجود' },
+  forbidden: { status: 403, message: 'ليست لديك صلاحية ترحيل سند القبض' },
+};
+
+function approvalError(err: unknown) {
+  const code = err instanceof Error ? err.message : '';
+  const known = VOUCHER_ERRORS[code] ?? (code.startsWith('account_missing') ? VOUCHER_ERRORS.account_missing : null);
+  if (known) return NextResponse.json({ message: known.message }, { status: known.status });
+  return NextResponse.json(
+    { message: err instanceof Error ? err.message : 'Approval failed' },
+    { status: 500 },
+  );
+}
 
 export async function GET(request: Request) {
   try {
@@ -104,8 +133,8 @@ export async function POST(request: Request) {
     if (!claims || !claims.organizationId) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
     }
-    if (!canReadAccounting(claims)) {
-      return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
+    if (!canReadAccounting(claims) || !canPostAccounting(claims)) {
+      return NextResponse.json({ message: 'ليست لديك صلاحية ترحيل سند القبض' }, { status: 403 });
     }
     const orgId = claims.organizationId;
 
@@ -114,21 +143,24 @@ export async function POST(request: Request) {
       id?: string;
       note?: string;
       attachments?: unknown;
+      debitAccountId?: string;
+      creditAccountId?: string;
+      occurredOn?: string;
     };
 
     const kind = body.kind;
     const id = body.id?.trim();
     const note = body.note?.trim() || null;
     const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
+    const voucher = parseReceiptVoucher(body);
 
     if (!id || (kind !== 'invoice' && kind !== 'cheque')) {
       return NextResponse.json({ message: 'Invalid approval payload' }, { status: 400 });
     }
 
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-
     const result = await withinViewerTenant(claims, async (tx) => {
+      const accounts = await loadReceiptVoucherAccounts(tx, orgId, voucher);
+
       if (kind === 'cheque') {
         const [existing] = await tx
           .select({
@@ -138,6 +170,7 @@ export async function POST(request: Request) {
             dueOn: cheques.dueOn,
             amountMinor: cheques.amountMinor,
             purpose: cheques.purpose,
+            reviewStatus: cheques.reviewStatus,
             reviewNotes: cheques.reviewNotes,
             attachmentMediaId: cheques.attachmentMediaId,
           })
@@ -148,6 +181,9 @@ export async function POST(request: Request) {
         if (!existing) {
           return { status: 404 as const, payload: { message: 'Cheque not found' } };
         }
+        if (existing.reviewStatus !== 'pending') {
+          return { status: 409 as const, payload: { message: 'هذا الشيك مستلم مسبقاً' } };
+        }
         if (!(await chequeHasMatchImage(tx, orgId, existing))) {
           return {
             status: 400 as const,
@@ -155,32 +191,27 @@ export async function POST(request: Request) {
           };
         }
 
-        const mergedNotes = [existing.reviewNotes, note].filter(Boolean).join(' · ') || null;
-        await tx
-          .update(cheques)
-          .set({
-            reviewStatus: 'in_hand',
-            receivedOn: today,
-            reviewedByUserId: claims.sub,
-            reviewedAt: now,
-            reviewNotes: mergedNotes,
-            updatedAt: now,
-          })
-          .where(and(eq(cheques.id, id), eq(cheques.organizationId, orgId)));
-
-        await recordCollectionEvent(tx, claims, {
-          resourceType: 'cheque',
-          resourceId: id,
-          eventType: 'collection.received',
-          note,
-          toStatus: 'in_hand',
-          metadata: attachments.length ? { attachments } : {},
+        const received = await applyChequeOperationInTx(tx, claims, id, 'receive', {
+          occurredOn: voucher.occurredOn,
+          ...(note ? { notes: note } : {}),
+          debitAccountId: accounts.debit.id,
+          creditAccountId: accounts.credit.id,
+          attachments,
         });
         await markChequeMatchMatched(tx, orgId, existing);
 
         return {
           status: 200 as const,
-          payload: { ok: true, kind: 'cheque', id, reviewStatus: 'in_hand' },
+          payload: {
+            ok: true,
+            kind: 'cheque',
+            id,
+            reviewStatus: 'in_hand',
+            journalId: received.journalId ?? null,
+            occurredOn: voucher.occurredOn,
+            debitAccountId: accounts.debit.id,
+            creditAccountId: accounts.credit.id,
+          },
         };
       }
 
@@ -202,34 +233,23 @@ export async function POST(request: Request) {
         return { status: 404 as const, payload: { message: 'Invoice not found' } };
       }
 
-      const remaining = BigInt(inv.totalMinor || 0) - BigInt(inv.paidMinor || 0);
-      let paymentId: string | null = null;
-      if (remaining > 0n) {
-        const [payment] = await tx
-          .insert(payments)
-          .values({
-            organizationId: orgId,
-            invoiceId: inv.id,
-            amountMinor: remaining,
-            currency: inv.currency,
-            minorUnit: inv.minorUnit ?? 3,
-            provider: 'manual',
-            providerReference: `ACC-${inv.invoiceNumber}-${Date.now()}`,
-            method: 'bank_transfer',
-            status: 'succeeded',
-            receivedAt: now,
-          })
-          .returning({ id: payments.id });
-        paymentId = payment?.id ?? null;
-        await tx
-          .update(invoices)
-          .set({
-            paidMinor: inv.totalMinor,
-            status: 'paid',
-            updatedAt: now,
-          })
-          .where(and(eq(invoices.id, inv.id), eq(invoices.organizationId, orgId)));
-      }
+      const paid = await markInvoicePaidFromVoucher(tx, {
+        organizationId: orgId,
+        invoice: inv,
+        voucher,
+        debitCode: accounts.debit.code,
+      });
+      const journal = await postInvoiceReceiptVoucherInTx(tx, {
+        organizationId: orgId,
+        actorUserId: claims.sub,
+        invoiceId: inv.id,
+        paymentId: paid.paymentId,
+        amountMinor: paid.amountMinor,
+        currency: inv.currency,
+        voucher,
+        accounts,
+        note,
+      });
 
       await recordCollectionEvent(tx, claims, {
         resourceType: 'invoice',
@@ -239,11 +259,28 @@ export async function POST(request: Request) {
         toStatus: 'paid',
         metadata: {
           ...(attachments.length ? { attachments } : {}),
-          ...(paymentId ? { paymentId } : {}),
+          paymentId: paid.paymentId,
+          journalId: journal.journalId,
+          journalReference: journal.reference,
+          occurredOn: voucher.occurredOn,
+          debitAccountId: accounts.debit.id,
+          debitAccountCode: accounts.debit.code,
+          creditAccountId: accounts.credit.id,
+          creditAccountCode: accounts.credit.code,
         },
       });
 
-      return { status: 200 as const, payload: { ok: true, kind: 'invoice', id, status: 'paid' } };
+      return {
+        status: 200 as const,
+        payload: {
+          ok: true,
+          kind: 'invoice',
+          id,
+          status: 'paid',
+          journalId: journal.journalId,
+          journalReference: journal.reference,
+        },
+      };
     });
 
     if (kind === 'invoice' && result.status === 200) {
@@ -252,9 +289,6 @@ export async function POST(request: Request) {
 
     return NextResponse.json(result.payload, { status: result.status });
   } catch (err) {
-    return NextResponse.json(
-      { message: err instanceof Error ? err.message : 'Approval failed' },
-      { status: 500 },
-    );
+    return approvalError(err);
   }
 }

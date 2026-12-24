@@ -226,6 +226,24 @@ export function postingTenantInvoice(
   ];
 }
 
+/** Accountant-selected receipt voucher: Dr chosen account, Cr chosen account. */
+export function postingSelectedAccounts(
+  debitAccountId: string,
+  creditAccountId: string,
+  amountMinor: string,
+  dims: PostingDimensions,
+  memo: string,
+): JournalLineInput[] {
+  if (!debitAccountId || !creditAccountId || debitAccountId === creditAccountId) {
+    throw new Error('invalid_accounts');
+  }
+  if (!/^[1-9]\d*$/.test(amountMinor)) throw new Error('invalid_amount');
+  return [
+    line(debitAccountId, 'debit', amountMinor, dims, memo),
+    line(creditAccountId, 'credit', amountMinor, dims, memo),
+  ];
+}
+
 /** Collection against receivable: Dr cash, Cr receivables. */
 export function postingReceivableCollection(
   map: AccountCodeMap,

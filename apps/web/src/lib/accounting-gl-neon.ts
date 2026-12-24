@@ -52,6 +52,7 @@ import {
   postingDepositHeld,
   postingChequeCollect,
   postingExpensePaid,
+  postingChequeReceive,
   postingReceivableCollection,
   postingRentReceipt,
   type AccountCodeMap,
@@ -2455,6 +2456,7 @@ export async function accountingDashboard(claims: SessionClaims) {
               currency: chq.currency,
               reviewStatus: chq.reviewStatus,
               reviewNotes: chq.reviewNotes ?? null,
+              purpose: chq.purpose ?? null,
               imageUrl: photoCode
                 ? `/api/owner/accounting/quick-approve?chequeId=${encodeURIComponent(chq.id)}&view=image`
                 : null,
@@ -2637,6 +2639,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
     const rentRows = await tx
       .select({
         id: payments.id,
+        invoiceId: payments.invoiceId,
         amountMinor: payments.amountMinor,
         currency: payments.currency,
         method: payments.method,
@@ -2662,6 +2665,23 @@ export async function syncOperationalGl(claims: SessionClaims) {
       )
       .limit(500);
     const propertyRentAcctCache = new Map<string, string>();
+    const invoiceIds = [...new Set(rentRows.map((row) => row.invoiceId))];
+    const issuedInvoiceIds = new Set<string>();
+    if (invoiceIds.length) {
+      const issued = await tx
+        .select({ sourceId: journalEntries.sourceId })
+        .from(journalEntries)
+        .where(
+          and(
+            eq(journalEntries.organizationId, orgId),
+            inArray(journalEntries.sourceType, ['invoice_issue', 'invoice']),
+            inArray(journalEntries.sourceId, invoiceIds),
+          ),
+        );
+      for (const row of issued) {
+        if (row.sourceId) issuedInvoiceIds.add(row.sourceId);
+      }
+    }
     for (const row of rentRows) {
       const net = row.amountMinor;
       if (net <= 0n) continue;
@@ -2707,6 +2727,19 @@ export async function syncOperationalGl(claims: SessionClaims) {
           effectiveMap = nextMap;
         }
       }
+      const dims = {
+        currency: row.currency,
+        ...(row.tenantPartyId ? { partyId: row.tenantPartyId } : {}),
+        ...(row.propertyId ? { propertyId: row.propertyId } : {}),
+        ...(row.unitId ? { unitId: row.unitId } : {}),
+      };
+      const channel = channelFromMethod(row.method);
+      const accrued = issuedInvoiceIds.has(row.invoiceId);
+      const lines = accrued
+        ? channel === 'cheque'
+          ? postingChequeReceive(effectiveMap, net.toString(), dims, memo, '1200')
+          : postingReceivableCollection(effectiveMap, net.toString(), dims, channel, memo)
+        : postingRentReceipt(effectiveMap, net.toString(), dims, channel, memo);
       const posted = await postSourceDocumentInTx(tx, {
         organizationId: orgId,
         actorUserId,
@@ -2714,18 +2747,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         description: `قبض إيجار ${memo}${row.propertyNameAr ? ` — ${row.propertyNameAr}` : ''}`.slice(0, 500),
         sourceType: 'rent_payment',
         sourceId: row.id,
-        lines: postingRentReceipt(
-          effectiveMap,
-          net.toString(),
-          {
-            currency: row.currency,
-            ...(row.tenantPartyId ? { partyId: row.tenantPartyId } : {}),
-            ...(row.propertyId ? { propertyId: row.propertyId } : {}),
-            ...(row.unitId ? { unitId: row.unitId } : {}),
-          },
-          channelFromMethod(row.method),
-          memo,
-        ),
+        lines,
       });
       if (posted.created) rentPayments += 1;
     }

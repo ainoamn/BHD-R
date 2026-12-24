@@ -11,6 +11,7 @@ import {
   postingLegalRecovery,
   postingReceivableCollection,
   postingRentReceipt,
+  postingSelectedAccounts,
   postingTenantInvoice,
   revenueCodeFromChargeCategory,
 } from '@/lib/accounting-posting';
@@ -121,6 +122,18 @@ describe('accounting-posting', () => {
     expect(() => postingRentReceipt(new Map(), '100', DIMS, 'cash', 'x')).toThrow(
       /account_missing/,
     );
+    expect(() => postingSelectedAccounts('cash', 'cash', '100', DIMS, 'x')).toThrow(
+      'invalid_accounts',
+    );
+  });
+
+  it('posts a selected debit and credit receipt voucher', () => {
+    const lines = postingSelectedAccounts('cash', 'ar', '120000', DIMS, 'INV-1');
+    expect(lines[0]!.accountId).toBe('cash');
+    expect(lines[0]!.debitMinor).toBe('120000');
+    expect(lines[1]!.accountId).toBe('ar');
+    expect(lines[1]!.creditMinor).toBe('120000');
+    expect(() => validateBalanced(lines)).not.toThrow();
   });
 
   it('maps charge categories to non-rent revenue and posts legal recovery', () => {

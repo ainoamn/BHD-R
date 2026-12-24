@@ -4962,6 +4962,72 @@ button.cheque-cms__pill:hover {
   margin-top: auto;
 }
 
+.accounting-receipt-voucher {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.accounting-receipt-voucher h3 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.accounting-receipt-voucher > p {
+  margin: 0;
+  color: #475569;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.accounting-receipt-voucher__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem 0.6rem;
+}
+
+.accounting-receipt-voucher__grid label {
+  display: grid;
+  gap: 0.18rem;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--gl-ink, #0f172a);
+  min-width: 0;
+}
+
+.accounting-receipt-voucher__grid label:last-child {
+  grid-column: 1 / -1;
+}
+
+.accounting-receipt-voucher__grid select,
+.accounting-receipt-voucher__grid input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding: 0.28rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--bhd-navy, #174b70) 18%, transparent);
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.accounting-receipt-voucher__empty {
+  margin: 0;
+  color: #9f1239;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+@media (max-width: 640px) {
+  .accounting-receipt-voucher__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .accounting-hub__modal-card.accounting-cheque-reject {
   width: min(34rem, calc(100vw - 1.5rem));
   display: grid;

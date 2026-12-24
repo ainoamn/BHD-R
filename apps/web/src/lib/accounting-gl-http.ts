@@ -26,6 +26,7 @@ const CODE_STATUS: Record<string, number> = {
   invalid_description: 400,
   invalid_amount: 400,
   invalid_input: 400,
+  invalid_accounts: 400,
 };
 
 const CODE_AR: Record<string, string> = {
@@ -55,6 +56,7 @@ const CODE_AR: Record<string, string> = {
   invalid_description: 'وصف القيد قصير جداً',
   invalid_amount: 'المبلغ غير صالح',
   invalid_input: 'بيانات غير مكتملة',
+  invalid_accounts: 'اختر حساباً مديناً وحساباً دائناً مختلفين',
 };
 
 export function accountingErrorResponse(error: unknown, label: string) {

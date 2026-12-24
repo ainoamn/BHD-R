@@ -39,6 +39,7 @@ import {
   postingChequeDeposit,
   postingChequePartialCollect,
   postingChequeReceive,
+  postingSelectedAccounts,
   postingChequeRedeposit,
   postingIncomeReceived,
   postingPurchase,
@@ -1795,6 +1796,8 @@ type ChequeOpOpts = {
   replacementAmountMinor?: string;
   replacementDueOn?: string;
   attachments?: Array<{ id: string; fileName: string; mimeType: string; url: string }>;
+  debitAccountId?: string;
+  creditAccountId?: string;
 };
 
 /** Strict PDC register operation — one transition + optional journal + operations log. */
@@ -2056,18 +2059,31 @@ export async function applyChequeOperationInTx(
   if (operation === 'receive') {
     if (current !== 'in_hand' && current !== 'pending') fail('invalid_transition');
     toStatus = 'in_hand';
-    lines = postingChequeReceive(
-      map,
-      amount.toString(),
-      dims,
-      memo,
-      receiveCreditCode(row[0].chequeNumber),
-    );
-    description = `استلام شيك ${row[0].chequeNumber}`;
+    const debitAccountId = opts?.debitAccountId?.trim();
+    const creditAccountId = opts?.creditAccountId?.trim();
+    if (debitAccountId || creditAccountId) {
+      if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+      lines = postingSelectedAccounts(
+        debitAccountId,
+        creditAccountId,
+        amount.toString(),
+        dims,
+        noteText ? `${memo} — ${noteText}`.slice(0, 500) : memo,
+      );
+    } else {
+      lines = postingChequeReceive(
+        map,
+        amount.toString(),
+        dims,
+        memo,
+        receiveCreditCode(row[0].chequeNumber),
+      );
+    }
+    description = `سند قبض شيك ${row[0].chequeNumber}`;
     patch.receivedOn = occurredOn;
     patch.reviewStatus = 'in_hand';
-    // Clear tenant-upload marker so the row leaves the awaiting-receipt queue.
-    patch.reviewNotes = null;
+    // Keep the accountant note on the receipt; status change leaves the awaiting queue.
+    patch.reviewNotes = noteText?.slice(0, 2000) ?? null;
   } else if (operation === 'deposit') {
     if (current !== 'in_hand') fail('invalid_transition');
     const priorReceive = await tx

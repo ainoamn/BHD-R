@@ -39,6 +39,12 @@ import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { AccountingEntryDrawer } from '@/components/accounting/accounting-entry-drawer';
 import { AccountingJournalComposerModal } from '@/components/accounting/accounting-journal-composer';
 import {
+  ReceiptVoucherFields,
+  accountIdByCode,
+  muscatTodayClient,
+  receiptVoucherReady,
+} from '@/components/accounting/receipt-voucher-fields';
+import {
   AccountingExpenseIncomeModal,
   AccountingTradingModal,
 } from '@/components/accounting/accounting-ops-modals';
@@ -173,6 +179,7 @@ type HubDash = {
       currency: string;
       reviewStatus: string;
       reviewNotes?: string | null;
+      purpose?: string | null;
       imageUrl?: string | null;
       imageContentType?: string | null;
       photoCode?: string | null;
@@ -316,6 +323,21 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function defaultReceiptVoucher(
+  accounts: Account[] | null,
+  kind: 'invoice' | 'cheque',
+  cheque?: { purpose?: string | null; chequeNumber?: string },
+) {
+  const deposit =
+    kind === 'cheque' &&
+    (/deposit|تأمين|عربون/i.test(cheque?.purpose ?? '') || /-DEP-/i.test(cheque?.chequeNumber ?? ''));
+  return {
+    debitAccountId: accountIdByCode(accounts, kind === 'cheque' ? '1140' : '1000'),
+    creditAccountId: accountIdByCode(accounts, deposit ? '2100' : '1200'),
+    occurredOn: muscatTodayClient(),
+  };
+}
+
 async function getJson<T>(path: string, preferCache = false): Promise<T> {
   try {
     return await fetchAccountingJson<T>(path, { preferCache });
@@ -413,6 +435,7 @@ export function AccountingHub({
     amountMinor: string;
     currency: string;
     reviewStatus: string;
+    purpose?: string | null;
     imageUrl?: string | null;
     imageContentType?: string | null;
     photoCode?: string | null;
@@ -434,6 +457,9 @@ export function AccountingHub({
   } | null>(null);
   const [invoiceApproveNote, setInvoiceApproveNote] = useState('');
   const [invoiceApproveFiles, setInvoiceApproveFiles] = useState<File[]>([]);
+  const [receiptDebitId, setReceiptDebitId] = useState('');
+  const [receiptCreditId, setReceiptCreditId] = useState('');
+  const [receiptDate, setReceiptDate] = useState(muscatTodayClient);
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -552,6 +578,27 @@ export function AccountingHub({
     },
     [focusId, pathname, searchParams],
   );
+
+  useEffect(() => {
+    if (!accounts?.length) return;
+    if (!invoiceApproveModal && !chequeMatchModal) return;
+    if (receiptDebitId && receiptCreditId) return;
+    const voucher = defaultReceiptVoucher(
+      accounts,
+      chequeMatchModal ? 'cheque' : 'invoice',
+      chequeMatchModal ?? undefined,
+    );
+    if (!receiptDebitId && voucher.debitAccountId) setReceiptDebitId(voucher.debitAccountId);
+    if (!receiptCreditId && voucher.creditAccountId) setReceiptCreditId(voucher.creditAccountId);
+    if (!receiptDate) setReceiptDate(voucher.occurredOn);
+  }, [
+    accounts,
+    chequeMatchModal,
+    invoiceApproveModal,
+    receiptCreditId,
+    receiptDate,
+    receiptDebitId,
+  ]);
 
   useEffect(() => {
     if (!renewalReview) return;
@@ -883,6 +930,20 @@ export function AccountingHub({
     if (!target?.imageUrl || chequeMatchConfirm || busyRowId === target.id) return;
     if (renewalReview?.chequeMatch?.status === 'returned_to_admin') return;
     if (
+      !receiptVoucherReady({
+        debitAccountId: receiptDebitId,
+        creditAccountId: receiptCreditId,
+        occurredOn: receiptDate,
+      })
+    ) {
+      setRenewalNotice(
+        ar
+          ? 'أكمل سند القبض: الحساب المدين والحساب الدائن وتاريخ الاستلام.'
+          : 'Complete the receipt voucher: debit account, credit account, and receipt date.',
+      );
+      return;
+    }
+    if (
       !window.confirm(
         ar
           ? `هل تؤكد مطابقة الشيك ${target.chequeNumber} واعتماد استلامه؟`
@@ -902,6 +963,9 @@ export function AccountingHub({
           body: JSON.stringify({
             kind: 'cheque',
             id: target.id,
+            debitAccountId: receiptDebitId,
+            creditAccountId: receiptCreditId,
+            occurredOn: receiptDate,
             ...(note ? { note } : {}),
             ...(attachments.length ? { attachments } : {}),
           }),
@@ -1255,6 +1319,10 @@ export function AccountingHub({
                       setChequeRejectOpen(false);
                       setChequeMatchConfirm(null);
                       const knownUrl = chq.imageUrl ?? null;
+                      const voucher = defaultReceiptVoucher(accounts, 'cheque', chq);
+                      setReceiptDebitId(voucher.debitAccountId);
+                      setReceiptCreditId(voucher.creditAccountId);
+                      setReceiptDate(voucher.occurredOn);
                       setChequeMatchModal({
                         ...chq,
                         imageUrl: knownUrl,
@@ -1642,7 +1710,12 @@ export function AccountingHub({
                                                 className="accounting-act accounting-act--approve"
                                                 disabled={busyRowId === inv.id}
                                                 onClick={() => {
+                                                  const voucher = defaultReceiptVoucher(accounts, 'invoice');
+                                                  setReceiptDebitId(voucher.debitAccountId);
+                                                  setReceiptCreditId(voucher.creditAccountId);
+                                                  setReceiptDate(voucher.occurredOn);
                                                   setInvoiceApproveNote('');
+                                                  setInvoiceApproveFiles([]);
                                                   setInvoiceApproveModal({
                                                     id: inv.id,
                                                     invoiceNumber: inv.invoiceNumber,
@@ -2159,8 +2232,8 @@ export function AccountingHub({
                 <div
                   className="accounting-hub__modal-card"
                   style={{
-                    width: 'min(560px, 94vw)',
-                    maxWidth: '560px',
+                    width: 'min(640px, 94vw)',
+                    maxWidth: '640px',
                   }}
                 >
                   <div className="accounting-hub__modal-head">
@@ -2192,11 +2265,21 @@ export function AccountingHub({
                     </p>
                   </div>
 
+                  <ReceiptVoucherFields
+                    locale={locale}
+                    accounts={accounts}
+                    debitAccountId={receiptDebitId}
+                    creditAccountId={receiptCreditId}
+                    occurredOn={receiptDate}
+                    disabled={busyRowId === invoiceApproveModal.id}
+                    onDebitAccountId={setReceiptDebitId}
+                    onCreditAccountId={setReceiptCreditId}
+                    onOccurredOn={setReceiptDate}
+                  />
+
                   <div className="accounting-hub__form accounting-hub__form--modal">
                     <label>
-                      {ar
-                        ? 'ملاحظة المحاسب (اختياري — يمكنك الاعتماد بدون ملاحظة)'
-                        : 'Accountant note (optional — you can approve without a note)'}
+                      {ar ? 'ملاحظات سند القبض (اختياري)' : 'Receipt notes (optional)'}
                       <textarea
                         rows={3}
                         maxLength={NOTE_TRANSLATE_MAX}
@@ -2228,7 +2311,14 @@ export function AccountingHub({
                       type="button"
                       className="button button--primary"
                       style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
-                      disabled={busyRowId === invoiceApproveModal.id}
+                      disabled={
+                        busyRowId === invoiceApproveModal.id ||
+                        !receiptVoucherReady({
+                          debitAccountId: receiptDebitId,
+                          creditAccountId: receiptCreditId,
+                          occurredOn: receiptDate,
+                        })
+                      }
                       onClick={() => {
                         const target = invoiceApproveModal;
                         const note = invoiceApproveNote.trim() || undefined;
@@ -2242,6 +2332,9 @@ export function AccountingHub({
                               body: JSON.stringify({
                                 kind: 'invoice',
                                 id: target.id,
+                                debitAccountId: receiptDebitId,
+                                creditAccountId: receiptCreditId,
+                                occurredOn: receiptDate,
                                 ...(note ? { note } : {}),
                                 ...(attachments.length ? { attachments } : {}),
                               }),
@@ -2542,9 +2635,21 @@ export function AccountingHub({
                       {chequeMatchModal.imageUrl &&
                       !chequeMatchConfirm &&
                       renewalReview.chequeMatch?.status !== 'returned_to_admin' ? (
+                        <>
+                        <ReceiptVoucherFields
+                          locale={locale}
+                          accounts={accounts}
+                          debitAccountId={receiptDebitId}
+                          creditAccountId={receiptCreditId}
+                          occurredOn={receiptDate}
+                          disabled={busyRowId === chequeMatchModal.id}
+                          onDebitAccountId={setReceiptDebitId}
+                          onCreditAccountId={setReceiptCreditId}
+                          onOccurredOn={setReceiptDate}
+                        />
                         <div className="accounting-hub__form accounting-hub__form--modal">
                           <label>
-                            {ar ? 'ملاحظة المطابقة (اختياري)' : 'Matching note (optional)'}
+                            {ar ? 'ملاحظات سند القبض (اختياري)' : 'Receipt notes (optional)'}
                             <textarea
                               rows={3}
                               maxLength={NOTE_TRANSLATE_MAX}
@@ -2570,6 +2675,7 @@ export function AccountingHub({
                             onChange={setChequeMatchFiles}
                           />
                         </div>
+                        </>
                       ) : null}
 
                       <div className="accounting-hub__actions accounting-cheque-match__actions">
@@ -2581,7 +2687,14 @@ export function AccountingHub({
                             type="button"
                             className="button button--primary"
                             style={{ background: '#0f766e', borderColor: '#0f766e', color: '#fff' }}
-                            disabled={busyRowId === chequeMatchModal.id}
+                            disabled={
+                              busyRowId === chequeMatchModal.id ||
+                              !receiptVoucherReady({
+                                debitAccountId: receiptDebitId,
+                                creditAccountId: receiptCreditId,
+                                occurredOn: receiptDate,
+                              })
+                            }
                             onClick={() => approveChequeMatch()}
                           >
                             {busyRowId === chequeMatchModal.id
@@ -2589,8 +2702,8 @@ export function AccountingHub({
                                 ? 'جارٍ الاعتماد...'
                                 : 'Approving...'
                               : ar
-                                ? 'اعتماد الشيك'
-                                : 'Approve cheque'}
+                                ? 'اعتماد سند قبض الشيك'
+                                : 'Approve cheque receipt voucher'}
                           </button>
                         ) : null}
                         {caps.post &&
