@@ -226,6 +226,39 @@ export function postingTenantInvoice(
   ];
 }
 
+export type SplitPostingItem = {
+  accountId: string;
+  amountMinor: string;
+  memo?: string;
+};
+
+/** Several item lines against one cash/bank/control account, still balanced. */
+export function postingSplitAccounts(
+  items: SplitPostingItem[],
+  counterpartAccountId: string,
+  itemsSide: 'debit' | 'credit',
+  dims: PostingDimensions,
+  memo: string,
+): JournalLineInput[] {
+  if (!counterpartAccountId || !items.length || items.length > 20) throw new Error('invalid_accounts');
+  let total = 0n;
+  const itemLines = items.map((item) => {
+    const accountId = item.accountId.trim();
+    if (!accountId || accountId === counterpartAccountId) throw new Error('invalid_accounts');
+    if (!/^[1-9]\d*$/.test(item.amountMinor)) throw new Error('invalid_amount');
+    total += BigInt(item.amountMinor);
+    return line(accountId, itemsSide, item.amountMinor, dims, item.memo?.trim() || memo);
+  });
+  const counterpart = line(
+    counterpartAccountId,
+    itemsSide === 'debit' ? 'credit' : 'debit',
+    total.toString(),
+    dims,
+    memo,
+  );
+  return itemsSide === 'debit' ? [...itemLines, counterpart] : [counterpart, ...itemLines];
+}
+
 /** Accountant-selected receipt voucher: Dr chosen account, Cr chosen account. */
 export function postingSelectedAccounts(
   debitAccountId: string,

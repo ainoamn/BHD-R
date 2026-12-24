@@ -5200,6 +5200,27 @@ button.cheque-cms__pill:hover {
   color: #047857;
 }
 
+.accounting-entry-lines__counterpart {
+  display: grid;
+  gap: 0.28rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.accounting-entry-lines .accounting-journal-table input,
+.accounting-entry-lines .accounting-journal-table select,
+.accounting-entry-lines__counterpart select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 2.15rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 0.45rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
 .accounting-receipt-modal .accounting-hub__actions {
   display: flex;
   flex-wrap: wrap;

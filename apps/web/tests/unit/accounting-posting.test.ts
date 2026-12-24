@@ -12,6 +12,7 @@ import {
   postingReceivableCollection,
   postingRentReceipt,
   postingSelectedAccounts,
+  postingSplitAccounts,
   postingTenantInvoice,
   revenueCodeFromChargeCategory,
 } from '@/lib/accounting-posting';
@@ -125,6 +126,44 @@ describe('accounting-posting', () => {
     expect(() => postingSelectedAccounts('cash', 'cash', '100', DIMS, 'x')).toThrow(
       'invalid_accounts',
     );
+  });
+
+  it('posts several item lines against one counterpart account', () => {
+    const expense = postingSplitAccounts(
+      [
+        { accountId: 'opex', amountMinor: '10000', memo: 'كهرباء' },
+        { accountId: 'maint', amountMinor: '5000', memo: 'صيانة' },
+      ],
+      'bank',
+      'debit',
+      DIMS,
+      'مصروف مجمع',
+    );
+    expect(expense).toHaveLength(3);
+    expect(expense[0]!.debitMinor).toBe('10000');
+    expect(expense[1]!.debitMinor).toBe('5000');
+    expect(expense[2]!.accountId).toBe('bank');
+    expect(expense[2]!.creditMinor).toBe('15000');
+    expect(() => validateBalanced(expense)).not.toThrow();
+
+    const income = postingSplitAccounts(
+      [
+        { accountId: 'other', amountMinor: '8000' },
+        { accountId: 'service', amountMinor: '2000' },
+      ],
+      'cash',
+      'credit',
+      DIMS,
+      'دخل مجمع',
+    );
+    expect(income[0]!.accountId).toBe('cash');
+    expect(income[0]!.debitMinor).toBe('10000');
+    expect(income[1]!.creditMinor).toBe('8000');
+    expect(income[2]!.creditMinor).toBe('2000');
+    expect(() => validateBalanced(income)).not.toThrow();
+    expect(() =>
+      postingSplitAccounts([{ accountId: 'bank', amountMinor: '100' }], 'bank', 'debit', DIMS, 'x'),
+    ).toThrow('invalid_accounts');
   });
 
   it('posts a selected debit and credit receipt voucher', () => {

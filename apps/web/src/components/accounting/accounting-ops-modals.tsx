@@ -3,9 +3,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccountingOptionalDetails,
-  omrInputToMinor,
   omrLabel,
 } from '@/components/accounting/accounting-document';
+import {
+  AccountingEntryLines,
+  emptyEntryLine,
+  entryLinesReady,
+  entryLinesTotalMinor,
+  parsedEntryLines,
+  type AccountingEntryLineDraft,
+} from '@/components/accounting/accounting-entry-lines';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import {
   AccountingSerialFields,
@@ -15,11 +22,9 @@ import { useAccountingTrustConfirm } from '@/components/accounting/accounting-tr
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import {
   muscatTodayClient,
-  receiptVoucherReady,
   type ReceiptVoucherAccount,
 } from '@/components/accounting/receipt-voucher-fields';
 import {
-  AccountingVoucherAccounts,
   accountIdByCode,
   cashChannelAccountCode,
   expenseAccountCodeFromCategory,
@@ -70,6 +75,12 @@ function ModalShell({
   );
 }
 
+function tradingCashCode(method: string): string {
+  if (method === 'payable') return '2000';
+  if (method === 'receivable') return '1200';
+  return cashChannelAccountCode(method);
+}
+
 /** Expense / income entry opened from a toolbar button. */
 export function AccountingExpenseIncomeModal({
   open,
@@ -98,7 +109,6 @@ export function AccountingExpenseIncomeModal({
     description: '',
     notes: '',
     documentNumber: '',
-    amount: '',
     issuedOn: muscatTodayClient(),
     method: 'bank',
     propertyId: '',
@@ -107,21 +117,40 @@ export function AccountingExpenseIncomeModal({
     linkTo: 'property' as 'property' | 'tenant' | 'owner',
   });
   const [files, setFiles] = useState<File[]>([]);
-  const [debitAccountId, setDebitAccountId] = useState('');
-  const [creditAccountId, setCreditAccountId] = useState('');
-  const amountMinor = omrInputToMinor(form.amount);
+  const [lines, setLines] = useState<AccountingEntryLineDraft[]>([emptyEntryLine()]);
+  const [counterpartAccountId, setCounterpartAccountId] = useState('');
+  const amountMinor = entryLinesTotalMinor(lines);
   const nextReference = useNextJournalReference(open, form.issuedOn);
+  const itemsAreDebit = kind === 'expense';
+  const ready =
+    entryLinesReady(lines, counterpartAccountId) &&
+    Boolean(form.issuedOn) &&
+    (kind === 'income' || form.category.trim().length >= 2);
 
   useEffect(() => {
     if (!open) return;
-    if (kind === 'expense') {
-      setDebitAccountId(accountIdByCode(accounts, expenseAccountCodeFromCategory(form.category)));
-      setCreditAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
-      return;
-    }
-    setDebitAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
-    setCreditAccountId(accountIdByCode(accounts, '4300'));
-  }, [accounts, form.category, form.method, kind, open]);
+    const itemAccountId =
+      kind === 'expense'
+        ? accountIdByCode(accounts, expenseAccountCodeFromCategory(form.category))
+        : accountIdByCode(accounts, '4300');
+    setLines([emptyEntryLine(itemAccountId)]);
+    setCounterpartAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
+    // Seed defaults when the window opens or the voucher type changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts, kind, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setCounterpartAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
+  }, [accounts, form.method, open]);
+
+  useEffect(() => {
+    if (!open || kind !== 'expense') return;
+    const itemAccountId = accountIdByCode(accounts, expenseAccountCodeFromCategory(form.category));
+    setLines((current) =>
+      current.length === 1 ? [{ ...current[0]!, accountId: itemAccountId || current[0]!.accountId }] : current,
+    );
+  }, [accounts, form.category, kind, open]);
 
   return (
     <ModalShell
@@ -137,14 +166,23 @@ export function AccountingExpenseIncomeModal({
         onSubmit={(event) => {
           event.preventDefault();
           void (async () => {
-            if (!/^[1-9]\d*$/.test(amountMinor)) {
-              onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+            if (!ready) {
+              onError(
+                ar
+                  ? 'أكمل بنود المعاملة واختر الحساب المقابل'
+                  : 'Complete the lines and pick the counterpart account',
+              );
               return;
             }
-            if (!receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.issuedOn })) {
-              onError(ar ? 'اختر حساباً مديناً وحساباً دائناً مختلفين' : 'Pick different debit and credit accounts');
-              return;
-            }
+            const header =
+              form.description.trim() ||
+              lines.map((line) => line.description.trim()).filter(Boolean).join('، ');
+            const debitLabel = itemsAreDebit
+              ? lines.map((line) => voucherAccountName(accounts, line.accountId, ar)).join('، ')
+              : voucherAccountName(accounts, counterpartAccountId, ar);
+            const creditLabel = itemsAreDebit
+              ? voucherAccountName(accounts, counterpartAccountId, ar)
+              : lines.map((line) => voucherAccountName(accounts, line.accountId, ar)).join('، ');
             const ok = await trust.ask({
               title:
                 kind === 'income'
@@ -159,26 +197,28 @@ export function AccountingExpenseIncomeModal({
                   label: ar ? 'النوع' : 'Type',
                   value: kind === 'income' ? (ar ? 'دخل' : 'Income') : ar ? 'مصروف' : 'Expense',
                 },
-                { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'البيان' : 'Narration', value: header },
+                { label: ar ? 'البنود' : 'Lines', value: String(lines.length) },
                 { label: ar ? 'الرقم المتسلسل' : 'Sequential number', value: nextReference || '—' },
                 { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
-                { label: ar ? 'مدين' : 'Debit', value: voucherAccountName(accounts, debitAccountId, ar) },
-                { label: ar ? 'دائن' : 'Credit', value: voucherAccountName(accounts, creditAccountId, ar) },
+                { label: ar ? 'مدين' : 'Debit', value: debitLabel },
+                { label: ar ? 'دائن' : 'Credit', value: creditLabel },
               ],
               impact: ar
-                ? 'سيُرحَّل قيد متوازن: مدين الحساب المختار ودائن الحساب المقابل، ويظهر في دفتر اليومية.'
-                : 'A balanced journal will post with the selected debit and credit accounts.',
+                ? 'سيُرحَّل قيد واحد ببنود متعددة، والحساب المقابل بإجمالي البنود.'
+                : 'One journal will post with several item lines against the counterpart total.',
               tone: kind === 'expense' ? 'danger' : 'success',
             });
             if (!ok) return;
             onBusy(true);
             try {
               const narration = form.notes.trim()
-                ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
-                : form.description;
+                ? `${header} — ${form.notes.trim()}`.slice(0, 500)
+                : header;
               const attachments = files.length ? await filesToNoteAttachments(files) : [];
+              const payloadLines = parsedEntryLines(lines);
               if (kind === 'income') {
                 await browserNextMutation('/api/owner/accounting/ops', {
                   method: 'POST',
@@ -188,8 +228,8 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     occurredOn: form.issuedOn,
                     method: form.method,
-                    debitAccountId,
-                    creditAccountId,
+                    debitAccountId: counterpartAccountId,
+                    lines: payloadLines,
                     ...(form.documentNumber.trim()
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
@@ -204,12 +244,12 @@ export function AccountingExpenseIncomeModal({
                   method: 'POST',
                   body: JSON.stringify({
                     category: form.category,
-                    description: form.description,
+                    description: header,
                     amountMinor,
                     currency: 'OMR',
                     issuedOn: form.issuedOn,
-                    debitAccountId,
-                    creditAccountId,
+                    creditAccountId: counterpartAccountId,
+                    lines: payloadLines,
                     ...(form.documentNumber.trim()
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
@@ -226,8 +266,8 @@ export function AccountingExpenseIncomeModal({
                 description: '',
                 notes: '',
                 documentNumber: '',
-                amount: '',
               }));
+              setLines([emptyEntryLine()]);
               setFiles([]);
               onDone();
               onClose();
@@ -290,17 +330,6 @@ export function AccountingExpenseIncomeModal({
             </select>
           </label>
           <label>
-            {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
-            <input
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, amount: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
             {ar ? 'التاريخ' : 'Date'}
             <input
               type="date"
@@ -312,43 +341,34 @@ export function AccountingExpenseIncomeModal({
             />
           </label>
           <label className="accounting-field--wide">
-            {ar ? 'البيان' : 'Narration'}
+            {ar ? 'بيان القيد' : 'Voucher narration'}
             <input
               value={form.description}
               onChange={(event) =>
                 setForm((current) => ({ ...current, description: event.target.value }))
               }
-              required
+              placeholder={ar ? 'اختياري — يُجمع من البنود إن تُرك فارغاً' : 'Optional — lines are used if left empty'}
             />
           </label>
         </div>
-        <AccountingVoucherAccounts
+        <AccountingEntryLines
           locale={locale}
           accounts={accounts}
-          debitAccountId={debitAccountId}
-          creditAccountId={creditAccountId}
-          amountLabel={omrLabel(amountMinor, ar)}
-          debitHint={
+          lines={lines}
+          counterpartAccountId={counterpartAccountId}
+          counterpartLabel={
             kind === 'income'
               ? ar
-                ? 'من حـ / الصندوق أو البنك'
-                : 'Dr cash / bank'
+                ? 'الحساب المقابل (مدين: الصندوق أو البنك)'
+                : 'Counterpart (debit cash / bank)'
               : ar
-                ? 'من حـ / المصروف'
-                : 'Dr expense'
+                ? 'الحساب المقابل (دائن: الصندوق أو البنك)'
+                : 'Counterpart (credit cash / bank)'
           }
-          creditHint={
-            kind === 'income'
-              ? ar
-                ? 'إلى حـ / الإيراد'
-                : 'Cr revenue'
-              : ar
-                ? 'إلى حـ / الصندوق أو البنك'
-                : 'Cr cash / bank'
-          }
+          itemsAreDebit={itemsAreDebit}
           disabled={busy}
-          onDebitAccountId={setDebitAccountId}
-          onCreditAccountId={setCreditAccountId}
+          onLines={setLines}
+          onCounterpartAccountId={setCounterpartAccountId}
         />
         <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
@@ -378,14 +398,7 @@ export function AccountingExpenseIncomeModal({
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
           </button>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={
-              busy ||
-              !receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.issuedOn })
-            }
-          >
+          <button className="button button--primary" type="submit" disabled={busy || !ready}>
             {kind === 'income'
               ? ar
                 ? 'حفظ الدخل'
@@ -427,34 +440,32 @@ export function AccountingTradingModal({
     description: '',
     notes: '',
     documentNumber: '',
-    amount: '',
     occurredOn: muscatTodayClient(),
     method: 'bank',
     propertyId: '',
     unitId: '',
   });
   const [files, setFiles] = useState<File[]>([]);
-  const [debitAccountId, setDebitAccountId] = useState('');
-  const [creditAccountId, setCreditAccountId] = useState('');
-  const amountMinor = omrInputToMinor(form.amount);
+  const [lines, setLines] = useState<AccountingEntryLineDraft[]>([emptyEntryLine()]);
+  const [counterpartAccountId, setCounterpartAccountId] = useState('');
+  const amountMinor = entryLinesTotalMinor(lines);
   const nextReference = useNextJournalReference(open, form.occurredOn);
+  const itemsAreDebit = kind === 'purchase';
+  const ready = entryLinesReady(lines, counterpartAccountId) && Boolean(form.occurredOn);
 
   useEffect(() => {
     if (!open) return;
-    const cashCode =
-      form.method === 'payable'
-        ? '2000'
-        : form.method === 'receivable'
-          ? '1200'
-          : cashChannelAccountCode(form.method);
-    if (kind === 'purchase') {
-      setDebitAccountId(accountIdByCode(accounts, '5600'));
-      setCreditAccountId(accountIdByCode(accounts, cashCode));
-      return;
-    }
-    setDebitAccountId(accountIdByCode(accounts, cashCode));
-    setCreditAccountId(accountIdByCode(accounts, '4400'));
-  }, [accounts, form.method, kind, open]);
+    const itemAccountId = accountIdByCode(accounts, kind === 'purchase' ? '5600' : '4400');
+    setLines([emptyEntryLine(itemAccountId)]);
+    setCounterpartAccountId(accountIdByCode(accounts, tradingCashCode(form.method)));
+    // Seed defaults when the window opens or the voucher type changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts, kind, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    setCounterpartAccountId(accountIdByCode(accounts, tradingCashCode(form.method)));
+  }, [accounts, form.method, open]);
 
   return (
     <ModalShell
@@ -470,14 +481,23 @@ export function AccountingTradingModal({
         onSubmit={(event) => {
           event.preventDefault();
           void (async () => {
-            if (!/^[1-9]\d*$/.test(amountMinor)) {
-              onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+            if (!ready) {
+              onError(
+                ar
+                  ? 'أكمل بنود المعاملة واختر الحساب المقابل'
+                  : 'Complete the lines and pick the counterpart account',
+              );
               return;
             }
-            if (!receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.occurredOn })) {
-              onError(ar ? 'اختر حساباً مديناً وحساباً دائناً مختلفين' : 'Pick different debit and credit accounts');
-              return;
-            }
+            const header =
+              form.description.trim() ||
+              lines.map((line) => line.description.trim()).filter(Boolean).join('، ');
+            const debitLabel = itemsAreDebit
+              ? lines.map((line) => voucherAccountName(accounts, line.accountId, ar)).join('، ')
+              : voucherAccountName(accounts, counterpartAccountId, ar);
+            const creditLabel = itemsAreDebit
+              ? voucherAccountName(accounts, counterpartAccountId, ar)
+              : lines.map((line) => voucherAccountName(accounts, line.accountId, ar)).join('، ');
             const ok = await trust.ask({
               title:
                 kind === 'purchase'
@@ -492,25 +512,26 @@ export function AccountingTradingModal({
                   label: ar ? 'النوع' : 'Type',
                   value: kind === 'purchase' ? (ar ? 'مشتريات' : 'Purchase') : ar ? 'مبيعات' : 'Sale',
                 },
-                { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'البيان' : 'Narration', value: header },
+                { label: ar ? 'البنود' : 'Lines', value: String(lines.length) },
                 { label: ar ? 'الرقم المتسلسل' : 'Sequential number', value: nextReference || '—' },
                 { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
-                { label: ar ? 'مدين' : 'Debit', value: voucherAccountName(accounts, debitAccountId, ar) },
-                { label: ar ? 'دائن' : 'Credit', value: voucherAccountName(accounts, creditAccountId, ar) },
+                { label: ar ? 'مدين' : 'Debit', value: debitLabel },
+                { label: ar ? 'دائن' : 'Credit', value: creditLabel },
               ],
               impact: ar
-                ? 'سيُرحَّل قيد متوازن: مدين الحساب المختار ودائن الحساب المقابل، ويظهر في دفتر اليومية.'
-                : 'A balanced journal will post with the selected debit and credit accounts.',
+                ? 'سيُرحَّل قيد واحد ببنود متعددة، والحساب المقابل بإجمالي البنود.'
+                : 'One journal will post with several item lines against the counterpart total.',
               tone: kind === 'purchase' ? 'danger' : 'success',
             });
             if (!ok) return;
             onBusy(true);
             try {
               const narration = form.notes.trim()
-                ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
-                : form.description;
+                ? `${header} — ${form.notes.trim()}`.slice(0, 500)
+                : header;
               const attachments = files.length ? await filesToNoteAttachments(files) : [];
               await browserNextMutation('/api/owner/accounting/ops', {
                 method: 'POST',
@@ -520,8 +541,10 @@ export function AccountingTradingModal({
                   amountMinor,
                   occurredOn: form.occurredOn,
                   method: form.method,
-                  debitAccountId,
-                  creditAccountId,
+                  ...(kind === 'purchase'
+                    ? { creditAccountId: counterpartAccountId }
+                    : { debitAccountId: counterpartAccountId }),
+                  lines: parsedEntryLines(lines),
                   ...(form.documentNumber.trim()
                     ? { documentNumber: form.documentNumber.trim() }
                     : {}),
@@ -535,8 +558,8 @@ export function AccountingTradingModal({
                 description: '',
                 notes: '',
                 documentNumber: '',
-                amount: '',
               }));
+              setLines([emptyEntryLine()]);
               setFiles([]);
               onDone();
               onClose();
@@ -596,17 +619,6 @@ export function AccountingTradingModal({
             </select>
           </label>
           <label>
-            {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
-            <input
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, amount: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
             {ar ? 'التاريخ' : 'Date'}
             <input
               type="date"
@@ -618,43 +630,34 @@ export function AccountingTradingModal({
             />
           </label>
           <label className="accounting-field--wide">
-            {ar ? 'البيان' : 'Narration'}
+            {ar ? 'بيان القيد' : 'Voucher narration'}
             <input
               value={form.description}
               onChange={(event) =>
                 setForm((current) => ({ ...current, description: event.target.value }))
               }
-              required
+              placeholder={ar ? 'اختياري — يُجمع من البنود إن تُرك فارغاً' : 'Optional — lines are used if left empty'}
             />
           </label>
         </div>
-        <AccountingVoucherAccounts
+        <AccountingEntryLines
           locale={locale}
           accounts={accounts}
-          debitAccountId={debitAccountId}
-          creditAccountId={creditAccountId}
-          amountLabel={omrLabel(amountMinor, ar)}
-          debitHint={
+          lines={lines}
+          counterpartAccountId={counterpartAccountId}
+          counterpartLabel={
             kind === 'purchase'
               ? ar
-                ? 'من حـ / المشتريات'
-                : 'Dr purchases'
+                ? 'الحساب المقابل (دائن: الصندوق أو الموردون)'
+                : 'Counterpart (credit cash / payables)'
               : ar
-                ? 'من حـ / الصندوق أو الذمم'
-                : 'Dr cash / receivables'
+                ? 'الحساب المقابل (مدين: الصندوق أو الذمم)'
+                : 'Counterpart (debit cash / receivables)'
           }
-          creditHint={
-            kind === 'purchase'
-              ? ar
-                ? 'إلى حـ / الصندوق أو الموردين'
-                : 'Cr cash / payables'
-              : ar
-                ? 'إلى حـ / المبيعات'
-                : 'Cr sales'
-          }
+          itemsAreDebit={itemsAreDebit}
           disabled={busy}
-          onDebitAccountId={setDebitAccountId}
-          onCreditAccountId={setCreditAccountId}
+          onLines={setLines}
+          onCounterpartAccountId={setCounterpartAccountId}
         />
         <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
@@ -681,14 +684,7 @@ export function AccountingTradingModal({
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
           </button>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={
-              busy ||
-              !receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.occurredOn })
-            }
-          >
+          <button className="button button--primary" type="submit" disabled={busy || !ready}>
             {kind === 'purchase'
               ? ar
                 ? 'حفظ المشتريات'

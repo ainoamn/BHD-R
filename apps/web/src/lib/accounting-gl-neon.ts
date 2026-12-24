@@ -62,7 +62,9 @@ import {
   postingReceivableCollection,
   postingRentReceipt,
   postingSelectedAccounts,
+  postingSplitAccounts,
   type AccountCodeMap,
+  type SplitPostingItem,
 } from '@/lib/accounting-posting';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { readChequeMatchCase } from '@/lib/cheque-match-return';
@@ -1865,14 +1867,26 @@ export async function createExpenseGl(
     documentNumber?: string;
     debitAccountId?: string;
     creditAccountId?: string;
+    lines?: SplitPostingItem[];
     /** When true (default), post a balanced expense journal linked to property/unit/party. */
     postJournal?: boolean;
   },
 ) {
   if (!canManageAccounting(claims)) fail('forbidden');
   if (!ISO_DATE.test(input.issuedOn)) fail('invalid_date');
-  if (!/^[1-9]\d*$/.test(input.amountMinor)) fail('invalid_amount');
-  if (input.category.trim().length < 2 || input.description.trim().length < 2)
+  const splitItems = (input.lines ?? []).filter(
+    (line) => line.accountId?.trim() && /^[1-9]\d*$/.test(line.amountMinor),
+  );
+  if (splitItems.length > 20) fail('invalid_input');
+  const amountMinor = splitItems.length
+    ? splitItems.reduce((sum, line) => sum + BigInt(line.amountMinor), 0n).toString()
+    : input.amountMinor;
+  const description = (
+    input.description.trim() ||
+    splitItems.map((line) => line.memo?.trim()).filter(Boolean).join('، ')
+  ).slice(0, 500);
+  if (!/^[1-9]\d*$/.test(amountMinor)) fail('invalid_amount');
+  if (input.category.trim().length < 2 || description.trim().length < 2)
     fail('invalid_input');
   const currency = (input.currency || 'OMR') as CurrencyCode;
   const orgId = claims.organizationId!;
@@ -1880,9 +1894,9 @@ export async function createExpenseGl(
     .toISOString()
     .replace(/[-:TZ.]/g, '')
     .slice(0, 14);
-  const total =
-    BigInt(input.amountMinor) +
-    BigInt(input.taxMinor && /^\d+$/.test(input.taxMinor) ? input.taxMinor : '0');
+  const taxPreview = BigInt(input.taxMinor && /^\d+$/.test(input.taxMinor) ? input.taxMinor : '0');
+  if (splitItems.length && taxPreview > 0n) fail('invalid_input');
+  const total = BigInt(amountMinor) + taxPreview;
   return withinViewerTenant(claims, async (tx) => {
     const rows = await tx
       .insert(expenses)
@@ -1890,8 +1904,8 @@ export async function createExpenseGl(
         organizationId: orgId,
         reference: `EXP-${now}-${randomUUID().slice(0, 6).toUpperCase()}`,
         category: input.category.trim().slice(0, 80),
-        description: input.description.trim().slice(0, 500),
-        amountMinor: BigInt(input.amountMinor),
+        description: description.trim().slice(0, 500),
+        amountMinor: BigInt(amountMinor),
         taxMinor: BigInt(input.taxMinor ?? '0'),
         currency,
         minorUnit: currencyMinorUnits[currency] ?? 3,
@@ -1929,14 +1943,27 @@ export async function createExpenseGl(
       const debitAccountId = input.debitAccountId?.trim();
       const creditAccountId = input.creditAccountId?.trim();
       let lines;
-      if (debitAccountId || creditAccountId) {
+      if (splitItems.length) {
+        if (!creditAccountId) fail('invalid_accounts');
+        await assertActiveLedgerAccounts(tx, orgId, [
+          creditAccountId,
+          ...splitItems.map((line) => line.accountId),
+        ]);
+        lines = postingSplitAccounts(
+          splitItems,
+          creditAccountId,
+          'debit',
+          dims,
+          description.slice(0, 500),
+        );
+      } else if (debitAccountId || creditAccountId) {
         if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
         await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
         lines =
           tax > 0n
             ? postingExpensePaid(
                 map,
-                input.amountMinor,
+                amountMinor,
                 dims,
                 'bank',
                 expenseCodeFromCategory(input.category),
@@ -1959,7 +1986,7 @@ export async function createExpenseGl(
       } else {
         lines = postingExpensePaid(
           map,
-          input.amountMinor,
+          amountMinor,
           dims,
           'bank',
           expenseCodeFromCategory(input.category),
@@ -1971,7 +1998,7 @@ export async function createExpenseGl(
         organizationId: orgId,
         actorUserId: claims.sub,
         occurredOn: input.issuedOn,
-        description: `مصروف ${row.reference}: ${input.description}`.slice(0, 500),
+        description: `مصروف ${row.reference}: ${description}`.slice(0, 500),
         documentNumber: normalizeDocumentNumber(input.documentNumber) ?? row.reference,
         sourceType: 'expense',
         sourceId: row.id,

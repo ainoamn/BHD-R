@@ -41,11 +41,13 @@ import {
   postingChequePartialCollect,
   postingChequeReceive,
   postingSelectedAccounts,
+  postingSplitAccounts,
   postingChequeRedeposit,
   postingIncomeReceived,
   postingPurchase,
   postingSale,
   type PostingDimensions,
+  type SplitPostingItem,
 } from '@/lib/accounting-posting';
 import type { JournalLineInput } from '@/lib/accounting-gl';
 import type { ChequeImportRow } from '@/lib/accounting-ops';
@@ -228,19 +230,31 @@ export async function createOpsEntry(
     documentNumber?: string;
     debitAccountId?: string;
     creditAccountId?: string;
+    lines?: SplitPostingItem[];
   },
 ) {
   if (!canManageAccounting(claims)) fail('forbidden');
   if (!ISO_DATE.test(input.occurredOn)) fail('invalid_date');
-  if (!/^[1-9]\d*$/.test(input.amountMinor)) fail('invalid_amount');
-  if (input.description.trim().length < 2) fail('invalid_input');
+  const splitItems = (input.lines ?? []).filter(
+    (line) => line.accountId?.trim() && /^[1-9]\d*$/.test(line.amountMinor),
+  );
+  if (splitItems.length > 20) fail('invalid_input');
+  const amountMinor = splitItems.length
+    ? splitItems.reduce((sum, line) => sum + BigInt(line.amountMinor), 0n).toString()
+    : input.amountMinor;
+  const description = (
+    input.description.trim() ||
+    splitItems.map((line) => line.memo?.trim()).filter(Boolean).join('، ')
+  ).slice(0, 500);
+  if (!/^[1-9]\d*$/.test(amountMinor)) fail('invalid_amount');
+  if (description.trim().length < 2) fail('invalid_input');
   if (input.propertyId && !UUID.test(input.propertyId)) fail('invalid_input');
   if (input.unitId && !UUID.test(input.unitId)) fail('invalid_input');
   const currency = (input.currency || 'OMR') as CurrencyCode;
   const channel = channelFromMethod(input.method);
   const orgId = claims.organizationId!;
   const sourceId = randomUUID();
-  const memo = input.description.trim().slice(0, 500);
+  const memo = description.trim().slice(0, 500);
   const dims = dimsOf({
     currency,
     ...(input.propertyId ? { propertyId: input.propertyId } : {}),
@@ -268,31 +282,46 @@ export async function createOpsEntry(
     const debitAccountId = input.debitAccountId?.trim();
     const creditAccountId = input.creditAccountId?.trim();
     let lines;
-    if (debitAccountId || creditAccountId) {
+    if (splitItems.length) {
+      const counterpart =
+        input.kind === 'purchase' ? creditAccountId : debitAccountId;
+      if (!counterpart) fail('invalid_accounts');
+      await assertActiveLedgerAccounts(tx, orgId, [
+        counterpart,
+        ...splitItems.map((line) => line.accountId),
+      ]);
+      lines = postingSplitAccounts(
+        splitItems,
+        counterpart,
+        input.kind === 'purchase' ? 'debit' : 'credit',
+        dims,
+        memo,
+      );
+    } else if (debitAccountId || creditAccountId) {
       if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
       await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
       lines = postingSelectedAccounts(
         debitAccountId,
         creditAccountId,
-        input.amountMinor,
+        amountMinor,
         dims,
         memo,
       );
     } else {
       lines =
         input.kind === 'income'
-          ? postingIncomeReceived(map, input.amountMinor, dims, channel, '4300', memo)
+          ? postingIncomeReceived(map, amountMinor, dims, channel, '4300', memo)
           : input.kind === 'purchase'
             ? postingPurchase(
                 map,
-                input.amountMinor,
+                amountMinor,
                 dims,
                 input.method === 'payable' ? 'payable' : channel,
                 memo,
               )
             : postingSale(
                 map,
-                input.amountMinor,
+                amountMinor,
                 dims,
                 input.method === 'receivable' ? 'receivable' : channel,
                 memo,

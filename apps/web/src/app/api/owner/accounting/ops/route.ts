@@ -39,13 +39,42 @@ export async function POST(request: Request) {
       documentNumber?: string;
       debitAccountId?: string;
       creditAccountId?: string;
+      lines?: Array<{ description?: string; amountMinor?: string; accountId?: string; memo?: string }>;
       attachments?: unknown;
     } | null;
+    const rawLines = Array.isArray(body?.lines) ? body.lines : [];
+    if (rawLines.length > 20) {
+      return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
+    }
+    const lines = rawLines.map((line) => {
+      const accountId = typeof line.accountId === 'string' ? line.accountId.trim() : '';
+      const amountMinor = typeof line.amountMinor === 'string' ? line.amountMinor.trim() : '';
+      const memo =
+        (typeof line.memo === 'string' ? line.memo : typeof line.description === 'string' ? line.description : '')
+          .trim()
+          .slice(0, 500);
+      return { accountId, amountMinor, memo };
+    });
+    if (lines.some((line) => !line.accountId || !/^[1-9]\d*$/.test(line.amountMinor))) {
+      return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
+    }
+    const splitLines = lines.map((line) => ({
+      accountId: line.accountId,
+      amountMinor: line.amountMinor,
+      ...(line.memo ? { memo: line.memo } : {}),
+    }));
+    const description =
+      body?.description?.trim() ||
+      splitLines.map((line) => line.memo).filter(Boolean).join('، ');
+    const amountMinor =
+      splitLines.length
+        ? splitLines.reduce((sum, line) => sum + BigInt(line.amountMinor), 0n).toString()
+        : body?.amountMinor || '';
     if (
       !body?.kind ||
       !KINDS.has(body.kind as OpsEntryKind) ||
-      !body.description ||
-      !body.amountMinor ||
+      !description ||
+      !amountMinor ||
       !body.occurredOn
     ) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
@@ -53,8 +82,8 @@ export async function POST(request: Request) {
     const attachments = await storeNoteAttachments(claims, parseNoteAttachments(body.attachments));
     const result = await createOpsEntry(claims, {
       kind: body.kind as OpsEntryKind,
-      description: body.description,
-      amountMinor: body.amountMinor,
+      description,
+      amountMinor,
       occurredOn: body.occurredOn,
       ...(body.currency ? { currency: body.currency } : {}),
       ...(body.method ? { method: body.method } : {}),
@@ -64,6 +93,7 @@ export async function POST(request: Request) {
       ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
       ...(body.debitAccountId ? { debitAccountId: body.debitAccountId } : {}),
       ...(body.creditAccountId ? { creditAccountId: body.creditAccountId } : {}),
+      ...(splitLines.length ? { lines: splitLines } : {}),
     });
     await recordJournalAttachments(claims, result.journal.id, attachments);
     return NextResponse.json(result, { status: 201 });
