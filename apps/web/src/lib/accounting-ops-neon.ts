@@ -24,6 +24,7 @@ import {
 
 const propertyOwnerParties = alias(parties, 'property_owner_parties');
 import {
+  assertActiveLedgerAccounts,
   canManageAccounting,
   canReadAccounting,
   ensureAccountCodeMap,
@@ -225,6 +226,8 @@ export async function createOpsEntry(
     unitId?: string;
     partyId?: string;
     documentNumber?: string;
+    debitAccountId?: string;
+    creditAccountId?: string;
   },
 ) {
   if (!canManageAccounting(claims)) fail('forbidden');
@@ -262,24 +265,39 @@ export async function createOpsEntry(
       if (input.propertyId && ok.propertyId !== input.propertyId) fail('invalid_input');
     }
     const map = await ensureAccountCodeMap(tx, orgId);
-    const lines =
-      input.kind === 'income'
-        ? postingIncomeReceived(map, input.amountMinor, dims, channel, '4300', memo)
-        : input.kind === 'purchase'
-          ? postingPurchase(
-              map,
-              input.amountMinor,
-              dims,
-              input.method === 'payable' ? 'payable' : channel,
-              memo,
-            )
-          : postingSale(
-              map,
-              input.amountMinor,
-              dims,
-              input.method === 'receivable' ? 'receivable' : channel,
-              memo,
-            );
+    const debitAccountId = input.debitAccountId?.trim();
+    const creditAccountId = input.creditAccountId?.trim();
+    let lines;
+    if (debitAccountId || creditAccountId) {
+      if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+      await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
+      lines = postingSelectedAccounts(
+        debitAccountId,
+        creditAccountId,
+        input.amountMinor,
+        dims,
+        memo,
+      );
+    } else {
+      lines =
+        input.kind === 'income'
+          ? postingIncomeReceived(map, input.amountMinor, dims, channel, '4300', memo)
+          : input.kind === 'purchase'
+            ? postingPurchase(
+                map,
+                input.amountMinor,
+                dims,
+                input.method === 'payable' ? 'payable' : channel,
+                memo,
+              )
+            : postingSale(
+                map,
+                input.amountMinor,
+                dims,
+                input.method === 'receivable' ? 'receivable' : channel,
+                memo,
+              );
+    }
     const label =
       input.kind === 'income' ? 'دخل' : input.kind === 'purchase' ? 'مشتريات' : 'مبيعات';
     const journal = await postSourceDocumentInTx(tx, {
@@ -2115,6 +2133,7 @@ export async function applyChequeOperationInTx(
     const creditAccountId = opts?.creditAccountId?.trim();
     if (debitAccountId || creditAccountId) {
       if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+      await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
       lines = postingSelectedAccounts(
         debitAccountId,
         creditAccountId,
@@ -2183,14 +2202,46 @@ export async function applyChequeOperationInTx(
       if (!row[0].receivedOn) patch.receivedOn = occurredOn;
     }
     toStatus = 'under_collection';
-    lines = postingChequeDeposit(map, amount.toString(), dims, memo);
+    {
+      const debitAccountId = opts?.debitAccountId?.trim();
+      const creditAccountId = opts?.creditAccountId?.trim();
+      if (debitAccountId || creditAccountId) {
+        if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+        await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
+        lines = postingSelectedAccounts(
+          debitAccountId,
+          creditAccountId,
+          amount.toString(),
+          dims,
+          memo,
+        );
+      } else {
+        lines = postingChequeDeposit(map, amount.toString(), dims, memo);
+      }
+    }
     description = `إيداع شيك ${row[0].chequeNumber}`;
     patch.reviewStatus = 'under_collection';
     patch.depositedOn = occurredOn;
   } else if (operation === 'collect') {
     if (current !== 'under_collection') fail('invalid_transition');
     toStatus = 'cleared';
-    lines = postingChequeCollect(map, amount.toString(), dims, memo);
+    {
+      const debitAccountId = opts?.debitAccountId?.trim();
+      const creditAccountId = opts?.creditAccountId?.trim();
+      if (debitAccountId || creditAccountId) {
+        if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+        await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
+        lines = postingSelectedAccounts(
+          debitAccountId,
+          creditAccountId,
+          amount.toString(),
+          dims,
+          memo,
+        );
+      } else {
+        lines = postingChequeCollect(map, amount.toString(), dims, memo);
+      }
+    }
     description = `تحصيل شيك ${row[0].chequeNumber}`;
     patch.reviewStatus = 'cleared';
     patch.clearedOn = occurredOn;
@@ -2641,6 +2692,8 @@ export type ManualChequeInput = {
   notes?: string;
   received?: boolean;
   documentNumber?: string;
+  debitAccountId?: string;
+  creditAccountId?: string;
 };
 
 /** Add a single register cheque by hand (linked to an active lease). */
@@ -2704,17 +2757,24 @@ export async function createManualAccountingCheque(
       amountMinor: BigInt(amount),
       currency,
       dueOn,
-      reviewStatus: received ? 'in_hand' : 'pending',
-      receivedOn: received ? dueOn : null,
+      reviewStatus: 'pending',
+      receivedOn: null,
       purpose,
       internalRef: internalRefForCheque(purpose, dueOn, id),
       custodyLocation: 'vault',
       reviewNotes:
         [input.documentNumber?.trim(), input.notes?.trim()].filter(Boolean).join(' — ').slice(0, 2000) ||
         null,
-      reviewedByUserId: received ? claims.sub : null,
-      reviewedAt: received ? new Date() : null,
     });
+    if (received) {
+      await applyChequeOperationInTx(tx, claims, id, 'receive', {
+        occurredOn: dueOn,
+        ...(input.documentNumber?.trim() ? { documentNumber: input.documentNumber.trim() } : {}),
+        ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+        ...(input.debitAccountId?.trim() ? { debitAccountId: input.debitAccountId.trim() } : {}),
+        ...(input.creditAccountId?.trim() ? { creditAccountId: input.creditAccountId.trim() } : {}),
+      });
+    }
     return {
       id,
       chequeNumber: number,

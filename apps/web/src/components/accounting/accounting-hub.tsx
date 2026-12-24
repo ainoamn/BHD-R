@@ -4226,6 +4226,7 @@ export function AccountingHub({
               open={expenseModalOpen}
               onClose={() => setExpenseModalOpen(false)}
               locale={locale}
+              accounts={accounts}
               busy={busy}
               onBusy={setBusy}
               onDone={() => void refreshAll({ silent: true })}
@@ -4342,6 +4343,7 @@ export function AccountingHub({
               open={tradingModalOpen}
               onClose={() => setTradingModalOpen(false)}
               locale={locale}
+              accounts={accounts}
               busy={busy}
               onBusy={setBusy}
               onDone={() => void refreshAll({ silent: true })}
@@ -4360,6 +4362,7 @@ export function AccountingHub({
             locale={locale}
             active={active && tab === 'cheques'}
             canManage={caps.manage}
+            accounts={accounts}
             listsEpoch={listsEpoch}
           />
         </AccountingTabPanel>

@@ -37,6 +37,8 @@ export async function POST(request: Request) {
       unitId?: string;
       partyId?: string;
       documentNumber?: string;
+      debitAccountId?: string;
+      creditAccountId?: string;
       attachments?: unknown;
     } | null;
     if (
@@ -60,6 +62,8 @@ export async function POST(request: Request) {
       ...(body.unitId ? { unitId: body.unitId } : {}),
       ...(body.partyId ? { partyId: body.partyId } : {}),
       ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
+      ...(body.debitAccountId ? { debitAccountId: body.debitAccountId } : {}),
+      ...(body.creditAccountId ? { creditAccountId: body.creditAccountId } : {}),
     });
     await recordJournalAttachments(claims, result.journal.id, attachments);
     return NextResponse.json(result, { status: 201 });

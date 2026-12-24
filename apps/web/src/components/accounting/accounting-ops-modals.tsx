@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccountingOptionalDetails,
   omrInputToMinor,
@@ -13,7 +13,18 @@ import {
 } from '@/components/accounting/accounting-serial-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
-import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
+import {
+  muscatTodayClient,
+  receiptVoucherReady,
+  type ReceiptVoucherAccount,
+} from '@/components/accounting/receipt-voucher-fields';
+import {
+  AccountingVoucherAccounts,
+  accountIdByCode,
+  cashChannelAccountCode,
+  expenseAccountCodeFromCategory,
+  voucherAccountName,
+} from '@/components/accounting/accounting-voucher-accounts';
 import { browserNextMutation } from '@/lib/api';
 import { filesToNoteAttachments } from '@/lib/collection-event';
 
@@ -64,6 +75,7 @@ export function AccountingExpenseIncomeModal({
   open,
   onClose,
   locale,
+  accounts,
   busy,
   onBusy,
   onDone,
@@ -72,6 +84,7 @@ export function AccountingExpenseIncomeModal({
   open: boolean;
   onClose: () => void;
   locale: 'ar' | 'en';
+  accounts: ReceiptVoucherAccount[] | null;
   busy: boolean;
   onBusy: (value: boolean) => void;
   onDone: () => void;
@@ -94,8 +107,21 @@ export function AccountingExpenseIncomeModal({
     linkTo: 'property' as 'property' | 'tenant' | 'owner',
   });
   const [files, setFiles] = useState<File[]>([]);
+  const [debitAccountId, setDebitAccountId] = useState('');
+  const [creditAccountId, setCreditAccountId] = useState('');
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.issuedOn);
+
+  useEffect(() => {
+    if (!open) return;
+    if (kind === 'expense') {
+      setDebitAccountId(accountIdByCode(accounts, expenseAccountCodeFromCategory(form.category)));
+      setCreditAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
+      return;
+    }
+    setDebitAccountId(accountIdByCode(accounts, cashChannelAccountCode(form.method)));
+    setCreditAccountId(accountIdByCode(accounts, '4300'));
+  }, [accounts, form.category, form.method, kind, open]);
 
   return (
     <ModalShell
@@ -113,6 +139,10 @@ export function AccountingExpenseIncomeModal({
           void (async () => {
             if (!/^[1-9]\d*$/.test(amountMinor)) {
               onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+              return;
+            }
+            if (!receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.issuedOn })) {
+              onError(ar ? 'اختر حساباً مديناً وحساباً دائناً مختلفين' : 'Pick different debit and credit accounts');
               return;
             }
             const ok = await trust.ask({
@@ -134,18 +164,12 @@ export function AccountingExpenseIncomeModal({
                 { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
-                ...(kind === 'expense'
-                  ? [{ label: ar ? 'التصنيف' : 'Category', value: form.category }]
-                  : [{ label: ar ? 'طريقة القبض' : 'Method', value: form.method }]),
+                { label: ar ? 'مدين' : 'Debit', value: voucherAccountName(accounts, debitAccountId, ar) },
+                { label: ar ? 'دائن' : 'Credit', value: voucherAccountName(accounts, creditAccountId, ar) },
               ],
-              impact:
-                kind === 'income'
-                  ? ar
-                    ? 'سيُرحَّل قيد: مدين نقد/بنك · دائن إيراد.'
-                    : 'Will post: Dr cash/bank · Cr revenue.'
-                  : ar
-                    ? 'سيُرحَّل قيد مصروف متوازن: مدين المصروف · دائن البنك.'
-                    : 'Will post a balanced expense journal: Dr expense · Cr bank.',
+              impact: ar
+                ? 'سيُرحَّل قيد متوازن: مدين الحساب المختار ودائن الحساب المقابل، ويظهر في دفتر اليومية.'
+                : 'A balanced journal will post with the selected debit and credit accounts.',
               tone: kind === 'expense' ? 'danger' : 'success',
             });
             if (!ok) return;
@@ -164,6 +188,8 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     occurredOn: form.issuedOn,
                     method: form.method,
+                    debitAccountId,
+                    creditAccountId,
                     ...(form.documentNumber.trim()
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
@@ -182,6 +208,8 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     currency: 'OMR',
                     issuedOn: form.issuedOn,
+                    debitAccountId,
+                    creditAccountId,
                     ...(form.documentNumber.trim()
                       ? { documentNumber: form.documentNumber.trim() }
                       : {}),
@@ -241,21 +269,26 @@ export function AccountingExpenseIncomeModal({
                 required
               />
             </label>
-          ) : (
-            <label>
-              {ar ? 'طريقة القبض' : 'Collection method'}
-              <select
-                value={form.method}
-                onChange={(event) =>
-                  setForm((current) => ({ ...current, method: event.target.value }))
-                }
-              >
-                <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
-                <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
-                <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
-              </select>
-            </label>
-          )}
+          ) : null}
+          <label>
+            {kind === 'income'
+              ? ar
+                ? 'طريقة القبض'
+                : 'Collection method'
+              : ar
+                ? 'طريقة الصرف'
+                : 'Payment method'}
+            <select
+              value={form.method}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, method: event.target.value }))
+              }
+            >
+              <option value="cash">{ar ? 'نقداً' : 'Cash'}</option>
+              <option value="bank">{ar ? 'بنك / تحويل' : 'Bank / transfer'}</option>
+              <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
+            </select>
+          </label>
           <label>
             {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
             <input
@@ -289,6 +322,34 @@ export function AccountingExpenseIncomeModal({
             />
           </label>
         </div>
+        <AccountingVoucherAccounts
+          locale={locale}
+          accounts={accounts}
+          debitAccountId={debitAccountId}
+          creditAccountId={creditAccountId}
+          amountLabel={omrLabel(amountMinor, ar)}
+          debitHint={
+            kind === 'income'
+              ? ar
+                ? 'من حـ / الصندوق أو البنك'
+                : 'Dr cash / bank'
+              : ar
+                ? 'من حـ / المصروف'
+                : 'Dr expense'
+          }
+          creditHint={
+            kind === 'income'
+              ? ar
+                ? 'إلى حـ / الإيراد'
+                : 'Cr revenue'
+              : ar
+                ? 'إلى حـ / الصندوق أو البنك'
+                : 'Cr cash / bank'
+          }
+          disabled={busy}
+          onDebitAccountId={setDebitAccountId}
+          onCreditAccountId={setCreditAccountId}
+        />
         <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
@@ -317,7 +378,14 @@ export function AccountingExpenseIncomeModal({
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
           </button>
-          <button className="button button--primary" type="submit" disabled={busy}>
+          <button
+            className="button button--primary"
+            type="submit"
+            disabled={
+              busy ||
+              !receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.issuedOn })
+            }
+          >
             {kind === 'income'
               ? ar
                 ? 'حفظ الدخل'
@@ -337,6 +405,7 @@ export function AccountingTradingModal({
   open,
   onClose,
   locale,
+  accounts,
   busy,
   onBusy,
   onDone,
@@ -345,6 +414,7 @@ export function AccountingTradingModal({
   open: boolean;
   onClose: () => void;
   locale: 'ar' | 'en';
+  accounts: ReceiptVoucherAccount[] | null;
   busy: boolean;
   onBusy: (value: boolean) => void;
   onDone: () => void;
@@ -364,8 +434,27 @@ export function AccountingTradingModal({
     unitId: '',
   });
   const [files, setFiles] = useState<File[]>([]);
+  const [debitAccountId, setDebitAccountId] = useState('');
+  const [creditAccountId, setCreditAccountId] = useState('');
   const amountMinor = omrInputToMinor(form.amount);
   const nextReference = useNextJournalReference(open, form.occurredOn);
+
+  useEffect(() => {
+    if (!open) return;
+    const cashCode =
+      form.method === 'payable'
+        ? '2000'
+        : form.method === 'receivable'
+          ? '1200'
+          : cashChannelAccountCode(form.method);
+    if (kind === 'purchase') {
+      setDebitAccountId(accountIdByCode(accounts, '5600'));
+      setCreditAccountId(accountIdByCode(accounts, cashCode));
+      return;
+    }
+    setDebitAccountId(accountIdByCode(accounts, cashCode));
+    setCreditAccountId(accountIdByCode(accounts, '4400'));
+  }, [accounts, form.method, kind, open]);
 
   return (
     <ModalShell
@@ -383,6 +472,10 @@ export function AccountingTradingModal({
           void (async () => {
             if (!/^[1-9]\d*$/.test(amountMinor)) {
               onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+              return;
+            }
+            if (!receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.occurredOn })) {
+              onError(ar ? 'اختر حساباً مديناً وحساباً دائناً مختلفين' : 'Pick different debit and credit accounts');
               return;
             }
             const ok = await trust.ask({
@@ -404,11 +497,12 @@ export function AccountingTradingModal({
                 { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
-                { label: ar ? 'الطريقة' : 'Method', value: form.method },
+                { label: ar ? 'مدين' : 'Debit', value: voucherAccountName(accounts, debitAccountId, ar) },
+                { label: ar ? 'دائن' : 'Credit', value: voucherAccountName(accounts, creditAccountId, ar) },
               ],
               impact: ar
-                ? 'سيُرحَّل قيد تشغيلي متوازن ويظهر في التقارير فورًا.'
-                : 'A balanced trading journal will post and appear in reports immediately.',
+                ? 'سيُرحَّل قيد متوازن: مدين الحساب المختار ودائن الحساب المقابل، ويظهر في دفتر اليومية.'
+                : 'A balanced journal will post with the selected debit and credit accounts.',
               tone: kind === 'purchase' ? 'danger' : 'success',
             });
             if (!ok) return;
@@ -426,6 +520,8 @@ export function AccountingTradingModal({
                   amountMinor,
                   occurredOn: form.occurredOn,
                   method: form.method,
+                  debitAccountId,
+                  creditAccountId,
                   ...(form.documentNumber.trim()
                     ? { documentNumber: form.documentNumber.trim() }
                     : {}),
@@ -532,6 +628,34 @@ export function AccountingTradingModal({
             />
           </label>
         </div>
+        <AccountingVoucherAccounts
+          locale={locale}
+          accounts={accounts}
+          debitAccountId={debitAccountId}
+          creditAccountId={creditAccountId}
+          amountLabel={omrLabel(amountMinor, ar)}
+          debitHint={
+            kind === 'purchase'
+              ? ar
+                ? 'من حـ / المشتريات'
+                : 'Dr purchases'
+              : ar
+                ? 'من حـ / الصندوق أو الذمم'
+                : 'Dr cash / receivables'
+          }
+          creditHint={
+            kind === 'purchase'
+              ? ar
+                ? 'إلى حـ / الصندوق أو الموردين'
+                : 'Cr cash / payables'
+              : ar
+                ? 'إلى حـ / المبيعات'
+                : 'Cr sales'
+          }
+          disabled={busy}
+          onDebitAccountId={setDebitAccountId}
+          onCreditAccountId={setCreditAccountId}
+        />
         <NoteAttachmentField locale={locale} files={files} onChange={setFiles} />
         <AccountingOptionalDetails locale={locale}>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
@@ -557,7 +681,14 @@ export function AccountingTradingModal({
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
           </button>
-          <button className="button button--primary" type="submit" disabled={busy}>
+          <button
+            className="button button--primary"
+            type="submit"
+            disabled={
+              busy ||
+              !receiptVoucherReady({ debitAccountId, creditAccountId, occurredOn: form.occurredOn })
+            }
+          >
             {kind === 'purchase'
               ? ar
                 ? 'حفظ المشتريات'

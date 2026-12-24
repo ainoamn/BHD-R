@@ -73,6 +73,8 @@ export async function POST(request: Request) {
       replacementAmountMinor?: string;
       replacementDueOn?: string;
       documentNumber?: string;
+      debitAccountId?: string;
+      creditAccountId?: string;
       attachments?: unknown;
       depositBatch?: {
         chequeIds: string[];
@@ -108,6 +110,8 @@ export async function POST(request: Request) {
           notes?: string;
           received?: boolean;
           documentNumber?: string;
+          debitAccountId?: string;
+          creditAccountId?: string;
           attachments?: unknown;
         };
       } | null
@@ -141,6 +145,8 @@ export async function POST(request: Request) {
         ...(manual.notes !== undefined ? { notes: manual.notes } : {}),
         ...(manual.received !== undefined ? { received: manual.received } : {}),
         ...(manual.documentNumber !== undefined ? { documentNumber: manual.documentNumber } : {}),
+        ...(manual.debitAccountId !== undefined ? { debitAccountId: manual.debitAccountId } : {}),
+        ...(manual.creditAccountId !== undefined ? { creditAccountId: manual.creditAccountId } : {}),
       });
       await recordChequeAttachments(claims, created.id, attachments);
       return NextResponse.json(created, { status: 201 });
@@ -196,6 +202,12 @@ export async function POST(request: Request) {
             : {}),
           ...(typeof body.documentNumber === 'string' && body.documentNumber.trim()
             ? { documentNumber: body.documentNumber.trim() }
+            : {}),
+          ...(typeof body.debitAccountId === 'string' && body.debitAccountId.trim()
+            ? { debitAccountId: body.debitAccountId.trim() }
+            : {}),
+          ...(typeof body.creditAccountId === 'string' && body.creditAccountId.trim()
+            ? { creditAccountId: body.creditAccountId.trim() }
             : {}),
         }),
       );

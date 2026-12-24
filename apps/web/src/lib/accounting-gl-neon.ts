@@ -61,6 +61,7 @@ import {
   postingChequeReceive,
   postingReceivableCollection,
   postingRentReceipt,
+  postingSelectedAccounts,
   type AccountCodeMap,
 } from '@/lib/accounting-posting';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
@@ -1862,6 +1863,8 @@ export async function createExpenseGl(
     partyId?: string;
     notes?: string;
     documentNumber?: string;
+    debitAccountId?: string;
+    creditAccountId?: string;
     /** When true (default), post a balanced expense journal linked to property/unit/party. */
     postJournal?: boolean;
   },
@@ -1917,6 +1920,53 @@ export async function createExpenseGl(
     if (input.postJournal !== false && total > 0n) {
       const map = await ensureAccountCodeMap(tx, orgId);
       const tax = BigInt(input.taxMinor && /^\d+$/.test(input.taxMinor) ? input.taxMinor : '0');
+      const dims = {
+        currency,
+        ...(input.propertyId ? { propertyId: input.propertyId } : {}),
+        ...(input.unitId ? { unitId: input.unitId } : {}),
+        ...(input.partyId ? { partyId: input.partyId } : {}),
+      };
+      const debitAccountId = input.debitAccountId?.trim();
+      const creditAccountId = input.creditAccountId?.trim();
+      let lines;
+      if (debitAccountId || creditAccountId) {
+        if (!debitAccountId || !creditAccountId) fail('invalid_accounts');
+        await assertActiveLedgerAccounts(tx, orgId, [debitAccountId, creditAccountId]);
+        lines =
+          tax > 0n
+            ? postingExpensePaid(
+                map,
+                input.amountMinor,
+                dims,
+                'bank',
+                expenseCodeFromCategory(input.category),
+                input.category.slice(0, 500),
+                tax.toString(),
+              ).map((line, index) =>
+                index === 0
+                  ? { ...line, accountId: debitAccountId }
+                  : index === 2
+                    ? { ...line, accountId: creditAccountId }
+                    : line,
+              )
+            : postingSelectedAccounts(
+                debitAccountId,
+                creditAccountId,
+                total.toString(),
+                dims,
+                input.category.slice(0, 500),
+              );
+      } else {
+        lines = postingExpensePaid(
+          map,
+          input.amountMinor,
+          dims,
+          'bank',
+          expenseCodeFromCategory(input.category),
+          input.category.slice(0, 500),
+          tax > 0n ? tax.toString() : undefined,
+        );
+      }
       const journal = await postSourceDocumentInTx(tx, {
         organizationId: orgId,
         actorUserId: claims.sub,
@@ -1925,20 +1975,7 @@ export async function createExpenseGl(
         documentNumber: normalizeDocumentNumber(input.documentNumber) ?? row.reference,
         sourceType: 'expense',
         sourceId: row.id,
-        lines: postingExpensePaid(
-          map,
-          input.amountMinor,
-          {
-            currency,
-            ...(input.propertyId ? { propertyId: input.propertyId } : {}),
-            ...(input.unitId ? { unitId: input.unitId } : {}),
-            ...(input.partyId ? { partyId: input.partyId } : {}),
-          },
-          'bank',
-          expenseCodeFromCategory(input.category),
-          input.category.slice(0, 500),
-          tax > 0n ? tax.toString() : undefined,
-        ),
+        lines,
       });
       journalId = journal.id;
     }
@@ -2982,6 +3019,20 @@ export async function syncOperationalGl(claims: SessionClaims) {
       chequesClearedPosted: chequesCleared,
     };
   });
+}
+
+export async function assertActiveLedgerAccounts(
+  tx: GlTx,
+  organizationId: string,
+  accountIds: string[],
+) {
+  const unique = [...new Set(accountIds.map((id) => id.trim()).filter(Boolean))];
+  if (!unique.length || unique.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) fail('invalid_accounts');
+  const rows = await tx
+    .select({ id: ledgerAccounts.id, active: ledgerAccounts.active })
+    .from(ledgerAccounts)
+    .where(and(eq(ledgerAccounts.organizationId, organizationId), inArray(ledgerAccounts.id, unique)));
+  if (rows.length !== unique.length || rows.some((row) => !row.active)) fail('invalid_accounts');
 }
 
 /** Ensure the default chart exists and return code → account id for posting rules. */

@@ -17,7 +17,16 @@ import {
   AccountingSerialFields,
   useNextJournalReference,
 } from '@/components/accounting/accounting-serial-fields';
-import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
+import {
+  muscatTodayClient,
+  receiptVoucherReady,
+  type ReceiptVoucherAccount,
+} from '@/components/accounting/receipt-voucher-fields';
+import {
+  AccountingVoucherAccounts,
+  accountIdByCode,
+  voucherAccountName,
+} from '@/components/accounting/accounting-voucher-accounts';
 import {
   AccountingWorkspace,
   AccountingWorkspaceSection,
@@ -292,11 +301,13 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   locale,
   active,
   canManage,
+  accounts = null,
   listsEpoch = 0,
 }: {
   locale: 'ar' | 'en';
   active: boolean;
   canManage: boolean;
+  accounts?: ReceiptVoucherAccount[] | null;
   /** Hub soft-refresh counter — re-apply shared cache without blanking the table. */
   listsEpoch?: number;
 }) {
@@ -333,7 +344,11 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [manualNotes, setManualNotes] = useState('');
   const [manualDocumentNumber, setManualDocumentNumber] = useState('');
   const [manualFiles, setManualFiles] = useState<File[]>([]);
+  const [manualDebitAccountId, setManualDebitAccountId] = useState('');
+  const [manualCreditAccountId, setManualCreditAccountId] = useState('');
   const [dialogDocumentNumber, setDialogDocumentNumber] = useState('');
+  const [dialogDebitAccountId, setDialogDebitAccountId] = useState('');
+  const [dialogCreditAccountId, setDialogCreditAccountId] = useState('');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -361,6 +376,11 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [dialogCollectAmount, setDialogCollectAmount] = useState('');
   const [dialogBankCharge, setDialogBankCharge] = useState('');
   const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
+  useEffect(() => {
+    if (!manualAddOpen) return;
+    setManualDebitAccountId(accountIdByCode(accounts, '1140'));
+    setManualCreditAccountId(accountIdByCode(accounts, '1200'));
+  }, [accounts, manualAddOpen]);
   const nextChequeReference = useNextJournalReference(
     manualAddOpen || Boolean(dialog),
     muscatTodayClient(),
@@ -598,6 +618,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       bankChargeMinor?: string;
       nextFollowUpOn?: string;
       documentNumber?: string;
+      debitAccountId?: string;
+      creditAccountId?: string;
       attachments?: NoteAttachmentInput[];
     },
   ) {
@@ -665,6 +687,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
           ...(extra?.nextFollowUpOn ? { nextFollowUpOn: extra.nextFollowUpOn } : {}),
           ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
           ...(extra?.documentNumber ? { documentNumber: extra.documentNumber } : {}),
+          ...(extra?.debitAccountId ? { debitAccountId: extra.debitAccountId } : {}),
+          ...(extra?.creditAccountId ? { creditAccountId: extra.creditAccountId } : {}),
         }),
       });
       refreshChequesQuietly();
@@ -736,6 +760,23 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
     }
     if (action.needs === 'follow_up') {
       setDialogFollowUpOn('');
+      setDialogNotes('');
+      setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
+      setDialog({ row, action });
+      return;
+    }
+    if (
+      action.operation === 'receive' ||
+      action.operation === 'deposit' ||
+      action.operation === 'collect'
+    ) {
+      const debitCode =
+        action.operation === 'deposit' ? '1150' : action.operation === 'collect' ? '1100' : '1140';
+      const creditCode =
+        action.operation === 'deposit' ? '1140' : action.operation === 'collect' ? '1150' : '1200';
+      setDialogDebitAccountId(accountIdByCode(accounts, debitCode));
+      setDialogCreditAccountId(accountIdByCode(accounts, creditCode));
       setDialogNotes('');
       setDialogFiles([]);
       setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
@@ -1378,6 +1419,21 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 ) {
                   return;
                 }
+                if (
+                  manualReceived &&
+                  !receiptVoucherReady({
+                    debitAccountId: manualDebitAccountId,
+                    creditAccountId: manualCreditAccountId,
+                    occurredOn: manualDueOn,
+                  })
+                ) {
+                  setNotice(
+                    ar
+                      ? 'اختر حساباً مديناً وحساباً دائناً مختلفين لقيد استلام الشيك.'
+                      : 'Pick different debit and credit accounts for the cheque receipt.',
+                  );
+                  return;
+                }
                 void (async () => {
                   const lease = leaseOptions.find((row) => row.id === manualLeaseId);
                   const ok = await trust.ask({
@@ -1403,10 +1459,26 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         value: formatMoney(amountMinor, lease?.currency || 'OMR', locale),
                       },
                       { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn },
+                      ...(manualReceived
+                        ? [
+                            {
+                              label: ar ? 'مدين' : 'Debit',
+                              value: voucherAccountName(accounts, manualDebitAccountId, ar),
+                            },
+                            {
+                              label: ar ? 'دائن' : 'Credit',
+                              value: voucherAccountName(accounts, manualCreditAccountId, ar),
+                            },
+                          ]
+                        : []),
                     ],
                     impact: ar
-                      ? 'يُضاف إلى سجل الشيكات ويرتبط بالعقد المختار.'
-                      : 'Added to the cheque register and linked to the selected lease.',
+                      ? manualReceived
+                        ? 'يُضاف الشيك ويُرحَّل قيد استلام متوازن بالحسابين المختارين.'
+                        : 'يُضاف إلى سجل الشيكات ويرتبط بالعقد المختار. القيد يُرحَّل عند الاستلام.'
+                      : manualReceived
+                        ? 'The cheque is added and a balanced receipt journal posts to the selected accounts.'
+                        : 'Added to the cheque register and linked to the selected lease. The journal posts on receipt.',
                     confirmLabel: ar ? 'تأكيد الإضافة' : 'Confirm add',
                   });
                   if (!ok) return;
@@ -1430,6 +1502,12 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           ...(manualNotes.trim() ? { notes: manualNotes.trim() } : {}),
                           documentNumber:
                             manualDocumentNumber.trim() || manualNumber.trim(),
+                          ...(manualReceived
+                            ? {
+                                debitAccountId: manualDebitAccountId,
+                                creditAccountId: manualCreditAccountId,
+                              }
+                            : {}),
                           ...(attachments.length ? { attachments } : {}),
                         },
                       }),
@@ -1537,6 +1615,26 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 />
                 {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
               </label>
+              {manualReceived ? (
+                <AccountingVoucherAccounts
+                  locale={locale}
+                  accounts={accounts}
+                  debitAccountId={manualDebitAccountId}
+                  creditAccountId={manualCreditAccountId}
+                  amountLabel={formatMoney(omrInputToMinor(manualAmount) || '0', 'OMR', locale)}
+                  debitHint={ar ? 'من حـ / شيكات في اليد' : 'Dr cheques in hand'}
+                  creditHint={ar ? 'إلى حـ / ذمم المستأجرين' : 'Cr tenant receivables'}
+                  disabled={busy}
+                  onDebitAccountId={setManualDebitAccountId}
+                  onCreditAccountId={setManualCreditAccountId}
+                />
+              ) : (
+                <p className="accounting-hub__muted">
+                  {ar
+                    ? 'عند الاستلام يُرحَّل قيد: مدين شيكات في اليد · دائن ذمم المستأجرين، ويمكن تغيير الحسابين.'
+                    : 'On receipt the journal posts Dr cheques in hand · Cr tenant receivables, and both accounts can be changed.'}
+                </p>
+              )}
               <NoteAttachmentField locale={locale} files={manualFiles} onChange={setManualFiles} />
               <AccountingOptionalDetails locale={locale}>
                 <label className="accounting-field--wide">
@@ -1730,6 +1828,50 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 onChange={(event) => setDialogNotes(event.target.value)}
               />
             </label>
+            {dialog.action.operation === 'receive' ||
+            dialog.action.operation === 'deposit' ||
+            dialog.action.operation === 'collect' ? (
+              <AccountingVoucherAccounts
+                locale={locale}
+                accounts={accounts}
+                debitAccountId={dialogDebitAccountId}
+                creditAccountId={dialogCreditAccountId}
+                amountLabel={formatMoney(
+                  dialog.row.amountMinor,
+                  dialog.row.currency || 'OMR',
+                  locale,
+                )}
+                debitHint={
+                  dialog.action.operation === 'deposit'
+                    ? ar
+                      ? 'من حـ / شيكات برسم التحصيل'
+                      : 'Dr cheques under collection'
+                    : dialog.action.operation === 'collect'
+                      ? ar
+                        ? 'من حـ / البنك'
+                        : 'Dr bank'
+                      : ar
+                        ? 'من حـ / شيكات في اليد'
+                        : 'Dr cheques in hand'
+                }
+                creditHint={
+                  dialog.action.operation === 'deposit'
+                    ? ar
+                      ? 'إلى حـ / شيكات في اليد'
+                      : 'Cr cheques in hand'
+                    : dialog.action.operation === 'collect'
+                      ? ar
+                        ? 'إلى حـ / شيكات برسم التحصيل'
+                        : 'Cr cheques under collection'
+                      : ar
+                        ? 'إلى حـ / ذمم المستأجرين'
+                        : 'Cr tenant receivables'
+                }
+                disabled={busyId === dialog.row.id}
+                onDebitAccountId={setDialogDebitAccountId}
+                onCreditAccountId={setDialogCreditAccountId}
+              />
+            ) : null}
             <NoteAttachmentField locale={locale} files={dialogFiles} onChange={setDialogFiles} />
             <div className="cheque-lifecycle__dialog-actions">
               <button
@@ -1833,6 +1975,37 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           replacementAmountMinor: dialogReplaceAmount.trim()
                             ? omrInputToMinor(dialogReplaceAmount)
                             : row.amountMinor,
+                          ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
+                          ...fileBit,
+                        });
+                        return;
+                      }
+                      if (
+                        action.operation === 'receive' ||
+                        action.operation === 'deposit' ||
+                        action.operation === 'collect'
+                      ) {
+                        if (
+                          !receiptVoucherReady({
+                            debitAccountId: dialogDebitAccountId,
+                            creditAccountId: dialogCreditAccountId,
+                            occurredOn: muscatTodayClient(),
+                          })
+                        ) {
+                          setNotice(
+                            ar
+                              ? 'اختر حساباً مديناً وحساباً دائناً مختلفين.'
+                              : 'Pick different debit and credit accounts.',
+                          );
+                          return;
+                        }
+                        setDialog(null);
+                        void runOperation(row, action, {
+                          debitAccountId: dialogDebitAccountId,
+                          creditAccountId: dialogCreditAccountId,
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
                           ...(dialogDocumentNumber.trim()
                             ? { documentNumber: dialogDocumentNumber.trim() }

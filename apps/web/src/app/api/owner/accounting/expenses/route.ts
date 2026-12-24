@@ -58,6 +58,8 @@ export async function POST(request: Request) {
       partyId?: string;
       notes?: string;
       documentNumber?: string;
+      debitAccountId?: string;
+      creditAccountId?: string;
       attachments?: unknown;
     } | null;
     if (!body?.category || !body.description || !body.amountMinor || !body.issuedOn) {
@@ -77,6 +79,8 @@ export async function POST(request: Request) {
       ...(body.partyId ? { partyId: body.partyId } : {}),
       ...(body.notes ? { notes: body.notes } : {}),
       ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
+      ...(body.debitAccountId ? { debitAccountId: body.debitAccountId } : {}),
+      ...(body.creditAccountId ? { creditAccountId: body.creditAccountId } : {}),
     });
     if (expense.journalId) {
       await recordJournalAttachments(claims, expense.journalId, attachments);
