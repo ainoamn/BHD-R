@@ -117,7 +117,7 @@ export function AccountingWorkspace({
   const metricCols = metrics?.length ?? 0;
   const statCols = stats?.length ?? 0;
   return (
-    <div className={['fin-dash', 'fin-dash--workspace', className].filter(Boolean).join(' ')}>
+    <div className={['fin-dash', 'fin-dash--workspace', 'accounting-book', className].filter(Boolean).join(' ')}>
       {metricCols > 0 ? (
         <div
           className={[

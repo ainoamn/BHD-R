@@ -686,7 +686,7 @@ export function DepositLedgerPanel({
                                 }}
                               >
                                 <section
-                                  className="ops-modal__card deposit-payout-modal__card"
+                                  className="ops-modal__card deposit-payout-modal__card accounting-doc-modal"
                                   role="dialog"
                                   aria-modal="true"
                                   aria-labelledby={`deposit-payout-title-${id}`}

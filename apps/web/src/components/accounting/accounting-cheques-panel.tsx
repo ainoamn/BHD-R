@@ -8,6 +8,12 @@ import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { filesToNoteAttachments, type NoteAttachmentInput } from '@/lib/collection-event';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import {
+  AccountingDocFacts,
+  minorToOmrInput,
+  omrInputToMinor,
+  omrLabel,
+} from '@/components/accounting/accounting-document';
+import {
   AccountingWorkspace,
   AccountingWorkspaceSection,
   type AccountingWorkspaceStat,
@@ -317,6 +323,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [manualDueOn, setManualDueOn] = useState('');
   const [manualPurpose, setManualPurpose] = useState('manual');
   const [manualReceived, setManualReceived] = useState(true);
+  const [manualNotes, setManualNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -681,7 +688,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogReplaceNumber('');
       setDialogReplaceBank(row.bankName);
       setDialogReplaceDueOn(row.dueOn);
-      setDialogReplaceAmount(row.amountMinor);
+      setDialogReplaceAmount(minorToOmrInput(row.amountMinor));
       setDialogNotes('');
       setDialogFiles([]);
       setDialog({ row, action });
@@ -690,7 +697,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
     if (action.needs === 'partial') {
       const collected = BigInt(row.collectedMinor || '0');
       const remaining = BigInt(row.amountMinor) - collected;
-      setDialogCollectAmount(remaining > 0n ? remaining.toString() : '');
+      setDialogCollectAmount(remaining > 0n ? minorToOmrInput(remaining.toString()) : '');
       setDialogFollowUpOn('');
       setDialogNotes('');
       setDialogFiles([]);
@@ -1305,14 +1312,15 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
           aria-modal="true"
           aria-label={ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}
         >
-          <div className="cheque-lifecycle__dialog-card cheque-cms__manual-modal">
-            <div className="cheque-cms__manual-head">
+          <div className="cheque-lifecycle__dialog-card cheque-cms__manual-modal accounting-doc-modal">
+            <div className="cheque-cms__manual-head accounting-hub__modal-head">
               <div>
+                <p className="accounting-doc-kicker">{ar ? 'سجل الشيكات' : 'Cheque register'}</p>
                 <h3>{ar ? 'إضافة شيك يدوياً' : 'Add cheque manually'}</h3>
                 <p>
                   {ar
-                    ? 'للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول — مرتبط بعقد نشط.'
-                    : 'For rent, deposit, maintenance, or any off-schedule cheque — linked to an active lease.'}
+                    ? 'سند تسجيل شيك مرتبط بعقد نشط، للإيجار أو التأمين أو الصيانة أو أي شيك خارج الجدول.'
+                    : 'A register voucher linked to an active lease, for rent, deposit, maintenance, or any off-schedule cheque.'}
                 </p>
               </div>
               <button
@@ -1324,13 +1332,14 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
               </button>
             </div>
             <form
-              className="accounting-hub__form"
+              className="accounting-hub__form accounting-hub__form--modal"
               onSubmit={(event) => {
                 event.preventDefault();
+                const amountMinor = omrInputToMinor(manualAmount);
                 if (
                   !manualLeaseId ||
                   !manualNumber.trim() ||
-                  !/^[1-9]\d*$/.test(manualAmount.trim()) ||
+                  !/^[1-9]\d*$/.test(amountMinor) ||
                   !/^\d{4}-\d{2}-\d{2}$/.test(manualDueOn)
                 ) {
                   return;
@@ -1347,11 +1356,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                       },
                       {
                         label: ar ? 'المبلغ' : 'Amount',
-                        value: formatMoney(
-                          manualAmount.trim(),
-                          lease?.currency || 'OMR',
-                          locale,
-                        ),
+                        value: formatMoney(amountMinor, lease?.currency || 'OMR', locale),
                       },
                       { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn },
                     ],
@@ -1371,16 +1376,18 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           leaseId: manualLeaseId,
                           chequeNumber: manualNumber.trim(),
                           bankName: manualBank.trim() || '—',
-                          amountMinor: manualAmount.trim(),
+                          amountMinor,
                           dueOn: manualDueOn,
                           purpose: manualPurpose,
                           received: manualReceived,
+                          ...(manualNotes.trim() ? { notes: manualNotes.trim() } : {}),
                         },
                       }),
                     });
                     setManualNumber('');
                     setManualBank('');
                     setManualAmount('');
+                    setManualNotes('');
                     setManualAddOpen(false);
                     setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
                     refreshChequesQuietly();
@@ -1396,71 +1403,103 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 })();
               }}
             >
-              <label>
-                {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
-                <select
-                  value={manualLeaseId}
-                  onChange={(event) => setManualLeaseId(event.target.value)}
-                  required
-                >
-                  <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
-                  {leaseOptions.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {ar ? 'الغرض' : 'Purpose'}
-                <select
-                  value={manualPurpose}
-                  onChange={(event) => setManualPurpose(event.target.value)}
-                >
-                  <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
-                  <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
-                  <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
-                  <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
-                  <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
-                  <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
-                </select>
-              </label>
-              <label>
-                {ar ? 'رقم الشيك' : 'Cheque number'}
-                <input
-                  type="text"
-                  value={manualNumber}
-                  onChange={(event) => setManualNumber(event.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                {ar ? 'البنك' : 'Bank'}
-                <input
-                  type="text"
-                  value={manualBank}
-                  onChange={(event) => setManualBank(event.target.value)}
-                />
-              </label>
-              <label>
-                {ar ? 'المبلغ (بيسة)' : 'Amount (minor)'}
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={manualAmount}
-                  onChange={(event) => setManualAmount(event.target.value)}
-                  required
-                />
-              </label>
-              <label>
-                {ar ? 'تاريخ الاستحقاق' : 'Due date'}
-                <input
-                  type="date"
-                  value={manualDueOn}
-                  onChange={(event) => setManualDueOn(event.target.value)}
-                  required
-                />
-              </label>
+              <AccountingDocFacts
+                items={[
+                  {
+                    label: ar ? 'العقد' : 'Lease',
+                    value: leaseOptions.find((row) => row.id === manualLeaseId)?.label || '—',
+                  },
+                  { label: ar ? 'رقم الشيك' : 'Cheque no.', value: manualNumber.trim() || '—' },
+                  { label: ar ? 'الاستحقاق' : 'Due', value: manualDueOn || '—' },
+                  {
+                    label: ar ? 'مبلغ الشيك' : 'Cheque amount',
+                    value:
+                      omrInputToMinor(manualAmount) !== '0'
+                        ? omrLabel(omrInputToMinor(manualAmount), ar)
+                        : '—',
+                    amount: true,
+                  },
+                ]}
+              />
+              <section className="accounting-form-section">
+                <h3>{ar ? 'بيانات الشيك' : 'Cheque details'}</h3>
+                <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
+                  <label>
+                    {ar ? 'العقد / المستأجر' : 'Lease / tenant'}
+                    <select
+                      value={manualLeaseId}
+                      onChange={(event) => setManualLeaseId(event.target.value)}
+                      required
+                    >
+                      <option value="">{ar ? 'اختر عقداً' : 'Select a lease'}</option>
+                      {leaseOptions.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {ar ? 'الغرض' : 'Purpose'}
+                    <select
+                      value={manualPurpose}
+                      onChange={(event) => setManualPurpose(event.target.value)}
+                    >
+                      <option value="manual">{ar ? 'يدوي' : 'Manual'}</option>
+                      <option value="rent">{ar ? 'إيجار' : 'Rent'}</option>
+                      <option value="deposit">{ar ? 'تأمين' : 'Deposit'}</option>
+                      <option value="vat">{ar ? 'ضريبة' : 'VAT'}</option>
+                      <option value="maintenance">{ar ? 'صيانة' : 'Maintenance'}</option>
+                      <option value="renewal">{ar ? 'تجديد' : 'Renewal'}</option>
+                    </select>
+                  </label>
+                  <label>
+                    {ar ? 'رقم الشيك' : 'Cheque number'}
+                    <input
+                      type="text"
+                      value={manualNumber}
+                      onChange={(event) => setManualNumber(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'البنك' : 'Bank'}
+                    <input
+                      type="text"
+                      value={manualBank}
+                      onChange={(event) => setManualBank(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0.000"
+                      value={manualAmount}
+                      onChange={(event) => setManualAmount(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'تاريخ الاستحقاق' : 'Due date'}
+                    <input
+                      type="date"
+                      value={manualDueOn}
+                      onChange={(event) => setManualDueOn(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="accounting-field--wide">
+                    {ar ? 'ملاحظات السجل (اختياري)' : 'Register notes (optional)'}
+                    <textarea
+                      rows={2}
+                      value={manualNotes}
+                      onChange={(event) => setManualNotes(event.target.value)}
+                    />
+                  </label>
+                </div>
+              </section>
               <label className="accounting-hub__check">
                 <input
                   type="checkbox"
@@ -1469,7 +1508,23 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 />
                 {ar ? 'مستلم الآن (في اليد)' : 'Received now (in hand)'}
               </label>
-              <div className="cheque-lifecycle__dialog-actions">
+              <p className="accounting-doc-note">
+                {manualReceived
+                  ? ar
+                    ? 'يُسجَّل الشيك في اليد. قيد الاستلام يُرحَّل عند اعتماد الشيك في دورة التحصيل.'
+                    : 'The cheque is registered in hand. The receipt journal posts when the cheque is approved in the collection cycle.'
+                  : ar
+                    ? 'يبقى الشيك بانتظار الاستلام حتى يعتمد المحاسب الأصل.'
+                    : 'The cheque stays pending until the accountant matches the original.'}
+              </p>
+              <div className="cheque-lifecycle__dialog-actions accounting-hub__actions">
+                <button
+                  type="button"
+                  className="button button--quiet"
+                  onClick={() => setManualAddOpen(false)}
+                >
+                  {ar ? 'إلغاء' : 'Cancel'}
+                </button>
                 <button className="button button--primary" type="submit" disabled={busy}>
                   {busy
                     ? ar
@@ -1479,13 +1534,6 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                       ? 'إضافة الشيك'
                       : 'Add cheque'}
                 </button>
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() => setManualAddOpen(false)}
-                >
-                  {ar ? 'إلغاء' : 'Cancel'}
-                </button>
               </div>
             </form>
           </div>
@@ -1494,10 +1542,27 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
 
       {dialog ? (
         <div className="cheque-lifecycle__dialog" role="dialog" aria-modal="true">
-          <div className="cheque-lifecycle__dialog-card">
-            <h3>
-              {ar ? dialog.action.ar : dialog.action.en} · {dialog.row.chequeNumber}
-            </h3>
+          <div className="cheque-lifecycle__dialog-card accounting-doc-modal">
+            <header className="accounting-hub__modal-head">
+              <div>
+                <p className="accounting-doc-kicker">{ar ? 'حركة شيك' : 'Cheque movement'}</p>
+                <h3>
+                  {ar ? dialog.action.ar : dialog.action.en} · {dialog.row.chequeNumber}
+                </h3>
+              </div>
+            </header>
+            <AccountingDocFacts
+              items={[
+                { label: ar ? 'رقم الشيك' : 'Cheque no.', value: dialog.row.chequeNumber },
+                { label: ar ? 'البنك' : 'Bank', value: dialog.row.bankName || '—' },
+                { label: ar ? 'الاستحقاق' : 'Due', value: dialog.row.dueOn },
+                {
+                  label: ar ? 'مبلغ الشيك' : 'Cheque amount',
+                  value: formatMoney(dialog.row.amountMinor, dialog.row.currency || 'OMR', locale),
+                  amount: true,
+                },
+              ]}
+            />
             {dialog.action.needs === 'dueOn' ? (
               <label>
                 {ar ? 'تاريخ الاستحقاق الجديد' : 'New due date'}
@@ -1524,10 +1589,10 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                   </select>
                 </label>
                 <label>
-                  {ar ? 'رسوم البنك (بيسة، اختياري)' : 'Bank fee (minor, optional)'}
+                  {ar ? 'رسوم البنك (ر.ع، اختياري)' : 'Bank fee (OMR, optional)'}
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     value={dialogBankCharge}
                     onChange={(event) => setDialogBankCharge(event.target.value)}
                   />
@@ -1545,10 +1610,10 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
             {dialog.action.needs === 'partial' ? (
               <>
                 <label>
-                  {ar ? 'المبلغ المحصّل (بيسة)' : 'Collected amount (minor)'}
+                  {ar ? 'المبلغ المحصّل (ر.ع)' : 'Collected amount (OMR)'}
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     value={dialogCollectAmount}
                     onChange={(event) => setDialogCollectAmount(event.target.value)}
                   />
@@ -1610,10 +1675,10 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                   />
                 </label>
                 <label>
-                  {ar ? 'مبلغ البديل (هللة/بيسة)' : 'Replacement amount (minor)'}
+                  {ar ? 'مبلغ البديل (ر.ع)' : 'Replacement amount (OMR)'}
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     value={dialogReplaceAmount}
                     onChange={(event) => setDialogReplaceAmount(event.target.value)}
                   />
@@ -1661,8 +1726,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         setDialog(null);
                         void runOperation(row, action, {
                           bounceReason: dialogBounce,
-                          ...(dialogBankCharge.trim()
-                            ? { bankChargeMinor: dialogBankCharge.trim() }
+                          ...(dialogBankCharge.trim() &&
+                          /^[1-9]\d*$/.test(omrInputToMinor(dialogBankCharge))
+                            ? { bankChargeMinor: omrInputToMinor(dialogBankCharge) }
                             : {}),
                           ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
@@ -1671,10 +1737,11 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         return;
                       }
                       if (action.needs === 'partial') {
-                        if (!/^[1-9]\d*$/.test(dialogCollectAmount.trim())) return;
+                        const collectMinor = omrInputToMinor(dialogCollectAmount);
+                        if (!/^[1-9]\d*$/.test(collectMinor)) return;
                         setDialog(null);
                         void runOperation(row, action, {
-                          collectAmountMinor: dialogCollectAmount.trim(),
+                          collectAmountMinor: collectMinor,
                           ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
                           ...fileBit,
@@ -1711,7 +1778,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           replacementChequeNumber: dialogReplaceNumber.trim(),
                           replacementBankName: dialogReplaceBank.trim() || row.bankName,
                           replacementDueOn: dialogReplaceDueOn,
-                          replacementAmountMinor: dialogReplaceAmount.trim() || row.amountMinor,
+                          replacementAmountMinor: dialogReplaceAmount.trim()
+                            ? omrInputToMinor(dialogReplaceAmount)
+                            : row.amountMinor,
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
                           ...fileBit,
                         });

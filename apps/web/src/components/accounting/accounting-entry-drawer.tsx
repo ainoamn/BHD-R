@@ -142,7 +142,7 @@ export function AccountingEntryDrawer({
         aria-label="Close"
         onClick={onClose}
       />
-      <aside className="accounting-drawer__panel">
+      <aside className="accounting-drawer__panel accounting-doc-modal">
         <header className="accounting-drawer__head">
           <div>
             <p className="accounting-drawer__eyebrow">
@@ -189,9 +189,9 @@ export function AccountingEntryDrawer({
               {accountingDisplayText(detail.description, locale)}
             </p>
 
-            <h3>{ar ? 'أسطر القيد' : 'Journal lines'}</h3>
-            <div className="accounting-hub__table-wrap">
-              <table className="accounting-hub__table">
+            <h3>{ar ? 'قيد اليومية' : 'Journal voucher'}</h3>
+            <div className="accounting-receipt-voucher__table-wrap">
+              <table className="accounting-receipt-voucher__table">
                 <thead>
                   <tr>
                     <th>{ar ? 'الحساب' : 'Account'}</th>
@@ -205,7 +205,7 @@ export function AccountingEntryDrawer({
                   {detail.lines.map((line) => (
                     <tr key={line.id}>
                       <td>
-                        {line.code} · {ar ? line.nameAr : line.nameEn}
+                        {ar ? line.nameAr : line.nameEn} · {line.code}
                       </td>
                       <td>
                         {[line.partyName, line.propertyNameAr, line.unitCode]
@@ -224,8 +224,20 @@ export function AccountingEntryDrawer({
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={3}>{ar ? 'المجموع' : 'Total'}</td>
+                    <td className="num">{money(detail.totals.debitMinor, 'OMR', ar)}</td>
+                    <td className="num">{money(detail.totals.creditMinor, 'OMR', ar)}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
+            {detail.totals.debitMinor === detail.totals.creditMinor && detail.totals.debitMinor !== '0' ? (
+              <p className="accounting-receipt-voucher__balanced">
+                {ar ? 'القيد متوازن: المدين يساوي الدائن.' : 'Balanced: debit equals credit.'}
+              </p>
+            ) : null}
 
             <h3>{ar ? 'سجل التتبع' : 'Audit trail'}</h3>
             {detail.trail.length ? (

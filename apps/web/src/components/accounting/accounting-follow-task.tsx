@@ -370,7 +370,7 @@ export function AccountingFollowTask({
           onClick={() => setOpen(false)}
         >
           <form
-            className="accounting-hub__modal-card accounting-task"
+            className="accounting-hub__modal-card accounting-task accounting-doc-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="accounting-follow-title"

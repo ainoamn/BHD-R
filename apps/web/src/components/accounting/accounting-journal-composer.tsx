@@ -1,8 +1,10 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { AccountingDocFacts } from '@/components/accounting/accounting-document';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
+import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import type { LedgerAccountType } from '@/lib/accounting-gl';
 import { browserNextMutation } from '@/lib/api';
 
@@ -21,10 +23,6 @@ type DraftLine = {
   memo: string;
 };
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function toMinor(value: string): string {
   const cleaned = value.trim().replace(/,/g, '');
   if (!cleaned) return '0';
@@ -41,6 +39,24 @@ function money(minor: string, currency: string, ar: boolean) {
     currency,
     minimumFractionDigits: 3,
   }).format(n);
+}
+
+function accountLabel(account: Account, ar: boolean) {
+  return `${ar ? account.nameAr : account.nameEn} · ${account.code}`;
+}
+
+function emptyForm() {
+  return {
+    occurredOn: muscatTodayClient(),
+    description: '',
+    post: true,
+    propertyId: '',
+    unitId: '',
+    lines: [
+      { accountId: '', debit: '', credit: '', memo: '' },
+      { accountId: '', debit: '', credit: '', memo: '' },
+    ] as DraftLine[],
+  };
 }
 
 /** Modal “add journal entry” form — opened by a toolbar button, not always on the page. */
@@ -63,17 +79,7 @@ export function AccountingJournalComposerModal({
 }) {
   const ar = locale === 'ar';
   const trust = useAccountingTrustConfirm(locale);
-  const [form, setForm] = useState({
-    occurredOn: todayIso(),
-    description: '',
-    post: true,
-    propertyId: '',
-    unitId: '',
-    lines: [
-      { accountId: '', debit: '', credit: '', memo: '' },
-      { accountId: '', debit: '', credit: '', memo: '' },
-    ] as DraftLine[],
-  });
+  const [form, setForm] = useState(emptyForm);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const lineBalance = useMemo(() => {
@@ -98,9 +104,12 @@ export function AccountingJournalComposerModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="accounting-hub__modal-card accounting-hub__modal-card--form accounting-hub__modal-card--journal">
+      <div className="accounting-hub__modal-card accounting-hub__modal-card--form accounting-hub__modal-card--journal accounting-doc-modal">
         <header className="accounting-hub__modal-head">
-          <h2 id="journal-composer-title">{ar ? 'إضافة قيد يومية' : 'Add journal entry'}</h2>
+          <div>
+            <p className="accounting-doc-kicker">{ar ? 'قيد يومية' : 'Journal voucher'}</p>
+            <h2 id="journal-composer-title">{ar ? 'إضافة قيد يومية' : 'Add journal entry'}</h2>
+          </div>
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
           </button>
@@ -132,7 +141,7 @@ export function AccountingJournalComposerModal({
                     ? 'تأكيد حفظ مسودة قيد'
                     : 'Confirm saving draft journal',
                 rows: [
-                  { label: ar ? 'الوصف' : 'Description', value: form.description },
+                  { label: ar ? 'البيان' : 'Narration', value: form.description },
                   { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
                   {
                     label: ar ? 'المدين' : 'Debit',
@@ -189,17 +198,7 @@ export function AccountingJournalComposerModal({
                     }),
                   },
                 );
-                setForm({
-                  occurredOn: todayIso(),
-                  description: '',
-                  post: true,
-                  propertyId: '',
-                  unitId: '',
-                  lines: [
-                    { accountId: '', debit: '', credit: '', memo: '' },
-                    { accountId: '', debit: '', credit: '', memo: '' },
-                  ],
-                });
+                setForm(emptyForm());
                 onSaved(created.journal?.id);
                 onClose();
               } catch {
@@ -208,8 +207,33 @@ export function AccountingJournalComposerModal({
             })();
           }}
         >
+          <AccountingDocFacts
+            items={[
+              { label: ar ? 'تاريخ القيد' : 'Entry date', value: form.occurredOn },
+              {
+                label: ar ? 'الترحيل' : 'Posting',
+                value: form.post ? (ar ? 'ترحيل فوري' : 'Post now') : ar ? 'مسودة' : 'Draft',
+              },
+              {
+                label: ar ? 'حالة القيد' : 'Balance',
+                value: lineBalance.ok
+                  ? ar
+                    ? 'متوازن'
+                    : 'Balanced'
+                  : ar
+                    ? 'غير متوازن'
+                    : 'Unbalanced',
+              },
+              {
+                label: ar ? 'مبلغ القيد' : 'Voucher amount',
+                value: lineBalance.ok ? money(lineBalance.debit.toString(), 'OMR', ar) : '—',
+                amount: true,
+              },
+            ]}
+          />
+
           <section className="accounting-form-section">
-            <h3>{ar ? 'رأس القيد' : 'Entry header'}</h3>
+            <h3>{ar ? 'رأس القيد' : 'Voucher header'}</h3>
             <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
               <label>
                 {ar ? 'التاريخ' : 'Date'}
@@ -236,7 +260,7 @@ export function AccountingJournalComposerModal({
                 </select>
               </label>
               <label className="accounting-field--wide">
-                {ar ? 'البيان' : 'Description'}
+                {ar ? 'البيان' : 'Narration'}
                 <input
                   value={form.description}
                   onChange={(event) =>
@@ -247,6 +271,7 @@ export function AccountingJournalComposerModal({
               </label>
             </div>
           </section>
+
           <section className="accounting-form-section">
             <h3>{ar ? 'الربط بالعقار' : 'Property link'}</h3>
             <AccountingPropertyUnitFields
@@ -262,126 +287,186 @@ export function AccountingJournalComposerModal({
               }
             />
           </section>
-          <section className="accounting-form-section">
-            <h3>{ar ? 'أسطر القيد' : 'Journal lines'}</h3>
-            <div className="accounting-hub__lines">
-              <div className="accounting-hub__line accounting-hub__line--head" aria-hidden="true">
-                <span>{ar ? 'الحساب' : 'Account'}</span>
-                <span className="accounting-hub__line-debit">{ar ? 'مدين' : 'Debit'}</span>
-                <span className="accounting-hub__line-credit">{ar ? 'دائن' : 'Credit'}</span>
-                <span>{ar ? 'ملاحظة' : 'Memo'}</span>
-                <span />
+
+          <section className="accounting-receipt-voucher accounting-doc-voucher">
+            <div className="accounting-receipt-voucher__toolbar">
+              <div>
+                <h3>{ar ? 'أسطر القيد' : 'Journal lines'}</h3>
+                <p>
+                  {ar
+                    ? 'كل سطر حساب واحد: مدين أو دائن، والمجموع يجب أن يتوازن.'
+                    : 'Each line is one account, debit or credit, and the totals must balance.'}
+                </p>
               </div>
-              {form.lines.map((line, index) => (
-                <div className="accounting-hub__line" key={index}>
-                  <select
-                    value={line.accountId}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const lines = [...current.lines];
-                        lines[index] = { ...lines[index]!, accountId: event.target.value };
-                        return { ...current, lines };
-                      })
-                    }
-                    required
-                    aria-label={ar ? 'الحساب' : 'Account'}
-                  >
-                    <option value="">{ar ? 'اختر الحساب…' : 'Pick account…'}</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.code} — {ar ? account.nameAr : account.nameEn}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className="accounting-hub__line-debit"
-                    inputMode="decimal"
-                    placeholder="0.000"
-                    value={line.debit}
-                    aria-label={ar ? 'مدين' : 'Debit'}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const lines = [...current.lines];
-                        lines[index] = {
-                          ...lines[index]!,
-                          debit: event.target.value,
-                          credit: event.target.value ? '' : lines[index]!.credit,
-                        };
-                        return { ...current, lines };
-                      })
-                    }
-                  />
-                  <input
-                    className="accounting-hub__line-credit"
-                    inputMode="decimal"
-                    placeholder="0.000"
-                    value={line.credit}
-                    aria-label={ar ? 'دائن' : 'Credit'}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const lines = [...current.lines];
-                        lines[index] = {
-                          ...lines[index]!,
-                          credit: event.target.value,
-                          debit: event.target.value ? '' : lines[index]!.debit,
-                        };
-                        return { ...current, lines };
-                      })
-                    }
-                  />
-                  <input
-                    placeholder={ar ? 'ملاحظة' : 'Memo'}
-                    value={line.memo}
-                    aria-label={ar ? 'ملاحظة' : 'Memo'}
-                    onChange={(event) =>
-                      setForm((current) => {
-                        const lines = [...current.lines];
-                        lines[index] = { ...lines[index]!, memo: event.target.value };
-                        return { ...current, lines };
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="button button--quiet button--sm"
-                    onClick={() =>
-                      setForm((current) => ({
-                        ...current,
-                        lines: current.lines.filter((_, i) => i !== index),
-                      }))
-                    }
-                    disabled={form.lines.length <= 2}
-                    aria-label={ar ? 'حذف السطر' : 'Remove line'}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+              <button
+                type="button"
+                className="button button--quiet"
+                onClick={() =>
+                  setForm((current) => ({
+                    ...current,
+                    lines: [...current.lines, { accountId: '', debit: '', credit: '', memo: '' }],
+                  }))
+                }
+              >
+                {ar ? '＋ سطر' : '+ Line'}
+              </button>
             </div>
+            <div className="accounting-receipt-voucher__table-wrap">
+              <table className="accounting-receipt-voucher__table accounting-journal-table">
+                <thead>
+                  <tr>
+                    <th>{ar ? 'البيان' : 'Narration'}</th>
+                    <th>{ar ? 'الحساب' : 'Account'}</th>
+                    <th>{ar ? 'مدين' : 'Debit'}</th>
+                    <th>{ar ? 'دائن' : 'Credit'}</th>
+                    <th>{ar ? 'ملاحظة' : 'Memo'}</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {form.lines.map((line, index) => {
+                    const account = accounts.find((row) => row.id === line.accountId) ?? null;
+                    const narration = line.debit
+                      ? ar
+                        ? 'من حـ'
+                        : 'Dr'
+                      : line.credit
+                        ? ar
+                          ? 'إلى حـ'
+                          : 'Cr'
+                        : ar
+                          ? 'سطر'
+                          : 'Line';
+                    return (
+                      <tr key={index}>
+                        <td>{narration}</td>
+                        <td>
+                          <select
+                            value={line.accountId}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const lines = [...current.lines];
+                                lines[index] = { ...lines[index]!, accountId: event.target.value };
+                                return { ...current, lines };
+                              })
+                            }
+                            required
+                            aria-label={ar ? 'الحساب' : 'Account'}
+                          >
+                            <option value="">{ar ? 'اختر الحساب…' : 'Pick account…'}</option>
+                            {accounts.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {accountLabel(item, ar)}
+                              </option>
+                            ))}
+                          </select>
+                          {account ? <small>{ar ? account.nameAr : account.nameEn}</small> : null}
+                        </td>
+                        <td>
+                          <input
+                            className="accounting-hub__line-debit"
+                            inputMode="decimal"
+                            placeholder="0.000"
+                            value={line.debit}
+                            aria-label={ar ? 'مدين' : 'Debit'}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const lines = [...current.lines];
+                                lines[index] = {
+                                  ...lines[index]!,
+                                  debit: event.target.value,
+                                  credit: event.target.value ? '' : lines[index]!.credit,
+                                };
+                                return { ...current, lines };
+                              })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="accounting-hub__line-credit"
+                            inputMode="decimal"
+                            placeholder="0.000"
+                            value={line.credit}
+                            aria-label={ar ? 'دائن' : 'Credit'}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const lines = [...current.lines];
+                                lines[index] = {
+                                  ...lines[index]!,
+                                  credit: event.target.value,
+                                  debit: event.target.value ? '' : lines[index]!.debit,
+                                };
+                                return { ...current, lines };
+                              })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            placeholder={ar ? 'ملاحظة' : 'Memo'}
+                            value={line.memo}
+                            aria-label={ar ? 'ملاحظة' : 'Memo'}
+                            onChange={(event) =>
+                              setForm((current) => {
+                                const lines = [...current.lines];
+                                lines[index] = { ...lines[index]!, memo: event.target.value };
+                                return { ...current, lines };
+                              })
+                            }
+                          />
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="button button--quiet button--sm"
+                            onClick={() =>
+                              setForm((current) => ({
+                                ...current,
+                                lines: current.lines.filter((_, i) => i !== index),
+                              }))
+                            }
+                            disabled={form.lines.length <= 2}
+                            aria-label={ar ? 'حذف السطر' : 'Remove line'}
+                          >
+                            ×
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>{ar ? 'المجموع' : 'Total'}</td>
+                    <td className="num">{money(lineBalance.debit.toString(), 'OMR', ar)}</td>
+                    <td className="num">{money(lineBalance.credit.toString(), 'OMR', ar)}</td>
+                    <td colSpan={2} />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            {lineBalance.ok ? (
+              <p className="accounting-receipt-voucher__balanced">
+                {ar ? 'القيد متوازن: المدين يساوي الدائن.' : 'Balanced: debit equals credit.'}
+              </p>
+            ) : (
+              <p className="accounting-receipt-voucher__empty">
+                {ar
+                  ? `القيد غير متوازن — مدين ${money(lineBalance.debit.toString(), 'OMR', ar)} · دائن ${money(lineBalance.credit.toString(), 'OMR', ar)}`
+                  : `Unbalanced — debit ${money(lineBalance.debit.toString(), 'OMR', ar)} · credit ${money(lineBalance.credit.toString(), 'OMR', ar)}`}
+              </p>
+            )}
           </section>
+
           <div className="accounting-hub__actions">
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() =>
-                setForm((current) => ({
-                  ...current,
-                  lines: [...current.lines, { accountId: '', debit: '', credit: '', memo: '' }],
-                }))
-              }
-            >
-              {ar ? '＋ سطر' : '+ Line'}
+            <button type="button" className="button button--quiet" onClick={onClose}>
+              {ar ? 'إلغاء' : 'Cancel'}
             </button>
-            <span
-              className={`accounting-hub__balance ${lineBalance.ok ? 'accounting-hub__balance--ok' : 'accounting-hub__balance--bad'}`}
-            >
-              {ar ? 'مدين' : 'Debit'} {money(lineBalance.debit.toString(), 'OMR', ar)} ·{' '}
-              {ar ? 'دائن' : 'Credit'} {money(lineBalance.credit.toString(), 'OMR', ar)}
-            </span>
             <button
               className="button button--primary"
               type="submit"
-              disabled={busy || !accounts.length}
+              disabled={busy || !accounts.length || !lineBalance.ok}
             >
               {ar ? 'حفظ القيد' : 'Save entry'}
             </button>

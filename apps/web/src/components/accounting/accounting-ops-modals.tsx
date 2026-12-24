@@ -1,31 +1,31 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import {
+  AccountingDocFacts,
+  AccountingPostingPreview,
+  expensePreviewLines,
+  incomePreviewLines,
+  omrInputToMinor,
+  omrLabel,
+  purchasePreviewLines,
+  salePreviewLines,
+} from '@/components/accounting/accounting-document';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
+import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import { browserNextMutation } from '@/lib/api';
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function toMinor(value: string): string {
-  const cleaned = value.trim().replace(/,/g, '');
-  if (!cleaned) return '0';
-  if (/^\d+$/.test(cleaned)) return (BigInt(cleaned) * 1000n).toString();
-  const match = cleaned.match(/^(\d+)(?:\.(\d{1,3}))?$/);
-  if (!match) return '0';
-  return `${match[1]}${(match[2] ?? '').padEnd(3, '0')}`.replace(/^0+(?=\d)/, '') || '0';
-}
 
 function ModalShell({
   open,
+  kicker,
   title,
   onClose,
   children,
   tone,
 }: {
   open: boolean;
+  kicker: string;
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -42,10 +42,13 @@ function ModalShell({
       }}
     >
       <div
-        className={`accounting-hub__modal-card accounting-hub__modal-card--form${tone ? ` accounting-hub__modal-card--${tone}` : ''}`}
+        className={`accounting-hub__modal-card accounting-hub__modal-card--form accounting-doc-modal${tone ? ` accounting-hub__modal-card--${tone}` : ''}`}
       >
         <header className="accounting-hub__modal-head">
-          <h2>{title}</h2>
+          <div>
+            <p className="accounting-doc-kicker">{kicker}</p>
+            <h2>{title}</h2>
+          </div>
           <button type="button" className="button button--quiet" onClick={onClose}>
             ×
           </button>
@@ -80,18 +83,25 @@ export function AccountingExpenseIncomeModal({
   const [form, setForm] = useState({
     category: ar ? 'تشغيل' : 'Operating',
     description: '',
+    notes: '',
     amount: '',
-    issuedOn: todayIso(),
+    issuedOn: muscatTodayClient(),
     method: 'bank',
     propertyId: '',
     unitId: '',
     partyId: '',
     linkTo: 'property' as 'property' | 'tenant' | 'owner',
   });
+  const amountMinor = omrInputToMinor(form.amount);
+  const preview =
+    kind === 'income'
+      ? incomePreviewLines({ method: form.method, amountMinor, ar })
+      : expensePreviewLines({ category: form.category, amountMinor, ar });
 
   return (
     <ModalShell
       open={open}
+      kicker={kind === 'income' ? (ar ? 'سند قبض' : 'Receipt voucher') : ar ? 'سند صرف' : 'Payment voucher'}
       title={ar ? 'إضافة صرف أو دخل' : 'Add expense or income'}
       onClose={onClose}
       tone={kind}
@@ -102,7 +112,10 @@ export function AccountingExpenseIncomeModal({
         onSubmit={(event) => {
           event.preventDefault();
           void (async () => {
-            const amountMinor = toMinor(form.amount);
+            if (!/^[1-9]\d*$/.test(amountMinor)) {
+              onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+              return;
+            }
             const ok = await trust.ask({
               title:
                 kind === 'income'
@@ -117,8 +130,8 @@ export function AccountingExpenseIncomeModal({
                   label: ar ? 'النوع' : 'Type',
                   value: kind === 'income' ? (ar ? 'دخل' : 'Income') : ar ? 'مصروف' : 'Expense',
                 },
-                { label: ar ? 'الوصف' : 'Description', value: form.description },
-                { label: ar ? 'المبلغ' : 'Amount', value: `${form.amount} OMR` },
+                { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
                 ...(kind === 'expense'
                   ? [{ label: ar ? 'التصنيف' : 'Category', value: form.category }]
@@ -130,19 +143,22 @@ export function AccountingExpenseIncomeModal({
                     ? 'سيُرحَّل قيد: مدين نقد/بنك · دائن إيراد.'
                     : 'Will post: Dr cash/bank · Cr revenue.'
                   : ar
-                    ? 'سيُرحَّل قيد مصروف متوازن (مع ضريبة مدخلات إن وُجدت).'
-                    : 'Will post a balanced expense journal (with input VAT when provided).',
+                    ? 'سيُرحَّل قيد مصروف متوازن: مدين المصروف · دائن البنك.'
+                    : 'Will post a balanced expense journal: Dr expense · Cr bank.',
               tone: kind === 'expense' ? 'danger' : 'success',
             });
             if (!ok) return;
             onBusy(true);
             try {
+              const narration = form.notes.trim()
+                ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
+                : form.description;
               if (kind === 'income') {
                 await browserNextMutation('/api/owner/accounting/ops', {
                   method: 'POST',
                   body: JSON.stringify({
                     kind: 'income',
-                    description: form.description,
+                    description: narration,
                     amountMinor,
                     occurredOn: form.issuedOn,
                     method: form.method,
@@ -160,13 +176,14 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     currency: 'OMR',
                     issuedOn: form.issuedOn,
+                    ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
                     ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                     ...(form.unitId ? { unitId: form.unitId } : {}),
                     ...(form.partyId ? { partyId: form.partyId } : {}),
                   }),
                 });
               }
-              setForm((current) => ({ ...current, description: '', amount: '' }));
+              setForm((current) => ({ ...current, description: '', notes: '', amount: '' }));
               onDone();
               onClose();
             } catch {
@@ -177,8 +194,41 @@ export function AccountingExpenseIncomeModal({
           })();
         }}
       >
+        <AccountingDocFacts
+          items={[
+            {
+              label: ar ? 'نوع السند' : 'Voucher type',
+              value: kind === 'income' ? (ar ? 'دخل' : 'Income') : ar ? 'صرف' : 'Expense',
+            },
+            { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
+            {
+              label: ar ? 'الطريقة' : 'Method',
+              value:
+                kind === 'expense'
+                  ? ar
+                    ? 'بنك'
+                    : 'Bank'
+                  : form.method === 'cash'
+                    ? ar
+                      ? 'نقداً'
+                      : 'Cash'
+                    : form.method === 'cheque'
+                      ? ar
+                        ? 'شيك'
+                        : 'Cheque'
+                      : ar
+                        ? 'بنك'
+                        : 'Bank',
+            },
+            {
+              label: ar ? 'مبلغ السند' : 'Voucher amount',
+              value: amountMinor !== '0' ? omrLabel(amountMinor, ar) : '—',
+              amount: true,
+            },
+          ]}
+        />
         <section className="accounting-form-section">
-          <h3>{ar ? 'بيانات الحركة' : 'Entry details'}</h3>
+          <h3>{ar ? 'بيانات السند' : 'Voucher details'}</h3>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
             <label>
               {ar ? 'النوع' : 'Type'}
@@ -217,7 +267,7 @@ export function AccountingExpenseIncomeModal({
               </label>
             )}
             <label>
-              {ar ? 'المبلغ' : 'Amount'}
+              {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
               <input
                 inputMode="decimal"
                 value={form.amount}
@@ -239,13 +289,23 @@ export function AccountingExpenseIncomeModal({
               />
             </label>
             <label className="accounting-field--wide">
-              {ar ? 'الوصف' : 'Description'}
+              {ar ? 'البيان' : 'Narration'}
               <input
                 value={form.description}
                 onChange={(event) =>
                   setForm((current) => ({ ...current, description: event.target.value }))
                 }
                 required
+              />
+            </label>
+            <label className="accounting-field--wide">
+              {ar ? 'ملاحظات (اختياري)' : 'Notes (optional)'}
+              <textarea
+                rows={2}
+                value={form.notes}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, notes: event.target.value }))
+                }
               />
             </label>
           </div>
@@ -262,6 +322,20 @@ export function AccountingExpenseIncomeModal({
             onChange={(next) => setForm((current) => ({ ...current, ...next }))}
           />
         </section>
+        <AccountingPostingPreview
+          locale={locale}
+          title={ar ? 'قيد الترحيل' : 'Posting journal'}
+          hint={
+            kind === 'income'
+              ? ar
+                ? 'مدين حساب التحصيل، ودائن حساب الإيراد.'
+                : 'Debit the collection account and credit revenue.'
+              : ar
+                ? 'مدين حساب المصروف، ودائن البنك كما يُرحَّل في الدفتر.'
+                : 'Debit the expense account and credit the bank, as posted to the books.'
+          }
+          lines={preview}
+        />
         <div className="accounting-hub__actions">
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}
@@ -304,16 +378,23 @@ export function AccountingTradingModal({
   const [kind, setKind] = useState<'purchase' | 'sale'>('purchase');
   const [form, setForm] = useState({
     description: '',
+    notes: '',
     amount: '',
-    occurredOn: todayIso(),
+    occurredOn: muscatTodayClient(),
     method: 'bank',
     propertyId: '',
     unitId: '',
   });
+  const amountMinor = omrInputToMinor(form.amount);
+  const preview =
+    kind === 'purchase'
+      ? purchasePreviewLines({ method: form.method, amountMinor, ar })
+      : salePreviewLines({ method: form.method, amountMinor, ar });
 
   return (
     <ModalShell
       open={open}
+      kicker={kind === 'purchase' ? (ar ? 'سند مشتريات' : 'Purchase voucher') : ar ? 'سند مبيعات' : 'Sale voucher'}
       title={ar ? 'إضافة مشتريات أو مبيعات' : 'Add purchase or sale'}
       onClose={onClose}
       tone={kind}
@@ -324,7 +405,10 @@ export function AccountingTradingModal({
         onSubmit={(event) => {
           event.preventDefault();
           void (async () => {
-            const amountMinor = toMinor(form.amount);
+            if (!/^[1-9]\d*$/.test(amountMinor)) {
+              onError(ar ? 'أدخل مبلغاً صحيحاً بالريال' : 'Enter a valid amount in OMR');
+              return;
+            }
             const ok = await trust.ask({
               title:
                 kind === 'purchase'
@@ -339,8 +423,8 @@ export function AccountingTradingModal({
                   label: ar ? 'النوع' : 'Type',
                   value: kind === 'purchase' ? (ar ? 'مشتريات' : 'Purchase') : ar ? 'مبيعات' : 'Sale',
                 },
-                { label: ar ? 'الوصف' : 'Description', value: form.description },
-                { label: ar ? 'المبلغ' : 'Amount', value: `${form.amount} OMR` },
+                { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
                 { label: ar ? 'الطريقة' : 'Method', value: form.method },
               ],
@@ -352,19 +436,22 @@ export function AccountingTradingModal({
             if (!ok) return;
             onBusy(true);
             try {
+              const narration = form.notes.trim()
+                ? `${form.description.trim()} — ${form.notes.trim()}`.slice(0, 500)
+                : form.description;
               await browserNextMutation('/api/owner/accounting/ops', {
                 method: 'POST',
                 body: JSON.stringify({
                   kind,
-                  description: form.description,
-                  amountMinor: toMinor(form.amount),
+                  description: narration,
+                  amountMinor,
                   occurredOn: form.occurredOn,
                   method: form.method,
                   ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                   ...(form.unitId ? { unitId: form.unitId } : {}),
                 }),
               });
-              setForm((current) => ({ ...current, description: '', amount: '' }));
+              setForm((current) => ({ ...current, description: '', notes: '', amount: '' }));
               onDone();
               onClose();
             } catch {
@@ -375,14 +462,39 @@ export function AccountingTradingModal({
           })();
         }}
       >
+        <AccountingDocFacts
+          items={[
+            {
+              label: ar ? 'نوع السند' : 'Voucher type',
+              value: kind === 'purchase' ? (ar ? 'مشتريات' : 'Purchase') : ar ? 'مبيعات' : 'Sale',
+            },
+            { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
+            { label: ar ? 'الطريقة' : 'Method', value: form.method },
+            {
+              label: ar ? 'مبلغ السند' : 'Voucher amount',
+              value: amountMinor !== '0' ? omrLabel(amountMinor, ar) : '—',
+              amount: true,
+            },
+          ]}
+        />
         <section className="accounting-form-section">
-          <h3>{ar ? 'بيانات الحركة' : 'Entry details'}</h3>
+          <h3>{ar ? 'بيانات السند' : 'Voucher details'}</h3>
           <div className="accounting-hub__form-grid accounting-hub__form-grid--modal">
             <label>
               {ar ? 'النوع' : 'Type'}
               <select
                 value={kind}
-                onChange={(event) => setKind(event.target.value as 'purchase' | 'sale')}
+                onChange={(event) => {
+                  const next = event.target.value as 'purchase' | 'sale';
+                  setKind(next);
+                  setForm((current) => ({
+                    ...current,
+                    method:
+                      current.method === 'payable' || current.method === 'receivable'
+                        ? 'bank'
+                        : current.method,
+                  }));
+                }}
               >
                 <option value="purchase">{ar ? 'مشتريات' : 'Purchase'}</option>
                 <option value="sale">{ar ? 'مبيعات' : 'Sale'}</option>
@@ -407,7 +519,7 @@ export function AccountingTradingModal({
               </select>
             </label>
             <label>
-              {ar ? 'المبلغ' : 'Amount'}
+              {ar ? 'المبلغ (ر.ع)' : 'Amount (OMR)'}
               <input
                 inputMode="decimal"
                 value={form.amount}
@@ -429,13 +541,23 @@ export function AccountingTradingModal({
               />
             </label>
             <label className="accounting-field--wide">
-              {ar ? 'الوصف' : 'Description'}
+              {ar ? 'البيان' : 'Narration'}
               <input
                 value={form.description}
                 onChange={(event) =>
                   setForm((current) => ({ ...current, description: event.target.value }))
                 }
                 required
+              />
+            </label>
+            <label className="accounting-field--wide">
+              {ar ? 'ملاحظات (اختياري)' : 'Notes (optional)'}
+              <textarea
+                rows={2}
+                value={form.notes}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, notes: event.target.value }))
+                }
               />
             </label>
           </div>
@@ -449,6 +571,20 @@ export function AccountingTradingModal({
             onChange={(next) => setForm((current) => ({ ...current, ...next }))}
           />
         </section>
+        <AccountingPostingPreview
+          locale={locale}
+          title={ar ? 'قيد الترحيل' : 'Posting journal'}
+          hint={
+            kind === 'purchase'
+              ? ar
+                ? 'مدين المشتريات، ودائن البنك أو الموردين حسب طريقة السداد.'
+                : 'Debit purchases and credit the bank or payables for the chosen method.'
+              : ar
+                ? 'مدين التحصيل أو الذمم، ودائن المبيعات.'
+                : 'Debit collection or receivables and credit sales.'
+          }
+          lines={preview}
+        />
         <div className="accounting-hub__actions">
           <button type="button" className="button button--quiet" onClick={onClose}>
             {ar ? 'إلغاء' : 'Cancel'}

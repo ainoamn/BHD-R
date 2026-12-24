@@ -83,7 +83,7 @@ export function AccountingTrustConfirm({
         if (event.key === 'Escape' && !busy) onCancel();
       }}
     >
-      <div className={`accounting-trust__card accounting-trust__card--${tone}`}>
+      <div className={`accounting-trust__card accounting-doc-modal accounting-trust__card--${tone}`}>
         <header className="accounting-trust__head">
           <p className="accounting-trust__badge">
             {ar ? 'مراجعة قبل التنفيذ' : 'Review before posting'}

@@ -339,7 +339,7 @@ export function CollectionEventLogButton({
             onClick={() => setOpen(false)}
           >
             <div
-              className="accounting-hub__modal-card accounting-collection-dialog collection-event-dialog"
+              className="accounting-hub__modal-card accounting-collection-dialog collection-event-dialog accounting-doc-modal"
               role="dialog"
               aria-modal="true"
               aria-label={heading}

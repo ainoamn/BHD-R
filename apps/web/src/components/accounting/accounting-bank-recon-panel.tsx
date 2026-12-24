@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { parseOmrInput } from '@/components/accounting/accounting-document';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import { AccountingWorkspaceSection } from '@/components/accounting/accounting-workspace';
 import {
@@ -95,7 +96,8 @@ export function BankReconPanel({
     }
     return sum;
   }, [lines, selected]);
-  const statement = /^-?\d+$/.test(statementBalance) ? BigInt(statementBalance) : null;
+  const statementMinor = parseOmrInput(statementBalance);
+  const statement = statementMinor !== null ? BigInt(statementMinor) : null;
   const variance =
     statement === null ? null : statement - BigInt(book || '0') - selectedDebit;
 
@@ -193,11 +195,12 @@ export function BankReconPanel({
             className="accounting-hub__form"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!/^-?\d+$/.test(statementBalance) || selected.size === 0) {
+              const balanceMinor = parseOmrInput(statementBalance);
+              if (balanceMinor === null || selected.size === 0) {
                 setNotice(
                   ar
-                    ? 'حدد حركات وأدخل رصيد الكشف بوحدات صغرى.'
-                    : 'Select lines and enter statement balance in minor units.',
+                    ? 'حدد حركات وأدخل رصيد الكشف بالريال.'
+                    : 'Select lines and enter the statement balance in OMR.',
                 );
                 return;
               }
@@ -208,7 +211,7 @@ export function BankReconPanel({
                     { label: ar ? 'تاريخ الكشف' : 'Statement date', value: statementOn },
                     {
                       label: ar ? 'رصيد الكشف' : 'Statement balance',
-                      value: formatMoney(statementBalance, 'OMR', locale),
+                      value: formatMoney(balanceMinor, 'OMR', locale),
                     },
                     {
                       label: ar ? 'رصيد الدفتر' : 'Book balance',
@@ -233,7 +236,7 @@ export function BankReconPanel({
                     method: 'POST',
                     body: JSON.stringify({
                       statementOn,
-                      statementBalanceMinor: statementBalance,
+                      statementBalanceMinor: balanceMinor,
                       lineIds: [...selected],
                     }),
                   });
@@ -260,14 +263,13 @@ export function BankReconPanel({
                 />
               </label>
               <label>
-                {ar ? 'رصيد الكشف (وحدات صغرى)' : 'Statement balance (minor)'}
+                {ar ? 'رصيد الكشف (ر.ع)' : 'Statement balance (OMR)'}
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  placeholder="0.000"
                   value={statementBalance}
-                  onChange={(event) =>
-                    setStatementBalance(event.target.value.replace(/[^\d-]/g, ''))
-                  }
+                  onChange={(event) => setStatementBalance(event.target.value)}
                   required
                 />
               </label>

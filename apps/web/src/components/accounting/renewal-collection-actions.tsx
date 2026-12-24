@@ -157,7 +157,7 @@ export function RenewalCollectionActions({
             onClick={() => setAction(null)}
           >
             <div
-              className="accounting-hub__modal-card accounting-collection-dialog"
+              className="accounting-hub__modal-card accounting-collection-dialog accounting-doc-modal"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="accounting-hub__modal-head">

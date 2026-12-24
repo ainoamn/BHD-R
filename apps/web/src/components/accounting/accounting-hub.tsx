@@ -1175,7 +1175,7 @@ export function AccountingHub({
         ) : null}
 
         <AccountingTabPanel id="dashboard" tab={tab}>
-          <div className="fin-dash">
+          <div className="fin-dash accounting-book">
             <AccountingTasksAlert locale={locale} onOpen={() => setTab('tasks')} />
             <AccountingRefundsAlert locale={locale} onOpen={() => setTab('deposits')} />
             {dash?.pendingRenewals?.length ? (
@@ -1297,7 +1297,7 @@ export function AccountingHub({
                 aria-modal="true"
                 aria-label={ar ? 'مراجعة اعتماد تجديد العقد' : 'Review lease renewal approval'}
               >
-                <div className="accounting-hub__modal-card accounting-renewal-review">
+                <div className="accounting-hub__modal-card accounting-renewal-review accounting-doc-modal">
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {ar
@@ -2271,7 +2271,7 @@ export function AccountingHub({
                 aria-label={ar ? 'تأكيد اعتماد استلام الإيجار' : 'Confirm rent receipt approval'}
                 style={{ zIndex: 1150 }}
               >
-                <div className="accounting-hub__modal-card accounting-receipt-modal">
+                <div className="accounting-hub__modal-card accounting-receipt-modal accounting-doc-modal">
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {ar
@@ -2499,7 +2499,7 @@ export function AccountingHub({
                 aria-label={ar ? 'مراجعة ومطابقة الشيك مع الأصل' : 'Review & match physical cheque'}
                 style={{ zIndex: 1150 }}
               >
-                <div className="accounting-hub__modal-card accounting-cheque-match">
+                <div className="accounting-hub__modal-card accounting-cheque-match accounting-doc-modal">
                   <div className="accounting-hub__modal-head">
                     <h2>
                       {renewalReview.chequeMatch?.status === 'returned_to_admin'
@@ -2888,7 +2888,7 @@ export function AccountingHub({
                 aria-label={ar ? 'ملاحظة رفض الشيك' : 'Cheque rejection note'}
                 style={{ zIndex: 1460 }}
               >
-                <div className="accounting-hub__modal-card accounting-cheque-reject">
+                <div className="accounting-hub__modal-card accounting-cheque-reject accounting-doc-modal">
                   <div className="accounting-hub__modal-head">
                     <h2>{ar ? 'رفض الشيك وإرجاعه إلى الإدارة' : 'Reject the cheque and return it to management'}</h2>
                     <button
@@ -2973,7 +2973,7 @@ export function AccountingHub({
                 style={{ zIndex: 1100 }}
               >
                 <div
-                  className="accounting-hub__modal-card"
+                  className="accounting-hub__modal-card accounting-doc-modal"
                   style={{
                     width: 'min(820px, 95vw)',
                     maxWidth: '820px',
@@ -4803,7 +4803,7 @@ export function AccountingHub({
         </AccountingTabPanel>
 
         <AccountingTabPanel id="audit" tab={tab}>
-          <div className="fin-dash fin-dash--workspace">
+          <div className="fin-dash fin-dash--workspace accounting-book">
             <AccountingIntegrityPanel locale={locale} active={active && tab === 'audit'} />
             <AccountingWorkspace
               title={ar ? 'سجل التدقيق المحاسبي' : 'Accounting audit trail'}

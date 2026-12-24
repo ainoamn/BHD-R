@@ -238,7 +238,7 @@ export function AccountingSettingsPanel({
   ];
 
   return (
-    <div className="fin-dash fin-dash--workspace accounting-settings">
+    <div className="fin-dash fin-dash--workspace accounting-book accounting-settings">
       <div className="fin-dash__secondary fin-dash__secondary--3">
         <div className="fin-dash__stat">
           <span>{ar ? 'حساب بنكي' : 'Banks'}</span>
