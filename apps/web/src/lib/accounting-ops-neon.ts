@@ -48,6 +48,7 @@ import {
 } from '@/lib/accounting-posting';
 import type { JournalLineInput } from '@/lib/accounting-gl';
 import type { ChequeImportRow } from '@/lib/accounting-ops';
+import { journalDocumentNumber } from '@/lib/accounting-document-number';
 import { muscatToday } from '@/lib/contract-list-facets';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import {
@@ -223,6 +224,7 @@ export async function createOpsEntry(
     propertyId?: string;
     unitId?: string;
     partyId?: string;
+    documentNumber?: string;
   },
 ) {
   if (!canManageAccounting(claims)) fail('forbidden');
@@ -285,6 +287,7 @@ export async function createOpsEntry(
       actorUserId: claims.sub,
       occurredOn: input.occurredOn,
       description: `${label}: ${memo}`.slice(0, 500),
+      ...(input.documentNumber ? { documentNumber: input.documentNumber } : {}),
       sourceType: `ops_${input.kind}`,
       sourceId,
       lines,
@@ -368,6 +371,8 @@ export type AccountingChequeRow = {
   submissionKey?: string | null;
   /** True when the tenant uploaded an image and the row waits for receipt approval. */
   awaitingTenantUpload?: boolean;
+  journalReference?: string | null;
+  documentNumber?: string | null;
 };
 
 export type ChequeBounceReasonRow = {
@@ -1255,6 +1260,50 @@ export async function listAccountingCheques(
       opsByCheque.set(op.chequeId, list);
     }
 
+    const journalIds = [
+      ...new Set(
+        operationRows
+          .map((op) => op.journalEntryId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const journalRows = journalIds.length
+      ? await tx
+          .select({
+            id: journalEntries.id,
+            reference: journalEntries.reference,
+            documentNumber: journalEntries.documentNumber,
+            description: journalEntries.description,
+          })
+          .from(journalEntries)
+          .where(inArray(journalEntries.id, journalIds))
+      : [];
+    const journalById = new Map(
+      journalRows.map((row) => [
+        row.id,
+        {
+          reference: row.reference,
+          documentNumber: journalDocumentNumber(row.documentNumber, row.description),
+        },
+      ]),
+    );
+    const chequeJournalOf = (chequeId: string | null | undefined, fallback: string) => {
+      if (!chequeId) {
+        return { journalReference: null as string | null, documentNumber: fallback };
+      }
+      for (const op of opsByCheque.get(chequeId) ?? []) {
+        if (!op.journalEntryId) continue;
+        const journal = journalById.get(op.journalEntryId);
+        if (journal) {
+          return {
+            journalReference: journal.reference,
+            documentNumber: journal.documentNumber ?? fallback,
+          };
+        }
+      }
+      return { journalReference: null as string | null, documentNumber: fallback };
+    };
+
     const chequeMeta = new Map(
       chequeRows.map((row) => [
         row.id,
@@ -1405,6 +1454,7 @@ export async function listAccountingCheques(
           reservationId: meta?.reservationId ?? null,
           submissionKey: meta?.submissionKey ?? null,
           awaitingTenantUpload: meta?.awaitingTenantUpload ?? false,
+          ...chequeJournalOf(line.chequeId, line.chequeNumber || '—'),
         });
       }
     }
@@ -1475,6 +1525,7 @@ export async function listAccountingCheques(
         reservationId: row.reservationId ?? null,
         submissionKey,
         awaitingTenantUpload: Boolean(submissionKey),
+        ...chequeJournalOf(row.id, row.chequeNumber),
       });
     }
 
@@ -1798,6 +1849,7 @@ type ChequeOpOpts = {
   attachments?: Array<{ id: string; fileName: string; mimeType: string; url: string }>;
   debitAccountId?: string;
   creditAccountId?: string;
+  documentNumber?: string;
 };
 
 /** Strict PDC register operation — one transition + optional journal + operations log. */
@@ -2104,6 +2156,7 @@ export async function applyChequeOperationInTx(
         actorUserId: claims.sub,
         occurredOn,
         description: `استلام شيك ${row[0].chequeNumber}`.slice(0, 500),
+        documentNumber: opts?.documentNumber || row[0].chequeNumber,
         sourceType: 'cheque_op',
         sourceId: receiveOpId,
         lines: postingChequeReceive(
@@ -2304,6 +2357,7 @@ export async function applyChequeOperationInTx(
       actorUserId: claims.sub,
       occurredOn,
       description: description.slice(0, 500),
+      documentNumber: opts?.documentNumber || row[0].chequeNumber,
       sourceType: 'cheque_op',
       sourceId: operationId,
       lines,
@@ -2586,6 +2640,7 @@ export type ManualChequeInput = {
   purpose?: ChequeSeedPurpose;
   notes?: string;
   received?: boolean;
+  documentNumber?: string;
 };
 
 /** Add a single register cheque by hand (linked to an active lease). */
@@ -2654,7 +2709,9 @@ export async function createManualAccountingCheque(
       purpose,
       internalRef: internalRefForCheque(purpose, dueOn, id),
       custodyLocation: 'vault',
-      reviewNotes: input.notes?.trim().slice(0, 2000) ?? null,
+      reviewNotes:
+        [input.documentNumber?.trim(), input.notes?.trim()].filter(Boolean).join(' — ').slice(0, 2000) ||
+        null,
       reviewedByUserId: received ? claims.sub : null,
       reviewedAt: received ? new Date() : null,
     });

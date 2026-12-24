@@ -16,6 +16,7 @@ type OpenLine = {
   id: string;
   occurredOn: string;
   reference: string;
+  documentNumber?: string | null;
   description: string;
   debitMinor: string;
   creditMinor: string;
@@ -147,7 +148,8 @@ export function BankReconPanel({
               <tr>
                 <th />
                 <th>{ar ? 'التاريخ' : 'Date'}</th>
-                <th>{ar ? 'المرجع' : 'Ref'}</th>
+                <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
                 <th>{ar ? 'الوصف' : 'Description'}</th>
                 <th className="num">{ar ? 'مدين' : 'Debit'}</th>
                 <th className="num">{ar ? 'دائن' : 'Credit'}</th>
@@ -156,7 +158,7 @@ export function BankReconPanel({
             <tbody>
               {lines.length === 0 ? (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     {ar ? 'لا حركات غير مطابقة.' : 'No unreconciled bank lines.'}
                   </td>
                 </tr>
@@ -173,6 +175,7 @@ export function BankReconPanel({
                     </td>
                     <td dir="ltr">{line.occurredOn}</td>
                     <td dir="ltr">{line.reference}</td>
+                    <td>{line.documentNumber || '—'}</td>
                     <td>{line.description}</td>
                     <td className="num">
                       {line.debitMinor !== '0'

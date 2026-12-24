@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       unitId?: string;
       partyId?: string;
       notes?: string;
+      documentNumber?: string;
     } | null;
     if (!body?.category || !body.description || !body.amountMinor || !body.issuedOn) {
       return NextResponse.json({ error: { code: 'invalid_input' } }, { status: 400 });
@@ -68,6 +69,7 @@ export async function POST(request: Request) {
       ...(body.unitId ? { unitId: body.unitId } : {}),
       ...(body.partyId ? { partyId: body.partyId } : {}),
       ...(body.notes ? { notes: body.notes } : {}),
+      ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
     });
     return NextResponse.json({ expense }, { status: 201 });
   } catch (error) {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { AccountingSerialFields } from '@/components/accounting/accounting-serial-fields';
 import { ModalPortal } from '@/components/modal-portal';
 import { accountingChequeStatusLabel } from '@/lib/accounting-i18n';
 import {
@@ -373,6 +374,11 @@ export function CollectionEventLogButton({
                   </button>
                 </div>
               </div>
+              <AccountingSerialFields
+                locale={locale}
+                serial={record?.journalReference || '—'}
+                documentNumber={record?.documentNumber || record?.reference || title}
+              />
               <section className="collection-event-dialog__record">
                 <h3>{ar ? 'بيانات المعاملة' : 'Transaction details'}</h3>
                 {facts.length ? (

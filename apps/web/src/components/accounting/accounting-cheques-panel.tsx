@@ -14,6 +14,11 @@ import {
   omrLabel,
 } from '@/components/accounting/accounting-document';
 import {
+  AccountingSerialFields,
+  useNextJournalReference,
+} from '@/components/accounting/accounting-serial-fields';
+import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
+import {
   AccountingWorkspace,
   AccountingWorkspaceSection,
   type AccountingWorkspaceStat,
@@ -69,6 +74,8 @@ type ChequeRow = {
   reservationId?: string | null;
   submissionKey?: string | null;
   awaitingTenantUpload?: boolean;
+  journalReference?: string | null;
+  documentNumber?: string | null;
 };
 
 const MONTH_LABELS_AR = [
@@ -324,6 +331,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [manualPurpose, setManualPurpose] = useState('manual');
   const [manualReceived, setManualReceived] = useState(true);
   const [manualNotes, setManualNotes] = useState('');
+  const [manualDocumentNumber, setManualDocumentNumber] = useState('');
+  const [dialogDocumentNumber, setDialogDocumentNumber] = useState('');
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -351,6 +360,10 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
   const [dialogCollectAmount, setDialogCollectAmount] = useState('');
   const [dialogBankCharge, setDialogBankCharge] = useState('');
   const [dialogFollowUpOn, setDialogFollowUpOn] = useState('');
+  const nextChequeReference = useNextJournalReference(
+    manualAddOpen || Boolean(dialog),
+    muscatTodayClient(),
+  );
 
   function applyPayload(payload: ChequesPayload, opts?: { soft?: boolean }) {
     const commit = (fn: () => void) => {
@@ -498,10 +511,19 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       collectAmountMinor?: string;
       bankChargeMinor?: string;
       nextFollowUpOn?: string;
+      documentNumber?: string;
     },
   ) {
     const bounceLabel = bounceLabelOf(extra?.bounceReason);
     return [
+      {
+        label: ar ? 'الرقم المتسلسل' : 'Sequential number',
+        value: row.journalReference || nextChequeReference || (ar ? 'يُصدر عند الحفظ' : 'Issued on save'),
+      },
+      {
+        label: ar ? 'رقم القيد اليدوي' : 'Manual number',
+        value: extra?.documentNumber || row.documentNumber || row.chequeNumber,
+      },
       { label: ar ? 'رقم الشيك' : 'Cheque #', value: row.chequeNumber },
       {
         label: ar ? 'المستأجر' : 'Tenant',
@@ -574,6 +596,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       collectAmountMinor?: string;
       bankChargeMinor?: string;
       nextFollowUpOn?: string;
+      documentNumber?: string;
       attachments?: NoteAttachmentInput[];
     },
   ) {
@@ -640,6 +663,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
           ...(extra?.bankChargeMinor ? { bankChargeMinor: extra.bankChargeMinor } : {}),
           ...(extra?.nextFollowUpOn ? { nextFollowUpOn: extra.nextFollowUpOn } : {}),
           ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
+          ...(extra?.documentNumber ? { documentNumber: extra.documentNumber } : {}),
         }),
       });
       refreshChequesQuietly();
@@ -665,6 +689,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogDueOn(row.dueOn);
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
@@ -674,6 +699,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogFollowUpOn('');
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
@@ -681,6 +707,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogHoldUntil(row.dueOn);
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
@@ -691,6 +718,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogReplaceAmount(minorToOmrInput(row.amountMinor));
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
@@ -701,6 +729,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogFollowUpOn('');
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
@@ -708,10 +737,13 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
       setDialogFollowUpOn('');
       setDialogNotes('');
       setDialogFiles([]);
+      setDialogDocumentNumber(row.documentNumber || row.chequeNumber);
       setDialog({ row, action });
       return;
     }
-    void runOperation(row, action);
+    void runOperation(row, action, {
+      documentNumber: row.documentNumber || row.chequeNumber,
+    });
   }
 
   function toggleSelected(id: string) {
@@ -846,7 +878,10 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
               <button
                 type="button"
                 className="button button--primary button--sm"
-                onClick={() => setManualAddOpen(true)}
+                onClick={() => {
+                  setManualDocumentNumber(manualNumber);
+                  setManualAddOpen(true);
+                }}
               >
                 {ar ? '＋ إضافة شيك' : '+ Add cheque'}
               </button>
@@ -867,7 +902,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                     <thead>
                       <tr>
                         <th>{ar ? 'النوع' : 'Type'}</th>
-                        <th>{ar ? 'رقم الشيك' : 'Number'}</th>
+                        <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                        <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
                         <th>{ar ? 'المستأجر' : 'Tenant'}</th>
                         <th>{ar ? 'الاستحقاق' : 'Due'}</th>
                         <th className="num">{ar ? 'المبلغ' : 'Amount'}</th>
@@ -878,8 +914,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                       {awaitingReceipt.map((row) => (
                         <tr key={row.id}>
                           <td>{kindLabel(row.purpose || row.kind, ar)}</td>
+                          <td dir="ltr">{row.journalReference || '—'}</td>
                           <td>
-                            <strong>{row.chequeNumber}</strong>
+                            <strong>{row.documentNumber || row.chequeNumber}</strong>
                             {row.bankName && row.bankName !== '—' ? (
                               <div className="accounting-hub__muted--soft">{row.bankName}</div>
                             ) : null}
@@ -1151,7 +1188,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
               <tr>
                 <th>{ar ? 'النوع' : 'Kind'}</th>
                 <th>{ar ? 'الحالة' : 'Status'}</th>
-                <th>{ar ? 'المرجع' : 'Ref'}</th>
+                <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
                 <th>{ar ? 'العنوان' : 'Title'}</th>
                 <th>{ar ? 'الطرف / العقار' : 'Party / property'}</th>
                 <th>{ar ? 'ملاحظة' : 'Note'}</th>
@@ -1162,11 +1200,11 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
             <tbody>
               {!ready ? (
                 <tr>
-                  <td colSpan={8}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
+                  <td colSpan={10}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
                 </tr>
               ) : visible.length === 0 ? (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={10}>
                     {ar
                       ? 'لا شيكات مطابقة — غيّر التصفية أو أضف شيكاً يدوياً.'
                       : 'No matching cheques — change the filter or add a cheque manually.'}
@@ -1218,7 +1256,8 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           {accountingChequeStatusLabel(status, locale)}
                         </span>
                       </td>
-                      <td dir="ltr">{row.chequeNumber}</td>
+                      <td dir="ltr">{row.journalReference || '—'}</td>
+                      <td>{row.documentNumber || row.chequeNumber}</td>
                       <td>{title || '—'}</td>
                       <td>{party || '—'}</td>
                       <td>{note || '—'}</td>
@@ -1351,6 +1390,16 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                     subtitle: lease?.label || manualLeaseId,
                     rows: [
                       {
+                        label: ar ? 'الرقم المتسلسل' : 'Sequential number',
+                        value:
+                          nextChequeReference ||
+                          (ar ? 'يُصدر عند ترحيل قيد الاستلام' : 'Issued when the receipt journal posts'),
+                      },
+                      {
+                        label: ar ? 'رقم القيد اليدوي' : 'Manual number',
+                        value: (manualDocumentNumber || manualNumber).trim() || '—',
+                      },
+                      {
                         label: ar ? 'رقم الشيك' : 'Cheque #',
                         value: manualNumber.trim(),
                       },
@@ -1381,6 +1430,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           purpose: manualPurpose,
                           received: manualReceived,
                           ...(manualNotes.trim() ? { notes: manualNotes.trim() } : {}),
+                          ...(manualDocumentNumber.trim()
+                            ? { documentNumber: manualDocumentNumber.trim() }
+                            : {}),
                         },
                       }),
                     });
@@ -1388,6 +1440,7 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                     setManualBank('');
                     setManualAmount('');
                     setManualNotes('');
+                    setManualDocumentNumber('');
                     setManualAddOpen(false);
                     setNotice(ar ? 'أُضيف الشيك يدوياً.' : 'Cheque added manually.');
                     refreshChequesQuietly();
@@ -1403,6 +1456,17 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 })();
               }}
             >
+              <AccountingSerialFields
+                locale={locale}
+                serial={nextChequeReference}
+                documentNumber={manualDocumentNumber || manualNumber}
+                onDocumentNumber={setManualDocumentNumber}
+                serialHint={
+                  ar
+                    ? 'الرقم المتسلسل يصدر عند ترحيل قيد الاستلام. رقم الشيك يُستخدم كرقم قيد يدوي ما لم تُدخل رقماً آخر.'
+                    : 'The sequential number is issued when the receipt journal posts. The cheque number is the manual number unless you enter another.'
+                }
+              />
               <AccountingDocFacts
                 items={[
                   {
@@ -1551,6 +1615,12 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                 </h3>
               </div>
             </header>
+            <AccountingSerialFields
+              locale={locale}
+              serial={dialog.row.journalReference || nextChequeReference}
+              documentNumber={dialogDocumentNumber}
+              onDocumentNumber={setDialogDocumentNumber}
+            />
             <AccountingDocFacts
               items={[
                 { label: ar ? 'رقم الشيك' : 'Cheque no.', value: dialog.row.chequeNumber },
@@ -1718,6 +1788,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         void runOperation(row, action, {
                           dueOn: dialogDueOn,
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                         return;
@@ -1732,6 +1805,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                             : {}),
                           ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                         return;
@@ -1744,6 +1820,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                           collectAmountMinor: collectMinor,
                           ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                         return;
@@ -1753,6 +1832,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         void runOperation(row, action, {
                           ...(dialogFollowUpOn ? { nextFollowUpOn: dialogFollowUpOn } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                         return;
@@ -1763,6 +1845,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                         void runOperation(row, action, {
                           ...(dialogHoldUntil ? { holdUntil: dialogHoldUntil } : {}),
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                         return;
@@ -1782,6 +1867,9 @@ export const AccountingChequesPanel = memo(function AccountingChequesPanel({
                             ? omrInputToMinor(dialogReplaceAmount)
                             : row.amountMinor,
                           ...(dialogNotes.trim() ? { notes: dialogNotes.trim() } : {}),
+                          ...(dialogDocumentNumber.trim()
+                            ? { documentNumber: dialogDocumentNumber.trim() }
+                            : {}),
                           ...fileBit,
                         });
                       }

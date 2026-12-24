@@ -146,6 +146,7 @@ export async function POST(request: Request) {
       debitAccountId?: string;
       creditAccountId?: string;
       occurredOn?: string;
+      documentNumber?: string;
     };
 
     const kind = body.kind;
@@ -197,6 +198,7 @@ export async function POST(request: Request) {
           debitAccountId: accounts.debit.id,
           creditAccountId: accounts.credit.id,
           attachments,
+          ...(body.documentNumber?.trim() ? { documentNumber: body.documentNumber.trim() } : {}),
         });
         await markChequeMatchMatched(tx, orgId, existing);
 
@@ -249,6 +251,7 @@ export async function POST(request: Request) {
         voucher,
         accounts,
         note,
+        documentNumber: body.documentNumber?.trim() || inv.invoiceNumber,
       });
 
       await recordCollectionEvent(tx, claims, {

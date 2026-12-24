@@ -1870,6 +1870,7 @@ export const journalEntries = pgTable(
       .notNull()
       .references(() => organizations.id),
     reference: varchar('reference', { length: 64 }).notNull(),
+    documentNumber: varchar('document_number', { length: 120 }),
     occurredOn: date('occurred_on').notNull(),
     description: varchar('description', { length: 500 }).notNull(),
     status: journalStatus('status').notNull().default('draft'),

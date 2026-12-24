@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       replacementBankName?: string;
       replacementAmountMinor?: string;
       replacementDueOn?: string;
+      documentNumber?: string;
       attachments?: unknown;
       depositBatch?: {
         chequeIds: string[];
@@ -102,6 +103,7 @@ export async function POST(request: Request) {
           purpose?: string;
           notes?: string;
           received?: boolean;
+          documentNumber?: string;
         };
       } | null
     )?.manual;
@@ -133,6 +135,7 @@ export async function POST(request: Request) {
             : {}),
           ...(manual.notes !== undefined ? { notes: manual.notes } : {}),
           ...(manual.received !== undefined ? { received: manual.received } : {}),
+          ...(manual.documentNumber !== undefined ? { documentNumber: manual.documentNumber } : {}),
         }),
         { status: 201 },
       );
@@ -185,6 +188,9 @@ export async function POST(request: Request) {
             : {}),
           ...(body.replacementDueOn !== undefined
             ? { replacementDueOn: body.replacementDueOn }
+            : {}),
+          ...(typeof body.documentNumber === 'string' && body.documentNumber.trim()
+            ? { documentNumber: body.documentNumber.trim() }
             : {}),
         }),
       );

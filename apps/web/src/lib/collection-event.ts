@@ -27,6 +27,8 @@ export type CollectionLogRecord = {
   unitCode: string | null;
   contractRef: string | null;
   receivedOn: string | null;
+  journalReference?: string | null;
+  documentNumber?: string | null;
 };
 
 const CHEQUE_OP_LABEL: Record<string, [string, string]> = {

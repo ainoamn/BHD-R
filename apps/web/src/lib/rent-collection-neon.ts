@@ -208,8 +208,8 @@ export async function recordRentPayment(
       .limit(1);
 
     let invoiceId = subject.invoiceId;
+    const number = installmentInvoiceNumber(lease.id, subject.key);
     if (!invoiceId) {
-      const number = installmentInvoiceNumber(lease.id, subject.key);
       const total = BigInt(subject.amountMinor);
       const [created] = await tx
         .insert(invoices)
@@ -353,6 +353,7 @@ export async function recordRentPayment(
         actorUserId: claims.sub,
         occurredOn,
         description: `قبض إيجار ${memo}`.slice(0, 500),
+        documentNumber: number,
         sourceType: 'rent_payment',
         sourceId: paid.paymentId,
         lines: postingReceivableCollection(map, amount.toString(), dims, channel, memo),

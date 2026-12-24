@@ -217,7 +217,12 @@ export async function loadAccountingPrintDoc(
       issuer,
       lines,
       meta: [
-        { labelAr: 'المرجع', labelEn: 'Reference', value: journal.reference },
+        { labelAr: 'الرقم المتسلسل', labelEn: 'Serial', value: journal.reference },
+        {
+          labelAr: 'رقم القيد اليدوي',
+          labelEn: 'Manual number',
+          value: journal.documentNumber || '—',
+        },
         { labelAr: 'التاريخ', labelEn: 'Date', value: journal.occurredOn },
         { labelAr: 'الحالة', labelEn: 'Status', value: journal.status },
         {
@@ -274,7 +279,16 @@ export async function loadAccountingPrintDoc(
       issuer,
       lines: [],
       meta: [
-        { labelAr: 'المرجع', labelEn: 'Reference', value: doc.reference },
+        {
+          labelAr: 'الرقم المتسلسل',
+          labelEn: 'Serial',
+          value: doc.journalReference || (doc.kind === 'journal' ? doc.reference : '—'),
+        },
+        {
+          labelAr: 'رقم القيد اليدوي',
+          labelEn: 'Manual number',
+          value: doc.documentNumber || doc.reference,
+        },
         { labelAr: 'التاريخ', labelEn: 'Date', value: doc.occurredOn },
         { labelAr: 'الحالة', labelEn: 'Status', value: doc.status },
         { labelAr: 'الطرف', labelEn: 'Party', value: doc.partyName ?? '—' },
@@ -541,7 +555,12 @@ export async function loadSharedAccountingPrintDoc(
             credit: money(line.creditMinor.toString(), line.currency, locale),
           })),
           meta: [
-            { labelAr: 'المرجع', labelEn: 'Reference', value: entry.reference },
+            { labelAr: 'الرقم المتسلسل', labelEn: 'Serial', value: entry.reference },
+            {
+              labelAr: 'رقم القيد اليدوي',
+              labelEn: 'Manual number',
+              value: entry.documentNumber || '—',
+            },
             { labelAr: 'التاريخ', labelEn: 'Date', value: String(entry.occurredOn) },
             { labelAr: 'الحالة', labelEn: 'Status', value: entry.status },
             { labelAr: 'الإجمالي', labelEn: 'Total', value: amountText },
@@ -613,7 +632,7 @@ export async function loadSharedAccountingPrintDoc(
           issuer,
           lines: [],
           meta: [
-            { labelAr: 'المرجع', labelEn: 'Reference', value: invoice.number },
+            { labelAr: 'رقم الفاتورة', labelEn: 'Invoice', value: invoice.number },
             { labelAr: 'التاريخ', labelEn: 'Date', value: String(invoice.issuedOn) },
             { labelAr: 'الحالة', labelEn: 'Status', value: invoice.status },
             { labelAr: 'الطرف', labelEn: 'Party', value: invoice.tenantName ?? '—' },
@@ -675,7 +694,7 @@ export async function loadSharedAccountingPrintDoc(
           issuer,
           lines: [],
           meta: [
-            { labelAr: 'المرجع', labelEn: 'Reference', value: reference },
+            { labelAr: 'رقم الإيصال', labelEn: 'Receipt', value: reference },
             { labelAr: 'التاريخ', labelEn: 'Date', value: occurredOn },
             { labelAr: 'الحالة', labelEn: 'Status', value: stayPay.status },
             { labelAr: 'العقار', labelEn: 'Property', value: propertyLabel || '—' },

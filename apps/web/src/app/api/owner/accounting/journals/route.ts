@@ -48,6 +48,7 @@ export async function POST(request: Request) {
       sourceType?: string;
       sourceId?: string;
       post?: boolean;
+      documentNumber?: string;
       lines?: JournalLineInput[];
     } | null;
     if (!body?.occurredOn || !body.description || !Array.isArray(body.lines)) {
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
       occurredOn: body.occurredOn,
       description: body.description,
       lines: body.lines,
+      ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
       ...(body.sourceType ? { sourceType: body.sourceType } : {}),
       ...(body.sourceId ? { sourceId: body.sourceId } : {}),
       ...(typeof body.post === 'boolean' ? { post: body.post } : {}),

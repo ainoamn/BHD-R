@@ -11,6 +11,11 @@ import {
 } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import {
+  AccountingSerialFields,
+  useNextJournalReference,
+} from '@/components/accounting/accounting-serial-fields';
+import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { DepositClaimsAdmin } from '@/components/accounting/deposit-claims-admin';
 import { DepositReconciliation } from '@/components/accounting/deposit-receipts';
@@ -143,6 +148,8 @@ export function DepositLedgerPanel({
   /** Open items first — what the accountant usually needs to act on. */
   const [filter, setFilter] = useState<Filter>('open');
   const [payoutId, setPayoutId] = useState<string | null>(null);
+  const [payoutDocumentNumber, setPayoutDocumentNumber] = useState('');
+  const nextPayoutReference = useNextJournalReference(Boolean(payoutId), muscatTodayClient());
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -328,7 +335,11 @@ export function DepositLedgerPanel({
     try {
       await browserNextMutation(`/api/owner/properties/${encodeURIComponent(propertyId)}/records`, {
         method: 'POST',
-        body: JSON.stringify({ ...value, bookingId }),
+        body: JSON.stringify({
+          ...value,
+          bookingId,
+          ...(payoutDocumentNumber.trim() ? { documentNumber: payoutDocumentNumber.trim() } : {}),
+        }),
       });
       setPayoutId(null);
       const kept =
@@ -588,6 +599,7 @@ export function DepositLedgerPanel({
                                 disabled={busyId === id}
                                 onClick={() => {
                                   setNotice(null);
+                                  setPayoutDocumentNumber(row.reference ?? '');
                                   setPayoutId(payoutId === id ? null : id);
                                 }}
                               >
@@ -717,6 +729,13 @@ export function DepositLedgerPanel({
                                     </button>
                                   </header>
                                   <div className="deposit-payout-modal__body">
+                                    <AccountingSerialFields
+                                      locale={locale}
+                                      serial={nextPayoutReference}
+                                      documentNumber={payoutDocumentNumber || row.reference || ''}
+                                      onDocumentNumber={setPayoutDocumentNumber}
+                                      disabled={Boolean(busyId)}
+                                    />
                                     <DepositRefundForm
                                       mode="payout"
                                       row={{ ...row, kind: 'deposit_refund' }}

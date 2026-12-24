@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { AccountingFollowTask } from '@/components/accounting/accounting-follow-task';
+import { AccountingSerialFields } from '@/components/accounting/accounting-serial-fields';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { ModalPortal } from '@/components/modal-portal';
 import { NoteTranslateBar } from '@/components/note-translate';
@@ -170,6 +171,16 @@ export function RenewalCollectionActions({
                   {ar ? 'إغلاق' : 'Close'}
                 </button>
               </div>
+              <AccountingSerialFields
+                locale={locale}
+                serial="—"
+                documentNumber={title}
+                serialHint={
+                  locale === 'ar'
+                    ? 'هذه نافذة متابعة وليست قيداً. رقم المستند هو مرجع الفاتورة أو الشيك أو العقد.'
+                    : 'This is a follow-up window, not a journal. The document number is the invoice, cheque, or contract reference.'
+                }
+              />
               <p className="accounting-collection-dialog__meta">{title}</p>
               {action === 'postpone' || action === 'follow_up' ? (
                 <label>

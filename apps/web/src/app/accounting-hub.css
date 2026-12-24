@@ -2674,6 +2674,16 @@
   color: var(--gl-muted);
 }
 
+.accounting-serial-fields {
+  margin: 0 0 0.55rem;
+}
+
+.accounting-serial-fields input[readonly] {
+  background: #f8fafc;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
 .accounting-hub__form-grid--modal {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem 0.55rem;

@@ -11,6 +11,7 @@ import {
   invoices,
   journalEntries,
   journalLines,
+  journalSequences,
   leases,
   ledgerAccounts,
   outboxEvents,
@@ -46,6 +47,10 @@ import {
   type AccountingSettings,
   DEFAULT_ACCOUNTING_SETTINGS,
 } from '@/lib/accounting-integrity';
+import {
+  journalDocumentNumber,
+  normalizeDocumentNumber,
+} from '@/lib/accounting-document-number';
 import {
   channelFromMethod,
   expenseCodeFromCategory,
@@ -194,6 +199,31 @@ async function allocateJournalReference(
   const rows = rowsOf<{ allocated: bigint }>(sequence);
   const allocated = BigInt(String(rows[0]!.allocated));
   return `${kind}-${year}-${allocated.toString().padStart(6, '0')}`;
+}
+
+export async function peekNextJournalReference(
+  claims: SessionClaims,
+  occurredOn: string,
+): Promise<string> {
+  if (!canReadAccounting(claims)) fail('forbidden');
+  if (!ISO_DATE.test(occurredOn)) fail('invalid_date');
+  const orgId = claims.organizationId!;
+  const year = Number(occurredOn.slice(0, 4));
+  return withinViewerTenant(claims, async (tx) => {
+    const [row] = await tx
+      .select({ nextValue: journalSequences.nextValue })
+      .from(journalSequences)
+      .where(
+        and(
+          eq(journalSequences.organizationId, orgId),
+          eq(journalSequences.year, year),
+          eq(journalSequences.kind, 'JRN'),
+        ),
+      )
+      .limit(1);
+    const next = row?.nextValue ?? 1n;
+    return `JRN-${year}-${next.toString().padStart(6, '0')}`;
+  });
 }
 
 function rowsOf<T>(result: unknown): T[] {
@@ -345,6 +375,7 @@ export async function listJournals(claims: SessionClaims, limit = 100) {
       .select({
         id: journalEntries.id,
         reference: journalEntries.reference,
+        documentNumber: journalEntries.documentNumber,
         occurredOn: journalEntries.occurredOn,
         description: journalEntries.description,
         status: journalEntries.status,
@@ -385,6 +416,7 @@ export async function listJournals(claims: SessionClaims, limit = 100) {
       const single = amounts.length === 1 ? amounts[0]! : null;
       return {
         ...row,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
         postedAt: row.postedAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
         amounts,
@@ -473,6 +505,7 @@ export async function getJournal(claims: SessionClaims, id: string) {
       : null;
     return {
       ...entry,
+      documentNumber: journalDocumentNumber(entry.documentNumber, entry.description),
       postedAt: entry.postedAt?.toISOString() ?? null,
       createdAt: entry.createdAt.toISOString(),
       updatedAt: entry.updatedAt.toISOString(),
@@ -489,6 +522,29 @@ export async function getJournal(claims: SessionClaims, id: string) {
   });
 }
 
+export async function updateJournalDocumentNumber(
+  claims: SessionClaims,
+  id: string,
+  documentNumber: string | null,
+) {
+  if (!canManageAccounting(claims)) fail('forbidden');
+  const orgId = claims.organizationId!;
+  const normalized = normalizeDocumentNumber(documentNumber);
+  return withinViewerTenant(claims, async (tx) => {
+    const rows = await tx
+      .update(journalEntries)
+      .set({ documentNumber: normalized, updatedAt: new Date() })
+      .where(and(eq(journalEntries.id, id), eq(journalEntries.organizationId, orgId)))
+      .returning({
+        id: journalEntries.id,
+        reference: journalEntries.reference,
+        documentNumber: journalEntries.documentNumber,
+      });
+    if (!rows[0]) fail('not_found');
+    return rows[0]!;
+  });
+}
+
 export type AccountingDocument = {
   id: string;
   kind: 'invoice' | 'receipt' | 'journal';
@@ -501,6 +557,8 @@ export type AccountingDocument = {
   partyName: string | null;
   propertyLabel: string | null;
   journalId: string | null;
+  journalReference?: string | null;
+  documentNumber?: string | null;
   note: string | null;
   sourceType?: string | null;
   archived?: boolean;
@@ -587,6 +645,7 @@ export async function listAccountingDocuments(
           .select({
             id: journalEntries.id,
             reference: journalEntries.reference,
+            documentNumber: journalEntries.documentNumber,
             description: journalEntries.description,
             status: journalEntries.status,
             occurredOn: journalEntries.occurredOn,
@@ -600,6 +659,9 @@ export async function listAccountingDocuments(
         tx
           .select({
             id: journalEntries.id,
+            reference: journalEntries.reference,
+            documentNumber: journalEntries.documentNumber,
+            description: journalEntries.description,
             sourceType: journalEntries.sourceType,
             sourceId: journalEntries.sourceId,
           })
@@ -630,11 +692,26 @@ export async function listAccountingDocuments(
       ]);
 
     const sourceJournal = new Map<string, string>();
+    const journalMeta = new Map<string, { reference: string; documentNumber: string | null }>();
     for (const row of journalBySource) {
+      journalMeta.set(row.id, {
+        reference: row.reference,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
+      });
       if (row.sourceType && row.sourceId) {
         sourceJournal.set(`${row.sourceType}:${row.sourceId}`, row.id);
       }
     }
+    for (const row of journalDocs) {
+      journalMeta.set(row.id, {
+        reference: row.reference,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
+      });
+    }
+    const serialOf = (journalId: string | null) =>
+      journalId ? (journalMeta.get(journalId)?.reference ?? null) : null;
+    const docNoOf = (journalId: string | null, fallback: string | null) =>
+      (journalId ? journalMeta.get(journalId)?.documentNumber : null) ?? fallback;
 
     /** rent_payment journals use payment id — map invoice → latest payment journal. */
     const invoiceRentJournal = new Map<string, string>();
@@ -668,6 +745,17 @@ export async function listAccountingDocuments(
         journalId: paid
           ? (invoiceRentJournal.get(row.id) ?? sourceJournal.get(`invoice:${row.id}`) ?? null)
           : (sourceJournal.get(`invoice:${row.id}`) ?? null),
+        journalReference: serialOf(
+          paid
+            ? (invoiceRentJournal.get(row.id) ?? sourceJournal.get(`invoice:${row.id}`) ?? null)
+            : (sourceJournal.get(`invoice:${row.id}`) ?? null),
+        ),
+        documentNumber: docNoOf(
+          paid
+            ? (invoiceRentJournal.get(row.id) ?? sourceJournal.get(`invoice:${row.id}`) ?? null)
+            : (sourceJournal.get(`invoice:${row.id}`) ?? null),
+          row.number,
+        ),
         note: row.notes,
         sourceType: paid ? 'rent_payment' : 'invoice',
       });
@@ -685,6 +773,8 @@ export async function listAccountingDocuments(
         partyName: null,
         propertyLabel: [row.propertyNameAr, row.unitCode].filter(Boolean).join(' / '),
         journalId: sourceJournal.get(`stay_payment:${row.id}`) ?? null,
+        journalReference: serialOf(sourceJournal.get(`stay_payment:${row.id}`) ?? null),
+        documentNumber: docNoOf(sourceJournal.get(`stay_payment:${row.id}`) ?? null, row.referenceCode),
         note: null,
         sourceType: 'stay_payment',
       });
@@ -708,6 +798,8 @@ export async function listAccountingDocuments(
         partyName: row.tenantName,
         propertyLabel: [row.propertyNameAr, row.unitCode].filter(Boolean).join(' / ') || null,
         journalId: sourceJournal.get(`cheque_clear:${row.id}`) ?? null,
+        journalReference: serialOf(sourceJournal.get(`cheque_clear:${row.id}`) ?? null),
+        documentNumber: docNoOf(sourceJournal.get(`cheque_clear:${row.id}`) ?? null, row.chequeNumber),
         note: null,
         sourceType: 'cheque_clear',
       });
@@ -726,6 +818,8 @@ export async function listAccountingDocuments(
         /** Keep source type code; UI localizes it — never show raw snake_case as property. */
         propertyLabel: row.sourceType,
         journalId: row.id,
+        journalReference: row.reference,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
         note: null,
         sourceType: row.sourceType,
       });
@@ -753,6 +847,7 @@ export async function createJournal(
   input: {
     occurredOn: string;
     description: string;
+    documentNumber?: string;
     sourceType?: string;
     sourceId?: string;
     lines: JournalLineInput[];
@@ -810,6 +905,9 @@ export async function createJournal(
       .values({
         organizationId: orgId,
         reference: await allocateJournalReference(tx, orgId, input.occurredOn, 'JRN'),
+        documentNumber:
+          normalizeDocumentNumber(input.documentNumber) ??
+          journalDocumentNumber(null, input.description),
         occurredOn: input.occurredOn,
         description: input.description.trim().slice(0, 500),
         sourceType: input.sourceType,
@@ -1057,6 +1155,7 @@ export async function reverseJournal(
       .values({
         organizationId: orgId,
         reference: await allocateJournalReference(tx, orgId, occurredOn, 'REV'),
+        documentNumber: journalDocumentNumber(entry.documentNumber, entry.description),
         occurredOn,
         description: (reason || note || `عكس القيد ${entry.reference}`).slice(0, 500),
         status: 'posted',
@@ -1545,6 +1644,7 @@ export async function cashFlowReport(
       .select({
         occurredOn: journalEntries.occurredOn,
         reference: journalEntries.reference,
+        documentNumber: journalEntries.documentNumber,
         description: journalEntries.description,
         accountCode: ledgerAccounts.code,
         debitMinor: journalLines.debitMinor,
@@ -1573,6 +1673,7 @@ export async function cashFlowReport(
       return {
         occurredOn: line.occurredOn,
         reference: line.reference,
+        documentNumber: journalDocumentNumber(line.documentNumber, line.description),
         description: line.description,
         accountCode: line.accountCode,
         debitMinor: line.debitMinor.toString(),
@@ -1689,12 +1790,45 @@ export async function listExpensesGl(claims: SessionClaims, limit = 80) {
       'expense',
       rows.map((row) => row.id),
     );
+    const expenseJournals = rows.length
+      ? await tx
+          .select({
+            sourceId: journalEntries.sourceId,
+            reference: journalEntries.reference,
+            documentNumber: journalEntries.documentNumber,
+            description: journalEntries.description,
+          })
+          .from(journalEntries)
+          .where(
+            and(
+              eq(journalEntries.organizationId, orgId),
+              eq(journalEntries.sourceType, 'expense'),
+              inArray(
+                journalEntries.sourceId,
+                rows.map((row) => row.id),
+              ),
+            ),
+          )
+      : [];
+    const journalByExpense = new Map(
+      expenseJournals
+        .filter((row) => row.sourceId)
+        .map((row) => [
+          row.sourceId!,
+          {
+            journalReference: row.reference,
+            documentNumber: journalDocumentNumber(row.documentNumber, row.description),
+          },
+        ]),
+    );
     return rows.map((row) => ({
       ...row,
       amountMinor: row.amountMinor.toString(),
       taxMinor: row.taxMinor.toString(),
       createdAt: row.createdAt.toISOString(),
       archived: archived.has(row.id),
+      journalReference: journalByExpense.get(row.id)?.journalReference ?? null,
+      documentNumber: journalByExpense.get(row.id)?.documentNumber ?? row.reference,
     }));
   });
 }
@@ -1713,6 +1847,7 @@ export async function createExpenseGl(
     unitId?: string;
     partyId?: string;
     notes?: string;
+    documentNumber?: string;
     /** When true (default), post a balanced expense journal linked to property/unit/party. */
     postJournal?: boolean;
   },
@@ -1772,6 +1907,7 @@ export async function createExpenseGl(
         actorUserId: claims.sub,
         occurredOn: input.issuedOn,
         description: `مصروف ${row.reference}: ${input.description}`.slice(0, 500),
+        documentNumber: normalizeDocumentNumber(input.documentNumber) ?? row.reference,
         sourceType: 'expense',
         sourceId: row.id,
         lines: postingExpensePaid(
@@ -2530,6 +2666,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         actorUserId,
         occurredOn: row.updatedAt.toISOString().slice(0, 10),
         description: `تحصيل إقامة ${row.referenceCode}`.slice(0, 500),
+        documentNumber: row.referenceCode,
         sourceType: 'stay_payment',
         sourceId: row.id,
         lines: postingRentReceipt(
@@ -2581,6 +2718,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         actorUserId,
         occurredOn: ISO_DATE.test(occurredOn) ? occurredOn : new Date().toISOString().slice(0, 10),
         description: `عربون حجز محتجز ${snap.referenceCode ?? row.id.slice(0, 8)}`.slice(0, 500),
+        documentNumber: snap.referenceCode ?? row.id.slice(0, 8),
         sourceType: 'reservation_deposit',
         sourceId: row.id,
         lines: postingDepositHeld(
@@ -2628,6 +2766,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         actorUserId,
         occurredOn,
         description: `تأمين إقامة محتجز ${row.referenceCode}`.slice(0, 500),
+        documentNumber: row.referenceCode,
         sourceType: 'stay_deposit_held',
         sourceId: row.id,
         lines: postingDepositHeld(
@@ -2755,6 +2894,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         actorUserId,
         occurredOn: row.receivedAt.toISOString().slice(0, 10),
         description: `قبض إيجار ${memo}${row.propertyNameAr ? ` — ${row.propertyNameAr}` : ''}`.slice(0, 500),
+        documentNumber: memo,
         sourceType: 'rent_payment',
         sourceId: row.id,
         lines,
@@ -2798,6 +2938,7 @@ export async function syncOperationalGl(claims: SessionClaims) {
         actorUserId,
         occurredOn: ISO_DATE.test(occurredOn) ? occurredOn : row.dueOn,
         description: `تحصيل شيك إيجار ${row.chequeNumber}`.slice(0, 500),
+        documentNumber: row.chequeNumber,
         sourceType: 'cheque_clear',
         sourceId: row.id,
         lines: postingChequeCollect(
@@ -2864,6 +3005,7 @@ export async function postSourceDocumentInTx(
     description: string;
     sourceType: string;
     sourceId: string;
+    documentNumber?: string | null;
     lines: JournalLineInput[];
   },
 ): Promise<{ id: string; reference: string; status: string; created: boolean }> {
@@ -2907,6 +3049,9 @@ export async function postSourceDocumentInTx(
     .values({
       organizationId: input.organizationId,
       reference: await allocateJournalReference(tx, input.organizationId, input.occurredOn, 'JRN'),
+      documentNumber:
+        normalizeDocumentNumber(input.documentNumber) ??
+        journalDocumentNumber(null, input.description),
       occurredOn: input.occurredOn,
       description: input.description.trim().slice(0, 500),
       sourceType: input.sourceType,
@@ -3037,6 +3182,7 @@ export async function loadDimensionLedger(
       .select({
         journalId: journalEntries.id,
         reference: journalEntries.reference,
+        documentNumber: journalEntries.documentNumber,
         occurredOn: journalEntries.occurredOn,
         description: journalEntries.description,
         accountCode: ledgerAccounts.code,
@@ -3070,6 +3216,7 @@ export async function loadDimensionLedger(
       return {
         journalId: row.journalId,
         reference: row.reference,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
         occurredOn: row.occurredOn,
         description: row.description,
         accountCode: row.accountCode,

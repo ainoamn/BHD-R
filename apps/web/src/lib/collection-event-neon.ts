@@ -19,6 +19,7 @@ import {
   users,
   workflowEvents,
   workTasks,
+  journalEntries,
 } from '@bhd-r/db';
 import {
   NOTE_ATTACHMENT_MAX_BYTES,
@@ -38,6 +39,7 @@ import {
   canReadAccounting,
   fail,
 } from '@/lib/accounting-gl-neon';
+import { journalDocumentNumber } from '@/lib/accounting-document-number';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 
 type Tx = Parameters<Parameters<typeof withinViewerTenant>[1]>[0];
@@ -715,6 +717,35 @@ async function leaseFacts(tx: Tx, orgId: string, leaseId: string | null) {
   };
 }
 
+async function journalForSource(
+  tx: Tx,
+  orgId: string,
+  sourceTypes: string[],
+  sourceIds: string[],
+): Promise<{ journalReference: string | null; documentNumber: string | null }> {
+  if (!sourceIds.length) return { journalReference: null, documentNumber: null };
+  const [row] = await tx
+    .select({
+      reference: journalEntries.reference,
+      documentNumber: journalEntries.documentNumber,
+      description: journalEntries.description,
+    })
+    .from(journalEntries)
+    .where(
+      and(
+        eq(journalEntries.organizationId, orgId),
+        inArray(journalEntries.sourceType, sourceTypes),
+        inArray(journalEntries.sourceId, sourceIds),
+      ),
+    )
+    .orderBy(desc(journalEntries.createdAt))
+    .limit(1);
+  return {
+    journalReference: row?.reference ?? null,
+    documentNumber: row ? journalDocumentNumber(row.documentNumber, row.description) : null,
+  };
+}
+
 async function loadCollectionRecord(
   tx: Tx,
   orgId: string,
@@ -737,6 +768,16 @@ async function loadCollectionRecord(
       .limit(1);
     if (!row) return null;
     const facts = await leaseFacts(tx, orgId, row.leaseId);
+    const ops = await tx
+      .select({ id: chequeOperations.id })
+      .from(chequeOperations)
+      .where(eq(chequeOperations.chequeId, scope.chequeId));
+    const journal = await journalForSource(
+      tx,
+      orgId,
+      ['cheque_op', 'cheque_clear'],
+      [scope.chequeId, ...ops.map((op) => op.id)],
+    );
     return {
       kind: 'cheque',
       reference: row.reference,
@@ -746,6 +787,8 @@ async function loadCollectionRecord(
       dueOn: String(row.dueOn),
       bankName: row.bankName,
       receivedOn: row.receivedOn ? String(row.receivedOn) : null,
+      journalReference: journal.journalReference,
+      documentNumber: journal.documentNumber ?? row.reference,
       ...facts,
     };
   }
@@ -764,6 +807,16 @@ async function loadCollectionRecord(
       .limit(1);
     if (!row) return null;
     const facts = await leaseFacts(tx, orgId, row.leaseId);
+    const pays = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(eq(payments.invoiceId, scope.invoiceId));
+    const journal = await journalForSource(
+      tx,
+      orgId,
+      ['invoice_issue', 'rent_payment', 'invoice'],
+      [scope.invoiceId, ...pays.map((pay) => pay.id)],
+    );
     return {
       kind: 'invoice',
       reference: row.reference,
@@ -773,6 +826,8 @@ async function loadCollectionRecord(
       dueOn: String(row.dueOn),
       bankName: null,
       receivedOn: null,
+      journalReference: journal.journalReference,
+      documentNumber: journal.documentNumber ?? row.reference,
       ...facts,
     };
   }
@@ -808,6 +863,8 @@ async function loadCollectionRecord(
       dueOn: null,
       bankName: null,
       receivedOn: null,
+      journalReference: null,
+      documentNumber: row.reference ?? facts.contractRef,
       ...facts,
       contractRef: row.reference ?? facts.contractRef,
     };

@@ -175,6 +175,7 @@ export type CashFlowReport = {
   lines: Array<{
     occurredOn: string;
     reference: string;
+    documentNumber?: string | null;
     description: string;
     accountCode: string;
     debitMinor: string;

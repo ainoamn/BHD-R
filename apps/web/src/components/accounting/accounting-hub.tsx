@@ -50,6 +50,10 @@ import {
 } from '@/components/accounting/accounting-ops-modals';
 import { AccountingSettingsPanel } from '@/components/accounting/accounting-settings-panel';
 import { DepositLedgerPanel } from '@/components/accounting/deposit-ledger';
+import {
+  AccountingSerialFields,
+  useNextJournalReference,
+} from '@/components/accounting/accounting-serial-fields';
 import { AccountingRefundsAlert } from '@/components/accounting/accounting-refunds-alert';
 import { AccountingIntegrityPanel } from '@/components/accounting/accounting-integrity-panel';
 import {
@@ -205,6 +209,7 @@ type Account = {
 type JournalRow = {
   id: string;
   reference: string;
+  documentNumber?: string | null;
   occurredOn: string;
   description: string;
   status: string;
@@ -217,6 +222,8 @@ type JournalRow = {
 type ExpenseRow = {
   id: string;
   reference: string;
+  journalReference?: string | null;
+  documentNumber?: string | null;
   category: string;
   description: string;
   amountMinor: string;
@@ -256,6 +263,8 @@ type DocRow = {
   partyName: string | null;
   propertyLabel: string | null;
   journalId: string | null;
+  journalReference?: string | null;
+  documentNumber?: string | null;
   note: string | null;
   sourceType?: string | null;
   archived?: boolean;
@@ -486,6 +495,12 @@ export function AccountingHub({
   const [receiptCreditId, setReceiptCreditId] = useState('');
   const [receiptDate, setReceiptDate] = useState(muscatTodayClient);
   const [receiptOwnerName, setReceiptOwnerName] = useState<string | null>(null);
+  const [receiptDocumentNumber, setReceiptDocumentNumber] = useState('');
+  const [chequeDocumentNumber, setChequeDocumentNumber] = useState('');
+  const nextReceiptReference = useNextJournalReference(
+    Boolean(invoiceApproveModal || chequeMatchModal || renewalReview || chequeRejectOpen),
+    receiptDate,
+  );
   const [contractPreviewId, setContractPreviewId] = useState<string | null>(null);
   const [contractPreviewData, setContractPreviewData] = useState<{
     id: string;
@@ -523,6 +538,7 @@ export function AccountingHub({
   const [ledgerRows, setLedgerRows] = useState<
     Array<{
       reference: string;
+      documentNumber?: string | null;
       occurredOn: string;
       accountCode: string;
       accountNameAr: string;
@@ -1006,6 +1022,9 @@ export function AccountingHub({
             debitAccountId: receiptDebitId,
             creditAccountId: receiptCreditId,
             occurredOn: receiptDate,
+            ...(chequeDocumentNumber.trim()
+              ? { documentNumber: chequeDocumentNumber.trim() }
+              : {}),
             ...(note ? { note } : {}),
             ...(attachments.length ? { attachments } : {}),
           }),
@@ -1313,6 +1332,16 @@ export function AccountingHub({
                     </button>
                   </div>
                   <div className="accounting-renewal-review__scroll">
+                  <AccountingSerialFields
+                    locale={locale}
+                    serial={nextReceiptReference}
+                    documentNumber={renewalReview.contractRef}
+                    serialHint={
+                      ar
+                        ? 'الرقم المتسلسل يصدر لكل قيد عند اعتماد الاستلام. رقم العقد هو رقم المستند لهذا الملف.'
+                        : 'The sequential number is issued for each journal when a receipt is approved. The contract number is this file’s document number.'
+                    }
+                  />
 
                   {(() => {
                     const openInvCount = renewalReview.openInvoices?.length ?? 0;
@@ -1363,6 +1392,7 @@ export function AccountingHub({
                       setReceiptDebitId(voucher.debitAccountId);
                       setReceiptCreditId(voucher.creditAccountId);
                       setReceiptDate(voucher.occurredOn);
+                      setChequeDocumentNumber(chq.chequeNumber);
                       loadReceiptDimensionAccounts('cheque', chq.id);
                       setChequeMatchModal({
                         ...chq,
@@ -1755,6 +1785,7 @@ export function AccountingHub({
                                                   setReceiptDebitId(voucher.debitAccountId);
                                                   setReceiptCreditId(voucher.creditAccountId);
                                                   setReceiptDate(voucher.occurredOn);
+                                                  setReceiptDocumentNumber(inv.invoiceNumber);
                                                   loadReceiptDimensionAccounts('invoice', inv.id);
                                                   setInvoiceApproveNote('');
                                                   setInvoiceApproveFiles([]);
@@ -2287,6 +2318,14 @@ export function AccountingHub({
                     </button>
                   </div>
 
+                  <AccountingSerialFields
+                    locale={locale}
+                    serial={nextReceiptReference}
+                    documentNumber={receiptDocumentNumber}
+                    onDocumentNumber={setReceiptDocumentNumber}
+                    disabled={busyRowId === invoiceApproveModal.id}
+                  />
+
                   <dl className="accounting-receipt-facts">
                     <div>
                       <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
@@ -2382,6 +2421,9 @@ export function AccountingHub({
                                 debitAccountId: receiptDebitId,
                                 creditAccountId: receiptCreditId,
                                 occurredOn: receiptDate,
+                                ...(receiptDocumentNumber.trim()
+                                  ? { documentNumber: receiptDocumentNumber.trim() }
+                                  : {}),
                                 ...(note ? { note } : {}),
                                 ...(attachments.length ? { attachments } : {}),
                               }),
@@ -2539,6 +2581,14 @@ export function AccountingHub({
                           : 'Please match the cheque details and uploaded image against the physical cheque in hand before approving receipt.'}
                     </div>
                   )}
+
+                  <AccountingSerialFields
+                    locale={locale}
+                    serial={nextReceiptReference}
+                    documentNumber={chequeDocumentNumber || chequeMatchModal.chequeNumber}
+                    onDocumentNumber={setChequeDocumentNumber}
+                    disabled={busyRowId === chequeMatchModal.id}
+                  />
 
                   <div className="accounting-cheque-match__body">
                     <div className="accounting-cheque-match__doc">
@@ -2899,6 +2949,12 @@ export function AccountingHub({
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
+                  <AccountingSerialFields
+                    locale={locale}
+                    serial={nextReceiptReference}
+                    documentNumber={chequeDocumentNumber || chequeMatchModal.chequeNumber}
+                    onDocumentNumber={setChequeDocumentNumber}
+                  />
                   <p className="accounting-hub__muted">
                     {ar
                       ? `اكتب سبب رفض الشيك ${chequeMatchModal.chequeNumber}. يصل الطلب إلى الإدارة مع ملاحظتك.`
@@ -2998,6 +3054,13 @@ export function AccountingHub({
                       {ar ? 'إغلاق' : 'Close'}
                     </button>
                   </div>
+                  <AccountingSerialFields
+                    locale={locale}
+                    serial={nextReceiptReference}
+                    documentNumber={
+                      contractPreviewData?.reference || renewalReview.contractRef
+                    }
+                  />
                   {contractPreviewLoading ? (
                     <p className="accounting-hub__muted">
                       {ar ? 'جارٍ تحميل وثيقة العقد...' : 'Loading contract document...'}
@@ -3731,14 +3794,15 @@ export function AccountingHub({
                 title={ar ? 'تقرير المستندات المحاسبية' : 'Accounting documents report'}
                 subtitle={ar ? 'الفواتير والإيصالات والقيود' : 'Invoices, receipts, and journals'}
                 columns={
-                  ar
-                    ? ['النوع', 'الحالة', 'المرجع', 'العنوان', 'الطرف / العقار', 'المبلغ']
-                    : ['Kind', 'Status', 'Ref', 'Title', 'Party / property', 'Amount']
+                    ar
+                      ? ['النوع', 'الحالة', 'الرقم المتسلسل', 'رقم المستند', 'العنوان', 'الطرف / العقار', 'المبلغ']
+                      : ['Kind', 'Status', 'Serial', 'Document no.', 'Title', 'Party / property', 'Amount']
                 }
                 rows={(documents ?? []).map((row) => [
                   row.kind === 'receipt' ? (ar ? 'إيصال' : 'Receipt') : row.kind === 'invoice' ? (ar ? 'فاتورة' : 'Invoice') : ar ? 'قيد' : 'Journal',
                   accountingStatusChipLabel({ status: row.status }, locale),
-                  row.reference,
+                  row.journalReference || (row.kind === 'journal' ? row.reference : '—'),
+                  row.documentNumber || row.reference,
                   row.title,
                   [row.partyName, row.propertyLabel].filter(Boolean).join(' · ') || '—',
                   money(row.amountMinor, row.currency, ar),
@@ -3752,7 +3816,8 @@ export function AccountingHub({
                   <tr>
                     <th>{ar ? 'النوع' : 'Kind'}</th>
                     <th>{ar ? 'الحالة' : 'Status'}</th>
-                    <th>{ar ? 'المرجع' : 'Ref'}</th>
+                    <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                    <th>{ar ? 'رقم المستند' : 'Document no.'}</th>
                     <th>{ar ? 'العنوان' : 'Title'}</th>
                     <th>{ar ? 'الطرف / العقار' : 'Party / property'}</th>
                     <th>{ar ? 'ملاحظة' : 'Note'}</th>
@@ -3763,11 +3828,11 @@ export function AccountingHub({
                 <tbody>
                   {documents === null ? (
                     <tr>
-                      <td colSpan={8}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
+                      <td colSpan={9}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
                     </tr>
                   ) : documents.length === 0 ? (
                     <tr>
-                      <td colSpan={8}>
+                      <td colSpan={9}>
                         {ar
                           ? 'لا مستندات بعد — سجّل قبض إيجار أو ادفع إقامة ثم اضغط مزامنة المدفوعات.'
                           : 'No documents yet — record rent or stay payments, then sync.'}
@@ -3832,7 +3897,8 @@ export function AccountingHub({
                             </span>
                           ) : null}
                         </td>
-                        <td>{row.reference}</td>
+                        <td dir="ltr">{row.journalReference || (row.kind === 'journal' ? row.reference : '—')}</td>
+                        <td>{row.documentNumber || row.reference}</td>
                         <td>{textLabel(row.title)}</td>
                         <td>
                           {[row.partyName, textLabel(row.propertyLabel)]
@@ -3991,11 +4057,12 @@ export function AccountingHub({
                   subtitle={ar ? 'قيود اليومية الحالية' : 'Current journal entries'}
                   columns={
                     ar
-                      ? ['المرجع', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الحالة']
-                      : ['Reference', 'Date', 'Description', 'Debit', 'Credit', 'Status']
+                      ? ['الرقم المتسلسل', 'رقم القيد اليدوي', 'التاريخ', 'البيان', 'مدين', 'دائن', 'الحالة']
+                      : ['Serial', 'Manual number', 'Date', 'Description', 'Debit', 'Credit', 'Status']
                   }
                   rows={(journals ?? []).map((row) => [
                     row.reference,
+                    row.documentNumber || '—',
                     row.occurredOn,
                     row.description,
                     money(row.debitMinor, row.currency ?? 'OMR', ar),
@@ -4031,7 +4098,8 @@ export function AccountingHub({
               <table className="accounting-hub__table accounting-hub__table--interactive">
                 <thead>
                   <tr>
-                    <th>{ar ? 'المرجع' : 'Ref'}</th>
+                    <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                    <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
                     <th>{ar ? 'التاريخ' : 'Date'}</th>
                     <th>{ar ? 'البيان' : 'Description'}</th>
                     <th>{ar ? 'المصدر' : 'Source'}</th>
@@ -4043,11 +4111,11 @@ export function AccountingHub({
                 <tbody>
                   {journals === null ? (
                     <tr>
-                      <td colSpan={7}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
+                      <td colSpan={8}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
                     </tr>
                   ) : journals.length === 0 ? (
                     <tr>
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         {ar
                           ? 'لا قيود بعد — أنشئ قيداً أعلاه أو اضغط مزامنة المدفوعات لترحيل التحصيلات.'
                           : 'No journals yet — compose an entry above or sync payments.'}
@@ -4074,6 +4142,7 @@ export function AccountingHub({
                           </span>{' '}
                           {row.reference}
                         </td>
+                        <td>{row.documentNumber || '—'}</td>
                         <td>{row.occurredOn}</td>
                         <td>{textLabel(row.description)}</td>
                         <td>{sourceLabel(row.sourceType)}</td>
@@ -4167,7 +4236,8 @@ export function AccountingHub({
               <table className="accounting-hub__table">
                 <thead>
                   <tr>
-                    <th>{t.colRef}</th>
+                    <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                    <th>{ar ? 'رقم المستند' : 'Document no.'}</th>
                     <th>{ar ? 'التصنيف' : 'Category'}</th>
                     <th>{t.description}</th>
                     <th>{t.status}</th>
@@ -4178,11 +4248,11 @@ export function AccountingHub({
                 <tbody>
                   {expenses === null ? (
                     <tr>
-                      <td colSpan={6}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
+                      <td colSpan={7}>{ar ? 'جاري التحميل…' : 'Loading…'}</td>
                     </tr>
                   ) : expenses.length === 0 ? (
                     <tr>
-                      <td colSpan={6}>
+                      <td colSpan={7}>
                         {ar ? 'لا مصروفات مسجّلة بعد.' : 'No expenses recorded yet.'}
                       </td>
                     </tr>
@@ -4203,8 +4273,9 @@ export function AccountingHub({
                           <span className="accounting-hub__chip accounting-hub__chip--expense">
                             <i aria-hidden="true" />
                           </span>{' '}
-                          {row.reference}
+                          {row.journalReference || '—'}
                         </td>
+                        <td>{row.documentNumber || row.reference}</td>
                         <td>{row.category}</td>
                         <td>{textLabel(row.description)}</td>
                         <td>
@@ -4376,7 +4447,8 @@ export function AccountingHub({
                 <thead>
                   <tr>
                     <th>{ar ? 'التاريخ' : 'Date'}</th>
-                    <th>{ar ? 'المرجع' : 'Ref'}</th>
+                    <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                    <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
                     <th>{ar ? 'الحساب' : 'Account'}</th>
                     <th>{ar ? 'الطرف' : 'Party'}</th>
                     <th>{ar ? 'المبنى / الوحدة' : 'Property / unit'}</th>
@@ -4388,7 +4460,7 @@ export function AccountingHub({
                 <tbody>
                   {ledgerRows.length === 0 ? (
                     <tr>
-                      <td colSpan={8}>
+                      <td colSpan={9}>
                         {ar
                           ? ledgerId.trim()
                             ? 'لا توجد حركات ضمن النطاق'
@@ -4402,7 +4474,8 @@ export function AccountingHub({
                     ledgerRows.map((row, index) => (
                       <tr key={`${row.reference}-${row.accountCode}-${index}`}>
                         <td>{row.occurredOn}</td>
-                        <td>{row.reference}</td>
+                        <td dir="ltr">{row.reference}</td>
+                        <td>{row.documentNumber || '—'}</td>
                         <td>
                           {row.accountCode} · {ar ? row.accountNameAr : row.accountNameEn}
                         </td>
@@ -5110,6 +5183,45 @@ function ReportView({ ar, report }: { ar: boolean; report: Record<string, unknow
           {ar ? 'وارد' : 'In'} {money(String(report.inflowMinor), currency, ar)} ·{' '}
           {ar ? 'صادر' : 'Out'} {money(String(report.outflowMinor), currency, ar)}
         </p>
+        {Array.isArray(report.lines) && report.lines.length ? (
+          <div className="accounting-hub__table-wrap">
+            <table className="accounting-hub__table">
+              <thead>
+                <tr>
+                  <th>{ar ? 'التاريخ' : 'Date'}</th>
+                  <th>{ar ? 'الرقم المتسلسل' : 'Serial'}</th>
+                  <th>{ar ? 'رقم القيد اليدوي' : 'Manual number'}</th>
+                  <th>{ar ? 'البيان' : 'Description'}</th>
+                  <th className="num">{ar ? 'وارد' : 'In'}</th>
+                  <th className="num">{ar ? 'صادر' : 'Out'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(report.lines as Array<{
+                  occurredOn: string;
+                  reference: string;
+                  documentNumber?: string | null;
+                  description: string;
+                  debitMinor: string;
+                  creditMinor: string;
+                }>).map((line, index) => (
+                  <tr key={`${line.reference}-${index}`}>
+                    <td>{line.occurredOn}</td>
+                    <td dir="ltr">{line.reference}</td>
+                    <td>{line.documentNumber || '—'}</td>
+                    <td>{line.description}</td>
+                    <td className="num">
+                      {line.debitMinor !== '0' ? money(line.debitMinor, currency, ar) : '—'}
+                    </td>
+                    <td className="num">
+                      {line.creditMinor !== '0' ? money(line.creditMinor, currency, ar) : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </div>
     );
   }

@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { AccountingDocFacts } from '@/components/accounting/accounting-document';
+import {
+  AccountingSerialFields,
+  useNextJournalReference,
+} from '@/components/accounting/accounting-serial-fields';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
@@ -49,6 +53,7 @@ function emptyForm() {
   return {
     occurredOn: muscatTodayClient(),
     description: '',
+    documentNumber: '',
     post: true,
     propertyId: '',
     unitId: '',
@@ -81,6 +86,7 @@ export function AccountingJournalComposerModal({
   const trust = useAccountingTrustConfirm(locale);
   const [form, setForm] = useState(emptyForm);
   const [localError, setLocalError] = useState<string | null>(null);
+  const nextReference = useNextJournalReference(open, form.occurredOn);
 
   const lineBalance = useMemo(() => {
     let debit = 0n;
@@ -142,6 +148,8 @@ export function AccountingJournalComposerModal({
                     : 'Confirm saving draft journal',
                 rows: [
                   { label: ar ? 'البيان' : 'Narration', value: form.description },
+                  { label: ar ? 'الرقم المتسلسل' : 'Sequential number', value: nextReference || '—' },
+                  { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                   { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
                   {
                     label: ar ? 'المدين' : 'Debit',
@@ -186,6 +194,9 @@ export function AccountingJournalComposerModal({
                       occurredOn: form.occurredOn,
                       description: form.description,
                       post: form.post,
+                      ...(form.documentNumber.trim()
+                        ? { documentNumber: form.documentNumber.trim() }
+                        : {}),
                       lines: activeLines.map((line) => ({
                         accountId: line.accountId,
                         debitMinor: toMinor(line.debit),
@@ -207,6 +218,15 @@ export function AccountingJournalComposerModal({
             })();
           }}
         >
+          <AccountingSerialFields
+            locale={locale}
+            serial={nextReference}
+            documentNumber={form.documentNumber}
+            onDocumentNumber={(value) =>
+              setForm((current) => ({ ...current, documentNumber: value }))
+            }
+          />
+
           <AccountingDocFacts
             items={[
               { label: ar ? 'تاريخ القيد' : 'Entry date', value: form.occurredOn },

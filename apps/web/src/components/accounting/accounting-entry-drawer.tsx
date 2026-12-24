@@ -7,6 +7,7 @@ import {
   accountingSourceTypeLabel,
 } from '@/lib/accounting-i18n';
 import { AccountingRecordActions } from '@/components/accounting/accounting-record-actions';
+import { AccountingSerialFields } from '@/components/accounting/accounting-serial-fields';
 import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import {
@@ -20,6 +21,7 @@ import { workflowEventLabel } from '@/lib/ui-labels';
 type JournalDetail = {
   id: string;
   reference: string;
+  documentNumber?: string | null;
   occurredOn: string;
   description: string;
   status: string;
@@ -84,6 +86,8 @@ export function AccountingEntryDrawer({
   const [loading, setLoading] = useState(false);
   const [sendNotice, setSendNotice] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [documentNumber, setDocumentNumber] = useState('');
+  const [savingNumber, setSavingNumber] = useState(false);
 
   useEffect(() => {
     if (!journalId) {
@@ -112,7 +116,10 @@ export function AccountingEntryDrawer({
         return response.json() as Promise<{ journal: JournalDetail }>;
       })
       .then((data) => {
-        if (!cancelled) setDetail(data.journal);
+        if (!cancelled) {
+          setDetail(data.journal);
+          setDocumentNumber(data.journal.documentNumber ?? '');
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -149,6 +156,11 @@ export function AccountingEntryDrawer({
               {ar ? 'تفاصيل المعاملة' : 'Transaction detail'}
             </p>
             <h2 id="gl-drawer-title">{detail?.reference ?? '…'}</h2>
+            {detail?.documentNumber ? (
+              <p className="accounting-hub__muted">
+                {ar ? 'رقم القيد اليدوي' : 'Manual number'}: {detail.documentNumber}
+              </p>
+            ) : null}
           </div>
           <button type="button" className="button button--quiet button--sm" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
@@ -183,6 +195,50 @@ export function AccountingEntryDrawer({
                 <span>{ar ? 'الإجمالي' : 'Total'}</span>
                 <strong>{money(detail.totals.debitMinor, 'OMR', ar)}</strong>
               </div>
+            </div>
+
+            <AccountingSerialFields
+              locale={locale}
+              serial={detail.reference}
+              documentNumber={documentNumber}
+              onDocumentNumber={setDocumentNumber}
+              disabled={savingNumber}
+            />
+            <div className="accounting-hub__actions">
+              <button
+                type="button"
+                className="button button--quiet"
+                disabled={savingNumber}
+                onClick={() => {
+                  void (async () => {
+                    setSavingNumber(true);
+                    setError(null);
+                    try {
+                      await browserNextMutation(`/api/owner/accounting/journals/${detail.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ documentNumber: documentNumber.trim() || null }),
+                      });
+                      setDetail((current) =>
+                        current
+                          ? { ...current, documentNumber: documentNumber.trim() || null }
+                          : current,
+                      );
+                    } catch (err) {
+                      setError(
+                        err instanceof ApiError
+                          ? err.message
+                          : ar
+                            ? 'تعذر حفظ رقم القيد'
+                            : 'Could not save the document number',
+                      );
+                    } finally {
+                      setSavingNumber(false);
+                    }
+                  })();
+                }}
+              >
+                {ar ? 'حفظ رقم القيد اليدوي' : 'Save manual number'}
+              </button>
             </div>
 
             <p className="accounting-drawer__desc">

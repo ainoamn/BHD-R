@@ -215,6 +215,7 @@ async function createInvoiceInTx(
         ...(actorUserId ? { actorUserId } : {}),
         occurredOn: input.issuedOn,
         description: `Invoice ${invoiceNumber}`.slice(0, 500),
+        documentNumber: invoiceNumber,
         sourceType: 'invoice_issue',
         sourceId: invoice.id,
         lines: postingTenantInvoice(

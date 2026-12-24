@@ -115,6 +115,7 @@ export async function postInvoiceReceiptVoucherInTx(
     voucher: ReceiptVoucherInput;
     accounts: { debit: ReceiptAccount; credit: ReceiptAccount };
     note?: string | null;
+    documentNumber?: string | null;
   },
 ): Promise<{ journalId: string; reference: string }> {
   const [inv] = await tx
@@ -139,6 +140,7 @@ export async function postInvoiceReceiptVoucherInTx(
     ),
     sourceType: 'rent_payment',
     sourceId: input.paymentId,
+    documentNumber: input.documentNumber?.trim() || inv.invoiceNumber,
     lines: postingSelectedAccounts(
       input.accounts.debit.id,
       input.accounts.credit.id,

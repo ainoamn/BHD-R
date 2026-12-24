@@ -31,6 +31,7 @@ export async function POST(request: Request) {
       propertyId?: string;
       unitId?: string;
       partyId?: string;
+      documentNumber?: string;
     } | null;
     if (
       !body?.kind ||
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
       ...(body.propertyId ? { propertyId: body.propertyId } : {}),
       ...(body.unitId ? { unitId: body.unitId } : {}),
       ...(body.partyId ? { partyId: body.partyId } : {}),
+      ...(body.documentNumber ? { documentNumber: body.documentNumber } : {}),
     });
     return NextResponse.json(result, { status: 201 });
   } catch (error) {

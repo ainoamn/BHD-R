@@ -12,6 +12,10 @@ import {
   salePreviewLines,
 } from '@/components/accounting/accounting-document';
 import { AccountingPropertyUnitFields } from '@/components/accounting/accounting-property-unit-fields';
+import {
+  AccountingSerialFields,
+  useNextJournalReference,
+} from '@/components/accounting/accounting-serial-fields';
 import { useAccountingTrustConfirm } from '@/components/accounting/accounting-trust-confirm';
 import { muscatTodayClient } from '@/components/accounting/receipt-voucher-fields';
 import { browserNextMutation } from '@/lib/api';
@@ -84,6 +88,7 @@ export function AccountingExpenseIncomeModal({
     category: ar ? 'تشغيل' : 'Operating',
     description: '',
     notes: '',
+    documentNumber: '',
     amount: '',
     issuedOn: muscatTodayClient(),
     method: 'bank',
@@ -93,6 +98,7 @@ export function AccountingExpenseIncomeModal({
     linkTo: 'property' as 'property' | 'tenant' | 'owner',
   });
   const amountMinor = omrInputToMinor(form.amount);
+  const nextReference = useNextJournalReference(open, form.issuedOn);
   const preview =
     kind === 'income'
       ? incomePreviewLines({ method: form.method, amountMinor, ar })
@@ -131,6 +137,8 @@ export function AccountingExpenseIncomeModal({
                   value: kind === 'income' ? (ar ? 'دخل' : 'Income') : ar ? 'مصروف' : 'Expense',
                 },
                 { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'الرقم المتسلسل' : 'Sequential number', value: nextReference || '—' },
+                { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.issuedOn },
                 ...(kind === 'expense'
@@ -162,6 +170,9 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     occurredOn: form.issuedOn,
                     method: form.method,
+                    ...(form.documentNumber.trim()
+                      ? { documentNumber: form.documentNumber.trim() }
+                      : {}),
                     ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                     ...(form.unitId ? { unitId: form.unitId } : {}),
                     ...(form.partyId ? { partyId: form.partyId } : {}),
@@ -176,6 +187,9 @@ export function AccountingExpenseIncomeModal({
                     amountMinor,
                     currency: 'OMR',
                     issuedOn: form.issuedOn,
+                    ...(form.documentNumber.trim()
+                      ? { documentNumber: form.documentNumber.trim() }
+                      : {}),
                     ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
                     ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                     ...(form.unitId ? { unitId: form.unitId } : {}),
@@ -183,7 +197,13 @@ export function AccountingExpenseIncomeModal({
                   }),
                 });
               }
-              setForm((current) => ({ ...current, description: '', notes: '', amount: '' }));
+              setForm((current) => ({
+                ...current,
+                description: '',
+                notes: '',
+                documentNumber: '',
+                amount: '',
+              }));
               onDone();
               onClose();
             } catch {
@@ -194,6 +214,14 @@ export function AccountingExpenseIncomeModal({
           })();
         }}
       >
+        <AccountingSerialFields
+          locale={locale}
+          serial={nextReference}
+          documentNumber={form.documentNumber}
+          onDocumentNumber={(value) =>
+            setForm((current) => ({ ...current, documentNumber: value }))
+          }
+        />
         <AccountingDocFacts
           items={[
             {
@@ -379,6 +407,7 @@ export function AccountingTradingModal({
   const [form, setForm] = useState({
     description: '',
     notes: '',
+    documentNumber: '',
     amount: '',
     occurredOn: muscatTodayClient(),
     method: 'bank',
@@ -386,6 +415,7 @@ export function AccountingTradingModal({
     unitId: '',
   });
   const amountMinor = omrInputToMinor(form.amount);
+  const nextReference = useNextJournalReference(open, form.occurredOn);
   const preview =
     kind === 'purchase'
       ? purchasePreviewLines({ method: form.method, amountMinor, ar })
@@ -424,6 +454,8 @@ export function AccountingTradingModal({
                   value: kind === 'purchase' ? (ar ? 'مشتريات' : 'Purchase') : ar ? 'مبيعات' : 'Sale',
                 },
                 { label: ar ? 'البيان' : 'Narration', value: form.description },
+                { label: ar ? 'الرقم المتسلسل' : 'Sequential number', value: nextReference || '—' },
+                { label: ar ? 'رقم القيد اليدوي' : 'Manual number', value: form.documentNumber || '—' },
                 { label: ar ? 'المبلغ' : 'Amount', value: omrLabel(amountMinor, ar) },
                 { label: ar ? 'التاريخ' : 'Date', value: form.occurredOn },
                 { label: ar ? 'الطريقة' : 'Method', value: form.method },
@@ -447,11 +479,20 @@ export function AccountingTradingModal({
                   amountMinor,
                   occurredOn: form.occurredOn,
                   method: form.method,
+                  ...(form.documentNumber.trim()
+                    ? { documentNumber: form.documentNumber.trim() }
+                    : {}),
                   ...(form.propertyId ? { propertyId: form.propertyId } : {}),
                   ...(form.unitId ? { unitId: form.unitId } : {}),
                 }),
               });
-              setForm((current) => ({ ...current, description: '', notes: '', amount: '' }));
+              setForm((current) => ({
+                ...current,
+                description: '',
+                notes: '',
+                documentNumber: '',
+                amount: '',
+              }));
               onDone();
               onClose();
             } catch {
@@ -462,6 +503,14 @@ export function AccountingTradingModal({
           })();
         }}
       >
+        <AccountingSerialFields
+          locale={locale}
+          serial={nextReference}
+          documentNumber={form.documentNumber}
+          onDocumentNumber={(value) =>
+            setForm((current) => ({ ...current, documentNumber: value }))
+          }
+        />
         <AccountingDocFacts
           items={[
             {

@@ -26,6 +26,7 @@ import {
   setFiscalPeriodLock,
   type GlTx,
 } from '@/lib/accounting-gl-neon';
+import { journalDocumentNumber } from '@/lib/accounting-document-number';
 import { muscatToday } from '@/lib/contract-list-facets';
 import { withinViewerTenant } from '@/lib/portal-ops-data';
 
@@ -481,6 +482,7 @@ export async function listUnreconciledBankLines(
         journalEntryId: journalLines.journalEntryId,
         occurredOn: journalEntries.occurredOn,
         reference: journalEntries.reference,
+        documentNumber: journalEntries.documentNumber,
         description: journalEntries.description,
         debitMinor: journalLines.debitMinor,
         creditMinor: journalLines.creditMinor,
@@ -513,6 +515,7 @@ export async function listUnreconciledBankLines(
         journalEntryId: row.journalEntryId,
         occurredOn: String(row.occurredOn),
         reference: row.reference,
+        documentNumber: journalDocumentNumber(row.documentNumber, row.description),
         description: row.description,
         debitMinor: row.debitMinor.toString(),
         creditMinor: row.creditMinor.toString(),

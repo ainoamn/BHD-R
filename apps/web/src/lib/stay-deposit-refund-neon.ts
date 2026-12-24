@@ -711,6 +711,7 @@ export type RefundPayoutInput = {
   bank: string;
   holder?: string | undefined;
   reference?: string | undefined;
+  documentNumber?: string | undefined;
   note?: string | undefined;
   at: string;
   receipt: string;
@@ -832,6 +833,8 @@ export async function recordDepositRefundPayoutOnNeon(
           ? `استرداد مبلغ حجز ${booking.referenceCode}`
           : `استرداد تأمين ${booking.referenceCode}`
         ).slice(0, 500),
+        documentNumber:
+          input.documentNumber?.trim() || input.reference?.trim() || booking.referenceCode,
         sourceType: 'deposit_refund',
         sourceId: refund.id,
         lines: postingDepositRefund(
@@ -849,6 +852,8 @@ export async function recordDepositRefundPayoutOnNeon(
         actorUserId: claims.sub,
         occurredOn,
         description: `خصم تأمين محتفظ به ${booking.referenceCode}`.slice(0, 500),
+        documentNumber:
+          input.documentNumber?.trim() || input.reference?.trim() || booking.referenceCode,
         sourceType: 'deposit_retained',
         sourceId: refund.id,
         lines: postingDepositRetained(
