@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from '@/i18n/navigation';
 import { Icon, type IconName } from '@/components/pmh-icon';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 
 export type MarketplaceDeskSection =
   | 'auctions-active'
@@ -13,7 +14,10 @@ export type MarketplaceDeskSection =
   | 'projects-new'
   | 'project-detail'
   | 'services-browse'
-  | 'services-requests';
+  | 'services-requests'
+  | 'services-mine'
+  | 'services-new'
+  | 'services-inbox';
 
 type NavItem = {
   id: MarketplaceDeskSection | 'services-office' | 'services-appraiser' | 'services-insurer';
@@ -73,25 +77,11 @@ const SERVICE_ITEMS: NavItem[] = [
     en: 'Browse services',
   },
   {
-    id: 'services-office',
-    href: (portal) => `/${portal}/services?kind=office`,
-    icon: 'home',
-    ar: 'المكاتب العقارية',
-    en: 'Offices',
-  },
-  {
-    id: 'services-appraiser',
-    href: (portal) => `/${portal}/services?kind=appraiser`,
-    icon: 'scale',
-    ar: 'المثمّنون',
-    en: 'Appraisers',
-  },
-  {
-    id: 'services-insurer',
-    href: (portal) => `/${portal}/services?kind=insurer`,
-    icon: 'check',
-    ar: 'التأمين',
-    en: 'Insurance',
+    id: 'services-mine',
+    href: (portal) => `/${portal}/services/mine`,
+    icon: 'list',
+    ar: 'خدماتي',
+    en: 'My services',
   },
   {
     id: 'services-requests',
@@ -99,6 +89,13 @@ const SERVICE_ITEMS: NavItem[] = [
     icon: 'file',
     ar: 'طلباتي',
     en: 'My requests',
+  },
+  {
+    id: 'services-inbox',
+    href: (portal) => `/${portal}/services/inbox`,
+    icon: 'check',
+    ar: 'الواردة',
+    en: 'Inbox',
   },
 ];
 
@@ -112,7 +109,6 @@ export function MarketplaceDeskNav({
   locale,
   portal,
   section,
-  serviceKind,
 }: {
   locale: string;
   portal: 'owner' | 'developer';
@@ -139,7 +135,7 @@ export function MarketplaceDeskNav({
       ? { href: `/${portal}/auctions/new`, ar: 'إنشاء مزاد', en: 'Create auction' }
       : group === 'projects'
         ? { href: `/${portal}/projects/new`, ar: 'إضافة مشروع', en: 'Add project' }
-        : { href: `/${portal}/services/requests`, ar: 'طلب خدمة', en: 'Request a service' };
+        : { href: `/${portal}/services/new`, ar: 'نشر خدمة', en: 'Publish a service' };
 
   return (
     <nav className="pmh-actionbar stays-nav marketplace-desk__nav" aria-label={title}>
@@ -153,11 +149,7 @@ export function MarketplaceDeskNav({
             item.id === section ||
             (section === 'auction-detail' && item.id === 'auctions-active') ||
             (section === 'project-detail' && item.id === 'projects-all') ||
-            (section === 'services-browse' &&
-              ((item.id === 'services-browse' && (!serviceKind || serviceKind === 'all')) ||
-                (item.id === 'services-office' && serviceKind === 'office') ||
-                (item.id === 'services-appraiser' && serviceKind === 'appraiser') ||
-                (item.id === 'services-insurer' && serviceKind === 'insurer')));
+            (section === 'services-new' && item.id === 'services-mine');
           return (
             <Link
               key={item.id}
@@ -198,6 +190,7 @@ export function MarketplaceDeskShell({
   intro: string;
   children: ReactNode;
 }) {
+  const group = groupOf(section);
   return (
     <div className="form-shell stays-portal marketplace-desk">
       <MarketplaceDeskNav
@@ -210,7 +203,13 @@ export function MarketplaceDeskShell({
         <h1>{title}</h1>
         <p className="muted">{intro}</p>
       </header>
-      <div className="stays-portal__body">{children}</div>
+      <div className="stays-portal__body">
+        <MarketplaceRoleFlow
+          locale={locale}
+          kind={group === 'auctions' ? 'auction' : group === 'projects' ? 'project' : 'service'}
+        />
+        {children}
+      </div>
     </div>
   );
 }

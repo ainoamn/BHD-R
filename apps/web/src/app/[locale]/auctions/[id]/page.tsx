@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import '../../../auctions-projects.css';
 import { AuctionDetailClient } from '@/components/auctions/auction-detail-client';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import {
   AUCTION_TABS,
   SectionShell,
@@ -51,6 +52,7 @@ export default async function AuctionDetailPage({
       lead={ar ? auction.locationAr : auction.locationEn}
       tabs={AUCTION_TABS(auction.status === 'active' || auction.status === 'upcoming' ? auction.status : 'all')}
     >
+      <MarketplaceRoleFlow locale={locale} kind="auction" />
       <AuctionDetailClient locale={locale} auction={auction} />
     </SectionShell>
   );

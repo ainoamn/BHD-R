@@ -5,6 +5,7 @@ import {
   PROJECT_TABS,
   SectionShell,
 } from '@/components/marketplace/section-shell';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { ProjectsBrowse } from '@/components/projects/projects-browse';
 import { loadLiveProjects } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
@@ -42,11 +43,12 @@ export default async function ProjectsPage({ params }: { params: Promise<{ local
       title={ar ? 'التطوير العقاري' : 'Real estate development'}
       lead={
         ar
-          ? 'مشاريع مرتّبة حسب الحالة — وحدات وخطط دفع ومراحل تنفيذ.'
-          : 'Projects ordered by status — units, payment plans and milestones.'
+          ? 'المالك يعرض المشروع، والعميل يطّلع على الوحدات والخطط من الدليل العام.'
+          : 'The owner publishes the project, and the client reviews units and plans in the public directory.'
       }
       tabs={PROJECT_TABS('projects')}
     >
+      <MarketplaceRoleFlow locale={locale} kind="project" />
       <ProjectsBrowse locale={locale} projects={await loadLiveProjects()} />
     </SectionShell>
   );

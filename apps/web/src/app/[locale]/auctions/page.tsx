@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import '../../auctions-projects.css';
 import { AuctionsBrowse } from '@/components/auctions/auctions-browse';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import {
   AUCTION_TABS,
   SectionShell,
@@ -58,8 +59,8 @@ export default async function AuctionsPage({
       title={ar ? 'المزادات العقارية' : 'Real estate auctions'}
       lead={
         ar
-          ? 'مزادات واضحة بعدّ تنازلي ومزايدة مباشرة — بلا تشويش.'
-          : 'Clear auctions with countdowns and direct bidding — no clutter.'
+          ? 'المالك ينشر المزاد، والمستخدم يزايد مباشرة من الصفحة العامة.'
+          : 'The owner publishes the auction, and users bid directly on the public page.'
       }
       tabs={AUCTION_TABS(initialStatus === 'all' ? 'all' : initialStatus)}
       actions={
@@ -68,6 +69,7 @@ export default async function AuctionsPage({
         </Link>
       }
     >
+      <MarketplaceRoleFlow locale={locale} kind="auction" />
       <AuctionsBrowse locale={locale} auctions={auctions} initialStatus={initialStatus} />
     </SectionShell>
   );

@@ -359,7 +359,7 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
     {
       key: 'auctions',
       title: t('Portal.groupAuctions'),
-      hint: ar ? 'الحالية والقادمة ومزاداتي.' : 'Live, upcoming and mine.',
+      hint: ar ? 'المالك ينشر، والمستخدم يزايد.' : 'Owners publish, users bid.',
       links: [
         { href: `/${portal}/auctions?status=active`, label: t('Portal.auctionsCurrent') },
         { href: `/${portal}/auctions?status=upcoming`, label: t('Portal.auctionsUpcoming') },
@@ -370,7 +370,7 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
     {
       key: 'projects',
       title: t('Portal.groupProjects'),
-      hint: ar ? 'الدليل ومشاريعي والإضافة.' : 'Directory, mine and adding.',
+      hint: ar ? 'المالك يعرض، والعميل يطّلع.' : 'Owners publish, clients review.',
       links: [
         { href: `/${portal}/projects`, label: t('Portal.projectsAll') },
         { href: `/${portal}/projects?view=mine`, label: t('Portal.projectsMine') },
@@ -380,13 +380,13 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
     {
       key: 'services',
       title: t('Portal.groupServices'),
-      hint: ar ? 'المكاتب والتثمين والتأمين.' : 'Offices, valuation and insurance.',
+      hint: ar ? 'المقدّم يعرض، والمحتاج يطلب.' : 'Providers list, clients request.',
       links: [
         { href: `/${portal}/services`, label: t('Portal.servicesBrowse') },
-        { href: `/${portal}/services?kind=office`, label: t('Portal.servicesOffices') },
-        { href: `/${portal}/services?kind=appraiser`, label: t('Portal.servicesAppraisers') },
-        { href: `/${portal}/services?kind=insurer`, label: t('Portal.servicesInsurance') },
+        { href: `/${portal}/services/mine`, label: t('Portal.servicesMine') },
+        { href: `/${portal}/services/new`, label: t('Portal.servicesCreate') },
         { href: `/${portal}/services/requests`, label: t('Portal.servicesRequests') },
+        { href: `/${portal}/services/inbox`, label: t('Portal.servicesInbox') },
       ],
     },
   ]

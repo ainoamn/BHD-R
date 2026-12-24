@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import '../../marketplace.css';
 import { DirectoryBrowse } from '@/components/marketplace/directory-browse';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { MarketplaceShell } from '@/components/marketplace/marketplace-shell';
 import { Link } from '@/i18n/navigation';
+import { loadLiveMarketplace } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -51,8 +53,8 @@ export default async function InsurancePage({ params }: { params: Promise<{ loca
       title={ar ? 'التأمين العقاري' : 'Property insurance'}
       lead={
         ar
-          ? 'احمِ عقارك أو محفظة الإيجار عبر شركاء تأمين جاهزين للتواصل — منفصل عن تأمين/وديعة العقد داخل المنصة.'
-          : 'Protect your property or rental portfolio through ready-to-contact insurance partners — separate from in-app lease deposits.'
+          ? 'شركة التأمين تنشر تغطيتها، والمحتاج يختار الشريك ويرسل طلبه من البطاقة.'
+          : 'The insurer publishes cover, and the client picks a partner and sends a request from the card.'
       }
       actions={
         <Link className="button button--gold button--small" href="/offices">
@@ -70,14 +72,15 @@ export default async function InsurancePage({ params }: { params: Promise<{ loca
           <div className="mkt-band__actions">
             <a
               className="button button--gold button--small"
-              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/portal`)}`}
+              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
             >
-              {ar ? 'انضم كشريك تأمين' : 'Join as an insurance partner'}
+              {ar ? 'انشر خدمة التأمين' : 'Publish your insurance service'}
             </a>
           </div>
         </div>
       }
     >
+      <MarketplaceRoleFlow locale={locale} kind="service" />
       <div className="mkt-steps" aria-label={ar ? 'كيف يعمل' : 'How it works'}>
         {steps.map(([title, text], index) => (
           <div className="mkt-step" key={title}>
@@ -90,7 +93,12 @@ export default async function InsurancePage({ params }: { params: Promise<{ loca
         ))}
       </div>
       <div style={{ marginTop: '1.5rem' }}>
-        <DirectoryBrowse kind="insurer" locale={locale} joinHref={`/${locale}/portal`} />
+        <DirectoryBrowse
+          kind="insurer"
+          locale={locale}
+          joinHref={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
+          catalogue={await loadLiveMarketplace('insurer')}
+        />
       </div>
     </MarketplaceShell>
   );

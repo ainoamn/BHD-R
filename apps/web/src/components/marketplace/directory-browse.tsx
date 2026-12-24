@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { Link } from '@/i18n/navigation';
 import {
+  MARKETPLACE_CATALOGUE,
   MARKETPLACE_CITY_LABELS,
   citiesForKind,
   listMarketplace,
@@ -15,7 +17,15 @@ function initial(name: string): string {
   return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
 }
 
-function EntryCard({ entry, ar }: { entry: MarketplaceEntry; ar: boolean }) {
+function EntryCard({
+  entry,
+  ar,
+  requestHref,
+}: {
+  entry: MarketplaceEntry;
+  ar: boolean;
+  requestHref?: string;
+}) {
   const city = MARKETPLACE_CITY_LABELS[entry.city];
   const tags = ar ? entry.specialtiesAr : entry.specialtiesEn;
   const phoneHref = entry.phone ? `tel:${entry.phone.replace(/\s+/g, '')}` : null;
@@ -52,8 +62,13 @@ function EntryCard({ entry, ar }: { entry: MarketplaceEntry; ar: boolean }) {
         </ul>
       ) : null}
       <div className="mkt-card__actions">
+        {requestHref ? (
+          <Link className="mkt-card__primary" href={requestHref}>
+            {ar ? 'اطلب الخدمة' : 'Request'}
+          </Link>
+        ) : null}
         {phoneHref ? (
-          <a className="mkt-card__primary" href={phoneHref}>
+          <a className={requestHref ? undefined : 'mkt-card__primary'} href={phoneHref}>
             {ar ? 'اتصل' : 'Call'}
           </a>
         ) : null}
@@ -72,16 +87,20 @@ export function DirectoryBrowse({
   kind,
   locale,
   joinHref,
+  catalogue = MARKETPLACE_CATALOGUE,
+  request = true,
 }: {
   kind: MarketplaceKind;
   locale: string;
   joinHref?: string;
+  catalogue?: MarketplaceEntry[];
+  request?: boolean;
 }) {
   const ar = locale !== 'en';
   const [q, setQ] = useState('');
   const [city, setCity] = useState<MarketplaceCity | 'all'>('all');
-  const cities = useMemo(() => citiesForKind(kind), [kind]);
-  const rows = useMemo(() => listMarketplace(kind, { q, city }), [kind, q, city]);
+  const cities = useMemo(() => citiesForKind(kind, catalogue), [kind, catalogue]);
+  const rows = useMemo(() => listMarketplace(kind, { q, city }, catalogue), [kind, q, city, catalogue]);
 
   return (
     <div>
@@ -119,7 +138,12 @@ export function DirectoryBrowse({
       {rows.length ? (
         <div className="mkt-grid">
           {rows.map((entry) => (
-            <EntryCard key={entry.id} entry={entry} ar={ar} />
+            <EntryCard
+              key={entry.id}
+              entry={entry}
+              ar={ar}
+              {...(request ? { requestHref: `/services/request?kind=${entry.kind}&entry=${entry.id}` } : {})}
+            />
           ))}
         </div>
       ) : (
@@ -127,13 +151,13 @@ export function DirectoryBrowse({
           <strong>{ar ? 'لا توجد نتائج' : 'No matches'}</strong>
           <p>
             {ar
-              ? 'جرّب مدينة أخرى أو امسح البحث. يمكنك أيضاً الانضمام إلى الدليل.'
-              : 'Try another city or clear the search. You can also join the directory.'}
+              ? 'جرّب مدينة أخرى أو امسح البحث. يمكن للمقدّم أيضاً نشر خدمته في الدليل.'
+              : 'Try another city or clear the search. Providers can also publish a service in the directory.'}
           </p>
           {joinHref ? (
             <p style={{ marginTop: '0.75rem' }}>
               <a className="button button--gold button--small" href={joinHref}>
-                {ar ? 'سجّل اهتمامك' : 'Register interest'}
+                {ar ? 'انشر خدمتك' : 'Publish your service'}
               </a>
             </p>
           ) : null}

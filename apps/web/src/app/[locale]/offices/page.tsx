@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import '../../marketplace.css';
 import { DirectoryBrowse } from '@/components/marketplace/directory-browse';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { MarketplaceShell } from '@/components/marketplace/marketplace-shell';
 import { Link } from '@/i18n/navigation';
+import { loadLiveMarketplace } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -39,8 +41,8 @@ export default async function OfficesPage({ params }: { params: Promise<{ locale
       title={ar ? 'كل المكاتب العقارية' : 'All real estate offices'}
       lead={
         ar
-          ? 'تصفّح المكاتب المسجّلة حسب المدينة والتخصص، أو سجّل مكتبك ليظهر في الدليل.'
-          : 'Browse listed offices by city and specialty, or register your office to appear in the directory.'
+          ? 'المقدّم ينشر مكتبه، والمحتاج يتصفّح الدليل ويطلب الخدمة. الترجمة والنسختان العربية والإنجليزية حاضرتان.'
+          : 'The provider lists the office, and the client browses the directory and requests the service.'
       }
       actions={
         <Link className="button button--gold button--small" href="/valuation">
@@ -58,9 +60,9 @@ export default async function OfficesPage({ params }: { params: Promise<{ locale
           <div className="mkt-band__actions">
             <a
               className="button button--gold button--small"
-              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/portal`)}`}
+              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
             >
-              {ar ? 'سجّل كمكتب شريك' : 'Register as a partner office'}
+              {ar ? 'انشر مكتبك' : 'Publish your office'}
             </a>
             <Link className="button button--glass button--small" href="/appraisers">
               {ar ? 'دليل المثمّنين' : 'Appraiser directory'}
@@ -69,7 +71,15 @@ export default async function OfficesPage({ params }: { params: Promise<{ locale
         </div>
       }
     >
-      <DirectoryBrowse kind="office" locale={locale} joinHref={`/${locale}/portal`} />
+      <MarketplaceRoleFlow locale={locale} kind="service" />
+      <div style={{ marginTop: '1.25rem' }}>
+        <DirectoryBrowse
+          kind="office"
+          locale={locale}
+          joinHref={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
+          catalogue={await loadLiveMarketplace('office')}
+        />
+      </div>
     </MarketplaceShell>
   );
 }

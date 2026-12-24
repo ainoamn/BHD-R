@@ -6,6 +6,7 @@ import {
   PROJECT_TABS,
   SectionShell,
 } from '@/components/marketplace/section-shell';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { ProjectDetailView } from '@/components/projects/project-detail-view';
 import { loadLiveProject } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
@@ -51,6 +52,7 @@ export default async function ProjectDetailPage({
       lead={ar ? project.cityAr : project.cityEn}
       tabs={PROJECT_TABS('projects')}
     >
+      <MarketplaceRoleFlow locale={locale} kind="project" />
       <ProjectDetailView locale={locale} project={project} />
     </SectionShell>
   );

@@ -2,8 +2,18 @@ import { notFound } from 'next/navigation';
 import { WorkspaceAuctionDetailDesk, WorkspaceAuctionsDesk } from '@/components/marketplace/workspace-auctions-desk';
 import { WorkspaceProjectDetailDesk, WorkspaceProjectsDesk } from '@/components/marketplace/workspace-projects-desk';
 import { WorkspaceServicesDesk } from '@/components/marketplace/workspace-services-desk';
-import { loadLiveAuction, loadLiveAuctions, loadLiveProject, loadLiveProjects } from '@/lib/marketplace-live';
-import { loadWorkspaceServiceRequests } from '@/lib/marketplace-store-neon';
+import {
+  loadLiveAuction,
+  loadLiveAuctions,
+  loadLiveMarketplace,
+  loadLiveProject,
+  loadLiveProjects,
+} from '@/lib/marketplace-live';
+import {
+  loadIncomingServiceRequests,
+  loadWorkspaceServiceListings,
+  loadWorkspaceServiceRequests,
+} from '@/lib/marketplace-store-neon';
 import type { MarketplaceKind } from '@/lib/marketplace-directory';
 import { getViewer, requirePortalPath } from '@/lib/viewer';
 
@@ -98,7 +108,7 @@ export async function renderWorkspaceProjectDetailPage(input: {
 export async function renderWorkspaceServicesPage(input: {
   locale: string;
   portal: Portal;
-  view: 'browse' | 'requests';
+  view: 'browse' | 'requests' | 'mine' | 'new' | 'inbox';
   path: string;
   kind?: 'all' | MarketplaceKind;
   requestKind?: 'valuation' | MarketplaceKind;
@@ -106,15 +116,23 @@ export async function renderWorkspaceServicesPage(input: {
 }) {
   await requirePortalPath(input.portal, input.path);
   const viewer = await getViewer();
-  const requests = viewer?.organizationId
-    ? await loadWorkspaceServiceRequests(viewer.organizationId)
-    : [];
+  const organizationId = viewer?.organizationId ?? null;
+  const [requests, listings, catalogue, inbox] = await Promise.all([
+    organizationId ? loadWorkspaceServiceRequests(organizationId) : Promise.resolve([]),
+    loadWorkspaceServiceListings(),
+    loadLiveMarketplace(),
+    organizationId ? loadIncomingServiceRequests(organizationId) : Promise.resolve([]),
+  ]);
   return (
     <WorkspaceServicesDesk
       locale={localeOf(input.locale)}
       portal={input.portal}
       view={input.view}
       requests={requests}
+      listings={listings}
+      inbox={inbox}
+      catalogue={catalogue}
+      organizationId={organizationId}
       kind={input.kind ?? 'all'}
       {...(input.requestKind ? { requestKind: input.requestKind } : {})}
       {...(input.entryId ? { entryId: input.entryId } : {})}

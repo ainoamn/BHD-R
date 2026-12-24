@@ -6,10 +6,12 @@ import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import type { AuctionListing } from '@/lib/auctions-catalogue';
 import type { DevelopmentProject, DevelopmentUnit, ProjectStatus } from '@/lib/development-projects-catalogue';
+import type { MarketplaceCity, MarketplaceEntry, MarketplaceKind } from '@/lib/marketplace-directory';
 
 const AUCTIONS_KEY = 'marketplace_workspace_auctions';
 const PROJECTS_KEY = 'marketplace_workspace_projects';
 const REQUESTS_KEY = 'marketplace_workspace_service_requests';
+const LISTINGS_KEY = 'marketplace_workspace_service_listings';
 
 export type MarketplaceServiceKind = 'office' | 'appraiser' | 'insurer' | 'valuation';
 
@@ -19,6 +21,7 @@ export type MarketplaceServiceRequest = {
   userId: string;
   kind: MarketplaceServiceKind;
   entryId?: string;
+  targetOrganizationId?: string;
   fullName: string;
   phone: string;
   email: string;
@@ -28,9 +31,16 @@ export type MarketplaceServiceRequest = {
   createdAt: string;
 };
 
+export type MarketplaceServiceListing = MarketplaceEntry & {
+  organizationId: string;
+  userId: string;
+  createdAt: string;
+};
+
 type AuctionsStore = { items: AuctionListing[]; updatedAt: string | null };
 type ProjectsStore = { items: DevelopmentProject[]; updatedAt: string | null };
 type RequestsStore = { items: MarketplaceServiceRequest[]; updatedAt: string | null };
+type ListingsStore = { items: MarketplaceServiceListing[]; updatedAt: string | null };
 
 async function readJson<T>(tx: ElevatedTx, key: string, fallback: T): Promise<T> {
   const [row] = rowsOf<{ value: unknown }>(
@@ -103,13 +113,42 @@ export async function loadWorkspaceServiceRequests(
   }
 }
 
+export async function loadIncomingServiceRequests(
+  organizationId: string,
+): Promise<MarketplaceServiceRequest[]> {
+  if (!hasDatabaseUrl()) return [];
+  try {
+    return await elevatedTx(async (tx) => {
+      const store = await readJson<RequestsStore>(tx, REQUESTS_KEY, { items: [], updatedAt: null });
+      const items = Array.isArray(store.items) ? store.items : [];
+      return items.filter((row) => row.targetOrganizationId === organizationId);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function loadWorkspaceServiceListings(): Promise<MarketplaceServiceListing[]> {
+  if (!hasDatabaseUrl()) return [];
+  try {
+    return await elevatedTx(async (tx) => {
+      const store = await readJson<ListingsStore>(tx, LISTINGS_KEY, { items: [], updatedAt: null });
+      return Array.isArray(store.items) ? store.items : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function createWorkspaceAuction(input: {
   organizationId: string;
   userId: string;
   titleAr: string;
   titleEn: string;
   descriptionAr: string;
+  descriptionEn: string;
   locationAr: string;
+  locationEn: string;
   startingPrice: number;
   area: number;
   bedrooms: number;
@@ -132,9 +171,9 @@ export async function createWorkspaceAuction(input: {
     titleAr,
     titleEn: (input.titleEn.trim() || titleAr).slice(0, 160),
     descriptionAr: input.descriptionAr.trim().slice(0, 2000) || titleAr,
-    descriptionEn: input.descriptionAr.trim().slice(0, 2000) || titleAr,
+    descriptionEn: (input.descriptionEn.trim() || input.descriptionAr.trim() || titleAr).slice(0, 2000),
     locationAr: input.locationAr.trim().slice(0, 160) || 'عُمان',
-    locationEn: input.locationAr.trim().slice(0, 160) || 'Oman',
+    locationEn: (input.locationEn.trim() || input.locationAr.trim() || 'Oman').slice(0, 160),
     startingPrice: price,
     currentBid: price,
     area: Math.max(0, Math.round(input.area) || 0),
@@ -189,11 +228,15 @@ export async function createWorkspaceProject(input: {
   organizationId: string;
   userId: string;
   titleAr: string;
+  titleEn: string;
   cityAr: string;
+  cityEn: string;
   descriptionAr: string;
+  descriptionEn: string;
   status: ProjectStatus;
   deliveryDate: string;
   unitTypeAr?: string;
+  unitTypeEn?: string;
   unitPriceOmr?: number;
   unitArea?: number;
 }): Promise<DevelopmentProject> {
@@ -204,7 +247,7 @@ export async function createWorkspaceProject(input: {
     units.push({
       id: `u-${randomUUID().slice(0, 8)}`,
       typeAr: input.unitTypeAr.trim().slice(0, 80),
-      typeEn: input.unitTypeAr.trim().slice(0, 80),
+      typeEn: (input.unitTypeEn?.trim() || input.unitTypeAr.trim()).slice(0, 80),
       area: Math.max(0, Math.round(input.unitArea || 0)),
       priceOmr: Math.round(input.unitPriceOmr),
       status: 'available',
@@ -213,15 +256,15 @@ export async function createWorkspaceProject(input: {
   const project: DevelopmentProject = {
     id: `prj-${randomUUID().slice(0, 8)}`,
     titleAr,
-    titleEn: titleAr,
+    titleEn: (input.titleEn.trim() || titleAr).slice(0, 160),
     cityAr: input.cityAr.trim().slice(0, 120) || 'مسقط',
-    cityEn: input.cityAr.trim().slice(0, 120) || 'Muscat',
+    cityEn: (input.cityEn.trim() || input.cityAr.trim() || 'Muscat').slice(0, 120),
     status: input.status,
     deliveryDate: /^\d{4}-\d{2}-\d{2}$/.test(input.deliveryDate)
       ? input.deliveryDate
       : new Date().toISOString().slice(0, 10),
     descriptionAr: input.descriptionAr.trim().slice(0, 2000) || titleAr,
-    descriptionEn: input.descriptionAr.trim().slice(0, 2000) || titleAr,
+    descriptionEn: (input.descriptionEn.trim() || input.descriptionAr.trim() || titleAr).slice(0, 2000),
     amenitiesAr: [],
     amenitiesEn: [],
     developerNameAr: 'مساحة العمل',
@@ -282,6 +325,7 @@ export async function createWorkspaceServiceRequest(input: {
   userId: string;
   kind: MarketplaceServiceKind;
   entryId?: string;
+  targetOrganizationId?: string;
   fullName: string;
   phone: string;
   email: string;
@@ -297,6 +341,7 @@ export async function createWorkspaceServiceRequest(input: {
     userId: input.userId,
     kind: input.kind,
     ...(input.entryId ? { entryId: input.entryId } : {}),
+    ...(input.targetOrganizationId ? { targetOrganizationId: input.targetOrganizationId } : {}),
     fullName,
     phone,
     email: input.email.trim().slice(0, 160),
@@ -311,4 +356,68 @@ export async function createWorkspaceServiceRequest(input: {
     await writeJson(tx, REQUESTS_KEY, { items, updatedAt: new Date().toISOString() }, input.userId);
   });
   return request;
+}
+
+const CITIES = new Set<MarketplaceCity>([
+  'muscat',
+  'seeb',
+  'baushar',
+  'mutrah',
+  'salalah',
+  'sohar',
+  'nizwa',
+  'sur',
+]);
+
+export async function createWorkspaceServiceListing(input: {
+  organizationId: string;
+  userId: string;
+  kind: MarketplaceKind;
+  nameAr: string;
+  nameEn: string;
+  taglineAr: string;
+  taglineEn: string;
+  city: string;
+  specialtiesAr: string;
+  specialtiesEn: string;
+  phone: string;
+  email: string;
+}): Promise<MarketplaceServiceListing> {
+  const nameAr = input.nameAr.trim().slice(0, 160);
+  if (nameAr.length < 3) throw new Error('invalid_input');
+  const city = CITIES.has(input.city as MarketplaceCity) ? (input.city as MarketplaceCity) : 'muscat';
+  const listing: MarketplaceServiceListing = {
+    id: `lst-${randomUUID().slice(0, 8)}`,
+    kind: input.kind,
+    slug: `listing-${randomUUID().slice(0, 8)}`,
+    nameAr,
+    nameEn: (input.nameEn.trim() || nameAr).slice(0, 160),
+    taglineAr: input.taglineAr.trim().slice(0, 240) || nameAr,
+    taglineEn: (input.taglineEn.trim() || input.taglineAr.trim() || nameAr).slice(0, 240),
+    city,
+    specialtiesAr: input.specialtiesAr
+      .split(/[،,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 8),
+    specialtiesEn: input.specialtiesEn
+      .split(/[،,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 8),
+    phone: input.phone.trim().slice(0, 40) || null,
+    email: input.email.trim().slice(0, 160) || null,
+    website: null,
+    verified: false,
+    featured: false,
+    organizationId: input.organizationId,
+    userId: input.userId,
+    createdAt: new Date().toISOString(),
+  };
+  await elevatedTx(async (tx) => {
+    const store = await readJson<ListingsStore>(tx, LISTINGS_KEY, { items: [], updatedAt: null });
+    const items = [listing, ...(Array.isArray(store.items) ? store.items : [])].slice(0, 200);
+    await writeJson(tx, LISTINGS_KEY, { items, updatedAt: new Date().toISOString() }, input.userId);
+  });
+  return listing;
 }

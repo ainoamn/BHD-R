@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { browserNextMutation } from '@/lib/api';
+import { BilingualFields } from '@/components/marketplace/bilingual-fields';
 import type { DevelopmentProject, ProjectStatus } from '@/lib/development-projects-catalogue';
 
 export function WorkspaceProjectCreateForm({
@@ -16,6 +17,9 @@ export function WorkspaceProjectCreateForm({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState({ ar: '', en: '' });
+  const [city, setCity] = useState({ ar: '', en: '' });
+  const [description, setDescription] = useState({ ar: '', en: '' });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,9 +32,12 @@ export function WorkspaceProjectCreateForm({
         {
           method: 'POST',
           body: JSON.stringify({
-            titleAr: String(data.get('titleAr') ?? ''),
-            cityAr: String(data.get('cityAr') ?? ''),
-            descriptionAr: String(data.get('descriptionAr') ?? ''),
+            titleAr: title.ar,
+            titleEn: title.en,
+            cityAr: city.ar,
+            cityEn: city.en,
+            descriptionAr: description.ar,
+            descriptionEn: description.en,
             status: String(data.get('status') ?? 'planned'),
             deliveryDate: String(data.get('deliveryDate') ?? ''),
             unitTypeAr: String(data.get('unitTypeAr') ?? ''),
@@ -55,18 +62,25 @@ export function WorkspaceProjectCreateForm({
       </header>
       <p className="marketplace-desk__hint">
         {ar
-          ? 'بعد الحفظ يظهر المشروع في دليل التطوير، ويمكنك إضافة الوحدات وتحديث الحالة من صفحة الإدارة.'
-          : 'After saving, the project appears in the development directory. Add units and update status from the manage page.'}
+          ? 'المالك يعرض المشروع، والعميل يطّلع عليه في دليل التطوير. الصياغة والترجمة الفورية تجهّزان النسختين.'
+          : 'The owner publishes the project and the client reviews it in the development directory. AI drafting and instant translation prepare both languages.'}
       </p>
+      <BilingualFields
+        locale={locale}
+        kind="project"
+        title={title}
+        location={city}
+        description={description}
+        facts={`${title.ar || title.en} ${city.ar || city.en}`.trim()}
+        onTitle={setTitle}
+        onLocation={setCity}
+        onDescription={setDescription}
+        titleLabelAr={ar ? 'اسم المشروع' : 'Arabic project name'}
+        titleLabelEn={ar ? 'الاسم بالإنجليزية' : 'English project name'}
+        locationLabelAr={ar ? 'المدينة بالعربية' : 'Arabic city'}
+        locationLabelEn={ar ? 'المدينة بالإنجليزية' : 'English city'}
+      />
       <div className="marketplace-desk__form-grid">
-        <label>
-          {ar ? 'اسم المشروع' : 'Project name'}
-          <input name="titleAr" required minLength={3} />
-        </label>
-        <label>
-          {ar ? 'المدينة' : 'City'}
-          <input name="cityAr" required />
-        </label>
         <label>
           {ar ? 'الحالة' : 'Status'}
           <select name="status" defaultValue="planned">
@@ -78,10 +92,6 @@ export function WorkspaceProjectCreateForm({
         <label>
           {ar ? 'تاريخ التسليم' : 'Delivery date'}
           <input name="deliveryDate" type="date" required />
-        </label>
-        <label className="marketplace-desk__wide">
-          {ar ? 'الوصف' : 'Description'}
-          <textarea name="descriptionAr" rows={4} />
         </label>
         <label>
           {ar ? 'وحدة أولى (اختياري)' : 'First unit (optional)'}

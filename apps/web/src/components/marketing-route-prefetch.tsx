@@ -22,6 +22,7 @@ const MARKETING_SHELLS_FAST = [
   '/appraisers',
   '/insurance',
   '/valuation',
+  '/services/request',
 ] as const;
 const MARKETING_SHELLS_HEAVY = ['/properties', '/stays'] as const;
 

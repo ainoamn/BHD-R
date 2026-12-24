@@ -79,7 +79,10 @@ const CATALOG_PATHS = [
   '/services?kind=office',
   '/services?kind=appraiser',
   '/services?kind=insurer',
+  '/services/mine',
+  '/services/new',
   '/services/requests',
+  '/services/inbox',
 ];
 
 export function portalNavHrefs(portal: PortalRole, staysEnabled = false): string[] {

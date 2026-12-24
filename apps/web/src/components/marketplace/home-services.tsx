@@ -108,8 +108,8 @@ export function HomeServicesSection({ locale }: { locale: string }) {
             </h2>
             <p>
               {ar
-                ? 'صفحات جاهزة للدليل وطلب التثمين — انضم كشريك أو تصفّح المتاح الآن.'
-                : 'Ready directory and valuation pages — join as a partner or browse who is listed.'}
+                ? 'المالك ينشر المزادات والمشاريع، والمقدّم يعرض خدمته، والعميل يزايد أو يطّلع أو يطلب.'
+                : 'Owners publish auctions and projects, providers list services, and clients bid, review or request.'}
             </p>
           </div>
           <Link className="home-head__link" href="/offices">

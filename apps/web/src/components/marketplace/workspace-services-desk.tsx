@@ -7,12 +7,13 @@ import {
   type MarketplaceEntry,
   type MarketplaceKind,
 } from '@/lib/marketplace-directory';
-import type { MarketplaceServiceRequest } from '@/lib/marketplace-store-neon';
+import type { MarketplaceServiceListing, MarketplaceServiceRequest } from '@/lib/marketplace-store-neon';
 import { WorkspaceServiceRequestForm } from '@/components/marketplace/workspace-service-forms';
+import { WorkspaceServiceListingForm } from '@/components/marketplace/workspace-service-listing-form';
 
 const KINDS: MarketplaceKind[] = ['office', 'appraiser', 'insurer'];
 
-function kindLabel(kind: MarketplaceServiceRequest['kind'], ar: boolean) {
+function kindLabel(kind: MarketplaceServiceRequest['kind'] | MarketplaceKind, ar: boolean) {
   if (kind === 'valuation') return ar ? 'طلب تثمين' : 'Valuation';
   return ar ? MARKETPLACE_KIND_META[kind].ar : MARKETPLACE_KIND_META[kind].en;
 }
@@ -76,19 +77,66 @@ function ServiceCard({
   );
 }
 
+function RequestTable({
+  locale,
+  rows,
+  empty,
+}: {
+  locale: 'ar' | 'en';
+  rows: MarketplaceServiceRequest[];
+  empty: string;
+}) {
+  const ar = locale === 'ar';
+  if (rows.length === 0) return <p className="pmh-empty">{empty}</p>;
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{ar ? 'الخدمة' : 'Service'}</th>
+            <th>{ar ? 'مقدم الطلب' : 'Requester'}</th>
+            <th>{ar ? 'الهاتف' : 'Phone'}</th>
+            <th>{ar ? 'المدينة' : 'City'}</th>
+            <th>{ar ? 'الحالة' : 'Status'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td>{kindLabel(row.kind, ar)}</td>
+              <td>{row.fullName}</td>
+              <td>{row.phone}</td>
+              <td>{row.city || '—'}</td>
+              <td>{row.status === 'open' ? (ar ? 'مفتوح' : 'Open') : ar ? 'مغلق' : 'Closed'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function WorkspaceServicesDesk({
   locale,
   portal,
   view,
   requests,
+  listings,
+  inbox,
+  catalogue,
+  organizationId,
   kind = 'all',
   requestKind,
   entryId,
 }: {
   locale: 'ar' | 'en';
   portal: 'owner' | 'developer';
-  view: 'browse' | 'requests';
+  view: 'browse' | 'requests' | 'mine' | 'new' | 'inbox';
   requests: MarketplaceServiceRequest[];
+  listings: MarketplaceServiceListing[];
+  inbox: MarketplaceServiceRequest[];
+  catalogue: MarketplaceEntry[];
+  organizationId: string | null;
   kind?: 'all' | MarketplaceKind;
   requestKind?: 'valuation' | MarketplaceKind;
   entryId?: string;
@@ -96,36 +144,101 @@ export function WorkspaceServicesDesk({
   const ar = locale === 'ar';
   const visibleKinds = kind === 'all' ? KINDS : [kind];
   const openCount = requests.filter((row) => row.status === 'open').length;
+  const mine = listings.filter((row) => row.organizationId === organizationId);
+  const incomingOpen = inbox.filter((row) => row.status === 'open').length;
+  const section =
+    view === 'requests'
+      ? 'services-requests'
+      : view === 'mine'
+        ? 'services-mine'
+        : view === 'new'
+          ? 'services-new'
+          : view === 'inbox'
+            ? 'services-inbox'
+            : 'services-browse';
+
+  const title =
+    view === 'new'
+      ? ar
+        ? 'نشر خدمة'
+        : 'Publish a service'
+      : view === 'mine'
+        ? ar
+          ? 'خدماتي'
+          : 'My services'
+        : view === 'inbox'
+          ? ar
+            ? 'الطلبات الواردة'
+            : 'Incoming requests'
+          : view === 'requests'
+            ? ar
+              ? 'طلباتي'
+              : 'My requests'
+            : kind === 'all'
+              ? ar
+                ? 'الخدمات'
+                : 'Services'
+              : ar
+                ? MARKETPLACE_KIND_META[kind].ar
+                : MARKETPLACE_KIND_META[kind].en;
+
+  const intro =
+    view === 'new'
+      ? ar
+        ? 'المقدّم ينشر الخدمة بالذكاء الاصطناعي والترجمة الفورية، ثم تظهر في الدليل العام ويستقبل عليها الطلبات.'
+        : 'The provider publishes with AI drafting and instant translation, then the listing appears publicly and receives requests.'
+      : view === 'mine'
+        ? ar
+          ? 'الخدمات التي نشرتها منظمتك، كما تظهر للمحتاجين في الدليل.'
+          : 'Services your organisation published, as clients see them in the directory.'
+        : view === 'inbox'
+          ? ar
+            ? 'طلبات المحتاجين الموجّهة إلى خدمات منظمتك.'
+            : 'Client requests addressed to your organisation’s services.'
+          : view === 'requests'
+            ? ar
+              ? 'المحتاج يرسل طلب تثمين أو تعاقد، ويتابع حالة طلباته من هنا.'
+              : 'The client sends a valuation or partner request and tracks it here.'
+            : ar
+              ? 'دليل المقدّمين الحي: مكاتب ومثمّنون وتأمين. المحتاج يطلب، والمقدّم ينشر ويتابع.'
+              : 'The live provider directory: offices, appraisers and insurance. Clients request, providers publish and follow up.';
 
   return (
     <MarketplaceDeskShell
       locale={locale}
       portal={portal}
-      section={view === 'requests' ? 'services-requests' : 'services-browse'}
+      section={section}
       serviceKind={kind}
-      title={
-        view === 'requests'
-          ? ar
-            ? 'طلبات الخدمات'
-            : 'Service requests'
-          : kind === 'all'
-            ? ar
-              ? 'الخدمات'
-              : 'Services'
-            : ar
-              ? MARKETPLACE_KIND_META[kind].ar
-              : MARKETPLACE_KIND_META[kind].en
-      }
-      intro={
-        view === 'requests'
-          ? ar
-            ? 'أرسل طلب تثمين أو تعاقد مع مكتب أو مثمّن أو شركة تأمين، وتابع حالة طلباتك.'
-            : 'Send a valuation or partner request, then track the status of your requests.'
-          : ar
-            ? 'دليل المكاتب والمثمّنين وشركاء التأمين داخل مساحة العمل، بنفس بطاقات الدليل العام.'
-            : 'Offices, appraisers and insurers inside the workspace, using the same directory cards as the public site.'
-      }
+      title={title}
+      intro={intro}
     >
+      {view === 'browse' || view === 'mine' ? (
+        <section className="marketplace-desk__kpis" aria-label={ar ? 'ملخص الخدمات' : 'Service summary'}>
+          <article>
+            <strong>{catalogue.length}</strong>
+            <span>{ar ? 'في الدليل' : 'In directory'}</span>
+            <small>{ar ? 'بذور + منشور' : 'Seed + published'}</small>
+          </article>
+          <article>
+            <strong>{mine.length}</strong>
+            <span>{ar ? 'خدماتي' : 'Mine'}</span>
+            <small>{ar ? 'منظمتك' : 'Your organisation'}</small>
+          </article>
+          <article>
+            <strong>{incomingOpen}</strong>
+            <span>{ar ? 'وارد مفتوح' : 'Open incoming'}</span>
+            <small>{ar ? 'بانتظار المتابعة' : 'Awaiting follow-up'}</small>
+          </article>
+          <article>
+            <strong>{openCount}</strong>
+            <span>{ar ? 'طلباتي المفتوحة' : 'My open requests'}</span>
+            <small>{ar ? 'كمحتاج' : 'As a client'}</small>
+          </article>
+        </section>
+      ) : null}
+
+      {view === 'new' ? <WorkspaceServiceListingForm locale={locale} portal={portal} /> : null}
+
       {view === 'requests' ? (
         <>
           <section className="marketplace-desk__kpis" aria-label={ar ? 'ملخص الطلبات' : 'Request summary'}>
@@ -157,55 +270,72 @@ export function WorkspaceServicesDesk({
           />
           <section className="pmh-card">
             <header className="pmh-card__head">
-              <h2>{ar ? 'سجل الطلبات' : 'Request register'}</h2>
+              <h2>{ar ? 'سجل طلباتي' : 'My request register'}</h2>
             </header>
-            {requests.length === 0 ? (
-              <p className="pmh-empty">{ar ? 'لا توجد طلبات خدمة بعد.' : 'No service requests yet.'}</p>
-            ) : (
-              <div className="data-table-wrap">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>{ar ? 'الخدمة' : 'Service'}</th>
-                      <th>{ar ? 'مقدم الطلب' : 'Requester'}</th>
-                      <th>{ar ? 'الهاتف' : 'Phone'}</th>
-                      <th>{ar ? 'المدينة' : 'City'}</th>
-                      <th>{ar ? 'الحالة' : 'Status'}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {requests.map((row) => (
-                      <tr key={row.id}>
-                        <td>{kindLabel(row.kind, ar)}</td>
-                        <td>{row.fullName}</td>
-                        <td>{row.phone}</td>
-                        <td>{row.city || '—'}</td>
-                        <td>{row.status === 'open' ? (ar ? 'مفتوح' : 'Open') : ar ? 'مغلق' : 'Closed'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <RequestTable
+              locale={locale}
+              rows={requests}
+              empty={ar ? 'لا توجد طلبات خدمة بعد.' : 'No service requests yet.'}
+            />
           </section>
         </>
-      ) : (
-        visibleKinds.map((serviceKind) => (
-          <section key={serviceKind} className="pmh-card">
-            <header className="pmh-card__head">
-              <h2>{ar ? MARKETPLACE_KIND_META[serviceKind].ar : MARKETPLACE_KIND_META[serviceKind].en}</h2>
-              <Link className="pmh-card__link" href={MARKETPLACE_KIND_META[serviceKind].path}>
-                {ar ? 'الدليل العام' : 'Public directory'}
-              </Link>
-            </header>
+      ) : null}
+
+      {view === 'inbox' ? (
+        <section className="pmh-card">
+          <header className="pmh-card__head">
+            <h2>{ar ? 'طلبات المحتاجين' : 'Client requests'}</h2>
+            <Link className="pmh-card__link" href={`/${portal}/services/mine`}>
+              {ar ? 'خدماتي' : 'My services'}
+            </Link>
+          </header>
+          <RequestTable
+            locale={locale}
+            rows={inbox}
+            empty={ar ? 'لا توجد طلبات واردة بعد. انشر خدمة لتظهر في الدليل.' : 'No incoming requests yet. Publish a service to appear in the directory.'}
+          />
+        </section>
+      ) : null}
+
+      {view === 'mine' ? (
+        <section className="pmh-card">
+          <header className="pmh-card__head">
+            <h2>{ar ? 'خدمات منظمتك' : 'Your organisation’s services'}</h2>
+            <Link className="pmh-card__link" href={`/${portal}/services/new`}>
+              {ar ? 'نشر خدمة' : 'Publish a service'}
+            </Link>
+          </header>
+          {mine.length === 0 ? (
+            <p className="pmh-empty">
+              {ar ? 'لم تنشر خدمة بعد. ابدأ من نشر خدمة ليراك المحتاجون.' : 'No services published yet. Publish one so clients can find you.'}
+            </p>
+          ) : (
             <div className="mkt-grid">
-              {listMarketplace(serviceKind).map((entry) => (
+              {mine.map((entry) => (
                 <ServiceCard key={entry.id} entry={entry} locale={locale} portal={portal} />
               ))}
             </div>
-          </section>
-        ))
-      )}
+          )}
+        </section>
+      ) : null}
+
+      {view === 'browse'
+        ? visibleKinds.map((serviceKind) => (
+            <section key={serviceKind} className="pmh-card">
+              <header className="pmh-card__head">
+                <h2>{ar ? MARKETPLACE_KIND_META[serviceKind].ar : MARKETPLACE_KIND_META[serviceKind].en}</h2>
+                <Link className="pmh-card__link" href={MARKETPLACE_KIND_META[serviceKind].path}>
+                  {ar ? 'الدليل العام' : 'Public directory'}
+                </Link>
+              </header>
+              <div className="mkt-grid">
+                {listMarketplace(serviceKind, undefined, catalogue).map((entry) => (
+                  <ServiceCard key={entry.id} entry={entry} locale={locale} portal={portal} />
+                ))}
+              </div>
+            </section>
+          ))
+        : null}
     </MarketplaceDeskShell>
   );
 }

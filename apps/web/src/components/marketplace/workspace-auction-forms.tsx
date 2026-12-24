@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { browserNextMutation } from '@/lib/api';
+import { BilingualFields } from '@/components/marketplace/bilingual-fields';
 
 function localInputValue(date: Date) {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -20,6 +21,10 @@ export function WorkspaceAuctionCreateForm({
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState({ ar: '', en: '' });
+  const [location, setLocation] = useState({ ar: '', en: '' });
+  const [description, setDescription] = useState({ ar: '', en: '' });
+  const [facts, setFacts] = useState('');
   const start = new Date(Date.now() + 60 * 60 * 1000);
   const end = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
@@ -34,10 +39,12 @@ export function WorkspaceAuctionCreateForm({
         {
           method: 'POST',
           body: JSON.stringify({
-            titleAr: String(data.get('titleAr') ?? ''),
-            titleEn: String(data.get('titleEn') ?? ''),
-            descriptionAr: String(data.get('descriptionAr') ?? ''),
-            locationAr: String(data.get('locationAr') ?? ''),
+            titleAr: title.ar,
+            titleEn: title.en,
+            descriptionAr: description.ar,
+            descriptionEn: description.en,
+            locationAr: location.ar,
+            locationEn: location.en,
             startingPrice: Number(data.get('startingPrice')),
             area: Number(data.get('area') ?? 0),
             bedrooms: Number(data.get('bedrooms') ?? 0),
@@ -68,25 +75,38 @@ export function WorkspaceAuctionCreateForm({
       </header>
       <p className="marketplace-desk__hint">
         {ar
-          ? 'يُنشر المزاد في الدليل العام بعد الحفظ، ويمكنك متابعة المزايدات وإغلاقه من صفحة الإدارة.'
-          : 'The auction appears in the public catalogue after saving. You can review bids and close it from the manage page.'}
+          ? 'المالك ينشر المزاد، والمستخدم يزايد عليه من الصفحة العامة. الصياغة والترجمة الفورية تجهّزان النسختين العربية والإنجليزية.'
+          : 'The owner publishes the auction and users bid on the public page. AI drafting and instant translation prepare both languages.'}
       </p>
+      <BilingualFields
+        locale={locale}
+        kind="auction"
+        title={title}
+        location={location}
+        description={description}
+        facts={facts}
+        onTitle={setTitle}
+        onLocation={setLocation}
+        onDescription={setDescription}
+        titleLabelAr={ar ? 'عنوان المزاد' : 'Arabic title'}
+        titleLabelEn={ar ? 'العنوان بالإنجليزية' : 'English title'}
+        locationLabelAr={ar ? 'الموقع بالعربية' : 'Arabic location'}
+        locationLabelEn={ar ? 'الموقع بالإنجليزية' : 'English location'}
+      />
       <div className="marketplace-desk__form-grid">
         <label>
-          {ar ? 'عنوان المزاد' : 'Auction title'}
-          <input name="titleAr" required minLength={3} />
-        </label>
-        <label>
-          {ar ? 'العنوان بالإنجليزية' : 'English title'}
-          <input name="titleEn" />
-        </label>
-        <label>
-          {ar ? 'الموقع' : 'Location'}
-          <input name="locationAr" required />
-        </label>
-        <label>
           {ar ? 'السعر الابتدائي (ر.ع)' : 'Starting price (OMR)'}
-          <input name="startingPrice" type="number" min={1} required />
+          <input
+            name="startingPrice"
+            type="number"
+            min={1}
+            required
+            onChange={(event) =>
+              setFacts(
+                `${title.ar || title.en} ${location.ar || location.en} ${event.target.value} ر.ع`.trim(),
+              )
+            }
+          />
         </label>
         <label>
           {ar ? 'يبدأ في' : 'Starts at'}
@@ -98,7 +118,17 @@ export function WorkspaceAuctionCreateForm({
         </label>
         <label>
           {ar ? 'المساحة م²' : 'Area m²'}
-          <input name="area" type="number" min={0} defaultValue={0} />
+          <input
+            name="area"
+            type="number"
+            min={0}
+            defaultValue={0}
+            onChange={(event) =>
+              setFacts(
+                `${location.ar || location.en} ${event.target.value} م² ${title.ar || title.en}`.trim(),
+              )
+            }
+          />
         </label>
         <label>
           {ar ? 'الغرف' : 'Bedrooms'}
@@ -111,15 +141,11 @@ export function WorkspaceAuctionCreateForm({
         <label className="marketplace-desk__check">
           <input name="featured" type="checkbox" /> {ar ? 'إظهاره كمزاد مميز' : 'Mark as featured'}
         </label>
-        <label className="marketplace-desk__wide">
-          {ar ? 'الوصف' : 'Description'}
-          <textarea name="descriptionAr" rows={4} />
-        </label>
       </div>
       {error ? <p className="marketplace-desk__error">{error}</p> : null}
       <div className="marketplace-desk__actions">
         <button className="button button--primary" type="submit" disabled={busy}>
-          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'نشر المزاد' : 'Publish auction'}
+          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'نشر المزاد للعموم' : 'Publish auction'}
         </button>
       </div>
     </form>

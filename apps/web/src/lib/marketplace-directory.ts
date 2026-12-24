@@ -31,6 +31,7 @@ export type MarketplaceEntry = {
   website: string | null;
   verified: boolean;
   featured: boolean;
+  organizationId?: string;
 };
 
 export const MARKETPLACE_CITY_LABELS: Record<MarketplaceCity, { ar: string; en: string }> = {
@@ -333,10 +334,11 @@ export const MARKETPLACE_CATALOGUE: MarketplaceEntry[] = [
 export function listMarketplace(
   kind: MarketplaceKind,
   options?: { city?: MarketplaceCity | 'all'; q?: string; featuredOnly?: boolean },
+  catalogue: MarketplaceEntry[] = MARKETPLACE_CATALOGUE,
 ): MarketplaceEntry[] {
   const city = options?.city && options.city !== 'all' ? options.city : null;
   const q = (options?.q ?? '').trim().toLowerCase();
-  return MARKETPLACE_CATALOGUE.filter((row) => {
+  return catalogue.filter((row) => {
     if (row.kind !== kind) return false;
     if (options?.featuredOnly && !row.featured) return false;
     if (city && row.city !== city) return false;
@@ -357,12 +359,17 @@ export function listMarketplace(
   }).sort((a, b) => Number(b.featured) - Number(a.featured) || a.nameEn.localeCompare(b.nameEn));
 }
 
-export function featuredMarketplace(kind: MarketplaceKind, limit = 4): MarketplaceEntry[] {
-  return listMarketplace(kind, { featuredOnly: true }).slice(0, limit);
+export function featuredMarketplace(
+  kind: MarketplaceKind,
+  limit = 4,
+  catalogue: MarketplaceEntry[] = MARKETPLACE_CATALOGUE,
+): MarketplaceEntry[] {
+  return listMarketplace(kind, { featuredOnly: true }, catalogue).slice(0, limit);
 }
 
-export function citiesForKind(kind: MarketplaceKind): MarketplaceCity[] {
-  return [
-    ...new Set(MARKETPLACE_CATALOGUE.filter((row) => row.kind === kind).map((row) => row.city)),
-  ];
+export function citiesForKind(
+  kind: MarketplaceKind,
+  catalogue: MarketplaceEntry[] = MARKETPLACE_CATALOGUE,
+): MarketplaceCity[] {
+  return [...new Set(catalogue.filter((row) => row.kind === kind).map((row) => row.city))];
 }

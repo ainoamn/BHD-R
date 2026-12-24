@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import '../../marketplace.css';
 import { DirectoryBrowse } from '@/components/marketplace/directory-browse';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { MarketplaceShell } from '@/components/marketplace/marketplace-shell';
 import { Link } from '@/i18n/navigation';
+import { loadLiveMarketplace } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -39,8 +41,8 @@ export default async function AppraisersPage({ params }: { params: Promise<{ loc
       title={ar ? 'كل المثمّنين العقاريين' : 'All property appraisers'}
       lead={
         ar
-          ? 'اعثر على مثمّن في مدينتك، أو أرسل طلب تثمين ونربطك بالأنسب.'
-          : 'Find an appraiser in your city, or send a valuation request and we match the right one.'
+          ? 'المثمّن ينشر مكتبه، والمحتاج يطلب التثمين من البطاقة أو من نموذج الطلب.'
+          : 'The appraiser publishes the practice, and the client requests a valuation from the card or the form.'
       }
       actions={
         <Link className="button button--gold button--small" href="/valuation">
@@ -58,9 +60,9 @@ export default async function AppraisersPage({ params }: { params: Promise<{ loc
           <div className="mkt-band__actions">
             <a
               className="button button--gold button--small"
-              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/portal`)}`}
+              href={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
             >
-              {ar ? 'انضم كمثمّن' : 'Join as an appraiser'}
+              {ar ? 'انشر خدمة التثمين' : 'Publish your appraisal service'}
             </a>
             <Link className="button button--glass button--small" href="/valuation">
               {ar ? 'نموذج طلب التثمين' : 'Valuation request form'}
@@ -69,7 +71,15 @@ export default async function AppraisersPage({ params }: { params: Promise<{ loc
         </div>
       }
     >
-      <DirectoryBrowse kind="appraiser" locale={locale} joinHref={`/${locale}/portal`} />
+      <MarketplaceRoleFlow locale={locale} kind="service" />
+      <div style={{ marginTop: '1.25rem' }}>
+        <DirectoryBrowse
+          kind="appraiser"
+          locale={locale}
+          joinHref={`/api/auth/bhd/start?returnTo=${encodeURIComponent(`/${locale}/owner/services/new`)}`}
+          catalogue={await loadLiveMarketplace('appraiser')}
+        />
+      </div>
     </MarketplaceShell>
   );
 }

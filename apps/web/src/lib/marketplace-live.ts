@@ -9,7 +9,16 @@ import {
   DEVELOPMENT_PROJECTS,
   type DevelopmentProject,
 } from '@/lib/development-projects-catalogue';
-import { loadWorkspaceAuctions, loadWorkspaceProjects } from '@/lib/marketplace-store-neon';
+import {
+  MARKETPLACE_CATALOGUE,
+  type MarketplaceEntry,
+  type MarketplaceKind,
+} from '@/lib/marketplace-directory';
+import {
+  loadWorkspaceAuctions,
+  loadWorkspaceProjects,
+  loadWorkspaceServiceListings,
+} from '@/lib/marketplace-store-neon';
 
 export async function loadLiveAuctions(now = Date.now()): Promise<ResolvedAuction[]> {
   const [custom, bids] = await Promise.all([loadWorkspaceAuctions(), loadAuctionBidsMap()]);
@@ -36,4 +45,15 @@ export async function loadLiveProjects(): Promise<DevelopmentProject[]> {
 export async function loadLiveProject(id: string): Promise<DevelopmentProject | null> {
   const projects = await loadLiveProjects();
   return projects.find((item) => item.id === id) ?? null;
+}
+
+export async function loadLiveMarketplace(kind?: MarketplaceKind): Promise<MarketplaceEntry[]> {
+  const custom = await loadWorkspaceServiceListings();
+  const merged = [...custom, ...MARKETPLACE_CATALOGUE];
+  return kind ? merged.filter((row) => row.kind === kind) : merged;
+}
+
+export async function loadLiveMarketplaceEntry(id: string): Promise<MarketplaceEntry | null> {
+  const rows = await loadLiveMarketplace();
+  return rows.find((row) => row.id === id) ?? null;
 }

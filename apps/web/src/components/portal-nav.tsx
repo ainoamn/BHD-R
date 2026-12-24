@@ -82,10 +82,10 @@ const servicesNavGroup: NavGroup = {
   label: 'Portal.groupServices',
   items: [
     { path: '/services', label: 'Portal.servicesBrowse', mark: '◫' },
-    { path: '/services?kind=office', label: 'Portal.servicesOffices', mark: '⌂' },
-    { path: '/services?kind=appraiser', label: 'Portal.servicesAppraisers', mark: '⚖' },
-    { path: '/services?kind=insurer', label: 'Portal.servicesInsurance', mark: '✓' },
+    { path: '/services/mine', label: 'Portal.servicesMine', mark: '◎' },
+    { path: '/services/new', label: 'Portal.servicesCreate', mark: '+' },
     { path: '/services/requests', label: 'Portal.servicesRequests', mark: '✉' },
+    { path: '/services/inbox', label: 'Portal.servicesInbox', mark: '↓' },
   ],
 };
 
@@ -505,6 +505,9 @@ export function PortalNav({
     if (basePath === '/services') {
       const servicesRoot = `${root}/services`;
       if (item.path === '/services/requests') return pathname === `${servicesRoot}/requests`;
+      if (item.path === '/services/mine') return pathname === `${servicesRoot}/mine`;
+      if (item.path === '/services/new') return pathname === `${servicesRoot}/new`;
+      if (item.path === '/services/inbox') return pathname === `${servicesRoot}/inbox`;
       const kind = searchParams.get('kind');
       if (item.path === '/services?kind=office') return pathname === servicesRoot && kind === 'office';
       if (item.path === '/services?kind=appraiser') {
@@ -512,7 +515,14 @@ export function PortalNav({
       }
       if (item.path === '/services?kind=insurer') return pathname === servicesRoot && kind === 'insurer';
       if (item.path === '/services') {
-        return pathname === servicesRoot && !kind;
+        return (
+          pathname === servicesRoot ||
+          (pathname.startsWith(`${servicesRoot}/`) &&
+            pathname !== `${servicesRoot}/requests` &&
+            pathname !== `${servicesRoot}/mine` &&
+            pathname !== `${servicesRoot}/new` &&
+            pathname !== `${servicesRoot}/inbox`)
+        );
       }
     }
     return (

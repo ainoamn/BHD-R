@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import '../../marketplace.css';
+import { MarketplaceRoleFlow } from '@/components/marketplace/marketplace-role-flow';
 import { MarketplaceShell } from '@/components/marketplace/marketplace-shell';
 import { ValuationRequestForm } from '@/components/marketplace/valuation-request-form';
 import { Link } from '@/i18n/navigation';
 import { featuredMarketplace } from '@/lib/marketplace-directory';
+import { loadLiveMarketplace } from '@/lib/marketplace-live';
 import { bilingualAlternates } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +35,7 @@ export default async function ValuationPage({ params }: { params: Promise<{ loca
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('valuation');
 
-  const featured = featuredMarketplace('appraiser', 3);
+  const featured = featuredMarketplace('appraiser', 3, await loadLiveMarketplace('appraiser'));
   const steps = ar
     ? [
         ['أرسل الطلب', 'بيانات العقار والتواصل في نموذج واحد.'],
@@ -77,6 +79,7 @@ export default async function ValuationPage({ params }: { params: Promise<{ loca
         </div>
       }
     >
+      <MarketplaceRoleFlow locale={locale} kind="service" />
       <div className="mkt-steps" aria-label={ar ? 'خطوات التثمين' : 'Valuation steps'}>
         {steps.map(([title, text], index) => (
           <div className="mkt-step" key={title}>
