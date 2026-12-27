@@ -7,6 +7,11 @@ import { ActiveAccountChip } from '@/components/active-account-chip';
 import { HeaderStayAlerts } from '@/components/header-stay-alerts';
 import { PortalApprovalsBell } from '@/components/portal-approvals-bell';
 import { lawyerParty } from '@/lib/portal-access';
+import {
+  catalogWorkspaceHome,
+  catalogWorkspaceLabel,
+  catalogWorkspaceOf,
+} from '@/lib/portal-workspace';
 import type { PortalRole, Viewer } from '@/lib/types';
 import type { TenantCorrectionLock } from '@/lib/tenant-correction-lock';
 
@@ -31,6 +36,14 @@ export function PortalHeader({
   const ar = locale === 'ar';
   const nextLocale = locale === 'ar' ? 'en' : 'ar';
   const lawyer = Boolean(lawyerParty(viewer));
+  const catalogWorkspace = catalogWorkspaceOf(pathname, portal);
+  const logoHref =
+    catalogWorkspace && (portal === 'owner' || portal === 'developer')
+      ? catalogWorkspaceHome(portal, catalogWorkspace)
+      : `/${portal}`;
+  const logoDescriptor = catalogWorkspace
+    ? catalogWorkspaceLabel(catalogWorkspace, ar)
+    : t(`Portal.${portal}`);
 
   return (
     <header className="portal-chrome">
@@ -49,8 +62,8 @@ export function PortalHeader({
               <span aria-hidden="true">{navOpen ? '×' : '☰'}</span>
             </button>
           ) : null}
-          <Link href={`/${portal}`} className="portal-chrome__logo" aria-label="BHD R">
-            <Logo descriptor={t(`Portal.${portal}`)} />
+          <Link href={logoHref} className="portal-chrome__logo" aria-label="BHD R">
+            <Logo descriptor={logoDescriptor} />
           </Link>
         </div>
 
@@ -82,7 +95,7 @@ export function PortalHeader({
             <span className="portal-chrome__lang-code">{nextLocale.toUpperCase()}</span>
           </Link>
 
-          {portal === 'owner' || portal === 'developer' ? (
+          {(portal === 'owner' || portal === 'developer') && !catalogWorkspace ? (
             <PortalApprovalsBell portal={portal} locale={locale} lawyer={lawyer} />
           ) : null}
           {portal === 'tenant' ? (

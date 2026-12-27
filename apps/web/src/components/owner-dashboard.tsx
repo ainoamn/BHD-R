@@ -4,14 +4,9 @@ import { DashAttentionAlerts } from '@/components/dash-attention-alerts';
 import { PortalPendingApprovalsPanel } from '@/components/portal-pending-approvals-panel';
 import { formatMoney } from '@/lib/format';
 import { loadViewerPendingApprovals } from '@/lib/pending-approvals-neon';
-import {
-  pendingApprovalHref,
-  type PendingApprovals,
-} from '@/lib/pending-approvals-shared';
+import { pendingApprovalHref, type PendingApprovals } from '@/lib/pending-approvals-shared';
 import { canOpenPortalPath, scopedOwnerParty } from '@/lib/portal-access';
 import { loadPortalOverview } from '@/lib/portal-overview-data';
-import { loadTenancySummary } from '@/lib/tenancy-neon';
-import { withTimeoutFallback } from '@/lib/with-timeout';
 import { workflowEventLabel, workflowStatusLabel } from '@/lib/ui-labels';
 import { requirePortal } from '@/lib/viewer';
 import type { PortalOverview as OverviewData, PortalRole } from '@/lib/types';
@@ -125,7 +120,8 @@ function localizeWorkflowLabel(
   return kind === 'event' ? workflowEventLabel(key, locale) : workflowStatusLabel(key, locale);
 }
 
-type Tone = 'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral' | 'rose' | 'slate' | 'wine' | 'olive';
+type Tone =
+  'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral' | 'rose' | 'slate' | 'wine' | 'olive';
 
 function RingMeter({
   valueLabel,
@@ -169,10 +165,7 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   ]);
   dataPromise.catch(() => undefined);
   const [t, viewer] = await Promise.all([getTranslations(), requirePortal(locale, portal)]);
-  const [[overview, approvals], tenancy] = await Promise.all([
-    dataPromise,
-    withTimeoutFallback(loadTenancySummary(viewer.id), 2_500, null, 'tenancy-summary'),
-  ]);
+  const [overview, approvals] = await dataPromise;
   const ar = locale === 'ar';
   const opens = (href: string) =>
     !href.startsWith(`/${portal}`) ||
@@ -183,7 +176,9 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const renewalTermItems = approvals.items.filter((item) => item.kind === 'renewal_term');
   const newContractItems = contractItems.filter((item) => item.contractKind !== 'renewal');
   const renewalDocsItems = approvals.items.filter((item) => item.kind === 'renewal_docs');
-  const chequeMatchReturnItems = approvals.items.filter((item) => item.kind === 'cheque_match_return');
+  const chequeMatchReturnItems = approvals.items.filter(
+    (item) => item.kind === 'cheque_match_return',
+  );
   const renewalContractItems = [
     ...contractItems.filter((item) => item.contractKind === 'renewal'),
     ...renewalTermItems,
@@ -356,39 +351,6 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
         { href: `/${portal}/properties/new`, label: t('Portal.addProperty') },
       ],
     },
-    {
-      key: 'auctions',
-      title: t('Portal.groupAuctions'),
-      hint: ar ? 'المالك ينشر، والمستخدم يزايد.' : 'Owners publish, users bid.',
-      links: [
-        { href: `/${portal}/auctions?status=active`, label: t('Portal.auctionsCurrent') },
-        { href: `/${portal}/auctions?status=upcoming`, label: t('Portal.auctionsUpcoming') },
-        { href: `/${portal}/auctions/my`, label: t('Portal.auctionsMine') },
-        { href: `/${portal}/auctions/new`, label: t('Portal.auctionsCreate') },
-      ],
-    },
-    {
-      key: 'projects',
-      title: t('Portal.groupProjects'),
-      hint: ar ? 'المالك يعرض، والعميل يطّلع.' : 'Owners publish, clients review.',
-      links: [
-        { href: `/${portal}/projects`, label: t('Portal.projectsAll') },
-        { href: `/${portal}/projects?view=mine`, label: t('Portal.projectsMine') },
-        { href: `/${portal}/projects/new`, label: t('Portal.projectsCreate') },
-      ],
-    },
-    {
-      key: 'services',
-      title: t('Portal.groupServices'),
-      hint: ar ? 'المقدّم يعرض، والمحتاج يطلب.' : 'Providers list, clients request.',
-      links: [
-        { href: `/${portal}/services`, label: t('Portal.servicesBrowse') },
-        { href: `/${portal}/services/mine`, label: t('Portal.servicesMine') },
-        { href: `/${portal}/services/new`, label: t('Portal.servicesCreate') },
-        { href: `/${portal}/services/requests`, label: t('Portal.servicesRequests') },
-        { href: `/${portal}/services/inbox`, label: t('Portal.servicesInbox') },
-      ],
-    },
   ]
     .map((section) => ({
       ...section,
@@ -419,14 +381,17 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const legalCount = overview.legalCases ?? 0;
   const occupied = unitsTotal > 0 ? Math.max(0, unitsTotal - vacant) : activeLeases;
   const occupancyPct =
-    overview.occupancyPercent ??
-    (unitsTotal > 0 ? Math.round((occupied / unitsTotal) * 100) : 0);
+    overview.occupancyPercent ?? (unitsTotal > 0 ? Math.round((occupied / unitsTotal) * 100) : 0);
   const leasePct = unitsTotal > 0 ? Math.round((activeLeases / unitsTotal) * 100) : 0;
   const vacantPct = unitsTotal > 0 ? Math.round((vacant / unitsTotal) * 100) : 0;
   const occupiedPct = unitsTotal > 0 ? Math.round((occupied / unitsTotal) * 100) : occupancyPct;
   const leaseBase = activeLeases + expiredContracts;
   const expiredPct =
-    leaseBase > 0 ? Math.round((expiredContracts / leaseBase) * 100) : expiredContracts > 0 ? 100 : 0;
+    leaseBase > 0
+      ? Math.round((expiredContracts / leaseBase) * 100)
+      : expiredContracts > 0
+        ? 100
+        : 0;
   const tenantsPct =
     unitsTotal > 0
       ? Math.min(100, Math.round((tenantsCount / unitsTotal) * 100))
@@ -626,7 +591,12 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
           );
           if (opens(kpi.href)) {
             return (
-              <Link key={kpi.key} href={kpi.href} className={`obd-kpi obd-kpi--${kpi.tone}`} prefetch>
+              <Link
+                key={kpi.key}
+                href={kpi.href}
+                className={`obd-kpi obd-kpi--${kpi.tone}`}
+                prefetch
+              >
                 {body}
               </Link>
             );
@@ -640,11 +610,18 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
       </section>
 
       <div className="obd-main">
-        <section className="obd-panel obd-panel--insights" aria-label={ar ? 'مؤشرات المحفظة' : 'Portfolio insights'}>
+        <section
+          className="obd-panel obd-panel--insights"
+          aria-label={ar ? 'مؤشرات المحفظة' : 'Portfolio insights'}
+        >
           <div className="obd-panel__head">
             <div>
               <h2>{ar ? 'مؤشرات المحفظة' : 'Portfolio insights'}</h2>
-              <p>{ar ? 'اضغط أي مؤشر للانتقال إلى الصفحة المرتبطة.' : 'Tap any metric to open its linked page.'}</p>
+              <p>
+                {ar
+                  ? 'اضغط أي مؤشر للانتقال إلى الصفحة المرتبطة.'
+                  : 'Tap any metric to open its linked page.'}
+              </p>
             </div>
             {opens(`/${portal}/reports`) ? (
               <Link href={`/${portal}/reports`} className="obd-panel__link">
@@ -722,11 +699,18 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
         </section>
 
         {showFinance ? (
-          <section className="obd-panel obd-panel--finance" aria-label={t('Portal.accountingPulse')}>
+          <section
+            className="obd-panel obd-panel--finance"
+            aria-label={t('Portal.accountingPulse')}
+          >
             <div className="obd-panel__head">
               <div>
                 <h2>{t('Portal.accountingPulse')}</h2>
-                <p>{ar ? 'ملخص التحصيل وروابط الحسابات.' : 'Collections snapshot and accounting links.'}</p>
+                <p>
+                  {ar
+                    ? 'ملخص التحصيل وروابط الحسابات.'
+                    : 'Collections snapshot and accounting links.'}
+                </p>
               </div>
             </div>
             <div className="obd-finance">
@@ -777,7 +761,11 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
       </div>
 
       <div className="obd-split">
-        <section className="obd-panel obd-panel--approvals" aria-label={t('Portal.approvalsTitle')} id="pending-approvals">
+        <section
+          className="obd-panel obd-panel--approvals"
+          aria-label={t('Portal.approvalsTitle')}
+          id="pending-approvals"
+        >
           <PortalPendingApprovalsPanel
             portal={portal}
             locale={locale}
@@ -795,7 +783,9 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
           <div className="obd-panel__head">
             <div>
               <h2>{ar ? 'التنبيهات' : 'Alerts'}</h2>
-              <p>{ar ? 'ما يحتاج متابعة تشغيلية الآن.' : 'Operational items that need follow-up.'}</p>
+              <p>
+                {ar ? 'ما يحتاج متابعة تشغيلية الآن.' : 'Operational items that need follow-up.'}
+              </p>
             </div>
             <Link href={`/${portal}/bookings`} className="obd-panel__link">
               {ar ? 'فتح' : 'Open'}
@@ -837,13 +827,7 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
         </section>
       </div>
 
-      {(quickLinks.length > 0 ||
-        (tenancy &&
-          (tenancy.bookings > 0 ||
-            tenancy.contracts > 0 ||
-            tenancy.leases > 0 ||
-            tenancy.openInvoices > 0)) ||
-        hasActivity) && (
+      {(quickLinks.length > 0 || hasActivity) && (
         <div className="obd-bottom">
           {quickLinks.length ? (
             <nav className="obd-panel obd-panel--quick" aria-label={t('Portal.quickNav')}>
@@ -861,47 +845,6 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
                 ))}
               </div>
             </nav>
-          ) : null}
-
-          {tenancy &&
-          (tenancy.bookings > 0 ||
-            tenancy.contracts > 0 ||
-            tenancy.leases > 0 ||
-            tenancy.openInvoices > 0) ? (
-            <Link href="/tenant" className="obd-panel obd-panel--tenancy" prefetch>
-              <strong>
-                {ar
-                  ? 'لديك أيضاً حجوزات وعقود بصفتك مستأجراً أو ضيفاً'
-                  : 'You also have bookings and contracts as a tenant or guest'}
-              </strong>
-              <span>
-                {[
-                  tenancy.bookings
-                    ? ar
-                      ? `${tenancy.bookings} حجز`
-                      : `${tenancy.bookings} bookings`
-                    : '',
-                  tenancy.contracts
-                    ? ar
-                      ? `${tenancy.contracts} عقد`
-                      : `${tenancy.contracts} contracts`
-                    : '',
-                  tenancy.leases
-                    ? ar
-                      ? `${tenancy.leases} إيجار ساري`
-                      : `${tenancy.leases} active leases`
-                    : '',
-                  tenancy.openInvoices
-                    ? ar
-                      ? `${tenancy.openInvoices} فاتورة مستحقة`
-                      : `${tenancy.openInvoices} invoices due`
-                    : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-              <em>{ar ? 'مساحة المستأجر ←' : 'Tenant space →'}</em>
-            </Link>
           ) : null}
 
           {hasActivity ? (

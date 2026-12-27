@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useRouter } from '@/i18n/navigation';
 import { PortalHeader } from '@/components/portal-header';
 import { canOpenPortalPath, scopedOwnerParty } from '@/lib/portal-access';
+import { catalogWorkspaceOf } from '@/lib/portal-workspace';
 import { persistPortalNavCollapsed } from '@/lib/portal-nav-state';
 import { warmAccountingHub } from '@/lib/accounting-client-cache';
 import { warmOpsSection } from '@/lib/portal-ops-client-cache';
@@ -249,16 +250,14 @@ function insertCatalogGroups(groups: NavGroup[], staysEnabled: boolean): NavGrou
   const coreIndex = groups.findIndex((group) => group.id === 'core');
   const insertAt = coreIndex >= 0 ? coreIndex + 1 : 0;
   const next = [...groups];
-  next.splice(
-    insertAt,
-    0,
-    propertiesNavGroup,
-    ...(staysEnabled ? [staysNavGroup] : []),
-    auctionsNavGroup,
-    projectsNavGroup,
-    servicesNavGroup,
-  );
+  next.splice(insertAt, 0, propertiesNavGroup, ...(staysEnabled ? [staysNavGroup] : []));
   return next;
+}
+
+function catalogWorkspaceGroups(workspace: 'auctions' | 'projects' | 'services'): NavGroup[] {
+  if (workspace === 'auctions') return [auctionsNavGroup];
+  if (workspace === 'projects') return [projectsNavGroup];
+  return [servicesNavGroup];
 }
 
 /**
@@ -385,8 +384,10 @@ export function PortalNav({
   const root = `/${portal}`;
   const canManageProperties =
     viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
-  const baseGroups =
-    portal === 'owner' || portal === 'developer'
+  const catalogWorkspace = catalogWorkspaceOf(pathname, portal);
+  const baseGroups = catalogWorkspace
+    ? catalogWorkspaceGroups(catalogWorkspace)
+    : portal === 'owner' || portal === 'developer'
       ? insertCatalogGroups(navGroups[portal], staysEnabled)
       : portal === 'tenant' && !viewer.roles.includes('tenant')
         ? navGroups.tenant.filter((group) => group.id !== 'ops')
@@ -509,11 +510,13 @@ export function PortalNav({
       if (item.path === '/services/new') return pathname === `${servicesRoot}/new`;
       if (item.path === '/services/inbox') return pathname === `${servicesRoot}/inbox`;
       const kind = searchParams.get('kind');
-      if (item.path === '/services?kind=office') return pathname === servicesRoot && kind === 'office';
+      if (item.path === '/services?kind=office')
+        return pathname === servicesRoot && kind === 'office';
       if (item.path === '/services?kind=appraiser') {
         return pathname === servicesRoot && kind === 'appraiser';
       }
-      if (item.path === '/services?kind=insurer') return pathname === servicesRoot && kind === 'insurer';
+      if (item.path === '/services?kind=insurer')
+        return pathname === servicesRoot && kind === 'insurer';
       if (item.path === '/services') {
         return (
           pathname === servicesRoot ||
@@ -551,7 +554,8 @@ export function PortalNav({
         softPath={
           !correctionLock?.locked &&
           !outsidePortal &&
-          (SOFT_PORTAL_PATHS.has(basePath) || (portal === 'tenant' && isTenantSoftBasePath(basePath)))
+          (SOFT_PORTAL_PATHS.has(basePath) ||
+            (portal === 'tenant' && isTenantSoftBasePath(basePath)))
         }
         active={isActive(item)}
         mark={item.mark}
@@ -688,7 +692,9 @@ export function PortalNav({
         <nav className="portal-nav" aria-label={t(`Portal.${portal}`)}>
           {groups.map((group) => (
             <div key={group.id} className="portal-nav__group">
-              <p className="portal-nav__group-label">{correctionNav ? group.label : t(group.label)}</p>
+              <p className="portal-nav__group-label">
+                {correctionNav ? group.label : t(group.label)}
+              </p>
               {group.items.map((item) => {
                 if (!item.children) return renderLink(item);
                 const active = isActive(item);
