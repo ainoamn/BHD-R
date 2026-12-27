@@ -794,7 +794,7 @@ export function canHandleTenantRequests(claims: SessionClaims): boolean {
   );
 }
 
-function ownerScope(claims: SessionClaims) {
+export function ownerScope(claims: SessionClaims) {
   const orgId = claims.organizationId;
   if (!orgId) fail('forbidden');
   const scoped = ownerPartyScope(claims);

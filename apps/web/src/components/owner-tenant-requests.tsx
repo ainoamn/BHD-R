@@ -7,6 +7,7 @@ import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
 import { RequestInboxRow, RequestSummary } from '@/components/tenant-requests-list';
+import { OwnerTenantBackground } from '@/components/owner-tenant-background';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
@@ -198,6 +199,11 @@ function OwnerRequestItem({
               </>
             }
           />
+          <OwnerTenantBackground
+            requestId={request.id}
+            locale={locale}
+            revision={`${request.status}:${request.updatedAt}:${request.charge?.paidAt ?? ''}`}
+          />
           {request.charge && !request.charge.paidAt && canRecordPayments ? (
             <div className="tenant-request__charge-pay">
               <span>
@@ -229,6 +235,9 @@ function OwnerRequestItem({
           ) : null}
           {open ? (
             <div className="tenant-request__act">
+              <h4 className="request-detail-heading">
+                {ar ? 'الرد واتخاذ القرار' : 'Reply and decision'}
+              </h4>
               {request.emergency && request.emergency.verified === null ? (
                 <div className="tenant-request__verify">
                   <strong>

@@ -4,7 +4,11 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition, type ReactNode } from 'react';
 import { NoteTranslateBar, TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
-import { BilingualDescription } from '@/components/request-description-translation';
+import {
+  BilingualDescription,
+  requestSubjectForLocale,
+} from '@/components/request-description-translation';
+import '@/app/tenant-request-details.css';
 import { RequestMediaButton, RequestMediaGallery } from '@/components/request-media';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -145,7 +149,9 @@ export function RequestSummary({
           </span>
         </header>
       ) : null}
-      <h3 className="tenant-request__subject">{request.subject}</h3>
+      <h3 className="tenant-request__subject">
+        <bdi>{requestSubjectForLocale(request.subject, ar)}</bdi>
+      </h3>
       <dl className="tenant-request__facts">
         {extra}
         {unit ? (
@@ -259,10 +265,16 @@ export function RequestSummary({
         </p>
       ) : null}
       {request.description ? (
-        <p className="tenant-request__text">
-          <BilingualDescription text={request.description} />
-        </p>
+        <section className="request-detail-section">
+          <h4>{ar ? 'وصف الطلب' : 'Request description'}</h4>
+          <p className="tenant-request__text request-detail-description">
+            <BilingualDescription text={request.description} />
+          </p>
+        </section>
       ) : null}
+      {request.photoCount || request.media?.length ? (
+        <section className="request-detail-section">
+          <h4>{ar ? 'الصور والمرفقات' : 'Photos and attachments'}</h4>
       {request.photoCount ? (
         <div className="handover-shots tenant-request__photos">
           {Array.from({ length: request.photoCount }, (_, index) => {
@@ -286,7 +298,13 @@ export function RequestSummary({
         </div>
       ) : null}
       <RequestMediaGallery requestId={request.id} media={request.media} ar={ar} />
+        </section>
+      ) : null}
       {request.replies.length ? (
+        <section className="request-detail-section">
+          <h4>
+            {ar ? 'الردود والمتابعة' : 'Replies and follow-up'} ({request.replies.length})
+          </h4>
         <ol className="tenant-request__replies">
           {request.replies.map((reply, index) => (
             <li
@@ -308,6 +326,7 @@ export function RequestSummary({
             </li>
           ))}
         </ol>
+        </section>
       ) : null}
     </>
   );
@@ -325,7 +344,7 @@ function TenantRequestItem({ request, locale }: { request: TenantRequest; locale
   const bodyId = `tenant-request-body-${request.id}`;
   const unit =
     (ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr) ?? request.unitCode;
-  const kindLine = [request.subject, unit].filter(Boolean).join(' · ');
+  const kindLine = [requestSubjectForLocale(request.subject, ar), unit].filter(Boolean).join(' · ');
 
   async function act(action: 'cancel' | 'reply') {
     if (action === 'cancel' && !window.confirm(ar ? 'سحب هذا الطلب؟' : 'Withdraw this request?')) {
@@ -365,6 +384,7 @@ function TenantRequestItem({ request, locale }: { request: TenantRequest; locale
           <RequestSummary request={request} ar={ar} locale={locale} showHead={false} />
           {open ? (
             <div className="tenant-request__act">
+              <h4 className="request-detail-heading">{ar ? 'إضافة رد أو مرفق' : 'Add a reply or attachment'}</h4>
               <textarea
                 className="input"
                 rows={2}

@@ -140,6 +140,20 @@ export function RequestDescriptionTranslation({
   );
 }
 
+/** Show the reader's language for titles generated from the selected request type. */
+export function requestSubjectForLocale(subject: string, ar: boolean): string {
+  const parts = subject.split(' | ');
+  if (
+    parts.length === 2 &&
+    /[\u0600-\u06FF]/.test(parts[0]!) &&
+    /[A-Za-z]/.test(parts[1]!) &&
+    !/[\u0600-\u06FF]/.test(parts[1]!)
+  ) {
+    return ar ? parts[0]! : parts[1]!;
+  }
+  return subject;
+}
+
 /** Both language versions, each in its own writing direction. */
 export function BilingualDescription({ text }: { text: string }) {
   const match = text.match(/^([\s\S]*?)\n(— (?:English|العربية) —)\n([\s\S]+)$/);
