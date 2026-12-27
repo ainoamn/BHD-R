@@ -5,7 +5,7 @@ import { PortalPendingApprovalsPanel } from '@/components/portal-pending-approva
 import { formatMoney } from '@/lib/format';
 import { loadViewerPendingApprovals } from '@/lib/pending-approvals-neon';
 import { pendingApprovalHref, type PendingApprovals } from '@/lib/pending-approvals-shared';
-import { canOpenPortalPath, scopedOwnerParty } from '@/lib/portal-access';
+import { canOpenPortalPath } from '@/lib/portal-access';
 import { loadPortalOverview } from '@/lib/portal-overview-data';
 import { workflowEventLabel, workflowStatusLabel } from '@/lib/ui-labels';
 import { requirePortal } from '@/lib/viewer';
@@ -170,8 +170,6 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const opens = (href: string) =>
     !href.startsWith(`/${portal}`) ||
     canOpenPortalPath(viewer, portal, href.slice(portal.length + 1));
-  const canManageProperties =
-    viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
   const contractItems = approvals.items.filter((item) => item.kind === 'contract');
   const renewalTermItems = approvals.items.filter((item) => item.kind === 'renewal_term');
   const newContractItems = contractItems.filter((item) => item.contractKind !== 'renewal');
@@ -335,29 +333,6 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
     { href: `/${portal}/bookings`, label: t('Common.bookings') },
     { href: `/${portal}/maintenance`, label: t('Common.maintenance') },
   ].filter((link) => opens(link.href));
-  const catalogueSections = [
-    {
-      key: 'properties',
-      title: t('Portal.groupProperties'),
-      hint: ar ? 'العرض والإدارة والإضافة.' : 'Listing, management and adding.',
-      links: [
-        { href: `/${portal}/properties?offering=rent`, label: t('Portal.propertiesForRent') },
-        { href: `/${portal}/properties?offering=sale`, label: t('Portal.propertiesForSale') },
-        { href: `/${portal}/stays`, label: t('Portal.propertiesDailyStay') },
-        { href: `/${portal}/properties`, label: t('Portal.allProperties') },
-        ...(canManageProperties
-          ? [{ href: `/${portal}/properties?mode=manage`, label: t('Portal.manageProperties') }]
-          : []),
-        { href: `/${portal}/properties/new`, label: t('Portal.addProperty') },
-      ],
-    },
-  ]
-    .map((section) => ({
-      ...section,
-      links: section.links.filter((link) => opens(link.href)),
-    }))
-    .filter((section) => section.links.length > 0);
-
   const operationalAlerts = alerts.filter(
     (alert) =>
       ![
@@ -548,28 +523,6 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
           ) : null}
         </div>
       </header>
-
-      {catalogueSections.length ? (
-        <section className="obd-catalogues" aria-label={ar ? 'أقسام العمل' : 'Workspace sections'}>
-          {catalogueSections.map((section) => (
-            <nav key={section.key} className="obd-panel obd-catalogue" aria-label={section.title}>
-              <div className="obd-panel__head">
-                <div>
-                  <h2>{section.title}</h2>
-                  <p>{section.hint}</p>
-                </div>
-              </div>
-              <div className="obd-quick">
-                {section.links.map((link) => (
-                  <Link key={link.href} href={link.href} className="obd-chip" prefetch>
-                    {link.label}
-                  </Link>
-                ))}
-              </div>
-            </nav>
-          ))}
-        </section>
-      ) : null}
 
       <section className="obd-kpis" aria-label={t('Portal.liveStats')}>
         {kpis.map((kpi) => {
