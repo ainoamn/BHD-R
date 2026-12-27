@@ -104,6 +104,7 @@ export function MaintenanceAdmin({ locale }: { locale: 'ar' | 'en' }) {
     >
       <SiteAdminBanner notice={notice} />
       <SiteAdminSurface
+        className="sa-maintenance-settings"
         title={ar ? 'الإعدادات' : 'Settings'}
         hint={ar ? 'غيّر الوضع والنص ثم احفظ.' : 'Change mode and copy, then save.'}
       >

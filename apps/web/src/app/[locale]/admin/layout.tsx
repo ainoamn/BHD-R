@@ -12,6 +12,7 @@ import { getShellViewer } from '@/lib/viewer';
 import '../../site-admin.css';
 import '../../portal-adaptive.css';
 import '../../badges-verification.css';
+import '../../site-admin-compact.css';
 
 export const dynamic = 'force-dynamic';
 

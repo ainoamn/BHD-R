@@ -292,7 +292,7 @@ export function UsersAdminDetail({
       ) : detail === null ? (
         <SiteAdminLoading locale={locale} />
       ) : (
-        <>
+        <div className="sa-parallel sa-parallel--stack">
           <SiteAdminSurface title={ar ? 'إدارة الحساب' : 'Account controls'}>
             <dl className="sa-dl">
               <div>
@@ -1095,7 +1095,7 @@ export function UsersAdminDetail({
               </p>
             )}
           </SiteAdminSurface>
-        </>
+        </div>
       )}
     </SiteAdminPage>
   );
