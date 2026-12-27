@@ -15,7 +15,7 @@ import {
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { leaseStatementsInTx } from '@/lib/tenancy-neon';
 import type { TenantBackground } from '@/lib/tenant-background-shared';
-import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
+import { groupDebtWarnings, statementDebtWarnings, unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
 import { canHandleTenantRequests, ownerScope } from '@/lib/tenant-requests-neon';
 import { tenantRequestFromRow } from '@/lib/tenant-requests-shared';
 
@@ -178,11 +178,16 @@ export async function loadTenantBackground(
           rentMinor: lease.rentMinor.toString(),
           paidMinor: statement?.paidMinor ?? null,
           remainingMinor: statement?.remainingMinor ?? null,
-          arrearsMinor: statement?.arrears.totalMinor ?? null,
+          arrearsMinor: statement
+            ? unpaidLinkedInvoices(statement)
+                .reduce((sum, item) => sum + BigInt(item.amountMinor), BigInt(statement.arrears.totalMinor))
+                .toString()
+            : null,
         };
       }),
-      arrears: leaseRows.flatMap((lease) =>
-        (statements.get(lease.id)?.statement.arrears.items ?? []).map((item) => ({
+      arrears: leaseRows.flatMap((lease) => {
+        const statement = statements.get(lease.id)?.statement;
+        return (statement ? [...statement.arrears.items, ...unpaidLinkedInvoices(statement)] : []).map((item) => ({
           key: `${lease.id}:${item.key}`,
           leaseId: lease.id,
           category: item.category,
@@ -190,8 +195,8 @@ export async function loadTenantBackground(
           amountMinor: item.amountMinor,
           currency: lease.currency,
           invoiceNumber: item.invoiceNumber,
-        })),
-      ),
+        }));
+      }),
       invoices: invoiceRows
         .filter((invoice) => invoice.totalMinor > invoice.paidMinor)
         .map((invoice) => ({

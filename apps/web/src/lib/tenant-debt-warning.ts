@@ -10,6 +10,21 @@ export type DebtWarningItem = {
 
 const OPEN = new Set(['issued', 'partially_paid', 'overdue']);
 
+export function unpaidLinkedInvoices(statement: LeaseStatement) {
+  return (statement.overdueLinkedInvoices ?? []).flatMap((item) => {
+    const line = statement.lines.find((entry) => entry.key === item.key);
+    if (!line) return [item];
+    if (line.status === 'paid') return [];
+    const invoice = line.linkedInvoice;
+    let amount = BigInt(item.amountMinor);
+    if (invoice) {
+      const remaining = BigInt(invoice.totalMinor) - BigInt(line.paidMinor);
+      if (remaining < amount) amount = remaining;
+    }
+    return amount > 0n ? [{ ...item, amountMinor: amount.toString() }] : [];
+  });
+}
+
 /** Overdue amounts and unpaid service charges that need the landlord's and tenant's attention. */
 export function statementDebtWarnings(statement: LeaseStatement, currency: string): DebtWarningItem[] {
   const items: DebtWarningItem[] = statement.arrears.items
@@ -20,6 +35,14 @@ export function statementDebtWarnings(statement: LeaseStatement, currency: strin
       currency,
       overdue: true,
     }));
+  for (const item of unpaidLinkedInvoices(statement)) {
+    items.push({
+      category: item.category,
+      amountMinor: item.amountMinor,
+      currency,
+      overdue: true,
+    });
+  }
   const counted = new Set(statement.arrears.items.map((item) => item.invoiceId).filter(Boolean));
   for (const invoice of statement.otherInvoices) {
     const category = chargeCategoryOf(invoice.number);

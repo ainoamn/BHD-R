@@ -149,6 +149,7 @@ export type LedgerLine = {
   invoiceNumber: string | null;
   /** The security deposit is held, not part of the contract value. */
   outsideTotal: boolean;
+  linkedInvoice?: LedgerInvoice;
 };
 
 export type LeaseStatement = {
@@ -163,6 +164,8 @@ export type LeaseStatement = {
   otherOutstandingMinor: string;
   /** Everything the tenant is late on: rent, VAT, bounced cheques and overdue bills. */
   arrears: LeaseArrears;
+  /** Overdue issued invoices omitted from arrears because a linked cheque is still held. */
+  overdueLinkedInvoices?: ArrearsItem[];
 };
 
 export type ArrearsCategory = 'rent' | 'vat' | 'cheque' | ChargeCategory;
@@ -487,8 +490,13 @@ export function buildLeaseStatement(input: {
     }
   }
 
+  const invoicesById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
   const lines = drafts
-    .map((draft) => finish(draft, today))
+    .map((draft) => {
+      const line = finish(draft, today);
+      const linkedInvoice = line.invoiceId ? invoicesById.get(line.invoiceId) : undefined;
+      return linkedInvoice ? { ...line, linkedInvoice } : line;
+    })
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.key.localeCompare(b.key));
   const counted = lines.filter((line) => !line.outsideTotal);
   const linesTotal = counted.reduce((sum, line) => sum + big(line.amountMinor), 0n);
@@ -542,6 +550,29 @@ export function buildLeaseStatement(input: {
         index: null,
       })),
   ].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  const arrearsKeys = new Set(arrearsItems.map((item) => item.key));
+  const overdueLinkedInvoices: ArrearsItem[] = counted.flatMap((line) => {
+    const invoice = line.linkedInvoice;
+    if (!invoice || arrearsKeys.has(line.key) || !OPEN_INVOICE.has(invoice.status)) return [];
+    if (invoice.status !== 'overdue' && invoice.dueOn >= today) return [];
+    if (line.dueOn >= today && line.dueOn > invoice.dueOn) return [];
+    if (line.status === 'paid') return [];
+    const invoicePaid = big(invoice.paidMinor);
+    const linePaid = big(line.paidMinor);
+    const paid = invoicePaid > linePaid ? invoicePaid : linePaid;
+    const left = big(invoice.totalMinor) - paid;
+    if (left <= 0n) return [];
+    return [{
+      key: line.key,
+      category: line.kind === 'vat' ? 'vat' : line.kind === 'cheque' ? 'cheque' : 'rent',
+      dueOn: invoice.dueOn,
+      amountMinor: left.toString(),
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.number,
+      index: line.index,
+    }];
+  });
+
   const perCategory = new Map<ArrearsCategory, bigint>();
   for (const item of arrearsItems) {
     perCategory.set(item.category, (perCategory.get(item.category) ?? 0n) + big(item.amountMinor));
@@ -561,6 +592,7 @@ export function buildLeaseStatement(input: {
     lines,
     otherInvoices,
     otherOutstandingMinor: otherOutstanding.toString(),
+    overdueLinkedInvoices,
     arrears: {
       totalMinor: arrearsItems.reduce((sum, item) => sum + big(item.amountMinor), 0n).toString(),
       items: arrearsItems,

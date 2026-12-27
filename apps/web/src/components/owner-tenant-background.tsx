@@ -245,7 +245,14 @@ export function OwnerTenantBackground({
     rows.map((invoice) => {
       const category = chargeCategoryOf(invoice.number);
       return (
-        <tr key={invoice.id} className={category ? 'tenant-debt-row' : undefined}>
+        <tr
+          key={invoice.id}
+          className={
+            category || data.arrears.some((item) => item.leaseId === invoice.leaseId && item.invoiceNumber === invoice.number)
+              ? 'tenant-debt-row'
+              : undefined
+          }
+        >
           <td>
             <bdi>{invoice.number}</bdi>
           </td>
