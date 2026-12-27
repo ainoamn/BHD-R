@@ -16,6 +16,7 @@ import {
   OPEN_TENANT_REQUEST,
   closureProofMissing,
   isTenantReport,
+  requestChangesCheque,
   requestNeedsCheque,
   tenantRequestErrorText,
   tenantRequestStatusLabel,
@@ -81,7 +82,7 @@ function OwnerRequestItem({
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = OPEN_TENANT_REQUEST.has(request.status);
-  const cheque = requestNeedsCheque(request.type);
+  const cheque = requestChangesCheque(request.type);
   const currency = (request.currency ?? 'OMR') as CurrencyCode;
   const bodyId = `owner-request-body-${request.id}`;
 
@@ -118,7 +119,11 @@ function OwnerRequestItem({
         body: JSON.stringify({
           action,
           note: note.trim() || undefined,
-          ...(action === 'approve' && request.type === 'cheque_postpone' && date ? { date } : {}),
+          ...(action === 'approve' &&
+          (request.type === 'cheque_postpone' || request.type === 'cheque_advance') &&
+          date
+            ? { date }
+            : {}),
           ...(charge ? { charge } : {}),
           ...(action === 'charge_paid' ? { method } : {}),
         }),
@@ -308,7 +313,15 @@ function OwnerRequestItem({
                   ) : null}
                 </fieldset>
               ) : null}
-              {request.type === 'cheque_postpone' && request.status === 'pending' ? (
+              {requestNeedsCheque(request.type) && !cheque && request.status === 'pending' ? (
+                <p className="muted">
+                  {ar
+                    ? 'الموافقة هنا تسجّل موافقتك على الطلب. نفّذ الإجراء المالي أو تعديل الشيك من سجل الشيكات، ثم أكمل الطلب.'
+                    : 'Approving here records your agreement. Carry out the financial action or cheque change in the cheque register, then complete the request.'}
+                </p>
+              ) : null}
+              {(request.type === 'cheque_postpone' || request.type === 'cheque_advance') &&
+              request.status === 'pending' ? (
                 <label className="tenant-request__date">
                   <span>
                     {ar ? 'تاريخ الشيك الجديد عند الموافقة' : 'New cheque date if approved'}
@@ -363,9 +376,13 @@ function OwnerRequestItem({
                         ? ar
                           ? 'موافقة وتأجيل الشيك'
                           : 'Approve and move the cheque'
-                        : ar
-                          ? 'موافقة وإيقاف الشيك'
-                          : 'Approve and stop the cheque'
+                        : request.type === 'cheque_advance'
+                          ? ar
+                            ? 'موافقة وتقديم موعد الشيك'
+                            : 'Approve and bring the cheque forward'
+                          : ar
+                            ? 'موافقة وإيقاف الشيك'
+                            : 'Approve and stop the cheque'
                       : charged
                         ? ar
                           ? 'موافقة بتكلفة على المستأجر'

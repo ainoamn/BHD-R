@@ -125,11 +125,13 @@ function StatementCard({
   ar,
   locale,
   requestLease,
+  allLeases,
 }: {
   item: TenancyStatement;
   ar: boolean;
   locale: 'ar' | 'en';
   requestLease: RequestLease | undefined;
+  allLeases: RequestLease[];
 }) {
   const [open, setOpen] = useState(false);
   const { statement, currency } = item;
@@ -137,7 +139,7 @@ function StatementCard({
   const total = BigInt(statement.contractTotalMinor);
   const paidShare =
     total > 0n ? Math.min(100, Number((BigInt(statement.paidMinor) * 1000n) / total) / 10) : 0;
-  const leases = requestLease ? [requestLease] : [];
+  const leases = requestLease ? allLeases : [];
   const overdue = statement.overdueMinor !== '0';
   const subjects = new Map(rentDocSubjects(statement).map((subject) => [subject.key, subject]));
   const summary = [
@@ -518,6 +520,7 @@ export function TenantStatements({
           ar={ar}
           locale={locale}
           requestLease={requestLeases.find((lease) => lease.id === item.leaseId)}
+          allLeases={requestLeases}
         />
       ))}
     </div>

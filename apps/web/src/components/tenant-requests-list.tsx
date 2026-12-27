@@ -7,6 +7,12 @@ import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import { RequestMediaButton, RequestMediaGallery } from '@/components/request-media';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import {
+  guideCategoryLabel,
+  guideFieldValue,
+  guideFields,
+  guidePriorityLabel,
+} from '@/lib/tenant-request-guide';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import {
   emptyOpsColumnFilter,
@@ -147,6 +153,28 @@ export function RequestSummary({
             <dd>{unit}</dd>
           </div>
         ) : null}
+        {request.category && guideCategoryLabel(request.type, request.category, ar) ? (
+          <div>
+            <dt>{request.type === 'maintenance' ? (ar ? 'نوع الصيانة' : 'Maintenance type') : ar ? 'التصنيف' : 'Category'}</dt>
+            <dd>{guideCategoryLabel(request.type, request.category, ar)}</dd>
+          </div>
+        ) : null}
+        {request.guided ? (
+          <div>
+            <dt>{ar ? 'الأولوية' : 'Priority'}</dt>
+            <dd>{guidePriorityLabel(request.priority, ar)}</dd>
+          </div>
+        ) : null}
+        {guideFields(request.type, request.category)
+          .filter((def) => request.specifics?.[def.id])
+          .map((def) => (
+            <div key={def.id}>
+              <dt>{ar ? def.label.ar : def.label.en}</dt>
+              <dd>
+                <bdi>{guideFieldValue(def, request.specifics![def.id]!, ar)}</bdi>
+              </dd>
+            </div>
+          ))}
         {request.chequeNumber ? (
           <div>
             <dt>{ar ? 'الشيك' : 'Cheque'}</dt>

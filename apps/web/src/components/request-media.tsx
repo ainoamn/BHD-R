@@ -64,6 +64,10 @@ export function RequestMediaGallery({
           >
             {item.kind === 'video' ? (
               <video src={href} controls preload="metadata" playsInline />
+            ) : item.kind === 'document' ? (
+              <a href={href} target="_blank" rel="noreferrer" className="request-media__document">
+                📄 {ar ? 'فتح ملف PDF' : 'Open PDF'}
+              </a>
             ) : (
               <a href={href} target="_blank" rel="noreferrer">
                 <img src={href} alt={requestMediaStageLabel(item.stage, ar)} loading="lazy" />

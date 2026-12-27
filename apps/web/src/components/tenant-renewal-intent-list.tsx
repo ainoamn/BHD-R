@@ -6,6 +6,7 @@ import { Button, Field } from '@bhd-r/ui';
 import { SoftPortalLink as Link } from '@/components/soft-portal-link';
 import { ModalPortal } from '@/components/modal-portal';
 import { TenantRequestLauncher } from '@/components/tenant-request-form';
+import { requestLeasesOf } from '@/components/tenant-statement';
 import { browserNextMutation, humanizeBrowserError } from '@/lib/api';
 import {
   buildRenewalIntentItems,
@@ -254,7 +255,19 @@ export function TenantRenewalIntentList({
                       {requestLeases.some((row) => row.id === item.leaseId) ? (
                         <TenantRequestLauncher
                           locale={locale}
-                          leases={requestLeases}
+                          leases={[
+                            ...requestLeasesOf(data.statements ?? [], ar),
+                            ...requestLeases.filter(
+                              (lease) =>
+                                !(data.statements ?? []).some(
+                                  (statement) =>
+                                    statement.leaseId === lease.id &&
+                                    ['active', 'cancel_requested', 'renewal_pending'].includes(
+                                      statement.status,
+                                    ),
+                                ),
+                            ),
+                          ]}
                           leaseId={item.leaseId}
                           type="lease_renew"
                           label={ar ? 'طلب تجديد' : 'Request renewal'}

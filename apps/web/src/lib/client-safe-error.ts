@@ -174,6 +174,7 @@ const KNOWN_CODES = new Set([
   'tenant_request_photos',
   'tenant_request_media',
   'tenant_request_proof',
+  'tenant_request_attachment_required',
   'tenant_charge_invalid',
   'tenant_charge_paid',
   'viewing_invalid',
@@ -232,6 +233,7 @@ export function statusForSafeCode(code: string): number {
     case 'tenant_request_invalid':
     case 'tenant_request_photos':
     case 'tenant_request_media':
+    case 'tenant_request_attachment_required':
     case 'tenant_charge_invalid':
     case 'renewal_document_invalid':
     case 'renewal_document_code':

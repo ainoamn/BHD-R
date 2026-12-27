@@ -5,7 +5,20 @@ import type { ChargePayment } from '@/lib/tenant-charges-shared';
 export const TENANT_REQUEST_TYPES = [
   'maintenance',
   'cheque_postpone',
+  'cheque_advance',
+  'cheque_prepay',
+  'cheque_paid',
   'cheque_stop',
+  'cheque_hold',
+  'cheque_release',
+  'cheque_replace',
+  'cheque_split',
+  'cheque_merge',
+  'cheque_return',
+  'cheque_correct',
+  'cheque_receipt',
+  'cheque_dispute',
+  'cheque_other',
   'lease_cancel',
   'lease_renew',
   'contract_amend',
@@ -39,7 +52,7 @@ export const REQUEST_PHOTO_UPLOAD_MAX_BYTES = 4_000_000;
 
 export type RequestMedia = {
   id: string;
-  kind: 'photo' | 'video';
+  kind: 'photo' | 'video' | 'document';
   stage: RequestMediaStage;
   by: 'tenant' | 'team';
   name: string | null;
@@ -114,6 +127,9 @@ export type TenantRequest = {
   photoCount: number;
   /** For a report about the company's staff: who it is about, as the tenant wrote it. */
   staffName: string | null;
+  category?: string | null;
+  specifics?: Record<string, string>;
+  guided?: boolean;
   /** Maintenance accepted at the tenant's cost, billed as an invoice on the lease. */
   charge: TenantRequestCharge | null;
   media: RequestMedia[];
@@ -142,7 +158,20 @@ export type OwnerTenantRequest = TenantRequest & {
 const TYPE_LABEL: Record<TenantRequestType, { ar: string; en: string }> = {
   maintenance: { ar: 'طلب صيانة', en: 'Maintenance' },
   cheque_postpone: { ar: 'تأجيل شيك', en: 'Postpone a cheque' },
+  cheque_advance: { ar: 'تقديم موعد صرف الشيك', en: 'Bring forward a cheque' },
+  cheque_prepay: { ar: 'دفع مقدم لقيمة الشيك', en: 'Prepay a cheque' },
+  cheque_paid: { ar: 'الإبلاغ عن دفع قيمة الشيك', en: 'Report a cheque as paid' },
   cheque_stop: { ar: 'إيقاف شيك', en: 'Stop a cheque' },
+  cheque_hold: { ar: 'تعليق صرف الشيك مؤقتاً', en: 'Temporarily hold a cheque' },
+  cheque_release: { ar: 'رفع التعليق عن الشيك', en: 'Release a held cheque' },
+  cheque_replace: { ar: 'استبدال الشيك', en: 'Replace a cheque' },
+  cheque_split: { ar: 'تقسيم الشيك إلى أقساط', en: 'Split a cheque into instalments' },
+  cheque_merge: { ar: 'دمج الشيك مع شيكات أخرى', en: 'Combine cheques' },
+  cheque_return: { ar: 'استرداد الشيك', en: 'Return a cheque' },
+  cheque_correct: { ar: 'تصحيح بيانات الشيك', en: 'Correct cheque details' },
+  cheque_receipt: { ar: 'طلب إيصال أو نسخة من الشيك', en: 'Request a receipt or cheque copy' },
+  cheque_dispute: { ar: 'الاعتراض على الشيك', en: 'Dispute a cheque' },
+  cheque_other: { ar: 'إجراء آخر على الشيك', en: 'Other cheque action' },
   lease_cancel: { ar: 'إلغاء عقد الإيجار', en: 'Cancel the lease' },
   lease_renew: { ar: 'تجديد عقد الإيجار', en: 'Renew the lease' },
   contract_amend: { ar: 'تعديل بنود العقد', en: 'Amend the contract' },
@@ -160,6 +189,58 @@ const TYPE_HINT: Record<TenantRequestType, { ar: string; en: string }> = {
   cheque_postpone: {
     ar: 'اختر الشيك والتاريخ الجديد الذي تقترحه، واذكر السبب.',
     en: 'Pick the cheque and the new date you propose, with the reason.',
+  },
+  cheque_advance: {
+    ar: 'حدّد التاريخ الأسبق الذي ترغب بصرف الشيك فيه.',
+    en: 'Specify the earlier date on which you would like the cheque collected.',
+  },
+  cheque_prepay: {
+    ar: 'اذكر كيف ومتى ترغب بسداد قيمة الشيك قبل استحقاقه.',
+    en: 'Explain how and when you would like to pay this cheque before its due date.',
+  },
+  cheque_paid: {
+    ar: 'أدخل بيانات الدفع وأرفق ما يثبت سداد قيمة الشيك.',
+    en: 'Enter the payment details and attach proof that you paid this cheque.',
+  },
+  cheque_hold: {
+    ar: 'اذكر سبب تعليق صرف الشيك مؤقتاً.',
+    en: 'Explain why collection of this cheque should be temporarily held.',
+  },
+  cheque_release: {
+    ar: 'اذكر تفاصيل طلبك لرفع التعليق عن الشيك.',
+    en: 'Give the details of your request to release this cheque.',
+  },
+  cheque_replace: {
+    ar: 'اذكر سبب استبدال الشيك وبيانات الشيك البديل إن توفرت.',
+    en: 'Explain why the cheque should be replaced and give any replacement details.',
+  },
+  cheque_split: {
+    ar: 'اذكر عدد الأقساط والمبالغ والمواعيد التي تقترحها.',
+    en: 'Give the number of instalments and the amounts and dates you propose.',
+  },
+  cheque_merge: {
+    ar: 'اذكر أرقام الشيكات الأخرى التي ترغب بدمجها مع هذا الشيك.',
+    en: 'List the other cheque numbers you would like to combine with this one.',
+  },
+  cheque_return: {
+    ar: 'اذكر سبب طلب استرداد الشيك والوقت المناسب لاستلامه.',
+    en: 'Explain why you need the cheque back and when you can collect it.',
+  },
+  cheque_correct: {
+    ar: 'حدّد البيانات غير الصحيحة والتصحيح المطلوب.',
+    en: 'Identify the incorrect details and the correction needed.',
+  },
+  cheque_receipt: {
+    ar: 'حدّد المستند الذي تحتاجه لهذا الشيك.',
+    en: 'Specify which document you need for this cheque.',
+  },
+  cheque_dispute: {
+    ar: 'اشرح سبب اعتراضك على هذا الشيك.',
+    en: 'Explain why you dispute this cheque.',
+  },
+  cheque_other: {
+    ar: 'وضّح الإجراء الذي تطلبه لهذا الشيك.',
+    en: 'Explain the action you are requesting for this cheque.',
   },
   cheque_stop: {
     ar: 'اختر الشيك واذكر سبب طلب إيقافه وكيف ستسدد قيمته.',
@@ -210,9 +291,9 @@ export function isTenantReport(type: TenantRequestType): boolean {
   return type === 'report_property' || type === 'report_staff';
 }
 
-/** Types the tenant may attach photos to. */
+/** Every request type accepts attachments. */
 export function requestTakesPhotos(type: TenantRequestType): boolean {
-  return type === 'maintenance' || isTenantReport(type);
+  return isTenantRequestType(type);
 }
 
 const STATUS_LABEL: Record<TenantRequestStatus, { ar: string; en: string }> = {
@@ -241,9 +322,55 @@ export function isTenantRequestType(value: unknown): value is TenantRequestType 
   return typeof value === 'string' && (TENANT_REQUEST_TYPES as readonly string[]).includes(value);
 }
 
+export const CHEQUE_REQUEST_TYPES = [
+  'cheque_postpone',
+  'cheque_advance',
+  'cheque_prepay',
+  'cheque_paid',
+  'cheque_stop',
+  'cheque_hold',
+  'cheque_release',
+  'cheque_replace',
+  'cheque_split',
+  'cheque_merge',
+  'cheque_return',
+  'cheque_correct',
+  'cheque_receipt',
+  'cheque_dispute',
+  'cheque_other',
+] as const satisfies readonly TenantRequestType[];
+export type ChequeRequestType = (typeof CHEQUE_REQUEST_TYPES)[number];
+
 /** Types that are about one cheque, and so need one picked. */
-export function requestNeedsCheque(type: TenantRequestType): boolean {
-  return type === 'cheque_postpone' || type === 'cheque_stop';
+export function requestNeedsCheque(type: TenantRequestType): type is ChequeRequestType {
+  return (CHEQUE_REQUEST_TYPES as readonly string[]).includes(type);
+}
+
+/** Cheque requests whose approval changes the cheque itself. */
+export function requestChangesCheque(type: TenantRequestType): boolean {
+  return type === 'cheque_postpone' || type === 'cheque_advance' || type === 'cheque_stop';
+}
+
+export function chequeActionsFor(status: string | undefined): ChequeRequestType[] {
+  if (!status) return [...CHEQUE_REQUEST_TYPES];
+  const open = ['pending', 'accepted', 'in_hand', 'on_hold', 'postponed'].includes(status);
+  return CHEQUE_REQUEST_TYPES.filter((action) => {
+    if (action === 'cheque_receipt' || action === 'cheque_dispute' || action === 'cheque_other')
+      return true;
+    if (action === 'cheque_release') return status === 'on_hold';
+    if (action === 'cheque_return') return true;
+    if (open) return true;
+    if (status === 'bounced' || status === 'insufficient_funds') {
+      return ['cheque_paid', 'cheque_prepay', 'cheque_replace', 'cheque_split', 'cheque_correct'].includes(
+        action,
+      );
+    }
+    if (status === 'deposited' || status === 'under_collection') return action === 'cheque_paid';
+    if (status === 'cancelled' || status === 'rejected') {
+      return action === 'cheque_paid' || action === 'cheque_replace';
+    }
+    return false;
+  });
 }
 
 /** Daily-stay guests: maintenance, reports, cancel, amend, other — not cheque/renew rent flows. */
@@ -262,7 +389,7 @@ export function requestAllowedForStay(type: TenantRequestType): boolean {
 
 /** Types that carry a proposed date: the new cheque date or the move-out date. */
 export function requestNeedsDate(type: TenantRequestType): boolean {
-  return type === 'cheque_postpone' || type === 'lease_cancel';
+  return type === 'cheque_postpone' || type === 'cheque_advance' || type === 'lease_cancel';
 }
 
 function text(value: unknown): string | null {
@@ -361,6 +488,16 @@ export function tenantRequestFromRow(
         ? Math.max(0, Math.min(TENANT_REQUEST_PHOTOS_MAX, meta.photoCount))
         : 0,
     staffName: text(meta.staffName),
+    category: text(meta.category),
+    guided: meta.guided === true,
+    specifics:
+      meta.specifics && typeof meta.specifics === 'object' && !Array.isArray(meta.specifics)
+        ? Object.fromEntries(
+            Object.entries(meta.specifics as Record<string, unknown>).filter(
+              (entry): entry is [string, string] => typeof entry[1] === 'string',
+            ),
+          )
+        : {},
     charge: chargeOf(meta.charge),
     media: mediaOf(meta.media),
   };
@@ -375,7 +512,12 @@ function mediaOf(value: unknown): RequestMedia[] {
     return [
       {
         id,
-        kind: item.kind === 'video' ? ('video' as const) : ('photo' as const),
+        kind:
+          item.kind === 'video'
+            ? ('video' as const)
+            : item.kind === 'document'
+              ? ('document' as const)
+              : ('photo' as const),
         stage: item.stage,
         by: item.by === 'team' ? ('team' as const) : ('tenant' as const),
         name: text(item.name),
@@ -445,6 +587,10 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
   tenant_request_media: {
     ar: 'تعذّر قبول الملف: أرفق صورة (JPG أو PNG أو WebP) أو مقطع فيديو قصيراً (MP4 أو MOV أو WebM) لا يتجاوز 4 ميغابايت.',
     en: 'The file could not be accepted: attach a photo (JPG, PNG or WebP) or a short video (MP4, MOV or WebM) up to 4 MB.',
+  },
+  tenant_request_attachment_required: {
+    ar: 'أرفق مرفقاً واحداً على الأقل لإرسال هذا الطلب.',
+    en: 'Attach at least one file to send this request.',
   },
   tenant_request_proof: {
     ar: 'لإغلاق طلب الصيانة أرفق أولاً صورة تُثبت أن المشكلة حُلّت، وصورة سيلفي لمن أنجز العمل.',

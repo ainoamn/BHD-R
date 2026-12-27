@@ -43,6 +43,18 @@ import {
   type ChargePaymentMethod,
 } from '@/lib/tenant-charges-neon';
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
+import {
+  GUIDE_CATEGORIES,
+  REQUEST_PDF_MAX_BYTES,
+  attachmentRequired,
+  cleanSpecifics,
+  guideCategoryLabel,
+  guideFieldValue,
+  guideFields,
+  guidePriorityLabel,
+  isPaymentProof,
+  validGuideDate,
+} from '@/lib/tenant-request-guide';
 import { loadTenantPolicy } from '@/lib/tenant-policy-neon';
 import { maintenanceBlockedByPolicy } from '@/lib/tenant-policy-shared';
 import {
@@ -57,7 +69,9 @@ import {
   tenantRequestStatusLabel,
   type RequestMediaStage,
   isTenantReport,
+  chequeActionsFor,
   requestAllowedForStay,
+  requestChangesCheque,
   requestNeedsCheque,
   requestNeedsDate,
   requestTakesPhotos,
@@ -223,6 +237,11 @@ export type TenantRequestInput = {
   emergency?: EmergencyScope | undefined;
   staffName?: string | undefined;
   photos?: TenantRequestPhotoInput[] | undefined;
+  guided?: boolean | undefined;
+  category?: string | undefined;
+  specifics?: Record<string, string> | undefined;
+  document?: { name: string; data: string } | undefined;
+  video?: Buffer | undefined;
 };
 
 /** The tenant's arrears on a lease, read in their own session, when the landlord's rule applies. */
@@ -260,6 +279,53 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     )
   ) {
     fail('tenant_request_photos');
+  }
+  let specifics: Record<string, string> = {};
+  const category = input.category ?? null;
+  if (input.guided) {
+    if (!input.subject?.trim() || !input.description?.trim() || !input.priority) {
+      fail('tenant_request_invalid');
+    }
+    const categories = GUIDE_CATEGORIES[input.type];
+    if (categories && !categories.options.some((item) => item.id === category)) {
+      fail('tenant_request_invalid');
+    }
+    if (!categories && category) fail('tenant_request_invalid');
+    if (input.type === 'report_staff' && !input.staffName?.trim()) fail('tenant_request_invalid');
+    const cleaned = cleanSpecifics(input.type, category, input.specifics, muscatToday());
+    if (!cleaned) fail('tenant_request_invalid');
+    specifics = cleaned;
+    if (input.proposedDate && !validGuideDate(input.proposedDate)) fail('tenant_request_invalid');
+  }
+  let document: { name: string; data: string } | null = null;
+  if (input.document) {
+    const match = /^data:application\/pdf;base64,([A-Za-z0-9+/]+={0,2})$/.exec(input.document.data);
+    if (!match) fail('tenant_request_media');
+    const bytes = Buffer.from(match[1]!, 'base64');
+    if (
+      bytes.byteLength < 5 ||
+      bytes.byteLength > REQUEST_PDF_MAX_BYTES ||
+      bytes.toString('ascii', 0, 5) !== '%PDF-'
+    ) {
+      fail('tenant_request_media');
+    }
+    document = { name: input.document.name.trim().slice(0, 160) || 'document.pdf', data: match[1]! };
+  }
+  let initialVideo: SniffedMedia | null = null;
+  if (input.video) {
+    initialVideo = sniffRequestMedia(input.video);
+    if (
+      !initialVideo ||
+      initialVideo.kind !== 'video' ||
+      input.video.byteLength > REQUEST_VIDEO_MAX_BYTES
+    ) {
+      fail('tenant_request_media');
+    }
+  }
+  if (input.guided && attachmentRequired(input.type, category)) {
+    const hasProof = photoInputs.length > 0 || Boolean(document);
+    const hasVideo = Boolean(initialVideo) && !isPaymentProof(input.type, category);
+    if (!hasProof && !hasVideo) fail('tenant_request_attachment_required');
   }
   const { link } = lease;
   const orgId = link.organizationId;
@@ -304,12 +370,17 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         .limit(1);
       if (
         !row ||
-        !['pending', 'accepted', 'in_hand', 'on_hold', 'postponed'].includes(row.reviewStatus)
+        (input.guided
+          ? !(chequeActionsFor(row.reviewStatus) as readonly string[]).includes(input.type)
+          : !['pending', 'accepted', 'in_hand', 'on_hold', 'postponed'].includes(row.reviewStatus))
       ) {
         fail('tenant_request_invalid');
       }
       cheque = { ...row, dueOn: String(row.dueOn) };
       if (input.type === 'cheque_postpone' && input.proposedDate! <= cheque.dueOn) {
+        fail('tenant_request_invalid');
+      }
+      if (input.type === 'cheque_advance' && input.proposedDate! >= cheque.dueOn) {
         fail('tenant_request_invalid');
       }
     }
@@ -333,7 +404,8 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         input.type !== 'maintenance' &&
         input.type !== 'other' &&
         !isTenantReport(input.type) &&
-        data.leaseId === lease.leaseId
+        data.leaseId === lease.leaseId &&
+        (!input.guided || !data.category || data.category === category)
       );
     });
     if (clash) fail('tenant_request_duplicate');
@@ -382,6 +454,13 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           ...(input.proposedDate ? { proposedDate: input.proposedDate } : {}),
           ...(input.emergency ? { emergency: { scope: input.emergency, verified: null } } : {}),
           ...(staffName ? { staffName } : {}),
+          ...(input.guided
+            ? {
+                guided: true,
+                ...(category ? { category } : {}),
+                specifics,
+              }
+            : {}),
           replies: [],
         },
       })
@@ -419,7 +498,70 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         .where(eq(operationalRequests.id, row.id));
     }
 
+    const initialMedia: Array<{
+      kind: 'document' | 'video';
+      mime: string;
+      data: string;
+      fileName?: string;
+    }> = [];
+    if (document) {
+      initialMedia.push({
+        kind: 'document',
+        mime: 'application/pdf',
+        data: document.data,
+        fileName: document.name,
+      });
+    }
+    if (input.video && initialVideo) {
+      initialMedia.push({
+        kind: 'video',
+        mime: initialVideo.mime,
+        data: input.video.toString('base64'),
+      });
+    }
+    if (initialMedia.length) {
+      const entries = [];
+      for (const item of initialMedia) {
+        const mediaId = randomUUID();
+        const [event] = await tx
+          .insert(workflowEvents)
+          .values({
+            organizationId: orgId,
+            actorUserId: claims.sub,
+            resourceType: 'operational_request',
+            resourceId: row.id,
+            eventType: 'tenant_request.media',
+            metadata: {
+              reference: ref,
+              mediaId,
+              kind: item.kind,
+              stage: 'report',
+              storage: 'inline',
+              mime: item.mime,
+              data: item.data,
+            },
+          })
+          .returning({ id: workflowEvents.id });
+        entries.push({
+          id: mediaId,
+          eventId: event!.id,
+          kind: item.kind,
+          stage: 'report',
+          by: 'tenant',
+          name: item.fileName ?? tenant?.name ?? null,
+          at: new Date().toISOString(),
+        });
+      }
+      await tx
+        .update(operationalRequests)
+        .set({
+          metadata: sql`${operationalRequests.metadata} || ${JSON.stringify({ media: entries })}::jsonb`,
+        })
+        .where(eq(operationalRequests.id, row.id));
+    }
+
     const typeLabel = tenantRequestTypeLabel(input.type, true);
+    const categoryLabel = input.guided ? guideCategoryLabel(input.type, category, true) : null;
     const people =
       input.type === 'report_staff'
         ? await staffReportRecipients(tx, orgId)
@@ -439,10 +581,18 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         details: [
           { label: 'رقم الطلب', value: ref },
           { label: 'النوع', value: typeLabel },
+          ...(categoryLabel ? [{ label: 'التصنيف', value: categoryLabel }] : []),
           { label: 'المستأجر', value: tenant?.name ?? '—' },
           {
             label: 'الأولوية',
-            value: priority === 'urgent' ? 'عاجلة' : priority === 'high' ? 'مرتفعة' : 'عادية',
+            value:
+              priority === 'low'
+                ? guidePriorityLabel(priority, true)
+                : priority === 'urgent'
+                  ? 'عاجلة'
+                  : priority === 'high'
+                    ? 'مرتفعة'
+                    : 'عادية',
           },
         ],
         lines: [
@@ -458,7 +608,13 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           ...(staffName ? [`الموظف المعني: ${staffName}`] : []),
           ...(cheque ? [`الشيك رقم ${cheque.chequeNumber} المستحق في ${cheque.dueOn}.`] : []),
           ...(input.proposedDate ? [`التاريخ المقترح: ${input.proposedDate}`] : []),
+          ...guideFields(input.type, category).flatMap((def) =>
+            specifics[def.id]
+              ? [`${def.label.ar}: ${guideFieldValue(def, specifics[def.id]!, true)}`]
+              : [],
+          ),
           ...(photos.length ? [`أرفق ${photos.length} صورة.`] : []),
+          ...(initialMedia.length ? [`أرفق ${initialMedia.length} ملف إضافي.`] : []),
           'افتحه في BHD R للرد عليه.',
         ],
         link: input.type === 'maintenance' ? maintenanceLink : ownerLink,
@@ -867,11 +1023,11 @@ export async function decideTenantRequest(
           : 'سُجّل سداد تكلفة الصيانة.';
     }
 
-    if (input.action === 'approve' && requestNeedsCheque(request.type) && request.chequeId) {
+    if (input.action === 'approve' && requestChangesCheque(request.type) && request.chequeId) {
       const leaseId = request.leaseId;
       if (!leaseId) fail('tenant_request_invalid');
       const [chequeRow] = await tx
-        .select({ id: cheques.id, leaseId: cheques.leaseId })
+        .select({ id: cheques.id, leaseId: cheques.leaseId, dueOn: cheques.dueOn })
         .from(cheques)
         .where(
           and(
@@ -898,7 +1054,18 @@ export async function decideTenantRequest(
         });
         effect = `أُجّل الشيك رقم ${request.chequeNumber ?? ''} إلى ${date.split('-').reverse().join('/')}.`;
         data.approvedDate = date;
-      } else {
+      } else if (request.type === 'cheque_advance') {
+        const date = input.date ?? request.proposedDate;
+        if (!validGuideDate(date) || date >= String(chequeRow.dueOn)) {
+          fail('tenant_request_invalid');
+        }
+        await applyChequeOperationInTx(tx, claims, request.chequeId, 'postpone', {
+          dueOn: date,
+          notes: `قُدّم موعده بطلب المستأجر ${row.reference}`,
+        });
+        effect = `قُدّم موعد الشيك رقم ${request.chequeNumber ?? ''} إلى ${date.split('-').reverse().join('/')}.`;
+        data.approvedDate = date;
+      } else if (request.type === 'cheque_stop') {
         await applyChequeOperationInTx(tx, claims, request.chequeId, 'cancel', {
           notes: `أُوقف بطلب المستأجر ${row.reference}`,
         });

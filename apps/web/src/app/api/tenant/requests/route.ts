@@ -9,6 +9,7 @@ import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { createTenantRequest } from '@/lib/tenant-requests-neon';
 import {
   EMERGENCY_SCOPES,
+  REQUEST_VIDEO_MAX_BYTES,
   TENANT_REQUEST_PHOTOS_MAX,
   TENANT_REQUEST_TYPES,
 } from '@/lib/tenant-requests-shared';
@@ -31,6 +32,16 @@ const bodySchema = z
       .optional(),
     emergency: z.enum(EMERGENCY_SCOPES).optional(),
     staffName: z.string().max(120).optional(),
+    guided: z.boolean().optional(),
+    category: z.string().max(60).optional(),
+    specifics: z.record(z.string().max(60), z.string().max(300)).optional(),
+    document: z
+      .object({
+        name: z.string().max(255),
+        data: z.string().startsWith('data:application/pdf;base64,').max(2_100_000),
+      })
+      .strict()
+      .optional(),
     photos: z
       .array(
         z
@@ -78,15 +89,44 @@ export async function POST(request: Request) {
       { status: 429, headers: { 'retry-after': String(limited.retryAfterSec) } },
     );
   }
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  let body: unknown = null;
+  let video: Buffer | undefined;
+  if ((request.headers.get('content-type') ?? '').includes('multipart/form-data')) {
+    const form = await request.formData().catch(() => null);
+    const payload = form?.get('payload');
+    const file = form?.get('video');
+    if (typeof payload === 'string') {
+      try {
+        body = JSON.parse(payload);
+      } catch {
+        body = null;
+      }
+    }
+    if (file && typeof file !== 'string') {
+      if (!file.size || file.size > REQUEST_VIDEO_MAX_BYTES) {
+        return NextResponse.json({ error: { code: 'tenant_request_media' } }, { status: 400 });
+      }
+      video = Buffer.from(await file.arrayBuffer());
+    }
+  } else {
+    body = await request.json().catch(() => null);
+  }
+  const parsed = bodySchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: { code: 'tenant_request_invalid' } }, { status: 400 });
   }
   try {
-    return NextResponse.json(await createTenantRequest(claims, parsed.data), {
-      status: 201,
-      headers: { 'cache-control': 'no-store' },
-    });
+    return NextResponse.json(
+      await createTenantRequest(claims, {
+        ...parsed.data,
+        guided: true,
+        ...(video ? { video } : {}),
+      }),
+      {
+        status: 201,
+        headers: { 'cache-control': 'no-store' },
+      },
+    );
   } catch (error) {
     const code = clientSafeErrorCode(error, 'create_failed');
     if (code === 'create_failed') console.error('POST /api/tenant/requests', error);

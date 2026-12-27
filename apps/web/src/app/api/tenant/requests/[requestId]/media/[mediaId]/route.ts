@@ -41,6 +41,9 @@ export async function GET(
     'content-security-policy': "default-src 'none'; img-src 'self' data:; media-src 'self'",
     'x-content-type-options': 'nosniff',
   };
+  if (media.mimeType === 'application/pdf') {
+    headers['content-disposition'] = 'attachment; filename="attachment.pdf"';
+  }
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
   if (range && (range[1] || range[2])) {
     let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
