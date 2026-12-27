@@ -1,10 +1,8 @@
 'use client';
 
 import React, { Children, cloneElement, useRef, isValidElement, useEffect, useId, useState, type ReactNode } from 'react';
-import {
-  BilingualDescription,
-  requestSubjectForLocale,
-} from '@/components/request-description-translation';
+import { TenantDebtAlert } from '@/components/tenant-debt-alert';
+import { TenantRequestHistory } from '@/components/tenant-request-history';
 import { formatMoney } from '@/lib/format';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import type { TenantBackground } from '@/lib/tenant-background-shared';
@@ -12,12 +10,9 @@ import { chargeCategoryOf, chargeLabel } from '@/lib/tenant-charges-shared';
 import { arrearsLabel } from '@/lib/tenant-ledger';
 import {
   chequeStatusLabel,
-  guideCategoryLabel,
-  guidePriorityLabel,
 } from '@/lib/tenant-request-guide';
 import {
   OPEN_TENANT_REQUEST,
-  tenantRequestStatusLabel,
   tenantRequestTypeLabel,
   type TenantRequestType,
 } from '@/lib/tenant-requests-shared';
@@ -114,7 +109,6 @@ export function OwnerTenantBackground({
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [full, setFull] = useState(false);
-  const [filter, setFilter] = useState('all');
   const [detailTab, setDetailTab] = useState<'leases' | 'finance' | 'cheques' | 'requests'>('leases');
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -193,6 +187,8 @@ export function OwnerTenantBackground({
     locale,
   );
   const hasArrears = data.leases.some((lease) => BigInt(lease.arrearsMinor ?? '0') > 0n);
+  const debt = data.debtWarnings ?? [];
+  const hasDebt = hasArrears || debt.length > 0;
   const financeUnknown = data.leases.some((lease) => lease.arrearsMinor === null);
   const charges = data.invoices.filter((invoice) => chargeCategoryOf(invoice.number));
   const otherInvoices = data.invoices.filter((invoice) => !chargeCategoryOf(invoice.number));
@@ -210,14 +206,6 @@ export function OwnerTenantBackground({
     const group = groupOf(request.type);
     groups.set(group, (groups.get(group) ?? 0) + 1);
   }
-  const maintenanceTypes = new Map<string, number>();
-  for (const request of maintenance) {
-    const label =
-      (request.category && guideCategoryLabel('maintenance', request.category, ar)) ||
-      t('غير مصنفة', 'Uncategorized');
-    maintenanceTypes.set(label, (maintenanceTypes.get(label) ?? 0) + 1);
-  }
-
   const activeLeases = data.leases.filter((lease) =>
     ['active', 'cancel_requested', 'clearance_pending'].includes(lease.status),
   );
@@ -243,9 +231,6 @@ export function OwnerTenantBackground({
       .filter(Boolean)
       .join(' · ');
   };
-  const visibleRequests =
-    filter === 'all' ? data.requests : data.requests.filter((request) => groupOf(request.type) === filter);
-
   const financialStatus = hasArrears
     ? t('توجد متأخرات', 'Has arrears')
     : financeUnknown
@@ -260,7 +245,7 @@ export function OwnerTenantBackground({
     rows.map((invoice) => {
       const category = chargeCategoryOf(invoice.number);
       return (
-        <tr key={invoice.id}>
+        <tr key={invoice.id} className={category ? 'tenant-debt-row' : undefined}>
           <td>
             <bdi>{invoice.number}</bdi>
           </td>
@@ -293,7 +278,7 @@ export function OwnerTenantBackground({
   ];
 
   return (
-    <section className="tenant-background" aria-label={t('خلفية المستأجر', 'Tenant background')}>
+    <section className={`tenant-background${hasDebt ? ' has-debt' : ''}`} aria-label={t('خلفية المستأجر', 'Tenant background')}>
       <div className="tenant-background__head">
         <div>
           <h4>
@@ -317,12 +302,14 @@ export function OwnerTenantBackground({
         </div>
         <span
           className={`tenant-background__badge ${
-            hasArrears ? 'is-bad' : data.invoices.length || financeUnknown ? 'is-warn' : 'is-good'
+            hasDebt ? 'is-bad' : data.invoices.length || financeUnknown ? 'is-warn' : 'is-good'
           }`}
         >
           {financialStatus}
         </span>
       </div>
+
+      <TenantDebtAlert items={debt} locale={locale} audience="owner" />
 
       <div className="tenant-background__stats">
         <div className={`tenant-background__stat${hasArrears ? ' is-bad' : ''}`}>
@@ -336,7 +323,7 @@ export function OwnerTenantBackground({
           </strong>
           <small>{t(`عدد البنود المتأخرة: ${data.arrears.length}`, `Overdue items: ${data.arrears.length}`)}</small>
         </div>
-        <div className={`tenant-background__stat${data.invoices.length ? ' is-warn' : ''}`}>
+        <div className={`tenant-background__stat${charges.length ? ' is-bad' : data.invoices.length ? ' is-warn' : ''}`}>
           <span>{t('مطالبات وفواتير غير مسددة', 'Outstanding claims and invoices')}</span>
           <strong>
             {data.invoices.length
@@ -434,7 +421,7 @@ export function OwnerTenantBackground({
                 type="button"
                 role="tab"
                 aria-selected={detailTab === key}
-                className={`button button--tiny ${detailTab === key ? 'button--primary' : 'button--quiet'}`}
+                className={`button button--tiny ${detailTab === key ? 'button--primary' : 'button--quiet'}${key === 'finance' && hasDebt ? ' tenant-debt-tab' : ''}`}
                 onClick={() => setDetailTab(key)}
               >
                 {label}
@@ -442,6 +429,11 @@ export function OwnerTenantBackground({
             ))}
           </div>
           <div className="tenant-background__dialog-body">
+            {debt.length ? (
+              <div className="tenant-background__dialog-debt">
+                <TenantDebtAlert items={debt} locale={locale} audience="owner" />
+              </div>
+            ) : null}
             <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'leases'}>
           <section className="tenant-background__section">
             <h5>{t('بيانات المستأجر', 'Tenant information')}</h5>
@@ -483,7 +475,7 @@ export function OwnerTenantBackground({
             empty={t('لا توجد عقود.', 'No leases.')}
           >
             {data.leases.map((lease) => (
-              <tr key={lease.id}>
+              <tr key={lease.id} className={BigInt(lease.arrearsMinor ?? '0') > 0n ? 'tenant-debt-row' : undefined}>
                 <td>
                   <bdi>{lease.contract || '—'}</bdi>
                 </td>
@@ -517,7 +509,7 @@ export function OwnerTenantBackground({
             empty={t('لا توجد متأخرات.', 'No arrears.')}
           >
             {data.arrears.map((item) => (
-              <tr key={item.key}>
+              <tr key={item.key} className="tenant-debt-row">
                 <td>{arrearsLabel(item.category, ar)}</td>
                 <td>{leaseName(item.leaseId)}</td>
                 <td>{stamp(item.dueOn, ar)}</td>
@@ -582,86 +574,7 @@ export function OwnerTenantBackground({
             </div>
 
             <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'requests'}>
-          <section className="tenant-background__section">
-            <h5>
-              {t('سجل الطلبات والبلاغات', 'Request and report history')}{' '}
-              <span className="tenant-background__count">{data.requests.length}</span>
-            </h5>
-            {maintenanceTypes.size ? (
-              <div className="tenant-background__breakdown">
-                <strong>{t('أنواع الصيانة', 'Maintenance types')}</strong>
-                <div>
-                  {[...maintenanceTypes].map(([label, count]) => (
-                    <span key={label} className="tenant-background__chip">
-                      {label} <b>{count}</b>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-            <label className="tenant-background__filter">
-              <span>{t('تصفية حسب النوع', 'Filter by type')}</span>
-              <select
-                className="input"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-              >
-                <option value="all">{t('جميع الأنواع', 'All types')}</option>
-                {[...groups].map(([group, count]) => (
-                  <option key={group} value={group}>
-                    {groupLabel(group)} ({count})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <ul className="tenant-background__history">
-              {visibleRequests.map((request) => (
-                <li key={request.id}>
-                  <details>
-                    <summary>
-                      <span className="tenant-background__history-title">
-                        <strong>
-                          <bdi>{requestSubjectForLocale(request.subject, ar)}</bdi>
-                        </strong>
-                        <small>
-                          <bdi>{request.reference}</bdi> · {tenantRequestTypeLabel(request.type, ar)} ·{' '}
-                          {stamp(request.createdAt, ar)}
-                          {request.id === requestId ? ` · ${t('الطلب الحالي', 'Current request')}` : ''}
-                        </small>
-                      </span>
-                      <span className="tenant-background__badge">
-                        {tenantRequestStatusLabel(request.status, ar)}
-                      </span>
-                    </summary>
-                    <div className="tenant-background__history-body">
-                      <p>
-                        {[
-                          local(request.propertyAr, request.propertyEn),
-                          local(request.unitAr, request.unitEn),
-                          request.category
-                            ? guideCategoryLabel(request.type, request.category, ar)
-                            : null,
-                          `${t('الأولوية', 'Priority')}: ${guidePriorityLabel(request.priority, ar)}`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                      {request.description ? (
-                        <p className="tenant-request__text request-detail-description">
-                          <BilingualDescription text={request.description} />
-                        </p>
-                      ) : (
-                        <p>{t('لا يوجد وصف.', 'No description.')}</p>
-                      )}
-                    </div>
-                  </details>
-                </li>
-              ))}
-            </ul>
-            {!visibleRequests.length ? (
-              <p className="tenant-background__empty">{t('لا توجد طلبات.', 'No requests.')}</p>
-            ) : null}
-          </section>
+              <TenantRequestHistory requests={data.requests} currentId={requestId} ar={ar} />
             </div>
           </div>
         </DetailsDialog>

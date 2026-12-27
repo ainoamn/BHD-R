@@ -8,6 +8,8 @@ import { TenantRequestLauncher, type RequestLease } from '@/components/tenant-re
 import { RentDocLinks } from '@/components/rent-doc-links';
 import { rentDocSubjects, rentMonthLabel } from '@/lib/rent-documents';
 import { chargeCategoryOf, chargeLabel } from '@/lib/tenant-charges-shared';
+import { TenantDebtAlert } from '@/components/tenant-debt-alert';
+import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
 import {
   arrearsLabel,
   chequeIsAdjustable,
@@ -59,6 +61,7 @@ export function requestLeasesOf(statements: TenancyStatement[], ar: boolean): Re
       maintenanceBlocked: item.maintenanceBlocked,
       arrearsMinor: item.fromStay ? '0' : item.statement.arrears.totalMinor,
       arrears: item.fromStay ? [] : item.statement.arrears.byCategory,
+      debtWarnings: item.fromStay ? [] : groupDebtWarnings(statementDebtWarnings(item.statement, item.currency)),
       fromStay: Boolean(item.fromStay),
     }));
 }
@@ -457,40 +460,29 @@ export function TenantArrearsSummary({
   ar: boolean;
   locale: 'ar' | 'en';
 }) {
-  const owing = statements.filter((item) => item.statement.arrears.totalMinor !== '0');
-  if (!owing.length) return null;
+  const owing = statements.filter((item) => !item.fromStay);
+  const warnings = owing.flatMap((item) => statementDebtWarnings(item.statement, item.currency));
+  if (!warnings.length) return null;
   return (
-    <div className="tenant-arrears tenant-arrears--summary">
-      {owing.map((item) => (
-        <div key={item.leaseId}>
-          <header>
-            <h3>
-              {ar ? 'المتأخرات عليك — ' : 'Your arrears — '}
-              {tenancyUnitLabel(item, ar)}
-            </h3>
-            <strong>{formatMoney(item.statement.arrears.totalMinor, item.currency, locale)}</strong>
-          </header>
-          <ul className="tenant-arrears__totals">
-            {item.statement.arrears.byCategory.map((group) => (
-              <li key={group.category}>
-                <span>{arrearsLabel(group.category, ar)}</span>
-                <b>{formatMoney(group.amountMinor, item.currency, locale)}</b>
-              </li>
-            ))}
-          </ul>
-          {item.maintenanceBlocked ? (
-            <p className="muted">
+    <TenantDebtAlert
+      items={warnings}
+      locale={locale}
+      audience="tenant"
+      action={
+        <>
+          {owing.some((item) => item.maintenanceBlocked) ? (
+            <span>
               {ar
-                ? 'طلبات الصيانة العادية لهذا العقد تُفتح بعد تسوية المتأخرات؛ الطلبات المستعجلة متاحة دائماً.'
-                : 'Ordinary maintenance for this lease opens once the arrears are settled; urgent requests are always open.'}
-            </p>
+                ? 'طلبات الصيانة العادية تُفتح بعد تسوية المتأخرات؛ الطلبات المستعجلة متاحة دائماً.'
+                : 'Ordinary maintenance opens once the arrears are settled; urgent requests are always open.'}
+            </span>
           ) : null}
-        </div>
-      ))}
-      <Link className="button button--quiet button--tiny" href="/tenant/invoices">
-        {ar ? 'كشف الحساب الكامل' : 'Full statement'}
-      </Link>
-    </div>
+          <Link className="button button--quiet button--tiny" href="/tenant/invoices">
+            {ar ? 'كشف الحساب الكامل' : 'Full statement'}
+          </Link>
+        </>
+      }
+    />
   );
 }
 

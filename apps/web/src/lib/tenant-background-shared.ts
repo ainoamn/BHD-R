@@ -1,7 +1,9 @@
 import type { ArrearsCategory } from '@/lib/tenant-ledger';
+import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 import type { TenantRequestStatus, TenantRequestType } from '@/lib/tenant-requests-shared';
 
 export type TenantBackground = {
+  debtWarnings?: DebtWarningItem[];
   tenant: {
     name: string | null;
     status: string | null;

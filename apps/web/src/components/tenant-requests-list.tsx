@@ -75,7 +75,9 @@ export function RequestInboxRow({
   onToggle,
   controlsId,
   subject,
+  warning,
 }: {
+  warning?: ReactNode;
   subject?: string;
   reference: string;
   /** Tenant name (owner inbox) or request type (tenant inbox). */
@@ -108,6 +110,7 @@ export function RequestInboxRow({
         </span>
       </div>
       <div className="tenant-preview-row__side">
+        {warning}
         <span className={statusToneClass(status)}>{tenantRequestStatusLabel(status, ar)}</span>
         <button
           type="button"

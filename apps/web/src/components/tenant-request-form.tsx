@@ -18,6 +18,8 @@ import { formatMoney } from '@/lib/format';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { arrearsLabel, type ArrearsCategory } from '@/lib/tenant-ledger';
+import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
+import { TenantDebtAlert } from '@/components/tenant-debt-alert';
 import {
   GUIDE_CATEGORIES,
   REQUEST_PDF_MAX_BYTES,
@@ -66,6 +68,7 @@ export type RequestLease = {
   maintenanceBlocked: boolean;
   arrearsMinor: string;
   arrears: Array<{ category: ArrearsCategory; amountMinor: string }>;
+  debtWarnings?: DebtWarningItem[];
   /** Active daily stay contract — hide long-term cheque / renew options. */
   fromStay?: boolean;
 };
@@ -1549,6 +1552,20 @@ function TenantRequestDialog({
               </div>
             ) : null}
 
+            <TenantDebtAlert
+              items={(step === 'property' || !lease ? leases : [lease]).flatMap((item) =>
+                item.fromStay
+                  ? []
+                  : (item.debtWarnings ??
+                    item.arrears.map((entry) => ({
+                      ...entry,
+                      currency: item.currency,
+                      overdue: true,
+                    }))),
+              )}
+              locale={locale}
+              audience="tenant"
+            />
             <h3 ref={headingRef} tabIndex={-1} className="tenant-wizard__heading">
               {headings[step]}
             </h3>

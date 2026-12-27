@@ -1518,6 +1518,9 @@ export function TenantSpaceContent({
           </div>
         </header>
         {notice}
+        {view === 'contracts' || view === 'leases' ? (
+          <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
+        ) : null}
         {view === 'contracts' ? (
           <TenantRenewalIntentList data={data} locale={locale} forceShow={focusRenewal} />
         ) : null}
@@ -1661,9 +1664,7 @@ export function TenantSpaceContent({
                 </nav>
               );
             })()}
-            {longTermStatements.some((item) => item.statement.arrears.totalMinor !== '0') ? (
-              <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
-            ) : null}
+            <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
             <Section title={ar ? 'كشف حساب العقود والشيكات' : 'Lease statements & cheques'}>
               <TenantStatements statements={longTermStatements} ar={ar} locale={locale} />
             </Section>
@@ -1677,6 +1678,7 @@ export function TenantSpaceContent({
         ) : null}
         {view === 'requests' ? (
           <div className="tenant-home__surface tenant-home__surface--stack">
+            <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
             <div className="tenant-space__toolbar">
               <TenantRequestLauncher
                 locale={locale}
@@ -1706,9 +1708,6 @@ export function TenantSpaceContent({
                 className="button button--secondary"
               />
             </div>
-            {longTermStatements.some((item) => item.statement.arrears.totalMinor !== '0') ? (
-              <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
-            ) : null}
             {requestLeases.length ? null : (
               <p className="tenant-notice">
                 {ar
@@ -1815,6 +1814,7 @@ export function TenantSpaceContent({
         </div>
       </header>
       {notice}
+      <TenantArrearsSummary statements={data.statements} ar={ar} locale={locale} />
 
       <div className="tnd-bento">
         <div className="tnd-stats" aria-label={ar ? 'إحصائيات الحساب' : 'Account statistics'}>

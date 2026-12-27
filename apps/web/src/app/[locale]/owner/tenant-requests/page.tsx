@@ -3,6 +3,7 @@ import { OwnerRentCollection } from '@/components/owner-rent-collection';
 import { OwnerTenantCharges } from '@/components/owner-tenant-charges';
 import { OwnerTenantPolicy } from '@/components/owner-tenant-policy';
 import { OwnerTenantRequests } from '@/components/owner-tenant-requests';
+import { OwnerRequestToolbar } from '@/components/owner-request-toolbar';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { persistentPortalPage } from '@/lib/persistent-portal-page';
 import { readClaims } from '@/lib/portal-ops-data';
@@ -99,7 +100,8 @@ async function Page({
           </p>
         </div>
       </header>
-      {tabs.filter((item) => item.shown).length > 1 ? (
+      <OwnerRequestToolbar
+        tabs={tabs.filter((item) => item.shown).length > 1 ? (
         <nav className="tenant-requests__tabs" aria-label={ar ? 'الأقسام' : 'Sections'}>
           {tabs
             .filter((item) => item.shown)
@@ -119,6 +121,7 @@ async function Page({
             ))}
         </nav>
       ) : null}
+      >
       {failed ? (
         <p className="tenant-notice" role="status">
           {ar
@@ -160,6 +163,7 @@ async function Page({
           canRecordPayments={Boolean(claims && canRecordTenantPayments(claims))}
         />
       )}
+      </OwnerRequestToolbar>
     </div>
   );
 }

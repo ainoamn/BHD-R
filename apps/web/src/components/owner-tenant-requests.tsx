@@ -9,6 +9,9 @@ import { ClosureProofPanel } from '@/components/request-media';
 import { RequestInboxRow, RequestSummary } from '@/components/tenant-requests-list';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
 import { OwnerTenantBackground } from '@/components/owner-tenant-background';
+import { OwnerRequestFilters } from '@/components/owner-request-toolbar';
+import { debtWarningLabel, type DebtWarningItem } from '@/lib/tenant-debt-warning';
+import '@/app/tenant-debt-alert.css';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
@@ -150,6 +153,16 @@ function OwnerRequestItem({
     .filter(Boolean)
     .join(' · ');
 
+  const debt: DebtWarningItem[] = request.debtWarnings?.length
+    ? request.debtWarnings
+    : request.arrearsMinor && BigInt(request.arrearsMinor) > 0n
+      ? [{ category: 'other', amountMinor: request.arrearsMinor, currency, overdue: true }]
+      : [];
+  const debtTotals = new Map<string, bigint>();
+  for (const item of debt) {
+    debtTotals.set(item.currency, (debtTotals.get(item.currency) ?? 0n) + BigInt(item.amountMinor));
+  }
+
   return (
     <li
       id={`request-${request.id}`}
@@ -157,6 +170,7 @@ function OwnerRequestItem({
         'tenant-request',
         focused ? 'tenant-request--focus' : '',
         expanded ? 'is-open' : '',
+        debt.length ? 'tenant-request--debt' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -172,6 +186,26 @@ function OwnerRequestItem({
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
         controlsId={bodyId}
+        warning={
+          debt.length ? (
+            <span className="tenant-debt-badge">
+              <span aria-hidden="true">⚠&nbsp;</span>
+              {debt.some((item) => item.overdue)
+                ? ar
+                  ? 'على المستأجر متأخرات'
+                  : 'Tenant has arrears'
+                : ar
+                  ? 'فواتير خدمات غير مسددة'
+                  : 'Unpaid service bills'}
+              {': '}
+              {[...debtTotals]
+                .map(([code, amount]) => formatMoney(amount.toString(), code, locale))
+                .join(' + ')}
+              {' · '}
+              {debt.map((item) => debtWarningLabel(item.category, ar)).filter((label, index, all) => all.indexOf(label) === index).join(ar ? '، ' : ', ')}
+            </span>
+          ) : null
+        }
       />
       {expanded ? (
         <div className="tenant-request__body tenant-request__body--owner" id={bodyId}>
@@ -515,6 +549,7 @@ export function OwnerTenantRequests({
 
   return (
     <>
+      <OwnerRequestFilters>
       <div className="tenant-requests__filter" role="tablist">
         <ListReportButton
           locale={locale}
@@ -564,6 +599,7 @@ export function OwnerTenantRequests({
           {ar ? `الكل (${requests.length})` : `All (${requests.length})`}
         </button>
       </div>
+      </OwnerRequestFilters>
       {shown.length ? (
         <ul className="tenant-requests">
           {shown.map((request) => (

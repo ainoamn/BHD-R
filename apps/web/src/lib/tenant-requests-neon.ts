@@ -43,6 +43,7 @@ import {
   type ChargePaymentMethod,
 } from '@/lib/tenant-charges-neon';
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
+import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
 import {
   GUIDE_CATEGORIES,
   REQUEST_PDF_MAX_BYTES,
@@ -830,6 +831,7 @@ export async function listOwnerTenantRequests(
         unitAr: units.nameAr,
         unitEn: units.nameEn,
         tenantName: parties.displayName,
+        requesterPartyId: operationalRequests.requesterPartyId,
         propertyId: operationalRequests.propertyId,
         propertyNameAr: properties.nameAr,
         propertyNameEn: properties.nameEn,
@@ -847,18 +849,42 @@ export async function listOwnerTenantRequests(
       .orderBy(desc(operationalRequests.createdAt))
       .limit(OWNER_LIST_LIMIT);
     const requests = rows.map((row) => tenantRequestFromRow(row, orgId));
-    const statements = await leaseStatementsInTx(
-      tx,
-      orgId,
-      requests.flatMap((request) =>
+    const partyIds = [...new Set(rows.flatMap((row) => (row.requesterPartyId ? [row.requesterPartyId] : [])))];
+    const scoped = ownerPartyScope(claims);
+    const tenantLeases = partyIds.length
+      ? await tx
+          .select({ id: leases.id, tenantPartyId: leases.tenantPartyId })
+          .from(leases)
+          .innerJoin(units, eq(units.id, leases.unitId))
+          .innerJoin(properties, eq(properties.id, units.propertyId))
+          .where(
+            and(
+              eq(leases.organizationId, orgId),
+              inArray(leases.tenantPartyId, partyIds),
+              ne(leases.status, 'draft'),
+              ...(scoped ? [eq(properties.ownerPartyId, scoped)] : []),
+            ),
+          )
+      : [];
+    const statements = await leaseStatementsInTx(tx, orgId, [
+      ...requests.flatMap((request) =>
         request.leaseId && OPEN_TENANT_REQUEST.has(request.status) ? [request.leaseId] : [],
       ),
-    );
+      ...tenantLeases.map((lease) => lease.id),
+    ]);
     return rows.map((row, index) => {
       const request = requests[index]!;
-      const arrears = request.leaseId
+      const arrears = request.leaseId && OPEN_TENANT_REQUEST.has(request.status)
         ? statements.get(request.leaseId)?.statement.arrears.totalMinor
         : undefined;
+      const debtWarnings = groupDebtWarnings(
+        tenantLeases
+          .filter((lease) => lease.tenantPartyId === row.requesterPartyId)
+          .flatMap((lease) => {
+            const entry = statements.get(lease.id);
+            return entry ? statementDebtWarnings(entry.statement, entry.currency) : [];
+          }),
+      );
       return {
         ...request,
         tenantName: row.tenantName,
@@ -866,6 +892,7 @@ export async function listOwnerTenantRequests(
         propertyNameAr: row.propertyNameAr,
         propertyNameEn: row.propertyNameEn,
         arrearsMinor: arrears && arrears !== '0' ? arrears : null,
+        debtWarnings,
       };
     });
   });

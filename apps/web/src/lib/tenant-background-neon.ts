@@ -15,6 +15,7 @@ import {
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { leaseStatementsInTx } from '@/lib/tenancy-neon';
 import type { TenantBackground } from '@/lib/tenant-background-shared';
+import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
 import { canHandleTenantRequests, ownerScope } from '@/lib/tenant-requests-neon';
 import { tenantRequestFromRow } from '@/lib/tenant-requests-shared';
 
@@ -161,6 +162,12 @@ export async function loadTenantBackground(
       .orderBy(desc(operationalRequests.createdAt));
 
     return {
+      debtWarnings: groupDebtWarnings(
+        leaseRows.flatMap((lease) => {
+          const entry = statements.get(lease.id);
+          return entry ? statementDebtWarnings(entry.statement, entry.currency) : [];
+        }),
+      ),
       tenant: party ?? { name: null, status: null, email: null, phone: null },
       leases: leaseRows.map((lease) => {
         const statement = statements.get(lease.id)?.statement;

@@ -1,6 +1,7 @@
 /** Client-safe shapes and labels for the requests a tenant sends their landlord about a lease. */
 
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
+import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 
 export const TENANT_REQUEST_TYPES = [
   'maintenance',
@@ -153,6 +154,8 @@ export type OwnerTenantRequest = TenantRequest & {
   propertyNameEn: string | null;
   /** What the tenant is late on for this lease, when anything. */
   arrearsMinor: string | null;
+  /** Overdue amounts and unpaid service bills across the tenant's visible leases. */
+  debtWarnings?: DebtWarningItem[];
 };
 
 const TYPE_LABEL: Record<TenantRequestType, { ar: string; en: string }> = {
