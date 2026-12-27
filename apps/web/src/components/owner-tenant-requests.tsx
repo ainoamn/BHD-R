@@ -7,6 +7,7 @@ import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
 import { RequestInboxRow, RequestSummary } from '@/components/tenant-requests-list';
+import { requestSubjectForLocale } from '@/components/request-description-translation';
 import { OwnerTenantBackground } from '@/components/owner-tenant-background';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
@@ -164,6 +165,7 @@ function OwnerRequestItem({
         reference={request.reference}
         party={request.tenantName?.trim() || (ar ? 'مستأجر' : 'Tenant')}
         kind={kindLine}
+        subject={requestSubjectForLocale(request.subject, ar)}
         createdAt={request.createdAt}
         status={request.status}
         ar={ar}
@@ -172,12 +174,13 @@ function OwnerRequestItem({
         controlsId={bodyId}
       />
       {expanded ? (
-        <div className="tenant-request__body" id={bodyId}>
+        <div className="tenant-request__body tenant-request__body--owner" id={bodyId}>
           <RequestSummary
             request={request}
             ar={ar}
             locale={locale}
             showHead={false}
+            groupReplies
             extra={
               <>
                 <div>

@@ -1,0 +1,13 @@
+---
+description: Keep portal UI compact and consistent with the existing site design
+alwaysApply: true
+---
+
+# Compact, consistent portal design
+
+- Reuse the existing portal design across tenant and owner screens: shared components, `--pd-*` colors, thin borders, small radii, flat surfaces, and the site's existing fonts and controls (`apps/web/src/app/portal-dashboard-modern.css`).
+- Keep fields, cards, headers, images, and spacing compact. Size content to what it needs.
+- Show labels and values inline where practical, and place related sections side by side on wider screens.
+- Aim to show all main information for a record within one desktop screen without vertical scrolling. Put lengthy secondary information in tabs or a dialog.
+- Preserve readability and avoid horizontal overflow on mobile.
+- Official documents continue to follow `documents-design.mdc`.

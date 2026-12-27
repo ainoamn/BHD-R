@@ -88,7 +88,7 @@ async function Page({
   ];
 
   return (
-    <div className="dash-shell tenant-space">
+    <div className="dash-shell tenant-space owner-requests-page">
       <header className="portal-topbar">
         <div>
           <h1>{ar ? 'طلبات وبلاغات المستأجرين' : 'Tenant requests and reports'}</h1>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Children, cloneElement, isValidElement, useEffect, useId, useState, type ReactNode } from 'react';
+import React, { Children, cloneElement, useRef, isValidElement, useEffect, useId, useState, type ReactNode } from 'react';
 import {
   BilingualDescription,
   requestSubjectForLocale,
@@ -115,6 +115,8 @@ export function OwnerTenantBackground({
   const [reload, setReload] = useState(0);
   const [full, setFull] = useState(false);
   const [filter, setFilter] = useState('all');
+  const [detailTab, setDetailTab] = useState<'leases' | 'finance' | 'cheques' | 'requests'>('leases');
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -387,22 +389,60 @@ export function OwnerTenantBackground({
             </span>
           ) : null}
         </div>
-      </div>
-
-      <div className="tenant-background__toggle">
-        <button
-          type="button"
-          className="button button--quiet button--tiny"
-          aria-expanded={full}
-          aria-controls={detailsId}
-          onClick={() => setFull((value) => !value)}
-        >
-          {full ? t('إخفاء التفاصيل الكاملة', 'Hide full details') : t('التفاصيل الكاملة', 'Full details')}
-        </button>
+        <div className="tenant-background__toggle">
+          <button
+            type="button"
+            className="button button--quiet button--tiny"
+            aria-expanded={full}
+            aria-controls={detailsId}
+            onClick={() => setFull((value) => !value)}
+          >
+            {t('التفاصيل الكاملة', 'Full details')}
+          </button>
+        </div>
       </div>
 
       {full ? (
-        <div className="tenant-background__full" id={detailsId}>
+        <DetailsDialog
+          id={detailsId}
+          dialogRef={dialogRef}
+          onClose={() => setFull(false)}
+          dir={ar ? 'rtl' : 'ltr'}
+        >
+          <div className="tenant-background__dialog-head">
+            <h4>
+              {t('التفاصيل الكاملة للمستأجر', 'Full tenant details')}
+              {data.tenant.name ? <>{' — '}<bdi>{data.tenant.name}</bdi></> : null}
+            </h4>
+            <button
+              type="button"
+              className="button button--quiet button--tiny"
+              onClick={() => setFull(false)}
+            >
+              {t('إغلاق', 'Close')}
+            </button>
+          </div>
+          <div className="tenant-background__tabs" role="tablist">
+            {([
+              ['leases', t('المستأجر والعقود', 'Tenant and leases')],
+              ['finance', t('المتأخرات والمطالبات', 'Arrears and claims')],
+              ['cheques', t('الشيكات', 'Cheques')],
+              ['requests', t('سجل الطلبات والبلاغات', 'Request and report history')],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={detailTab === key}
+                className={`button button--tiny ${detailTab === key ? 'button--primary' : 'button--quiet'}`}
+                onClick={() => setDetailTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="tenant-background__dialog-body">
+            <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'leases'}>
           <section className="tenant-background__section">
             <h5>{t('بيانات المستأجر', 'Tenant information')}</h5>
             <dl className="tenant-background__contact">
@@ -461,6 +501,9 @@ export function OwnerTenantBackground({
             ))}
           </DetailSection>
 
+            </div>
+
+            <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'finance'}>
           <DetailSection
             title={t('المتأخرات', 'Arrears')}
             count={data.arrears.length}
@@ -504,6 +547,9 @@ export function OwnerTenantBackground({
             {invoiceRows(otherInvoices)}
           </DetailSection>
 
+            </div>
+
+            <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'cheques'}>
           <DetailSection
             title={t('الشيكات', 'Cheques')}
             count={data.cheques.length}
@@ -533,6 +579,9 @@ export function OwnerTenantBackground({
             ))}
           </DetailSection>
 
+            </div>
+
+            <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'requests'}>
           <section className="tenant-background__section">
             <h5>
               {t('سجل الطلبات والبلاغات', 'Request and report history')}{' '}
@@ -613,8 +662,51 @@ export function OwnerTenantBackground({
               <p className="tenant-background__empty">{t('لا توجد طلبات.', 'No requests.')}</p>
             ) : null}
           </section>
-        </div>
+            </div>
+          </div>
+        </DetailsDialog>
       ) : null}
     </section>
+  );
+}
+
+function DetailsDialog({
+  id,
+  dialogRef,
+  onClose,
+  dir,
+  children,
+}: {
+  id: string;
+  dialogRef: React.RefObject<HTMLDialogElement | null>;
+  onClose: () => void;
+  dir: 'rtl' | 'ltr';
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [dialogRef]);
+
+  return (
+    <dialog
+      id={id}
+      ref={dialogRef}
+      className="tenant-background__dialog"
+      dir={dir}
+      aria-label={dir === 'rtl' ? 'التفاصيل الكاملة للمستأجر' : 'Full tenant details'}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="tenant-background__dialog-inner">{children}</div>
+    </dialog>
   );
 }

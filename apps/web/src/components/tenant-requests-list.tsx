@@ -74,7 +74,9 @@ export function RequestInboxRow({
   expanded,
   onToggle,
   controlsId,
+  subject,
 }: {
+  subject?: string;
   reference: string;
   /** Tenant name (owner inbox) or request type (tenant inbox). */
   party: string;
@@ -94,8 +96,15 @@ export function RequestInboxRow({
         <strong className="tenant-preview-row__title">
           <bdi>{reference}</bdi>
         </strong>
+        {expanded && subject ? (
+          <h3 className="tenant-request__subject tenant-request__subject--header">
+            <bdi>{subject}</bdi>
+          </h3>
+        ) : null}
         <span className="tenant-preview-row__summary">
-          {[kind, requestStamp(createdAt, ar)].filter(Boolean).join(' · ')}
+          {expanded && subject
+            ? requestStamp(createdAt, ar)
+            : [kind, requestStamp(createdAt, ar)].filter(Boolean).join(' · ')}
         </span>
       </div>
       <div className="tenant-preview-row__side">
@@ -121,7 +130,9 @@ export function RequestSummary({
   locale,
   extra,
   showHead = true,
+  groupReplies = false,
 }: {
+  groupReplies?: boolean;
   request: TenantRequest;
   ar: boolean;
   locale: 'ar' | 'en';
@@ -131,6 +142,35 @@ export function RequestSummary({
 }) {
   const unit =
     (ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr) ?? request.unitCode;
+  const replies = request.replies.length ? (
+        <section className="request-detail-section request-detail-section--replies">
+          <h4>
+            {ar ? 'الردود والمتابعة' : 'Replies and follow-up'} ({request.replies.length})
+          </h4>
+        <ol className="tenant-request__replies">
+          {request.replies.map((reply, index) => (
+            <li
+              key={`${reply.at}-${index}`}
+              className={`tenant-request__reply tenant-request__reply--${reply.by}`}
+            >
+              <span className="muted">
+                {reply.by === 'owner'
+                  ? ar
+                    ? 'المالك'
+                    : 'Landlord'
+                  : ar
+                    ? 'أنت/المستأجر'
+                    : 'Tenant'}
+                {reply.name ? ` (${reply.name})` : ''} · {requestStamp(reply.at, ar)}
+                {reply.status ? ` · ${tenantRequestStatusLabel(reply.status, ar)}` : ''}
+              </span>
+              <p>{reply.note}</p>
+            </li>
+          ))}
+        </ol>
+        </section>
+      ) : null;
+
   return (
     <>
       {showHead ? (
@@ -149,9 +189,11 @@ export function RequestSummary({
           </span>
         </header>
       ) : null}
-      <h3 className="tenant-request__subject">
-        <bdi>{requestSubjectForLocale(request.subject, ar)}</bdi>
-      </h3>
+      {showHead ? (
+        <h3 className="tenant-request__subject">
+          <bdi>{requestSubjectForLocale(request.subject, ar)}</bdi>
+        </h3>
+      ) : null}
       <dl className="tenant-request__facts">
         {extra}
         {unit ? (
@@ -264,8 +306,10 @@ export function RequestSummary({
             : 'Management approved the request; the work starts once the cost above is paid. Contact management to pay; the request resumes as soon as it is recorded.'}
         </p>
       ) : null}
+      {request.description || request.photoCount || request.media?.length || (groupReplies && request.replies.length) ? (
+      <div className="request-detail-content">
       {request.description ? (
-        <section className="request-detail-section">
+        <section className="request-detail-section request-detail-section--description">
           <h4>{ar ? 'وصف الطلب' : 'Request description'}</h4>
           <p className="tenant-request__text request-detail-description">
             <BilingualDescription text={request.description} />
@@ -273,7 +317,7 @@ export function RequestSummary({
         </section>
       ) : null}
       {request.photoCount || request.media?.length ? (
-        <section className="request-detail-section">
+        <section className="request-detail-section request-detail-section--attachments">
           <h4>{ar ? 'الصور والمرفقات' : 'Photos and attachments'}</h4>
       {request.photoCount ? (
         <div className="handover-shots tenant-request__photos">
@@ -300,37 +344,14 @@ export function RequestSummary({
       <RequestMediaGallery requestId={request.id} media={request.media} ar={ar} />
         </section>
       ) : null}
-      {request.replies.length ? (
-        <section className="request-detail-section">
-          <h4>
-            {ar ? 'الردود والمتابعة' : 'Replies and follow-up'} ({request.replies.length})
-          </h4>
-        <ol className="tenant-request__replies">
-          {request.replies.map((reply, index) => (
-            <li
-              key={`${reply.at}-${index}`}
-              className={`tenant-request__reply tenant-request__reply--${reply.by}`}
-            >
-              <span className="muted">
-                {reply.by === 'owner'
-                  ? ar
-                    ? 'المالك'
-                    : 'Landlord'
-                  : ar
-                    ? 'أنت/المستأجر'
-                    : 'Tenant'}
-                {reply.name ? ` (${reply.name})` : ''} · {requestStamp(reply.at, ar)}
-                {reply.status ? ` · ${tenantRequestStatusLabel(reply.status, ar)}` : ''}
-              </span>
-              <p>{reply.note}</p>
-            </li>
-          ))}
-        </ol>
-        </section>
+      {groupReplies ? replies : null}
+      </div>
       ) : null}
+      {!groupReplies ? replies : null}
     </>
   );
 }
+
 
 function TenantRequestItem({ request, locale }: { request: TenantRequest; locale: 'ar' | 'en' }) {
   const ar = locale === 'ar';
@@ -372,6 +393,7 @@ function TenantRequestItem({ request, locale }: { request: TenantRequest; locale
         reference={request.reference}
         party={tenantRequestTypeLabel(request.type, ar)}
         kind={kindLine}
+        subject={requestSubjectForLocale(request.subject, ar)}
         createdAt={request.createdAt}
         status={request.status}
         ar={ar}
