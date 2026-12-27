@@ -1,6 +1,5 @@
 'use client';
 
-import { Logo } from '@bhd-r/ui';
 import { Link } from '@/i18n/navigation';
 import { canOpenPortalPath, lawyerParty } from '@/lib/portal-access';
 import { managerPortalOf, persistPortalSpacePref } from '@/lib/portal-space-pref';
@@ -48,8 +47,8 @@ export function PortalSpaceChooser({
             ? 'المشاريع والوحدات والمبيعات والتحصيل.'
             : 'Projects, units, sales, and collections.'
           : ar
-            ? 'العقارات والحجوزات والعقود والتحصيل والصيانة.'
-            : 'Properties, bookings, contracts, collections, and maintenance.',
+            ? 'العقارات والعقود والتحصيل والصيانة.'
+            : 'Properties, contracts, collections, and maintenance.',
       pref: manager,
     });
   }
@@ -60,9 +59,7 @@ export function PortalSpaceChooser({
       href: '/tenant',
       mark: '◎',
       title: ar ? 'المستأجر' : 'Tenant',
-      text: ar
-        ? 'عقودك وفواتيرك وحجوزاتك وطلبات الصيانة.'
-        : 'Your contracts, invoices, bookings, and maintenance requests.',
+      text: ar ? 'عقودك وفواتيرك وطلبات الصيانة.' : 'Your contracts, invoices, and maintenance.',
       pref: 'tenant',
     });
   }
@@ -73,9 +70,7 @@ export function PortalSpaceChooser({
       href: `/${manager}/projects`,
       mark: '◫',
       title: ar ? 'المشاريع' : 'Projects',
-      text: ar
-        ? 'اعرض المشاريع وتابع الوحدات كما يراها العميل.'
-        : 'Publish projects and follow units as the client sees them.',
+      text: ar ? 'اعرض المشاريع وتابع الوحدات.' : 'Publish projects and follow the units.',
       pref: manager,
     });
   }
@@ -86,9 +81,7 @@ export function PortalSpaceChooser({
       href: `/${manager}/auctions?status=active`,
       mark: '●',
       title: ar ? 'المزادات' : 'Auctions',
-      text: ar
-        ? 'أنشئ المزاد وتابع المزايدات من مساحة العمل.'
-        : 'Create auctions and follow bids from the workspace.',
+      text: ar ? 'أنشئ المزاد وتابع المزايدات.' : 'Create the auction and follow the bids.',
       pref: manager,
     });
   }
@@ -99,9 +92,7 @@ export function PortalSpaceChooser({
       href: `/${manager}/services`,
       mark: '✉',
       title: ar ? 'الخدمات' : 'Services',
-      text: ar
-        ? 'انشر خدمتك أو اطلب خدمة وتابع الطلبات الواردة.'
-        : 'Publish a service or send a request and follow the inbox.',
+      text: ar ? 'انشر خدمة أو أرسل طلباً وتابع الوارد.' : 'Publish a service or send a request.',
       pref: manager,
     });
   }
@@ -112,7 +103,9 @@ export function PortalSpaceChooser({
       href: '/platform',
       mark: '▣',
       title: ar ? 'منصة الإدارة' : 'Platform admin',
-      text: ar ? 'المؤسسات والمستخدمون والتقارير العامة.' : 'Organizations, users, and platform reports.',
+      text: ar
+        ? 'المؤسسات والمستخدمون والتقارير العامة.'
+        : 'Organizations, users, and platform reports.',
     });
   }
 
@@ -120,7 +113,7 @@ export function PortalSpaceChooser({
     <section className="space-chooser" dir={ar ? 'rtl' : 'ltr'}>
       <div className="space-chooser__card" role="dialog" aria-labelledby="space-chooser-title">
         <header className="space-chooser__head">
-          <Logo descriptor={ar ? 'مساحتي' : 'Workspace'} />
+          <p className="space-chooser__kicker">{ar ? 'مساحتي' : 'Workspace'}</p>
           <h1 id="space-chooser-title">
             {ar ? 'أي مساحة تريد فتحها؟' : 'Which workspace do you want?'}
           </h1>
@@ -137,7 +130,9 @@ export function PortalSpaceChooser({
               key={card.id}
               href={card.href}
               className={`space-chooser__option${
-                card.pref && preferred === card.pref && (card.id === 'manage' || card.id === 'tenant')
+                card.pref &&
+                preferred === card.pref &&
+                (card.id === 'manage' || card.id === 'tenant')
                   ? ' space-chooser__option--preferred'
                   : ''
               }`}
