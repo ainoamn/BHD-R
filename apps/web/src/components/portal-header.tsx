@@ -7,7 +7,6 @@ import { ActiveAccountChip } from '@/components/active-account-chip';
 import { HeaderStayAlerts } from '@/components/header-stay-alerts';
 import { PortalApprovalsBell } from '@/components/portal-approvals-bell';
 import { lawyerParty } from '@/lib/portal-access';
-import { persistPortalSpacePref } from '@/lib/portal-space-pref';
 import type { PortalRole, Viewer } from '@/lib/types';
 import type { TenantCorrectionLock } from '@/lib/tenant-correction-lock';
 
@@ -31,13 +30,7 @@ export function PortalHeader({
   const pathname = usePathname();
   const ar = locale === 'ar';
   const nextLocale = locale === 'ar' ? 'en' : 'ar';
-  const managerPortal = viewer.portals.find((role) => role === 'owner' || role === 'developer');
   const lawyer = Boolean(lawyerParty(viewer));
-  const showSpaceSwitch =
-    portal !== 'platform' &&
-    Boolean(managerPortal) &&
-    viewer.portals.includes('tenant') &&
-    (!lawyer || viewer.roles.includes('tenant'));
 
   return (
     <header className="portal-chrome">
@@ -62,44 +55,13 @@ export function PortalHeader({
         </div>
 
         <div className="portal-chrome__actions">
-          {showSpaceSwitch && managerPortal ? (
-            <nav className="portal-space-switch" aria-label={ar ? 'تبديل المساحة' : 'Switch space'}>
-              <Link
-                href={`/${managerPortal}`}
-                aria-current={portal !== 'tenant' ? 'page' : undefined}
-                title={
-                  ar
-                    ? 'مساحة المالك: العقارات التي تؤجّرها أو تديرها'
-                    : 'Owner space: properties you let or manage'
-                }
-                onClick={() => persistPortalSpacePref(managerPortal)}
-              >
-                {managerPortal === 'developer'
-                  ? ar
-                    ? 'المطوّر'
-                    : 'Developer'
-                  : lawyer
-                    ? ar
-                      ? 'المحاماة'
-                      : 'Legal'
-                    : ar
-                      ? 'المالك'
-                      : 'Owner'}
-              </Link>
-              <Link
-                href="/tenant"
-                aria-current={portal === 'tenant' ? 'page' : undefined}
-                title={
-                  ar
-                    ? 'مساحة المستأجر: ما استأجرته أو حجزته'
-                    : 'Tenant space: what you rent or booked'
-                }
-                onClick={() => persistPortalSpacePref('tenant')}
-              >
-                {ar ? 'المستأجر' : 'Tenant'}
-              </Link>
-            </nav>
-          ) : null}
+          <Link
+            href="/portal"
+            className="portal-chrome__space"
+            title={ar ? 'اختيار المساحة' : 'Choose a workspace'}
+          >
+            {ar ? 'مساحتي' : 'Workspace'}
+          </Link>
           <Link
             href="/"
             className="portal-chrome__home"

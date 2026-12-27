@@ -87,6 +87,8 @@
 
 .portal-layout[data-portal='owner'] .portal-chrome__home,
 .portal-layout[data-portal='tenant'] .portal-chrome__home,
+.portal-layout[data-portal='owner'] .portal-chrome__space,
+.portal-layout[data-portal='tenant'] .portal-chrome__space,
 .portal-layout[data-portal='owner'] .portal-chrome__lang,
 .portal-layout[data-portal='tenant'] .portal-chrome__lang,
 .portal-layout[data-portal='owner'] .portal-chrome__menu,
@@ -3563,6 +3565,8 @@
 }
 .portal-layout[data-portal='owner'] .portal-chrome__home,
 .portal-layout[data-portal='tenant'] .portal-chrome__home,
+.portal-layout[data-portal='owner'] .portal-chrome__space,
+.portal-layout[data-portal='tenant'] .portal-chrome__space,
 .portal-layout[data-portal='owner'] .portal-chrome__lang,
 .portal-layout[data-portal='tenant'] .portal-chrome__lang,
 .portal-layout[data-portal='owner'] .portal-chrome__menu,

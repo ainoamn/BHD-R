@@ -4554,7 +4554,8 @@ body:has(.stays-booking-receipt) #main-content {
   flex: 0 0 auto;
   min-width: 0;
 }
-.portal-chrome__home {
+.portal-chrome__home,
+.portal-chrome__space {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4574,7 +4575,8 @@ body:has(.stays-booking-receipt) #main-content {
     border-color 0.18s ease,
     transform 0.18s ease;
 }
-.portal-chrome__home:hover {
+.portal-chrome__home:hover,
+.portal-chrome__space:hover {
   background: rgb(23 75 112 / 0.1);
   border-color: rgb(23 75 112 / 0.22);
   transform: translateY(-1px);
@@ -9364,7 +9366,8 @@ body:has(.stays-booking-receipt) #main-content {
   .portal-chrome__user {
     display: none;
   }
-  .portal-chrome__home {
+  .portal-chrome__home,
+  .portal-chrome__space {
     min-height: 2rem;
     padding: 0 0.65rem;
     font-size: 0.72rem;
@@ -10200,7 +10203,7 @@ body:has(.stays-booking-receipt) #main-content {
     linear-gradient(180deg, #f4f7f5 0%, #eef2f0 100%);
 }
 .space-chooser__card {
-  width: min(36rem, 100%);
+  width: min(52rem, 100%);
   display: grid;
   gap: 1.25rem;
   padding: 1.5rem 1.35rem 1.35rem;
@@ -10234,15 +10237,24 @@ body:has(.stays-booking-receipt) #main-content {
     grid-template-columns: 1fr 1fr;
   }
 }
+@media (min-width: 960px) {
+  .space-chooser__options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .space-chooser__option {
   display: grid;
   gap: 0.35rem;
   justify-items: start;
   text-align: start;
+  width: 100%;
   padding: 1.1rem 1rem;
   border: 1px solid #e5ebe8;
   border-radius: 0.9rem;
   background: #fafcfb;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
   cursor: pointer;
   transition:
     border-color 0.15s ease,
