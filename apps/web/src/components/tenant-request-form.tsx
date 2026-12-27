@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from '@/i18n/navigation';
-import { NoteTranslateBar, TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import {
   BILINGUAL_DESCRIPTION_MAX,
   BilingualDescription,
@@ -72,8 +71,8 @@ export type RequestLease = {
 };
 
 type Photo = { data: string; takenAt: string; source: 'camera' | 'device' };
-type MaintenanceItem = { description: string; location: string; photos: Photo[] };
-const EMPTY_MAINTENANCE: MaintenanceItem = { description: '', location: '', photos: [] };
+type MaintenanceItem = { description: string; photos: Photo[] };
+const EMPTY_MAINTENANCE: MaintenanceItem = { description: '', photos: [] };
 type Pdf = { name: string; data: string };
 type Priority = 'low' | 'normal' | 'high' | 'urgent';
 type Step =
@@ -713,7 +712,6 @@ function TenantRequestDialog({
   const [specifics, setSpecifics] = useState<Record<string, string>>({});
   const [chequeId, setChequeId] = useState('');
   const [proposedDate, setProposedDate] = useState('');
-  const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<Priority | ''>('');
   const [emergency, setEmergency] = useState<EmergencyScope | ''>('');
@@ -754,7 +752,8 @@ function TenantRequestDialog({
   }
   const fields = type ? guideFields(type, category) : [];
   const needsDate = Boolean(type && requestNeedsDate(type));
-  const hasSpecific = Boolean(type) && (needsDate || fields.length > 0 || type === 'report_staff');
+  const hasSpecific =
+    Boolean(type) && !isMaintenance && (needsDate || fields.length > 0 || type === 'report_staff');
   const required = type ? attachmentRequired(type, category) : false;
   const proof = type ? isPaymentProof(type, category) : false;
   const activeVideo = proof ? null : video;
@@ -769,7 +768,6 @@ function TenantRequestDialog({
     'category',
     ...(hasSpecific ? (['specific'] as Step[]) : []),
     'priority',
-    'title',
     'details',
     'attachments',
   ];
@@ -955,26 +953,6 @@ function TenantRequestDialog({
     const selected = maintenanceTypes.includes(id)
       ? maintenanceTypes.filter((item) => item !== id)
       : [...maintenanceTypes, id];
-
-    // Carry the shared location over when moving between one and several maintenance types.
-    if (maintenanceTypes.length === 1 && selected.length > 1) {
-      const first = maintenanceTypes[0]!;
-      if (specifics.location) updateMaintenance(first, { location: specifics.location });
-    } else if (maintenanceTypes.length > 1 && selected.length === 1) {
-      const remaining = selected[0]!;
-      setSpecifics((current) => ({
-        ...current,
-        location: maintenanceItems[remaining]?.location ?? '',
-      }));
-    } else if (maintenanceTypes.length === 1 && selected.length === 0) {
-      updateMaintenance(maintenanceTypes[0]!, { location: specifics.location ?? '' });
-      setSpecifics((current) => ({ ...current, location: '' }));
-    } else if (maintenanceTypes.length === 0 && selected.length === 1) {
-      setSpecifics((current) => ({
-        ...current,
-        location: maintenanceItems[selected[0]!]?.location ?? '',
-      }));
-    }
     setMaintenanceTypes(selected);
     setCategory(selected[0] ?? '');
     setError(null);
@@ -1046,24 +1024,6 @@ function TenantRequestDialog({
       if (type === 'report_staff' && !staffName.trim()) {
         return t('اكتب اسم الموظف أو وصفه.', 'Enter the staff member’s name or description.');
       }
-      if (multiMaintenance) {
-        for (const id of maintenanceTypes) {
-          if (
-            !cleanSpecifics(
-              type,
-              id,
-              { location: maintenanceItem(id).location, visitTime: specifics.visitTime ?? '' },
-              today,
-            )
-          ) {
-            return t(
-              `اكتب مكان المشكلة لنوع الصيانة: ${maintenanceLabel(id)}.`,
-              `Enter the location of the problem for ${maintenanceLabel(id)}.`,
-            );
-          }
-        }
-        return null;
-      }
       if (!cleanSpecifics(type, category, specifics, today)) {
         return t(
           'أكمل الحقول المطلوبة وتأكد من صحة التواريخ والأرقام.',
@@ -1076,9 +1036,6 @@ function TenantRequestDialog({
       if (!priority) return t('اختر أولوية الطلب.', 'Choose the request priority.');
       if (gated) return tenantRequestErrorText('tenant_request_arrears', ar);
       return null;
-    }
-    if (current === 'title') {
-      return subject.trim() ? null : t('اكتب عنوان الطلب.', 'Enter a title for the request.');
     }
     if (current === 'details') {
       if (isMaintenance) {
@@ -1213,6 +1170,16 @@ function TenantRequestDialog({
     if (previous) go(previous);
   }
 
+  function automaticSubject(): string {
+    if (!type) return '';
+    const label = (arabic: boolean) => {
+      const name = tenantRequestTypeLabel(type, arabic);
+      const chosen = isCheque ? null : guideCategoryLabel(type, category, arabic);
+      return chosen && chosen !== name ? `${name} — ${chosen}` : name;
+    };
+    return `${label(true)} | ${label(false)}`.slice(0, 200);
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || reading) return;
@@ -1226,6 +1193,21 @@ function TenantRequestDialog({
       if (problem) {
         setStep(current);
         setError(problem);
+        if (current === 'attachments' && isMaintenance) {
+          const missing = maintenanceTypes.filter((id) => !maintenanceItem(id).photos.length);
+          if (missing.length) {
+            setError(
+              t(
+                `يجب إرفاق صورة لكل مشكلة على حدة. لم تُرفق صور لما يلي: ${missing.map(maintenanceLabel).join('، ')}.`,
+                `Attach a separate photo for each problem. Missing photos: ${missing.map(maintenanceLabel).join(', ')}.`,
+              ),
+            );
+            const card = panelRef.current?.querySelector<HTMLElement>(
+              `[data-maintenance="${missing[0]}"]`,
+            );
+            card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
         return;
       }
     }
@@ -1243,8 +1225,7 @@ function TenantRequestDialog({
           if (completed[id]) continue;
           const item = maintenanceItem(id);
           const submissionId = (submission.items[id] ??= crypto.randomUUID());
-          const suffix = multiMaintenance ? ` — ${maintenanceLabel(id)}` : '';
-          const itemSubject = `${subject.trim().slice(0, 200 - suffix.length)}${suffix}`;
+          const itemSubject = `طلب صيانة — ${guideCategoryLabel('maintenance', id, true) ?? id} | Maintenance — ${guideCategoryLabel('maintenance', id, false) ?? id}`.slice(0, 200);
           const payload = {
             guided: true,
             leaseId: lease.id,
@@ -1257,10 +1238,7 @@ function TenantRequestDialog({
               cleanSpecifics(
                 'maintenance',
                 id,
-                {
-                  location: multiMaintenance ? item.location : (specifics.location ?? ''),
-                  visitTime: specifics.visitTime ?? '',
-                },
+                { visitTime: specifics.visitTime ?? '' },
                 today,
               ) ?? {},
             ...(emergency ? { emergency } : {}),
@@ -1312,7 +1290,7 @@ function TenantRequestDialog({
         guided: true,
         leaseId: lease.id,
         type,
-        subject: subject.trim(),
+        subject: automaticSubject(),
         description: savedDescription('general', description),
         priority: priority || 'normal',
         ...(!isCheque && category ? { category } : {}),
@@ -1373,21 +1351,32 @@ function TenantRequestDialog({
           ? GUIDE_CATEGORIES[type]!.title.ar
           : GUIDE_CATEGORIES[type]!.title.en
         : t('اختر التصنيف', 'Choose a category'),
-    specific:
-      type === 'maintenance'
-        ? t('مكان المشكلة وموعد الزيارة', 'Location and visit time')
-        : t('بيانات الطلب', 'Request information'),
+    specific: t('بيانات الطلب', 'Request information'),
     priority: t('اختر أولوية الطلب', 'Choose the priority'),
     title:
       type === 'maintenance'
         ? t('اكتب عنوان المشكلة', 'Write a title for the problem')
         : t('اكتب عنوان الطلب', 'Write a title for the request'),
     details: t('اكتب التفاصيل', 'Write the details'),
-    attachments: proof
+    attachments: isMaintenance
+      ? t('ملخص الطلب وصور المشكلات', 'Request summary and problem photos')
+      : proof
       ? t('أرفق إثبات الدفع', 'Attach proof of payment')
       : required
         ? t('أرفق الملفات وأرسل الطلب', 'Attach files and send')
         : t('المرفقات ومراجعة الطلب', 'Attachments and review'),
+  };
+
+  const stepLabels: Record<Step, string> = {
+    property: t('العقار', 'Property'),
+    type: t('نوع الطلب', 'Request'),
+    cheque: t('الشيك', 'Cheque'),
+    category: isMaintenance ? t('الصيانة', 'Maintenance') : t('التصنيف', 'Category'),
+    specific: t('البيانات', 'Information'),
+    priority: t('الأولوية', 'Priority'),
+    title: t('العنوان', 'Title'),
+    details: t('التفاصيل', 'Details'),
+    attachments: t('الملخص', 'Summary'),
   };
 
   const categoryLabel = isMaintenance
@@ -1515,16 +1504,20 @@ function TenantRequestDialog({
           </div>
         ) : (
           <form className="tenant-request-form" noValidate onSubmit={(event) => void submit(event)}>
-            <div
-              className="tenant-wizard__progress"
-              role="progressbar"
-              aria-valuemin={1}
-              aria-valuemax={steps.length}
-              aria-valuenow={index + 1}
-              aria-label={t('تقدم الطلب', 'Request progress')}
-            >
-              <span style={{ width: `${((index + 1) / steps.length) * 100}%` }} />
-            </div>
+            <nav className="tenant-wizard__stepper" aria-label={t('خطوات الطلب', 'Request steps')}>
+              <ol>
+                {steps.map((item, at) => (
+                  <li
+                    key={item}
+                    className={at === index ? 'is-current' : at < index ? 'is-complete' : ''}
+                    aria-current={at === index ? 'step' : undefined}
+                  >
+                    <span className="tenant-wizard__step-number">{at + 1}</span>
+                    <span className="tenant-wizard__step-label">{stepLabels[item]}</span>
+                  </li>
+                ))}
+              </ol>
+            </nav>
             {lease && step !== 'property' ? (
               <div className="tenant-wizard__context">
                 <span>
@@ -1835,30 +1828,7 @@ function TenantRequestDialog({
                     />
                   </label>
                 ) : null}
-                {multiMaintenance
-                  ? maintenanceTypes.map((id) => (
-                      <label key={id} htmlFor={`${fieldId}-location-${id}`}>
-                        <span>
-                          {t(
-                            `مكان مشكلة ${maintenanceLabel(id)} داخل العقار`,
-                            `Location of ${maintenanceLabel(id)} problem within the property`,
-                          )}
-                        </span>
-                        <input
-                          id={`${fieldId}-location-${id}`}
-                          className="input"
-                          required
-                          maxLength={300}
-                          value={maintenanceItem(id).location}
-                          onChange={(event) =>
-                            updateMaintenance(id, { location: event.target.value })
-                          }
-                        />
-                      </label>
-                    ))
-                  : null}
                 {fields
-                  .filter((def) => !multiMaintenance || def.id !== 'location')
                   .map((def) => {
                     const id = `${fieldId}-${def.id}`;
                     const value = specifics[def.id] ?? '';
@@ -1992,49 +1962,17 @@ function TenantRequestDialog({
               </div>
             ) : null}
 
-            {step === 'title' && type ? (
-              <>
-                <label>
-                  <span>
-                    {type === 'maintenance'
-                      ? t('عنوان المشكلة', 'Problem title')
-                      : t('عنوان الطلب', 'Request title')}
-                  </span>
-                  <input
-                    className="input"
-                    maxLength={200}
-                    required
-                    value={subject}
-                    placeholder={
-                      type === 'maintenance'
-                        ? t('مثال: تسرب مياه في المطبخ', 'Example: Water leak in the kitchen')
-                        : categoryLabel || tenantRequestTypeLabel(type, ar)
-                    }
-                    onChange={(event) => setSubject(event.target.value)}
-                  />
-                </label>
-                <NoteTranslateBar
-                  value={subject}
-                  onChange={setSubject}
-                  locale={locale}
-                  max={200}
-                  disabled={busy}
-                  service={TENANT_NOTE_SERVICE}
-                />
-              </>
-            ) : null}
-
             {step === 'details' && isMaintenance ? (
               <div className="tenant-wizard__stack">
                 <p className="tenant-wizard__intro">
                   {multiMaintenance
                     ? t(
-                        'اشرح مشكلة كل نوع صيانة على حدة. سيُرسل كل نوع كطلب مستقل ليسهل على المالك متابعته.',
-                        'Describe the problem for each maintenance type separately. Each type is sent as its own request so the landlord can follow it up.',
+                        'اشرح كل مشكلة واذكر مكانها داخل العقار في الوصف نفسه. سيُرسل كل نوع كطلب مستقل ليسهل على المالك متابعته.',
+                        'Describe each problem and mention where it is in the property in the same description. Each type is sent as its own request so the landlord can follow it up.',
                       )
                     : t(
-                        'اشرح مشكلة الصيانة بالتفصيل.',
-                        'Describe the maintenance problem in detail.',
+                        'اشرح مشكلة الصيانة واذكر مكانها داخل العقار.',
+                        'Describe the maintenance problem and mention where it is in the property.',
                       )}
                 </p>
                 {maintenanceTypes.map((id) => (
@@ -2054,7 +1992,11 @@ function TenantRequestDialog({
                         required
                         readOnly={translating}
                         value={maintenanceItem(id).description}
-                        placeholder={tenantRequestTypeHint('maintenance', ar)}
+                        dir="auto"
+                        placeholder={t(
+                          'مثال: تسرب مياه تحت مغسلة المطبخ منذ يومين.',
+                          'Example: Water has been leaking under the kitchen sink for two days.',
+                        )}
                         onChange={(event) =>
                           updateMaintenance(id, { description: event.target.value })
                         }
@@ -2069,6 +2011,32 @@ function TenantRequestDialog({
                     />
                   </section>
                 ))}
+                <label htmlFor={`${fieldId}-visitTime`}>
+                  <span>
+                    {t(
+                      'الوقت المناسب لزيارة الفني (اختياري)',
+                      'Preferred technician visit time (optional)',
+                    )}
+                  </span>
+                  <select
+                    id={`${fieldId}-visitTime`}
+                    className="input"
+                    disabled={translating}
+                    value={specifics.visitTime ?? ''}
+                    onChange={(event) =>
+                      setSpecifics((current) => ({ ...current, visitTime: event.target.value }))
+                    }
+                  >
+                    <option value="">{t('اختر…', 'Choose…')}</option>
+                    {fields
+                      .find((def) => def.id === 'visitTime')
+                      ?.options?.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {ar ? option.ar : option.en}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               </div>
             ) : null}
 
@@ -2095,19 +2063,116 @@ function TenantRequestDialog({
             ) : null}
 
             {step === 'attachments' && type && lease ? (
+              (() => {
+                const review = (
+                <section className="tenant-wizard__review">
+                  <h4>{t('مراجعة الطلب', 'Review your request')}</h4>
+                  {isMaintenance ? (
+                    <div className="tenant-wizard__photo-warning" role="note">
+                      <strong>
+                        {t(
+                          'تنبيه: يجب إرفاق صورة لكل مشكلة على حدة',
+                          'Important: attach a separate photo for each problem',
+                        )}
+                      </strong>
+                      <p>
+                        {t(
+                          `أرفق صورة واحدة على الأقل تحت كل نوع صيانة قبل إرسال الطلب. يمكنك إرفاق حتى ${TENANT_REQUEST_PHOTOS_MAX} صور لكل مشكلة.`,
+                          `Attach at least one photo under each maintenance type before sending. You can attach up to ${TENANT_REQUEST_PHOTOS_MAX} photos for each problem.`,
+                        )}
+                      </p>
+                      <ul>
+                        {maintenanceTypes.map((id) => {
+                          const count = maintenanceItem(id).photos.length;
+                          return (
+                            <li key={id} className={count ? 'is-complete' : ''}>
+                              <span>{maintenanceLabel(id)}</span>
+                              <span>
+                                {count
+                                  ? t(`تم إرفاق الصور: ${count}`, `Photos attached: ${count}`)
+                                  : t('لم تُرفق صورة بعد', 'No photo attached yet')}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <dl>
+                    <div>
+                      <dt>{t('العقار', 'Property')}</dt>
+                      <dd>
+                        <bdi>{leaseLabel(lease)}</bdi>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t('نوع الطلب', 'Request type')}</dt>
+                      <dd>
+                        {[tenantRequestTypeLabel(type, ar), categoryLabel]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </div>
+                    {isCheque && cheque ? (
+                      <div>
+                        <dt>{t('الشيك', 'Cheque')}</dt>
+                        <dd>
+                          <bdi>{cheque.number}</bdi> ·{' '}
+                          {formatMoney(cheque.amountMinor, cheque.currency, locale)} ·{' '}
+                          <bdi dir="ltr">{cheque.dueOn}</bdi>
+                        </dd>
+                      </div>
+                    ) : null}
+                    {needsDate && proposedDate ? (
+                      <div>
+                        <dt>{t('التاريخ المقترح', 'Proposed date')}</dt>
+                        <dd>
+                          <bdi dir="ltr">{proposedDate}</bdi>
+                        </dd>
+                      </div>
+                    ) : null}
+                    {type === 'report_staff' && staffName ? (
+                      <div>
+                        <dt>{t('الموظف المعني', 'Staff member')}</dt>
+                        <dd>{staffName}</dd>
+                      </div>
+                    ) : null}
+                    {fields
+                      .filter(
+                        (def) => specifics[def.id]?.trim(),
+                      )
+                      .map((def) => (
+                        <div key={def.id}>
+                          <dt>{ar ? def.label.ar : def.label.en}</dt>
+                          <dd>
+                            <bdi>{guideFieldValue(def, specifics[def.id]!, ar)}</bdi>
+                          </dd>
+                        </div>
+                      ))}
+                    <div>
+                      <dt>{t('الأولوية', 'Priority')}</dt>
+                      <dd>{guidePriorityLabel(priority, ar)}</dd>
+                    </div>
+                    {isMaintenance ? null : (
+                      <div>
+                        <dt>{t('التفاصيل', 'Details')}</dt>
+                        <dd className="tenant-wizard__details">
+                          <BilingualDescription text={savedDescription('general', description)} />
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+                );
+                return (
               <>
+                {isMaintenance ? review : null}
                 {isMaintenance ? (
                   <div className="tenant-wizard__stack">
-                    <p className="tenant-wizard__intro">
-                      {t(
-                        `أرفق صورة واحدة على الأقل لكل نوع صيانة، ويمكنك إرفاق حتى ${TENANT_REQUEST_PHOTOS_MAX} صور لكل نوع.`,
-                        `Attach at least one photo for each maintenance type, up to ${TENANT_REQUEST_PHOTOS_MAX} photos per type.`,
-                      )}
-                    </p>
                     {maintenanceTypes.map((id) => (
                       <section
                         key={id}
-                        className="tenant-wizard__maintenance"
+                        className={`tenant-wizard__maintenance${maintenanceItem(id).photos.length ? '' : ' is-missing-photo'}`}
                         data-maintenance={id}
                       >
                         <h4>{maintenanceLabel(id)}</h4>
@@ -2123,7 +2188,10 @@ function TenantRequestDialog({
                           ar={ar}
                           label={maintenanceLabel(id)}
                           photos={maintenanceItem(id).photos}
-                          onChange={(nextPhotos) => updateMaintenance(id, { photos: nextPhotos })}
+                          onChange={(nextPhotos) => {
+                            updateMaintenance(id, { photos: nextPhotos });
+                            if (!partialMaintenance) setError(null);
+                          }}
                           reading={reading}
                           onReading={setReading}
                           disabled={busy || partialMaintenance}
@@ -2168,107 +2236,11 @@ function TenantRequestDialog({
                     onReading={setReading}
                   />
                 )}
-                <section className="tenant-wizard__review">
-                  <h4>{t('مراجعة الطلب', 'Review your request')}</h4>
-                  <dl>
-                    <div>
-                      <dt>{t('العقار', 'Property')}</dt>
-                      <dd>
-                        <bdi>{leaseLabel(lease)}</bdi>
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{t('نوع الطلب', 'Request type')}</dt>
-                      <dd>
-                        {[tenantRequestTypeLabel(type, ar), categoryLabel]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </dd>
-                    </div>
-                    {isCheque && cheque ? (
-                      <div>
-                        <dt>{t('الشيك', 'Cheque')}</dt>
-                        <dd>
-                          <bdi>{cheque.number}</bdi> ·{' '}
-                          {formatMoney(cheque.amountMinor, cheque.currency, locale)} ·{' '}
-                          <bdi dir="ltr">{cheque.dueOn}</bdi>
-                        </dd>
-                      </div>
-                    ) : null}
-                    {needsDate && proposedDate ? (
-                      <div>
-                        <dt>{t('التاريخ المقترح', 'Proposed date')}</dt>
-                        <dd>
-                          <bdi dir="ltr">{proposedDate}</bdi>
-                        </dd>
-                      </div>
-                    ) : null}
-                    {type === 'report_staff' && staffName ? (
-                      <div>
-                        <dt>{t('الموظف المعني', 'Staff member')}</dt>
-                        <dd>{staffName}</dd>
-                      </div>
-                    ) : null}
-                    {multiMaintenance
-                      ? maintenanceTypes.map((id) => (
-                          <div key={id}>
-                            <dt>{maintenanceLabel(id)}</dt>
-                            <dd>
-                              <bdi>{maintenanceItem(id).location}</bdi>
-                            </dd>
-                          </div>
-                        ))
-                      : null}
-                    {fields
-                      .filter(
-                        (def) =>
-                          specifics[def.id]?.trim() && (!multiMaintenance || def.id !== 'location'),
-                      )
-                      .map((def) => (
-                        <div key={def.id}>
-                          <dt>{ar ? def.label.ar : def.label.en}</dt>
-                          <dd>
-                            <bdi>{guideFieldValue(def, specifics[def.id]!, ar)}</bdi>
-                          </dd>
-                        </div>
-                      ))}
-                    <div>
-                      <dt>{t('الأولوية', 'Priority')}</dt>
-                      <dd>{guidePriorityLabel(priority, ar)}</dd>
-                    </div>
-                    <div>
-                      <dt>{t('العنوان', 'Title')}</dt>
-                      <dd>
-                        <bdi>{subject}</bdi>
-                      </dd>
-                    </div>
-                    {isMaintenance ? (
-                      maintenanceTypes.map((id) => (
-                        <div key={`details-${id}`}>
-                          <dt>
-                            {t(`تفاصيل ${maintenanceLabel(id)}`, `${maintenanceLabel(id)} details`)}
-                          </dt>
-                          <dd className="tenant-wizard__details">
-                            <BilingualDescription
-                              text={savedDescription(
-                                `maintenance:${id}`,
-                                maintenanceItem(id).description,
-                              )}
-                            />
-                          </dd>
-                        </div>
-                      ))
-                    ) : (
-                      <div>
-                        <dt>{t('التفاصيل', 'Details')}</dt>
-                        <dd className="tenant-wizard__details">
-                          <BilingualDescription text={savedDescription('general', description)} />
-                        </dd>
-                      </div>
-                    )}
-                  </dl>
-                </section>
+
+                {!isMaintenance ? review : null}
               </>
+                );
+              })()
             ) : null}
 
             {error ? (
@@ -2301,9 +2273,7 @@ function TenantRequestDialog({
                     busy ||
                     reading ||
                     gated ||
-                    (isMaintenance
-                      ? maintenanceTypes.some((id) => !maintenanceItem(id).photos.length)
-                      : required && !photos.length && !pdf && !activeVideo)
+                    (!isMaintenance && required && !photos.length && !pdf && !activeVideo)
                   }
                 >
                   {busy

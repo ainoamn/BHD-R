@@ -171,7 +171,8 @@ export function guideFields(type: TenantRequestType, category?: string | null): 
   switch (type) {
     case 'maintenance':
       return [
-        field('location', 'مكان المشكلة داخل العقار', 'Location within the property', 'text', true),
+        // Retained so previously submitted requests still display their location.
+        field('location', 'مكان المشكلة داخل العقار', 'Location within the property', 'text', false),
         field(
           'visitTime',
           'الوقت المناسب لزيارة الفني',
