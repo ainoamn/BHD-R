@@ -155,10 +155,13 @@ export async function POST(request: Request) {
       }
       const target = otherLanguage(noteLanguage(description));
       try {
-        const { translateNote } = await import('@/lib/note-translate-ai');
-        const translated = await translateNote(
+        const { translateRequestDescription } = await import(
+          '@/lib/request-description-translate'
+        );
+        const translated = await translateRequestDescription(
           { oidcToken: request.headers.get('x-vercel-oidc-token') },
           { text: description, target },
+          claims.sub,
         );
         description = joinNoteTranslation(description, translated.text, target);
       } catch {

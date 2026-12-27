@@ -35,6 +35,7 @@ export async function aiChatJson(
   payload: unknown,
   label: string,
   timeoutMs = 45_000,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const response = await fetch(endpoint.url, {
     method: 'POST',
@@ -51,7 +52,9 @@ export async function aiChatJson(
         { role: 'user', content: `${instruction}\n\nINPUT:\n${JSON.stringify(payload)}` },
       ],
     }),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
     cache: 'no-store',
   });
   if (!response.ok) {

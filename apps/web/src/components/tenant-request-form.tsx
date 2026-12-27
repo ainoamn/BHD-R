@@ -13,7 +13,7 @@ import {
 import { joinNoteTranslation, type NoteLang } from '@/lib/note-translation';
 import { uploadRequestMedia } from '@/components/request-media';
 import { compressPhoto } from '@/components/stays/stay-handover-form';
-import { ApiError, browserNextMutation } from '@/lib/api';
+import { ApiError, browserNextMutation, fetchBrowserCsrfToken } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
@@ -818,7 +818,15 @@ function TenantRequestDialog({
   }, []);
 
   useEffect(() => {
+    if (step === 'details') {
+      // Prepare the security token before the tenant starts writing.
+      void fetchBrowserCsrfToken().catch(() => {});
+    }
+  }, [step]);
+
+  useEffect(() => {
     panelRef.current?.scrollTo({ top: 0 });
+    panelRef.current?.querySelector('.tenant-request-form')?.scrollTo({ top: 0 });
     headingRef.current?.focus({ preventScroll: true });
   }, [step, sent]);
 
@@ -1100,9 +1108,9 @@ function TenantRequestDialog({
     const result = { ...translations };
     let failed: string | null = null;
     try {
-      for (let at = 0; at < entries.length; at += 3) {
+      for (let at = 0; at < entries.length; at += 6) {
         await Promise.all(
-          entries.slice(at, at + 3).map(async (entry) => {
+          entries.slice(at, at + 6).map(async (entry) => {
             try {
               const previous = result[entry.key];
               const translation =
@@ -1963,7 +1971,9 @@ function TenantRequestDialog({
             ) : null}
 
             {step === 'details' && isMaintenance ? (
-              <div className="tenant-wizard__stack">
+              <div
+                className={`tenant-wizard__stack${multiMaintenance ? ' tenant-wizard__stack--multiple' : ''}`}
+              >
                 <p className="tenant-wizard__intro">
                   {multiMaintenance
                     ? t(
@@ -2168,7 +2178,9 @@ function TenantRequestDialog({
               <>
                 {isMaintenance ? review : null}
                 {isMaintenance ? (
-                  <div className="tenant-wizard__stack">
+                  <div
+                    className={`tenant-wizard__stack${multiMaintenance ? ' tenant-wizard__stack--multiple' : ''}`}
+                  >
                     {maintenanceTypes.map((id) => (
                       <section
                         key={id}

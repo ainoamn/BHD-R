@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import {
   joinNoteTranslation,
@@ -13,6 +13,11 @@ type Translation = { text: string; target: NoteLang };
 
 const cache = new Map<string, Translation>();
 const pending = new Map<string, Promise<Translation>>();
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
 
 export const BILINGUAL_DESCRIPTION_MAX = 4100;
 
@@ -37,6 +42,7 @@ export function translateDescription(value: string): Promise<Translation> {
         if (first !== undefined) cache.delete(first);
       }
       cache.set(original, translation);
+      notify();
       return translation;
     })
     .finally(() => pending.delete(original));
@@ -64,11 +70,28 @@ export function RequestDescriptionTranslation({
   const [, setVersion] = useState(0);
   const [status, setStatus] = useState<{ text: string; state: 'loading' | 'error' } | null>(null);
   const translation = cachedDescriptionTranslation(original);
+  const waitingSince = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!original || cachedDescriptionTranslation(original)) return;
+    const listener = () => setVersion((version) => version + 1);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!original || cachedDescriptionTranslation(original)) {
+      waitingSince.current = null;
+      return;
+    }
     let active = true;
+    const now = Date.now();
+    waitingSince.current ??= now;
+    // Wait for a short pause, but still translate during continuous typing.
+    const delay = Math.max(0, Math.min(300, 1200 - (now - waitingSince.current)));
     const timer = window.setTimeout(() => {
+      waitingSince.current = null;
       setStatus({ text: original, state: 'loading' });
       translateDescription(original)
         .then(() => {
@@ -80,7 +103,7 @@ export function RequestDescriptionTranslation({
         .catch(() => {
           if (active) setStatus({ text: original, state: 'error' });
         });
-    }, 1000);
+    }, delay);
     return () => {
       active = false;
       window.clearTimeout(timer);

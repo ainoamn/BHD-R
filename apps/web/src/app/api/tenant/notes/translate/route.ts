@@ -4,7 +4,7 @@ import type { SessionClaims } from '@bhd-r/authz';
 import { clientSafeErrorCode, statusForSafeCode } from '@/lib/client-safe-error';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
-import { translateNote } from '@/lib/note-translate-ai';
+import { translateRequestDescription } from '@/lib/request-description-translate';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 
 export const runtime = 'nodejs';
@@ -48,9 +48,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await translateNote(
+    const result = await translateRequestDescription(
       { oidcToken: request.headers.get('x-vercel-oidc-token') },
       body,
+      claims.sub,
     );
     return NextResponse.json(result);
   } catch (error) {
