@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition, type ReactNode } from 'react';
 import { NoteTranslateBar, TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
+import { BilingualDescription } from '@/components/request-description-translation';
 import { RequestMediaButton, RequestMediaGallery } from '@/components/request-media';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
@@ -257,7 +258,11 @@ export function RequestSummary({
             : 'Management approved the request; the work starts once the cost above is paid. Contact management to pay; the request resumes as soon as it is recorded.'}
         </p>
       ) : null}
-      {request.description ? <p className="tenant-request__text">{request.description}</p> : null}
+      {request.description ? (
+        <p className="tenant-request__text">
+          <BilingualDescription text={request.description} />
+        </p>
+      ) : null}
       {request.photoCount ? (
         <div className="handover-shots tenant-request__photos">
           {Array.from({ length: request.photoCount }, (_, index) => {

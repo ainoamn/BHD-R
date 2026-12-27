@@ -175,6 +175,7 @@ const KNOWN_CODES = new Set([
   'tenant_request_media',
   'tenant_request_proof',
   'tenant_request_attachment_required',
+  'tenant_request_translation',
   'tenant_charge_invalid',
   'tenant_charge_paid',
   'viewing_invalid',

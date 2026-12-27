@@ -6,6 +6,13 @@ import { clientSafeErrorCode, statusForSafeCode } from '@/lib/client-safe-error'
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
+import {
+  NOTE_TRANSLATE_MAX,
+  hasNoteTranslation,
+  joinNoteTranslation,
+  noteLanguage,
+  otherLanguage,
+} from '@/lib/note-translation';
 import { createTenantRequest } from '@/lib/tenant-requests-neon';
 import {
   EMERGENCY_SCOPES,
@@ -23,7 +30,7 @@ const bodySchema = z
     leaseId: z.string().uuid(),
     type: z.enum(TENANT_REQUEST_TYPES),
     subject: z.string().max(200).optional(),
-    description: z.string().max(2000).optional(),
+    description: z.string().max(4100).optional(),
     priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
     chequeId: z.string().uuid().optional(),
     proposedDate: z
@@ -33,6 +40,14 @@ const bodySchema = z
     emergency: z.enum(EMERGENCY_SCOPES).optional(),
     staffName: z.string().max(120).optional(),
     guided: z.boolean().optional(),
+    submissionId: z.string().uuid().optional(),
+    maintenanceBatch: z
+      .object({
+        id: z.string().uuid(),
+        count: z.number().int().min(1).max(50),
+      })
+      .strict()
+      .optional(),
     category: z.string().max(60).optional(),
     specifics: z.record(z.string().max(60), z.string().max(300)).optional(),
     document: z
@@ -78,15 +93,15 @@ export async function POST(request: Request) {
   const { tenantCorrectionBlock } = await import('@/lib/tenant-correction-lock-neon');
   const blocked = await tenantCorrectionBlock(claims.sub);
   if (blocked) return blocked;
-  const limited = assertRouteRateLimit({
-    key: hashRateKey(['tenant-request-create', claims.sub, clientIp(request)]),
-    limit: 10,
+  const overall = assertRouteRateLimit({
+    key: hashRateKey(['tenant-request-overall', claims.sub, clientIp(request)]),
+    limit: 80,
     windowMs: 60_000,
   });
-  if (!limited.ok) {
+  if (!overall.ok) {
     return NextResponse.json(
       { error: { code: 'rate_limited' } },
-      { status: 429, headers: { 'retry-after': String(limited.retryAfterSec) } },
+      { status: 429, headers: { 'retry-after': String(overall.retryAfterSec) } },
     );
   }
   let body: unknown = null;
@@ -115,10 +130,48 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: { code: 'tenant_request_invalid' } }, { status: 400 });
   }
+  const maintenanceBatch =
+    parsed.data.type === 'maintenance' && Boolean(parsed.data.maintenanceBatch);
+  const limited = assertRouteRateLimit({
+    key: hashRateKey([
+      maintenanceBatch ? 'tenant-maintenance-batch' : 'tenant-request-create',
+      claims.sub,
+      clientIp(request),
+    ]),
+    limit: maintenanceBatch ? 60 : 10,
+    windowMs: 60_000,
+  });
+  if (!limited.ok) {
+    return NextResponse.json(
+      { error: { code: 'rate_limited' } },
+      { status: 429, headers: { 'retry-after': String(limited.retryAfterSec) } },
+    );
+  }
   try {
+    let description = parsed.data.description?.trim();
+    if (description && !hasNoteTranslation(description)) {
+      if (description.length > NOTE_TRANSLATE_MAX) {
+        return NextResponse.json({ error: { code: 'tenant_request_invalid' } }, { status: 400 });
+      }
+      const target = otherLanguage(noteLanguage(description));
+      try {
+        const { translateNote } = await import('@/lib/note-translate-ai');
+        const translated = await translateNote(
+          { oidcToken: request.headers.get('x-vercel-oidc-token') },
+          { text: description, target },
+        );
+        description = joinNoteTranslation(description, translated.text, target);
+      } catch {
+        return NextResponse.json(
+          { error: { code: 'tenant_request_translation' } },
+          { status: 503 },
+        );
+      }
+    }
     return NextResponse.json(
       await createTenantRequest(claims, {
         ...parsed.data,
+        description,
         guided: true,
         ...(video ? { video } : {}),
       }),

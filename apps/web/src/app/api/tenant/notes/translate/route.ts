@@ -30,7 +30,7 @@ export async function POST(request: Request) {
 
   const limited = assertRouteRateLimit({
     key: hashRateKey(['tenant-note-translate', claims.sub, clientIp(request)]),
-    limit: 30,
+    limit: 90,
     windowMs: 60_000,
   });
   if (!limited.ok) {

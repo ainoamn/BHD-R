@@ -1026,3 +1026,70 @@
   }
   .tenant-wizard .tenant-request-modal__close { flex-shrink: 0; }
 }
+
+.tenant-wizard__maintenance {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: .9rem;
+  border: 1px solid #dce6ee;
+  border-radius: .8rem;
+  background: #fff;
+}
+.tenant-wizard__maintenance h4 { margin: 0; font-size: 1rem; color: #0f2f4a; }
+.tenant-wizard__checkbox {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-inline-start: auto;
+  border: 1.5px solid #9fb3c2;
+  border-radius: .3rem;
+  background: #fff;
+  color: #fff;
+  font-size: .8rem;
+  line-height: 1;
+}
+.tenant-wizard__checkbox.is-checked { background: #1a5a8a; border-color: #1a5a8a; }
+@media (min-width: 601px) {
+  .tenant-request-modal__panel.tenant-wizard:has(.tenant-wizard__checkbox) {
+    width: min(50rem, 100%);
+  }
+  .tenant-wizard__option:has(.tenant-wizard__checkbox) {
+    gap: .45rem;
+    padding-inline: .6rem;
+  }
+}
+@media (max-width: 600px) {
+  .tenant-wizard__grid .tenant-wizard__option:has(.tenant-wizard__checkbox) {
+    position: relative;
+    padding-inline-end: 1.8rem;
+  }
+  .tenant-wizard__checkbox {
+    position: absolute;
+    inset-inline-end: .4rem;
+    top: .4rem;
+  }
+}
+
+.tenant-wizard__translation {
+  display: grid;
+  gap: .35rem;
+  padding: .7rem .85rem;
+  border: 1px solid #dce6ee;
+  border-radius: .65rem;
+  background: #f5f9fc;
+  font-size: .86rem;
+}
+.tenant-wizard__translation p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tenant-wizard__language {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tenant-wizard__language + .tenant-wizard__language {
+  margin-top: .4rem;
+  padding-top: .4rem;
+  border-top: 1px solid #e0e9ef;
+}

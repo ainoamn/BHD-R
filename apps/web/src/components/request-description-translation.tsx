@@ -1,0 +1,136 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { TENANT_NOTE_SERVICE } from '@/components/note-translate';
+import {
+  joinNoteTranslation,
+  noteLanguage,
+  otherLanguage,
+  type NoteLang,
+} from '@/lib/note-translation';
+
+type Translation = { text: string; target: NoteLang };
+
+const cache = new Map<string, Translation>();
+const pending = new Map<string, Promise<Translation>>();
+
+export const BILINGUAL_DESCRIPTION_MAX = 4100;
+
+export function cachedDescriptionTranslation(value: string): Translation | null {
+  return cache.get(value.trim()) ?? null;
+}
+
+export function translateDescription(value: string): Promise<Translation> {
+  const original = value.trim();
+  const cached = cache.get(original);
+  if (cached) return Promise.resolve(cached);
+  const running = pending.get(original);
+  if (running) return running;
+  const target = otherLanguage(noteLanguage(original));
+  const promise = TENANT_NOTE_SERVICE.translate(original, target)
+    .then((result) => {
+      const text = result.text?.trim();
+      if (!text) throw new Error('translation_empty');
+      const translation = { text, target };
+      if (cache.size >= 100) {
+        const first = cache.keys().next().value;
+        if (first !== undefined) cache.delete(first);
+      }
+      cache.set(original, translation);
+      return translation;
+    })
+    .finally(() => pending.delete(original));
+  pending.set(original, promise);
+  return promise;
+}
+
+export function bilingualDescription(value: string): string {
+  const original = value.trim();
+  const translation = cache.get(original);
+  if (!translation) return original;
+  return joinNoteTranslation(original, translation.text, translation.target);
+}
+
+/** Live translation of a request description; the wizard saves both languages before moving on. */
+export function RequestDescriptionTranslation({
+  value,
+  locale,
+}: {
+  value: string;
+  locale: 'ar' | 'en';
+}) {
+  const ar = locale === 'ar';
+  const original = value.trim();
+  const [, setVersion] = useState(0);
+  const [status, setStatus] = useState<{ text: string; state: 'loading' | 'error' } | null>(null);
+  const translation = cachedDescriptionTranslation(original);
+
+  useEffect(() => {
+    if (!original || cachedDescriptionTranslation(original)) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      setStatus({ text: original, state: 'loading' });
+      translateDescription(original)
+        .then(() => {
+          if (active) {
+            setStatus(null);
+            setVersion((version) => version + 1);
+          }
+        })
+        .catch(() => {
+          if (active) setStatus({ text: original, state: 'error' });
+        });
+    }, 1000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [original]);
+
+  if (!original) return null;
+  const target = translation?.target ?? otherLanguage(noteLanguage(original));
+  return (
+    <div className="tenant-wizard__translation" aria-live="polite">
+      <strong>
+        {target === 'en'
+          ? ar
+            ? 'الترجمة الفورية إلى الإنجليزية'
+            : 'Live translation into English'
+          : ar
+            ? 'الترجمة الفورية إلى العربية'
+            : 'Live translation into Arabic'}
+      </strong>
+      {translation ? (
+        <p lang={target} dir={target === 'ar' ? 'rtl' : 'ltr'}>
+          {translation.text}
+        </p>
+      ) : status?.text === original && status.state === 'error' ? (
+        <small>
+          {ar
+            ? 'تعذّرت الترجمة الآن. سيعيد النظام المحاولة عند الضغط على «التالي».'
+            : 'Translation is unavailable now. The system will try again when you select “Next”.'}
+        </small>
+      ) : (
+        <small>{ar ? 'جارٍ ترجمة الوصف…' : 'Translating the description…'}</small>
+      )}
+    </div>
+  );
+}
+
+/** Both language versions, each in its own writing direction. */
+export function BilingualDescription({ text }: { text: string }) {
+  const match = text.match(/^([\s\S]*?)\n(— (?:English|العربية) —)\n([\s\S]+)$/);
+  if (!match) return <bdi>{text}</bdi>;
+  const target = match[2] === '— العربية —' ? 'ar' : 'en';
+  const source = target === 'ar' ? 'en' : 'ar';
+  return (
+    <>
+      <span className="tenant-wizard__language" lang={source} dir={source === 'ar' ? 'rtl' : 'ltr'}>
+        {match[1]}
+      </span>
+      <span className="tenant-wizard__language" lang={target} dir={target === 'ar' ? 'rtl' : 'ltr'}>
+        {match[3]}
+      </span>
+    </>
+  );
+}

@@ -55,6 +55,7 @@ import {
   isPaymentProof,
   validGuideDate,
 } from '@/lib/tenant-request-guide';
+import { hasNoteTranslation } from '@/lib/note-translation';
 import { loadTenantPolicy } from '@/lib/tenant-policy-neon';
 import { maintenanceBlockedByPolicy } from '@/lib/tenant-policy-shared';
 import {
@@ -242,6 +243,8 @@ export type TenantRequestInput = {
   specifics?: Record<string, string> | undefined;
   document?: { name: string; data: string } | undefined;
   video?: Buffer | undefined;
+  maintenanceBatch?: { id: string; count: number } | undefined;
+  submissionId?: string | undefined;
 };
 
 /** The tenant's arrears on a lease, read in their own session, when the landlord's rule applies. */
@@ -327,6 +330,15 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     const hasVideo = Boolean(initialVideo) && !isPaymentProof(input.type, category);
     if (!hasProof && !hasVideo) fail('tenant_request_attachment_required');
   }
+  if (
+    input.guided &&
+    input.type === 'maintenance' &&
+    (input.maintenanceBatch || input.submissionId) &&
+    !photoInputs.length
+  ) {
+    fail('tenant_request_attachment_required');
+  }
+  if (input.maintenanceBatch && input.type !== 'maintenance') fail('tenant_request_invalid');
   const { link } = lease;
   const orgId = link.organizationId;
   const gated =
@@ -338,6 +350,25 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     photos.push(await brandUploadedPhoto(photo.data, HANDOVER_PHOTO_MAX));
   }
   const created = await withinTenancyLink(claims.sub, link, async (tx) => {
+    if (input.submissionId) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`tenant-request:${claims.sub}:${input.submissionId}`}))`,
+      );
+      const [existing] = await tx
+        .select({ id: operationalRequests.id, reference: operationalRequests.reference })
+        .from(operationalRequests)
+        .where(
+          and(
+            eq(operationalRequests.organizationId, orgId),
+            eq(operationalRequests.requesterPartyId, link.partyId),
+            eq(operationalRequests.source, TENANT_REQUEST_SOURCE),
+            sql`${operationalRequests.metadata}->>'submissionId' = ${input.submissionId}`,
+            sql`${operationalRequests.metadata}->>'requesterUserId' = ${claims.sub}`,
+          ),
+        )
+        .limit(1);
+      if (existing) return { id: existing.id, reference: existing.reference, notified: 0 };
+    }
     if (gated && (await blockingArrears(tx, orgId, link.partyId, lease.leaseId))) {
       fail('tenant_request_arrears');
     }
@@ -416,7 +447,10 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
       .where(and(eq(parties.id, link.partyId), eq(parties.organizationId, orgId)))
       .limit(1);
     const subject = input.subject?.trim().slice(0, 200) || tenantRequestTypeLabel(input.type, true);
-    const description = input.description?.trim().slice(0, 2000) || null;
+    const description =
+      input.description
+        ?.trim()
+        .slice(0, input.description && hasNoteTranslation(input.description) ? 4100 : 2000) || null;
     const priority = input.emergency
       ? 'urgent'
       : (input.priority ??
@@ -442,6 +476,8 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           leaseId: lease.leaseId,
           contractId: lease.contractId,
           requesterUserId: claims.sub,
+          ...(input.submissionId ? { submissionId: input.submissionId } : {}),
+          ...(input.maintenanceBatch ? { maintenanceBatch: input.maintenanceBatch } : {}),
           ...(cheque
             ? {
                 chequeId: cheque.id,

@@ -588,6 +588,10 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
     ar: 'تعذّر قبول الملف: أرفق صورة (JPG أو PNG أو WebP) أو مقطع فيديو قصيراً (MP4 أو MOV أو WebM) لا يتجاوز 4 ميغابايت.',
     en: 'The file could not be accepted: attach a photo (JPG, PNG or WebP) or a short video (MP4, MOV or WebM) up to 4 MB.',
   },
+  tenant_request_translation: {
+    ar: 'تعذّرت ترجمة وصف الطلب. أعد المحاولة بعد قليل.',
+    en: 'The request description could not be translated. Try again shortly.',
+  },
   tenant_request_attachment_required: {
     ar: 'أرفق مرفقاً واحداً على الأقل لإرسال هذا الطلب.',
     en: 'Attach at least one file to send this request.',
