@@ -456,7 +456,11 @@ export async function browserNextMutation<T>(path: string, init: RequestInit): P
     }
     const payload = (await response.json()) as T;
     // Translating or assisting with text does not change any stored portal data.
-    if (/^\/api\/(?:tenant|owner)\/notes\/(?:translate|assist)$/.test(path)) return payload;
+    if (
+      /^\/api\/(?:tenant|owner)\/notes\/(?:translate|assist)$/.test(path) ||
+      /^\/api\/(?:tenant|owner)\/maintenance-workflow\/[^/]+\/translate$/.test(path)
+    )
+      return payload;
     const { publishLocalLiveChange } = await import('@/lib/live-sync-client');
     publishLocalLiveChange();
     return payload;

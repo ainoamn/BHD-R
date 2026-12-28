@@ -27,6 +27,11 @@ import {
   type MaintenancePerson,
   type MaintenanceStage,
 } from '@/lib/maintenance-workflow-shared';
+import {
+  MaintenanceBilingualText,
+  MaintenanceTranslationPreview,
+  useMaintenanceTranslation,
+} from '@/components/maintenance-translation';
 import '@/app/maintenance-workflow.css';
 
 export type MaintenanceSide = 'staff' | 'tenant';
@@ -319,6 +324,26 @@ export function MaintenanceWorkflowDetail({
     return () => window.removeEventListener(LIVE_CHANGE_EVENT, refresh);
   }, [load]);
 
+  const translatingSchedule =
+    side === 'staff' &&
+    Boolean(access?.work) &&
+    Boolean(item) &&
+    (panel === 'schedule' ||
+      (panel === 'main' && item !== null && maintenanceNeedsAction(item.stage)));
+  const commentTranslation = useMaintenanceTranslation({ value: comment, id, side });
+  const customerTranslation = useMaintenanceTranslation({
+    value: note,
+    id,
+    side,
+    enabled: translatingSchedule,
+  });
+  const instructionsTranslation = useMaintenanceTranslation({
+    value: instructions,
+    id,
+    side,
+    enabled: translatingSchedule,
+  });
+
   const fillSchedule = useCallback((data: MaintenanceDetail) => {
     const local = maintenanceLocalParts(data.flow.scheduledAt);
     setDate(local.date);
@@ -355,6 +380,25 @@ export function MaintenanceWorkflowDetail({
 
   async function act(action: string, extra: Record<string, unknown> = {}) {
     if (!item || busy) return;
+    const translationData: Record<string, unknown> = {};
+    if (action === 'comment' || action === 'schedule') {
+      const primary = action === 'comment' ? commentTranslation : customerTranslation;
+      const original = typeof extra.note === 'string' ? extra.note.trim() : '';
+      const internalText =
+        action === 'schedule' && typeof extra.instructions === 'string'
+          ? extra.instructions.trim()
+          : '';
+      if (
+        (original && primary.translation?.original !== original) ||
+        (internalText && instructionsTranslation.translation?.original !== internalText)
+      ) {
+        setError(maintenanceError('mw_translation_required', ar));
+        return;
+      }
+      if (original) translationData.noteTranslation = primary.translation!.token;
+      if (internalText)
+        translationData.instructionsTranslation = instructionsTranslation.translation!.token;
+    }
     setBusy(true);
     setError(null);
     setSuccess(null);
@@ -363,11 +407,15 @@ export function MaintenanceWorkflowDetail({
         action,
         version: item.flow.version,
         ...extra,
+        ...translationData,
       });
-      setPanel('main');
-      setNote('');
-      setInstructions('');
-      setConflict(false);
+      const feedbackOnly = action === 'comment' || action === 'rate';
+      if (!feedbackOnly) {
+        setPanel('main');
+        setNote('');
+        setInstructions('');
+        setConflict(false);
+      }
       if (action === 'comment') {
         setComment('');
         setInternal(false);
@@ -391,12 +439,19 @@ export function MaintenanceWorkflowDetail({
       };
       setSuccess(messages[action] ?? t('تم حفظ التحديث.', 'Update saved.'));
       const data = await load();
-      if (data) fillSchedule(data);
+      if (data && !feedbackOnly) fillSchedule(data);
       onChanged?.();
     } catch (caught) {
       if (errorCode(caught) === 'mw_conflict') setConflict(true);
       setError(errorMessage(caught, ar));
       if (errorCode(caught) === 'mw_state') void load();
+      if (errorCode(caught) === 'mw_translation_required') {
+        if (action === 'comment') commentTranslation.retry();
+        if (action === 'schedule') {
+          if (note.trim()) customerTranslation.retry();
+          if (instructions.trim()) instructionsTranslation.retry();
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -805,7 +860,7 @@ export function MaintenanceWorkflowDetail({
                       {maintenanceDate(event.at, ar)}
                     </small>
                   </div>
-                  {event.note ? <p className="mw-text">{event.note}</p> : null}
+                  {event.note ? <MaintenanceBilingualText text={event.note} /> : null}
                 </li>
               ))}
             </ol>
@@ -836,6 +891,7 @@ export function MaintenanceWorkflowDetail({
                   }
                 />
               </label>
+              <MaintenanceTranslationPreview state={commentTranslation} ar={ar} disabled={busy} />
               <div className="mw-actions mw-between">
                 {staff && item.hasCustomer ? (
                   <label className="mw-check">
@@ -849,7 +905,11 @@ export function MaintenanceWorkflowDetail({
                 ) : (
                   <span />
                 )}
-                <button type="submit" className="mw-btn" disabled={busy || !comment.trim()}>
+                <button
+                  type="submit"
+                  className="mw-btn"
+                  disabled={busy || !comment.trim() || !commentTranslation.ready}
+                >
                   {t('إرسال التعليق', 'Send comment')}
                 </button>
               </div>
@@ -946,6 +1006,7 @@ export function MaintenanceWorkflowDetail({
                 </span>
                 <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
+              <MaintenanceTranslationPreview state={customerTranslation} ar={ar} disabled={busy} />
               <label>
                 <span>{t('تعليمات داخلية للفني (اختياري)', 'Internal instructions for technician (optional)')}</span>
                 <textarea
@@ -955,7 +1016,12 @@ export function MaintenanceWorkflowDetail({
                   onChange={(e) => setInstructions(e.target.value)}
                 />
               </label>
-              <button type="submit" className="mw-btn mw-btn--primary" disabled={busy}>
+              <MaintenanceTranslationPreview state={instructionsTranslation} ar={ar} disabled={busy} />
+              <button
+                type="submit"
+                className="mw-btn mw-btn--primary"
+                disabled={busy || !customerTranslation.ready || !instructionsTranslation.ready}
+              >
                 {busy
                   ? t('جارٍ الحفظ…', 'Saving…')
                   : item.hasCustomer
@@ -966,7 +1032,7 @@ export function MaintenanceWorkflowDetail({
                 <button
                   type="button"
                   className="mw-btn"
-                  disabled={busy}
+                  disabled={busy || !customerTranslation.ready || !instructionsTranslation.ready}
                   onClick={(event) => submitSchedule(event, true)}
                 >
                   {t('تأكيد الموعد رغم التعارض', 'Confirm despite the conflict')}

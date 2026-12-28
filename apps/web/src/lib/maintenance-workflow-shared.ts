@@ -335,6 +335,14 @@ export const MAINTENANCE_ERRORS: Record<string, { ar: string; en: string }> = {
   mw_location: { ar: 'اختر المبنى ووحدة تابعة له إن أردت تحديد وحدة.', en: 'Choose a building and, optionally, a unit within it.' },
   mw_media_limit: { ar: 'وصل البلاغ إلى الحد الأقصى للصور.', en: 'This report has reached its photo limit.' },
   mw_use_workflow: { ar: 'أكمل إجراءات هذا البلاغ من صفحة الصيانة.', en: 'Complete this report through the maintenance page.' },
+  mw_translation_required: {
+    ar: 'يجب إكمال الترجمة بالذكاء الاصطناعي إلى العربية والإنجليزية قبل الإرسال.',
+    en: 'Complete the AI translation into Arabic and English before sending.',
+  },
+  mw_translation_failed: {
+    ar: 'تعذّرت الترجمة بالذكاء الاصطناعي. أعد المحاولة؛ لن تُرسل الرسالة قبل ترجمتها.',
+    en: 'AI translation failed. Try again; the message will be sent only after it is translated.',
+  },
   rate_limited: { ar: 'محاولات كثيرة، أعد المحاولة بعد دقيقة.', en: 'Too many attempts. Try again in a minute.' },
 };
 

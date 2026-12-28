@@ -2,12 +2,14 @@ import 'server-only';
 import {
   actOnMaintenance,
   addMaintenancePhoto,
+  assertMaintenanceTranslationAccess,
   createMaintenance,
   listMaintenance,
   readMaintenance,
   readMaintenanceMedia,
 } from '@/lib/maintenance-workflow-neon';
 import { maintenanceBody, maintenanceHttp } from '@/lib/maintenance-workflow-http';
+import { translateMaintenanceMessage } from '@/lib/maintenance-translation';
 
 export type MaintenanceRouteContext = { params: Promise<{ path?: string[] }> };
 
@@ -38,6 +40,15 @@ export function maintenanceRoute(
       return createMaintenance(claims, await maintenanceBody(request));
     if (path.length === 1)
       return actOnMaintenance(claims, path[0]!, await maintenanceBody(request), side);
+    if (path.length === 2 && path[1] === 'translate') {
+      const body = await maintenanceBody(request);
+      await assertMaintenanceTranslationAccess(claims, path[0]!, side);
+      return translateMaintenanceMessage(
+        { userId: claims.sub, requestId: path[0]!, side },
+        body.text,
+        request.headers.get('x-vercel-oidc-token'),
+      );
+    }
     if (path.length === 2 && path[1] === 'media') {
       const stage = new URL(request.url).searchParams.get('stage');
       if (stage !== 'report' && stage !== 'work' && stage !== 'after')

@@ -734,3 +734,31 @@ dialog.mw-dialog::backdrop {
     justify-self: start;
   }
 }
+
+.mw-translation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  min-width: 0;
+  font-size: 0.77rem;
+}
+.mw-translation p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.mw-translation__error {
+  color: #b91c1c;
+}
+.mw-bilingual {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mw-bilingual p[dir] {
+  text-align: start;
+}

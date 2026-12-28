@@ -19,6 +19,7 @@ import { appLink, emailableAddress, queueBrandedEmail } from '@/lib/email-notify
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { cancelMaintenanceInTx } from '@/lib/maintenance-payment-core';
+import { verifiedMaintenanceMessage } from '@/lib/maintenance-translation';
 import { maintenanceAccess, MAINTENANCE_ADMIN_ROLES } from '@/lib/maintenance-workflow-access';
 import {
   ADMIN_MAINTENANCE_SOURCE,
@@ -471,6 +472,18 @@ async function detail(tx: Tx, row: Row, side: Side, internal: boolean): Promise<
     return { ...item, flow: { ...item.flow, instructions: '' } , events: timeline };
   }
   return { ...item, events: timeline };
+}
+
+export async function assertMaintenanceTranslationAccess(
+  claims: SessionClaims,
+  id: string,
+  side: Side,
+): Promise<void> {
+  if (side === 'staff' && !maintenanceAccess(claims).work) fail('forbidden');
+  await elevatedTx(async (tx) => {
+    if (side === 'tenant') await tenantRow(tx, claims, id);
+    else await staffRow(tx, claims, id);
+  }, 15_000);
 }
 
 export async function readMaintenance(
@@ -978,6 +991,20 @@ export async function actOnMaintenance(
   if (side === 'tenant' && !['comment', 'rate'].includes(action)) fail('forbidden');
   const access = maintenanceAccess(claims);
   if (side === 'staff' && !access.work) fail('forbidden');
+  const translationScope = { userId: claims.sub, requestId: id, side };
+  const bilingualNote =
+    action === 'comment' || action === 'schedule'
+      ? verifiedMaintenanceMessage(translationScope, input.note, input.noteTranslation)
+      : '';
+  const bilingualInstructions =
+    action === 'schedule'
+      ? verifiedMaintenanceMessage(
+          translationScope,
+          input.instructions,
+          input.instructionsTranslation,
+        )
+      : '';
+
   const whatsappEnabled = ['schedule', 'close', 'reopen', 'cancel'].includes(action)
     ? await whatsappReady()
     : false;
@@ -1100,12 +1127,12 @@ export async function actOnMaintenance(
         eventNote = [
           `موعد الصيانة: ${maintenanceDate(scheduledAt, true)} بتوقيت عُمان.`,
           `الفني المسؤول: ${person.name}.`,
-          note,
+          bilingualNote,
         ]
           .filter(Boolean)
           .join('\n');
         publicReply = true;
-        const instructions = str(input.instructions, 2000);
+        const instructions = bilingualInstructions;
         if (instructions) {
           await tx.insert(workflowEvents).values({
             organizationId: orgId,
@@ -1123,7 +1150,7 @@ export async function actOnMaintenance(
           lines: [
             `حدّد فريق الصيانة موعد الزيارة للبلاغ ${row.reference} يوم ${maintenanceDate(scheduledAt, true)} بتوقيت عُمان.`,
             `الفني المسؤول: ${person.name}.`,
-            ...(note ? [note] : []),
+            ...(bilingualNote ? [bilingualNote] : []),
             ...(unpaid(row) ? ['يبدأ تنفيذ الصيانة بعد سداد فاتورة الصيانة.'] : []),
           ],
           customer: true,
@@ -1326,6 +1353,7 @@ export async function actOnMaintenance(
       }
       case 'comment': {
         if (!note) fail('mw_reason');
+        eventNote = bilingualNote;
         internal = side === 'staff' && input.internal === true;
         if (internal) eventType = 'maintenance.internal';
         publicReply = !internal;
@@ -1334,7 +1362,7 @@ export async function actOnMaintenance(
           template: 'maintenance-update',
           title: 'تعليق جديد على بلاغ الصيانة',
           lines: [
-            `${name}: ${note}`,
+            `${name}: ${bilingualNote}`,
             ...(side === 'tenant' && stage === 'closed'
               ? ['أُضيف التعليق بعد إغلاق البلاغ. يمكن للإدارة أو فريق الصيانة إعادة فتحه عند الحاجة.']
               : []),

@@ -28,9 +28,16 @@ export async function maintenanceHttp(
         const blocked = await tenantCorrectionBlock(claims.sub);
         if (blocked) return blocked;
       }
+      const translation = /\/maintenance-workflow\/[^/]+\/translate\/?$/.test(
+        new URL(request.url).pathname,
+      );
       const limited = assertRouteRateLimit({
-        key: hashRateKey(['maintenance-workflow', claims.sub, clientIp(request)]),
-        limit: 60,
+        key: hashRateKey([
+          translation ? 'maintenance-translation' : 'maintenance-workflow',
+          claims.sub,
+          clientIp(request),
+        ]),
+        limit: translation ? 120 : 60,
         windowMs: 60_000,
       });
       if (!limited.ok) throw new Error('rate_limited');
@@ -55,7 +62,9 @@ export async function maintenanceHttp(
             ? 429
             : ['mw_state', 'mw_conflict', 'mw_task_exists', 'mw_rated'].includes(code)
               ? 409
-              : known
+                : code === 'mw_translation_failed'
+                ? 503
+                : known
                 ? 400
                 : 500;
     return NextResponse.json(
