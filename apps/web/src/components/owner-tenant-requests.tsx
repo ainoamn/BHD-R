@@ -1,5 +1,7 @@
 'use client';
 
+import { MaintenancePaymentLinkButton } from '@/components/maintenance-payment-link';
+
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import type { CurrencyCode } from '@bhd-r/contracts';
@@ -329,6 +331,10 @@ function OwnerRequestItem({
                       locale={locale}
                       onChanged={refresh}
                     />
+                  ) : null}
+                  {tenantCanPayMaintenance(request) &&
+                  request.charge.transfer?.status !== 'pending' ? (
+                    <MaintenancePaymentLinkButton requestId={request.id} locale={locale} />
                   ) : null}
                   {request.charge.transfer ||
                   request.charge.receiptNumber ||

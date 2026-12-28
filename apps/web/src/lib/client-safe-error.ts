@@ -188,6 +188,8 @@ const KNOWN_CODES = new Set([
   'maintenance_gateway_error',
   'maintenance_transfer_pending',
   'maintenance_transfer_changed',
+  'maintenance_link_cooldown',
+  'maintenance_link_no_contact',
   'viewing_invalid',
   'viewing_schedule_required',
   'viewing_schedule_invalid',
@@ -270,6 +272,8 @@ export function statusForSafeCode(code: string): number {
     case 'maintenance_card_unavailable':
     case 'maintenance_transfer_pending':
     case 'maintenance_transfer_changed':
+    case 'maintenance_link_cooldown':
+    case 'maintenance_link_no_contact':
     case 'renewal_not_deliverable':
     case 'renewal_docs_pending_review':
     case 'renewal_document_rejected':

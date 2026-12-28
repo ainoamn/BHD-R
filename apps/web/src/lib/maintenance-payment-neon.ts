@@ -20,7 +20,7 @@ import {
   type MaintenanceReceiptDocument,
 } from '@/lib/maintenance-receipt-shared';
 import { bankAccountPayeeName, resolveRentBankAccount } from '@/lib/accounting-integrity';
-import { appLink, notifyInTx } from '@/lib/email-notify';
+import { appLink, emailableAddress, notifyInTx } from '@/lib/email-notify';
 import { elevatedTx, rowsOf } from '@/lib/elevated-db';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { formatMoney } from '@/lib/format';
@@ -45,13 +45,23 @@ import {
   type MaintenancePaymentSide,
   type MaintenancePaymentView,
 } from '@/lib/maintenance-payment-shared';
+import {
+  paymentLinkUrl,
+  queueMaintenancePaymentLink,
+  resolvePaymentToken,
+  type PaymentLinkChannel,
+} from '@/lib/maintenance-payment-links';
+import { dispatchQueuedEmails } from '@/lib/email-outbox';
+import { deliveryRow, loadWhatsAppConfig } from '@/lib/whatsapp-settings-neon';
+import type { PaymentLinkStatus, PendingAccountingMaintenance } from '@/lib/maintenance-payment-links-shared';
+import { whatsappDigits } from '@/lib/whatsapp-settings-shared';
 import { createLiveCheckoutSession } from '@/lib/payment-gateway-adapters';
 import { ownerPartyScope } from '@/lib/portal-ops-data';
 import { publicWebOrigin } from '@/lib/seo';
 import { readPaymentGatewaysPublic, readProviderCredentials } from '@/lib/site-control-neon';
 import { canRecordTenantPayments } from '@/lib/tenant-charges-neon';
 import { findTenancyRequestLink } from '@/lib/tenancy-neon';
-import { canHandleTenantRequests } from '@/lib/tenant-requests-neon';
+import { canApproveMaintenanceFromAccounting, canHandleTenantRequests } from '@/lib/tenant-requests-neon';
 import {
   OPEN_TENANT_REQUEST,
   TENANT_REQUEST_SOURCE,
@@ -77,6 +87,7 @@ type Access = {
   partyId: string | null;
   canRecord: boolean;
   canCancel: boolean;
+  publicToken?: string;
 };
 
 type Session = typeof paymentSessions.$inferSelect;
@@ -210,6 +221,16 @@ async function authorize(
 
 async function locked(tx: PaymentTx, access: Pick<Access, 'orgId' | 'requestId'> & Partial<Access>) {
   const state = await lockMaintenancePayment(tx, access.orgId, access.requestId);
+  if (access.publicToken) {
+    const resolved = await resolvePaymentToken(tx, access.publicToken);
+    if (
+      resolved.orgId !== access.orgId ||
+      resolved.requestId !== access.requestId ||
+      state.invoice?.id !== resolved.invoiceId
+    ) {
+      failPayment('tenant_request_not_found');
+    }
+  }
   if (access.side === 'tenant') {
     if (
       state.request.source !== TENANT_REQUEST_SOURCE ||
@@ -561,7 +582,9 @@ async function receiptDocument(
       paymentId: payment.id,
     });
   }
-  const url = appLink(maintenanceReceiptPath('ar', access.requestId, access.side));
+  const url = access.publicToken
+    ? appLink(paymentLinkPath(access.publicToken))
+    : appLink(maintenanceReceiptPath('ar', access.requestId, access.side));
   return { ...receipt, url, qrSvg: await contractQrSvg(url) };
 }
 
@@ -572,6 +595,68 @@ export async function readMaintenancePayment(
   verify = false,
 ): Promise<MaintenancePaymentView> {
   const access = await authorize(claims, requestId, side);
+  return readPaymentForAccess(access, verify);
+}
+
+async function publicAccess(token: string): Promise<Access> {
+  const resolved = await elevatedTx((tx) => resolvePaymentToken(tx, token));
+  return {
+    orgId: resolved.orgId,
+    requestId: resolved.requestId,
+    side: 'tenant',
+    partyId: null,
+    canRecord: false,
+    canCancel: false,
+    publicToken: token,
+  };
+}
+
+export async function readPublicMaintenancePayment(token: string, verify = false) {
+  const access = await publicAccess(token);
+  const view = await readPaymentForAccess(access, verify);
+  const invoice = await elevatedTx(async (tx) => {
+    const state = await locked(tx, access);
+    const inv = state.invoice!;
+    const [details] = rowsOf<{
+      tenant_name: string;
+      issuer_ar: string;
+      issuer_en: string;
+      description: string | null;
+    }>(
+      await tx.execute(sql`
+        select p.display_name as tenant_name, o.display_name_ar as issuer_ar,
+               o.display_name_en as issuer_en,
+               (select string_agg(il.description, ', ') from invoice_lines il
+                 where il.invoice_id = i.id and il.organization_id = i.organization_id) as description
+        from invoices i
+        join organizations o on o.id = i.organization_id
+        join parties p on p.id = i.tenant_party_id and p.organization_id = i.organization_id
+        where i.id = ${inv.id}::uuid and i.organization_id = ${access.orgId}::uuid
+      `),
+    );
+    return {
+      tenantName: details?.tenant_name ?? '—',
+      issuerAr: details?.issuer_ar || 'BHD R',
+      issuerEn: details?.issuer_en || 'BHD R',
+      description: details?.description || state.request.subject,
+      issuedOn: String(inv.issuedOn),
+      dueOn: String(inv.dueOn),
+      subtotalMinor: inv.subtotalMinor.toString(),
+      taxMinor: inv.taxMinor.toString(),
+    };
+  });
+  const url = appLink(paymentLinkPath(token));
+  return { view, invoice: { ...invoice, url, qrSvg: await contractQrSvg(url) } };
+}
+
+function paymentLinkPath(token: string) {
+  return `/ar/pay/${token}`;
+}
+
+async function readPaymentForAccess(
+  access: Access,
+  verify = false,
+): Promise<MaintenancePaymentView> {
   let gatewayError = false;
   try {
     await refreshOne(access, verify);
@@ -713,6 +798,27 @@ export async function actOnMaintenancePayment(
   input: MaintenancePaymentAction,
 ): Promise<{ ok: true; redirectUrl?: string }> {
   const access = await authorize(claims, requestId, side);
+  return actForAccess(claims, access, requestId, side, input);
+}
+
+export async function actOnPublicMaintenancePayment(
+  token: string,
+  input: MaintenancePaymentAction,
+): Promise<{ ok: true; redirectUrl?: string }> {
+  if (!['card', 'card_sandbox', 'transfer', 'verify'].includes(input.action)) {
+    failPayment('forbidden');
+  }
+  const access = await publicAccess(token);
+  return actForAccess(null, access, access.requestId, 'tenant', input);
+}
+
+async function actForAccess(
+  claims: SessionClaims | null,
+  access: Access,
+  requestId: string,
+  side: MaintenancePaymentSide,
+  input: MaintenancePaymentAction,
+): Promise<{ ok: true; redirectUrl?: string }> {
   if (side === 'tenant') {
     if (!['card', 'card_sandbox', 'transfer', 'verify'].includes(input.action)) {
       failPayment('forbidden');
@@ -728,6 +834,7 @@ export async function actOnMaintenancePayment(
     }
   }
 
+  const actorId = claims?.sub ?? null;
   let receipt: { mime: string; ext: string } | null = null;
   if (input.action === 'transfer') {
     receipt = receiptType(input.bytes);
@@ -784,7 +891,7 @@ export async function actOnMaintenancePayment(
       await cancelMaintenanceInTx(tx, {
         orgId,
         requestId,
-        actorUserId: claims.sub,
+        actorUserId: actorId,
         automatic: false,
         note: input.note,
       });
@@ -797,7 +904,7 @@ export async function actOnMaintenancePayment(
       await recordMaintenancePaymentInTx(tx, {
         orgId,
         requestId,
-        actorUserId: claims.sub,
+        actorUserId: actorId,
         method: 'cash',
       });
       return { ok: true };
@@ -812,7 +919,7 @@ export async function actOnMaintenancePayment(
         await recordMaintenancePaymentInTx(tx, {
           orgId,
           requestId,
-          actorUserId: claims.sub,
+          actorUserId: actorId,
           method: 'bank_transfer',
         });
         return { ok: true };
@@ -868,7 +975,7 @@ export async function actOnMaintenancePayment(
         .insert(workflowEvents)
         .values({
           organizationId: orgId,
-          actorUserId: claims.sub,
+          actorUserId: actorId,
           resourceType: 'maintenance_receipt',
           resourceId: request.id,
           eventType: 'maintenance_payment.transfer_submitted',
@@ -952,7 +1059,7 @@ export async function actOnMaintenancePayment(
       await recordMaintenancePaymentInTx(tx, {
         orgId,
         requestId,
-        actorUserId: claims.sub,
+        actorUserId: actorId,
         method: 'card',
         provider: 'bhd_pay_sandbox',
         providerReference: reference,
@@ -986,12 +1093,15 @@ export async function actOnMaintenancePayment(
           session.redirectUrl &&
           session.expiresAt.getTime() > now.getTime() + 60_000 &&
           session.amountMinor === remaining &&
-          obj(session.metadata).endpoint === gateway.endpoint,
+          obj(session.metadata).endpoint === gateway.endpoint &&
+          Boolean(obj(session.metadata).publicLink) === Boolean(access.publicToken),
       );
       if (reusable?.redirectUrl) return { ok: true, redirectUrl: reusable.redirectUrl };
 
       const reference = randomUUID();
-      const back = `${publicWebOrigin()}/${input.locale}/tenant/requests?maintenancePayment=${encodeURIComponent(request.id)}`;
+      const back = access.publicToken
+        ? `${publicWebOrigin()}/${input.locale}/pay/${access.publicToken}?maintenancePayment=${encodeURIComponent(request.id)}`
+        : `${publicWebOrigin()}/${input.locale}/tenant/requests?maintenancePayment=${encodeURIComponent(request.id)}`;
       const successUrl = `${back}&result=success`;
       const cancelUrl = `${back}&result=cancel`;
       let checkout: { redirectUrl: string; providerSessionId: string } | null = null;
@@ -1055,7 +1165,11 @@ export async function actOnMaintenancePayment(
         redirectUrl: checkout.redirectUrl,
         providerSessionId: checkout.providerSessionId,
         expiresAt: new Date(now.getTime() + 30 * 60_000),
-        metadata: { maintenanceRequestId: request.id, endpoint: gateway.endpoint },
+        metadata: {
+          maintenanceRequestId: request.id,
+          endpoint: gateway.endpoint,
+          ...(access.publicToken ? { publicLink: true } : {}),
+        },
       });
       return { ok: true, redirectUrl: checkout.redirectUrl };
     }
@@ -1225,4 +1339,164 @@ export async function listAccountingMaintenanceInvoices(
       .map(map),
     reviews: rows.filter((row) => row.review).map(map),
   };
+}
+
+async function authorizeLinkSender(claims: SessionClaims, requestId: string): Promise<Access> {
+  const access = await authorize(claims, requestId, 'staff');
+  if (
+    !canHandleTenantRequests(claims) &&
+    !canRecordTenantPayments(claims) &&
+    !hasPermission(claims, 'invoice.create')
+  ) {
+    failPayment('forbidden');
+  }
+  return access;
+}
+
+export async function readPaymentLinkStatus(
+  claims: SessionClaims,
+  requestId: string,
+  locale: 'ar' | 'en' = 'ar',
+): Promise<PaymentLinkStatus> {
+  const access = await authorizeLinkSender(claims, requestId);
+  const whatsappConfigured = Boolean(await loadWhatsAppConfig());
+  return elevatedTx(async (tx) => {
+    const { request, data, charge, invoice } = await locked(tx, access);
+    if (!invoice) failPayment('tenant_request_not_found');
+    const [party] = await tx
+      .select({ email: parties.email, phone: parties.phone })
+      .from(parties)
+      .where(and(eq(parties.id, invoice.tenantPartyId), eq(parties.organizationId, access.orgId)))
+      .limit(1);
+    const link = obj(data.paymentLink);
+    const ids = Array.isArray(link.ids)
+      ? link.ids.filter((id): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id))
+      : [];
+    const deliveries = ids.length
+      ? rowsOf<{
+          id: string;
+          payload: Record<string, unknown>;
+          occurred_at: Date | string;
+          published_at: Date | string | null;
+          attempts: number;
+        }>(
+          await tx.execute(sql`
+            select id::text, payload, occurred_at, published_at, attempts
+            from outbox_events
+            where organization_id = ${access.orgId}::uuid
+              and id = any(${`{${ids.join(',')}}`}::uuid[])
+            order by payload->>'channel'
+          `),
+        ).map((row) => deliveryRow(row))
+      : [];
+    const deadline = chargeDeadline(charge, invoice.createdAt);
+    const payable =
+      ['issued', 'partially_paid', 'overdue'].includes(invoice.status) &&
+      request.status !== 'cancelled' &&
+      request.status !== 'rejected' &&
+      obj(charge.transfer).status !== 'pending' &&
+      !(deadline && expired(deadline) && invoice.paidMinor === 0n);
+    return {
+      requestId: request.id,
+      invoiceNumber: invoice.invoiceNumber,
+      payable,
+      email: emailableAddress(party?.email),
+      phone: whatsappDigits(party?.phone),
+      url: payable ? paymentLinkUrl(request.id, data, locale) : null,
+      lastSentAt: typeof link.sentAt === 'string' && ids.length ? link.sentAt : null,
+      whatsappConfigured,
+      deliveries,
+    };
+  });
+}
+
+export async function resendPaymentLink(
+  claims: SessionClaims,
+  requestId: string,
+  channel: PaymentLinkChannel,
+  locale: 'ar' | 'en',
+): Promise<PaymentLinkStatus> {
+  const access = await authorizeLinkSender(claims, requestId);
+  const sent = await elevatedTx(
+    (tx) =>
+      queueMaintenancePaymentLink(tx, {
+        orgId: access.orgId,
+        requestId,
+        actorUserId: claims.sub,
+        resend: true,
+        channel,
+      }),
+    TX_TIMEOUT,
+  );
+  try {
+    await dispatchQueuedEmails({ budgetMs: 15_000, ids: sent.ids });
+  } catch (error) {
+    console.error(
+      'payment link dispatch failed',
+      error instanceof Error ? error.message : 'unknown',
+    );
+  }
+  return readPaymentLinkStatus(claims, requestId, locale);
+}
+
+/** Finds the maintenance request behind an invoice shown in the accounting review dialog. */
+export async function maintenanceRequestForInvoice(
+  claims: SessionClaims,
+  invoiceId: string,
+): Promise<string> {
+  const orgId = claims.organizationId;
+  if (!orgId) failPayment('forbidden');
+  const [row] = await elevatedTx((tx) =>
+    tx
+      .select({ id: operationalRequests.id })
+      .from(operationalRequests)
+      .where(
+        and(
+          eq(operationalRequests.organizationId, orgId),
+          eq(operationalRequests.type, 'maintenance'),
+          eq(operationalRequests.source, TENANT_REQUEST_SOURCE),
+          sql`${operationalRequests.metadata}->'charge'->>'invoiceId' = ${invoiceId}`,
+        ),
+      )
+      .limit(1),
+  );
+  if (!row) failPayment('tenant_request_not_found');
+  await authorizeLinkSender(claims, row.id);
+  return row.id;
+}
+
+export async function listPendingAccountingMaintenance(
+  claims: SessionClaims,
+): Promise<PendingAccountingMaintenance[]> {
+  if (!canApproveMaintenanceFromAccounting(claims)) return [];
+  const orgId = claims.organizationId!;
+  const scoped = ownerPartyScope(claims);
+  return elevatedTx(async (tx) =>
+    rowsOf<PendingAccountingMaintenance>(
+      await tx.execute(sql`
+        select r.id::text as "requestId", r.reference, r.subject,
+               p.display_name as "tenantName",
+               pr.name_ar as "propertyNameAr", pr.name_en as "propertyNameEn",
+               un.code as "unitCode", l.currency
+        from operational_requests r
+        join leases l
+          on l.id::text = r.metadata->>'leaseId' and l.organization_id = r.organization_id
+        left join units un
+          on un.id = coalesce(r.unit_id, l.unit_id) and un.organization_id = r.organization_id
+        left join properties pr
+          on pr.id = coalesce(r.property_id, un.property_id) and pr.organization_id = r.organization_id
+        left join parties p
+          on p.id = r.requester_party_id and p.organization_id = r.organization_id
+        where r.organization_id = ${orgId}::uuid
+          and r.type = 'maintenance'
+          and r.source = ${TENANT_REQUEST_SOURCE}
+          and r.status = 'pending'
+          and r.requester_party_id is not null
+          and (r.metadata->'charge' is null or r.metadata->'charge' = 'null'::jsonb)
+          ${scoped ? sql`and pr.owner_party_id = ${scoped}::uuid` : sql``}
+        order by r.created_at desc
+        limit 100
+      `),
+    ),
+  );
 }

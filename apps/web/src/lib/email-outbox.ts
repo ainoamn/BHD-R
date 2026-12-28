@@ -2,9 +2,14 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { elevatedTx, rowsOf } from '@/lib/elevated-db';
+import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { wrapLegacyEmail } from '@/lib/email-template';
 import { publicWebOrigin } from '@/lib/seo';
+import {
+  loadWhatsAppConfig,
+  sendWhatsAppCloud,
+  type WhatsAppConfig,
+} from '@/lib/whatsapp-settings-neon';
 
 /** Same topic and claim rules as the worker's dispatcher, so both can run without double sends. */
 const TOPIC = 'notification.delivery.requested';
@@ -19,12 +24,22 @@ const emailMessageSchema = z.object({
   subject: z.string().min(1).max(300),
   text: z.string().min(1).max(50_000),
   html: z.string().max(200_000).optional(),
+  paymentInvoiceId: z.string().uuid().optional(),
 });
 
 const whatsappMessageSchema = z.object({
   channel: z.literal('whatsapp'),
   recipient: z.string().regex(/^\d{10,15}$/),
   text: z.string().min(1).max(4000),
+  payment: z
+    .object({
+      name: z.string(),
+      invoiceNumber: z.string(),
+      details: z.string(),
+      url: z.string(),
+    })
+    .optional(),
+  paymentInvoiceId: z.string().uuid().optional(),
 });
 
 const messageSchema = z.discriminatedUnion('channel', [emailMessageSchema, whatsappMessageSchema]);
@@ -47,13 +62,6 @@ function settings(): { key: string; from: string } | null {
   const address = sender?.match(/<([^>]+)>/)?.[1]?.trim() ?? sender;
   if (!key || !address?.includes('@')) return null;
   return { key, from: `BHD R <${address}>` };
-}
-
-function whatsappSettings(): { token: string; phoneNumberId: string } | null {
-  const token = process.env.WHATSAPP_TOKEN?.trim();
-  const phoneNumberId = process.env.WHATSAPP_FROM?.trim();
-  if (!token || !phoneNumberId) return null;
-  return { token, phoneNumberId };
 }
 
 export function emailDeliveryState(row: {
@@ -98,55 +106,48 @@ async function sendEmail(
   }
 }
 
-async function sendWhatsApp(
-  config: { token: string; phoneNumberId: string },
-  id: string,
-  message: z.infer<typeof whatsappMessageSchema>,
-): Promise<Outcome> {
-  try {
-    const response = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(config.phoneNumberId)}/messages`,
-      {
-        method: 'POST',
-        signal: AbortSignal.timeout(8_000),
-        headers: {
-          authorization: `Bearer ${config.token}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          to: message.recipient,
-          type: 'text',
-          text: { body: message.text, preview_url: false },
-        }),
-      },
-    );
-    if (response.ok) return 'sent';
-    return response.status === 400 || response.status === 404 || response.status === 422
-      ? 'reject'
-      : 'retry';
-  } catch {
-    return 'retry';
-  }
-}
+type Delivery = {
+  outcome: Outcome;
+  error?: string | undefined;
+  messageId?: string | undefined;
+};
 
 async function deliver(
+  tx: ElevatedTx,
   emailConfig: { key: string; from: string } | null,
-  whatsappConfig: { token: string; phoneNumberId: string } | null,
+  whatsappConfig: WhatsAppConfig | null,
   id: string,
   message: z.infer<typeof messageSchema>,
-): Promise<Outcome> {
-  if (message.channel === 'email') {
-    if (!emailConfig) return 'skip';
-    return sendEmail(emailConfig, id, message);
+): Promise<Delivery> {
+  if (message.paymentInvoiceId) {
+    const [invoice] = rowsOf<{ status: string }>(
+      await tx.execute(sql`select status from invoices where id = ${message.paymentInvoiceId}::uuid`),
+    );
+    if (!invoice || !['issued', 'partially_paid', 'overdue'].includes(invoice.status)) {
+      return {
+        outcome: 'reject',
+        error: 'لم تُرسل لأن الفاتورة لم تعد مستحقة / Invoice is no longer due',
+      };
+    }
   }
-  if (!whatsappConfig) return 'reject';
-  return sendWhatsApp(whatsappConfig, id, message);
+  if (message.channel === 'email') {
+    if (!emailConfig) return { outcome: 'skip' };
+    const outcome = await sendEmail(emailConfig, id, message);
+    return {
+      outcome,
+      ...(outcome === 'sent'
+        ? {}
+        : { error: 'تعذّر إرسال البريد الإلكتروني / Email could not be sent' }),
+    };
+  }
+  if (!whatsappConfig) return { outcome: 'reject' };
+  return sendWhatsAppCloud(whatsappConfig, message);
 }
 
 async function dispatchBatch(
   emailConfig: { key: string; from: string } | null,
-  whatsappConfig: { token: string; phoneNumberId: string } | null,
+  whatsappConfig: WhatsAppConfig | null,
+  ids?: string[],
 ): Promise<DispatchSummary & { picked: number }> {
   try {
     const { hydrateEmailWishPools } = await import('@/lib/email-wish-pools-neon');
@@ -161,6 +162,9 @@ async function dispatchBatch(
         : emailConfig
           ? sql`coalesce(payload->>'channel', 'email') = 'email'`
           : sql`payload->>'channel' = 'whatsapp'`;
+    const idFilter = ids
+      ? sql`id = any(${`{${ids.join(',')}}`}::uuid[])`
+      : sql`true`;
     const rows = rowsOf<{ id: string; payload: unknown }>(
       await tx.execute(sql`
         select id::text, payload from outbox_events
@@ -169,7 +173,8 @@ async function dispatchBatch(
           and occurred_at + make_interval(secs => case when attempts = 0 then 0
             else least(3600, 60 * power(2, attempts)::integer) end) <= now()
           and ${channelFilter}
-        order by occurred_at
+          and ${idFilter}
+        order by (payload->>'paymentInvoiceId' is not null) desc, occurred_at
         for update skip locked
         limit ${BATCH}
       `),
@@ -183,24 +188,34 @@ async function dispatchBatch(
     };
     for (const row of rows) {
       const parsed = messageSchema.safeParse(row.payload);
-      const outcome: Outcome = parsed.success
-        ? await deliver(emailConfig, whatsappConfig, row.id, parsed.data)
-        : 'reject';
+      const delivery: Delivery = parsed.success
+        ? await deliver(tx, emailConfig, whatsappConfig, row.id, parsed.data)
+        : { outcome: 'reject' };
+      const outcome = delivery.outcome;
+      const patch = JSON.stringify({
+        ...(delivery.messageId ? { providerMessageId: delivery.messageId } : {}),
+        deliveryError: delivery.error ?? null,
+      });
       if (outcome === 'sent') {
         summary.sent += 1;
         await tx.execute(sql`update outbox_events
-          set published_at = now(), attempts = attempts + 1 where id = ${row.id}::uuid`);
+          set published_at = now(), attempts = attempts + 1,
+              payload = case when payload->>'paymentInvoiceId' is not null or payload->>'channel' = 'whatsapp'
+                then payload || ${patch}::jsonb else payload end
+          where id = ${row.id}::uuid`);
       } else if (outcome === 'skip') {
         summary.retried += 1;
       } else if (outcome === 'retry') {
         summary.retried += 1;
         await tx.execute(
-          sql`update outbox_events set attempts = attempts + 1 where id = ${row.id}::uuid`,
+          sql`update outbox_events set attempts = attempts + 1,
+            payload = payload || ${patch}::jsonb where id = ${row.id}::uuid`,
         );
       } else {
         summary.dropped += 1;
         await tx.execute(sql`update outbox_events
-          set attempts = ${EMAIL_MAX_ATTEMPTS} where id = ${row.id}::uuid`);
+          set attempts = ${EMAIL_MAX_ATTEMPTS},
+            payload = payload || ${patch}::jsonb where id = ${row.id}::uuid`);
         console.warn('notification dropped', row.id, parsed.success ? 'rejected' : 'invalid');
       }
     }
@@ -210,10 +225,10 @@ async function dispatchBatch(
 
 /** Sends due queued email/WhatsApp notices until the queue is empty or the time budget ends. */
 export async function dispatchQueuedEmails(
-  options: { budgetMs?: number } = {},
+  options: { budgetMs?: number; ids?: string[] } = {},
 ): Promise<DispatchSummary> {
   const emailConfig = settings();
-  const whatsappConfig = whatsappSettings();
+  const whatsappConfig = await loadWhatsAppConfig();
   const total: DispatchSummary = {
     configured: Boolean(emailConfig || whatsappConfig),
     sent: 0,
@@ -221,9 +236,10 @@ export async function dispatchQueuedEmails(
     dropped: 0,
   };
   if (!emailConfig && !whatsappConfig) return total;
+  if (options.ids && !options.ids.length) return total;
   const deadline = Date.now() + (options.budgetMs ?? 15_000);
   do {
-    const batch = await dispatchBatch(emailConfig, whatsappConfig);
+    const batch = await dispatchBatch(emailConfig, whatsappConfig, options.ids);
     total.sent += batch.sent;
     total.retried += batch.retried;
     total.dropped += batch.dropped;
@@ -236,12 +252,11 @@ export async function dispatchQueuedEmails(
  * Sends what is queued once the current response has gone out (the writing transaction has
  * committed by then). Safe to call from any request; a no-op where channels are not configured.
  */
-export function sendQueuedEmailsSoon(): void {
-  if (!settings() && !whatsappSettings()) return;
+export function sendQueuedEmailsSoon(ids?: string[]): void {
   try {
     after(async () => {
       try {
-        await dispatchQueuedEmails({ budgetMs: 10_000 });
+        await dispatchQueuedEmails({ budgetMs: 10_000, ...(ids ? { ids } : {}) });
       } catch (error) {
         console.error('email dispatch failed', error instanceof Error ? error.message : 'unknown');
       }

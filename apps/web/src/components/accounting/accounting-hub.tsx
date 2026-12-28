@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  AccountingMaintenanceApprovals,
+  MaintenancePaymentLinkButton,
+} from '@/components/maintenance-payment-link';
+
 import { useSearchParams } from 'next/navigation';
 import {
   startTransition,
@@ -1197,6 +1202,7 @@ export function AccountingHub({
         <AccountingTabPanel id="dashboard" tab={tab}>
           <div className="fin-dash accounting-book">
             <AccountingMaintenanceInvoices locale={locale} active={active} />
+            <AccountingMaintenanceApprovals locale={locale} active={active} />
             <AccountingTasksAlert locale={locale} onOpen={() => setTab('tasks')} />
             <AccountingRefundsAlert locale={locale} onOpen={() => setTab('deposits')} />
             {dash?.pendingRenewals?.length ? (
@@ -1797,6 +1803,13 @@ export function AccountingHub({
                                               >
                                                 {ar ? 'اعتماد استلام الإيجار' : 'Approve rent receipt'}
                                               </button>
+                                              {inv.invoiceNumber.startsWith('MNT-') ? (
+                                                <MaintenancePaymentLinkButton
+                                                  invoiceId={inv.id}
+                                                  locale={locale}
+                                                  menu
+                                                />
+                                              ) : null}
                                               <CollectionEventLogButton
                                                 locale={locale}
                                                 kind="invoice"

@@ -1,0 +1,460 @@
+.whatsapp-admin {
+  margin-block-end: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+  color: var(--pd-ink, #17312d);
+  font-size: 0.8125rem;
+}
+
+.whatsapp-admin__head,
+.whatsapp-admin__head > div,
+.whatsapp-admin__actions,
+.whatsapp-admin__test {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.whatsapp-admin__head {
+  justify-content: space-between;
+  margin-block-end: 0.5rem;
+}
+
+.whatsapp-admin__head h2 {
+  margin: 0 0.25rem 0 0;
+  margin-inline: 0 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.whatsapp-admin__status {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  font-size: 0.72rem;
+}
+
+.whatsapp-admin__status[data-enabled='true'] {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.whatsapp-admin__tabs button {
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.whatsapp-admin__tabs button[aria-selected='true'] {
+  background: var(--pd-accent, #0f6b5c);
+  border-color: var(--pd-accent, #0f6b5c);
+  color: #fff;
+}
+
+.whatsapp-admin__grid,
+.whatsapp-admin__guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.whatsapp-admin fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+
+.whatsapp-admin legend {
+  padding-inline: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.whatsapp-admin fieldset > label:not(.whatsapp-admin__check),
+.whatsapp-admin__templates label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.whatsapp-admin fieldset label span bdi {
+  color: #64748b;
+  font-size: 0.7rem;
+}
+
+.whatsapp-admin input:not([type='checkbox']),
+.whatsapp-admin select,
+.payment-link__url input {
+  width: 100%;
+  min-width: 0;
+  min-height: 1.9rem;
+  height: 2rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.whatsapp-admin__check {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.whatsapp-admin__templates {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 0.7fr 1.2fr 1.2fr;
+  gap: 0.45rem;
+}
+
+.whatsapp-admin__template-status {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whatsapp-admin__template-status li {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.whatsapp-admin__actions {
+  margin-block-start: 0.5rem;
+}
+
+.whatsapp-admin__test {
+  flex-wrap: nowrap;
+  margin-inline-start: auto;
+}
+
+.whatsapp-admin__test input {
+  width: 11rem;
+}
+
+.whatsapp-admin__actions button {
+  white-space: nowrap;
+}
+
+.payment-link__contacts dd bdi {
+  display: block;
+  text-align: start;
+}
+
+[dir='rtl'] .payment-link__contacts dd bdi {
+  text-align: right;
+}
+
+.whatsapp-admin__notice {
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  overflow-wrap: anywhere;
+}
+
+.whatsapp-admin__notice.is-success {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.whatsapp-admin__notice.is-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.whatsapp-admin__hint {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0 0;
+  color: #64748b;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.whatsapp-admin__guide ol {
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  line-height: 1.65;
+}
+
+.whatsapp-admin__guide li + li {
+  margin-block-start: 0.25rem;
+}
+
+.whatsapp-admin__guide a {
+  color: var(--pd-accent, #0f6b5c);
+  text-decoration: underline;
+}
+
+.whatsapp-admin__webhook {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+
+.whatsapp-admin__copy {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.whatsapp-admin__webhook details {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.whatsapp-admin__activity {
+  overflow-x: auto;
+}
+
+.whatsapp-admin__activity table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.whatsapp-admin__activity th,
+.whatsapp-admin__activity td {
+  padding: 0.3rem 0.45rem;
+  border-bottom: 1px solid var(--pd-line, #d8e2df);
+  text-align: start;
+}
+
+.maintenance-payment-dialog.payment-link-dialog {
+  width: min(34rem, calc(100vw - 1rem));
+}
+
+.payment-link__summary,
+.payment-link__channels {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+}
+
+.payment-link__channels {
+  margin: 0.5rem 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+
+.payment-link__channels legend {
+  padding-inline: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.payment-link__channels label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+}
+
+.payment-link__contacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+  font-size: 0.8rem;
+}
+
+.payment-link__contacts dt {
+  color: #64748b;
+}
+
+.payment-link__contacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.payment-link__deliveries,
+.payment-approvals__list {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+
+.payment-link__deliveries li,
+.payment-approvals__list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--pd-line, #d8e2df);
+  font-size: 0.8rem;
+}
+
+.payment-link__deliveries li:last-child,
+.payment-approvals__list li:last-child {
+  border-bottom: 0;
+}
+
+.payment-link__deliveries small {
+  flex-basis: 100%;
+  color: #b91c1c;
+  overflow-wrap: anywhere;
+}
+
+.payment-link__url {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+
+.payment-link__url button {
+  flex: none;
+}
+
+.payment-approvals {
+  margin-block-start: 0.4rem;
+}
+
+.payment-approvals > p {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+}
+
+.payment-approvals__list {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.payment-approvals__list li {
+  justify-content: space-between;
+}
+
+.payment-approvals__list li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 14rem;
+  overflow-wrap: anywhere;
+}
+
+.payment-approvals__list small {
+  color: #64748b;
+}
+
+.payment-approvals__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.payment-approvals__form p {
+  margin: 0;
+}
+
+.payment-approvals__fields {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 0.5rem;
+}
+
+.public-maintenance-payment {
+  width: min(68rem, 100%);
+  margin: 0 auto;
+  padding: 0.75rem;
+  box-sizing: border-box;
+  color: var(--pd-ink, #17312d);
+}
+
+.public-maintenance-payment__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
+}
+
+.public-maintenance-payment__head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.public-maintenance-payment__head strong {
+  color: var(--pd-accent, #0f6b5c);
+}
+
+.public-maintenance-payment__head h1 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.public-maintenance-payment__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.public-maintenance-payment__body {
+  padding: 0.65rem;
+  border: 1px solid var(--pd-line, #d8e2df);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+}
+
+@media (max-width: 760px) {
+  .whatsapp-admin__grid,
+  .whatsapp-admin__guide,
+  .whatsapp-admin__templates,
+  .payment-link__contacts,
+  .payment-approvals__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .whatsapp-admin fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .whatsapp-admin__test {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .whatsapp-admin__test input {
+    flex: 1;
+    width: auto;
+  }
+
+  .public-maintenance-payment {
+    padding: 0.4rem;
+  }
+}

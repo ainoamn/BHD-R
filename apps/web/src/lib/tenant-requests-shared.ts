@@ -729,6 +729,14 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
     ar: 'إيصال التحويل بانتظار تأكيد الإدارة.',
     en: 'The transfer receipt is awaiting management confirmation.',
   },
+  maintenance_link_cooldown: {
+    ar: 'أُرسل رابط الدفع قبل لحظات. انتظر 30 ثانية ثم أعد الإرسال.',
+    en: 'The payment link was sent moments ago. Wait 30 seconds before sending again.',
+  },
+  maintenance_link_no_contact: {
+    ar: 'لا توجد بيانات تواصل صالحة للعميل لطريقة الإرسال المختارة. حدّث البريد الإلكتروني أو رقم الهاتف في بيانات العميل.',
+    en: 'The customer has no valid contact details for the selected channel. Update the customer’s email or phone number.',
+  },
   maintenance_transfer_changed: {
     ar: 'تغيّرت حالة التحويل. حدّث الصفحة وراجع البيانات.',
     en: 'The transfer status changed. Refresh and review it.',

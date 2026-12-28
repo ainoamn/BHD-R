@@ -25,6 +25,7 @@ import {
   type PaymentTx,
 } from '@/lib/maintenance-payment-core';
 import { maintenanceDaysForApproval } from '@/lib/maintenance-deadlines-neon';
+import { queueMaintenancePaymentLink } from '@/lib/maintenance-payment-links';
 import { maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import type { EmailDetail, EmailTone } from '@/lib/email-template';
@@ -1150,12 +1151,26 @@ export type OwnerDecisionInput = {
  * tenant for it, before the work or later. Management confirms or denies an urgent request.
  * Either way the tenant is emailed.
  */
+export function canApproveMaintenanceFromAccounting(claims: SessionClaims): boolean {
+  return (
+    Boolean(claims.organizationId) &&
+    (canHandleTenantRequests(claims) ||
+      (hasPermission(claims, 'invoice.create') && hasPermission(claims, 'payment.record')))
+  );
+}
+
 export async function decideTenantRequest(
   claims: SessionClaims,
   requestId: string,
   input: OwnerDecisionInput,
+  options: { accounting?: boolean } = {},
 ) {
-  if (!canHandleTenantRequests(claims)) fail('forbidden');
+  const accountingApproval =
+    options.accounting === true &&
+    input.action === 'approve' &&
+    Boolean(input.charge) &&
+    canApproveMaintenanceFromAccounting(claims);
+  if (!canHandleTenantRequests(claims) && !accountingApproval) fail('forbidden');
   const note = input.note?.trim().slice(0, 1000) ?? '';
   if (
     (input.action === 'reject' || input.action === 'reply' || input.action === 'emergency_deny') &&
@@ -1246,6 +1261,9 @@ export async function decideTenantRequest(
     }
 
     if (input.action === 'approve' && input.charge) {
+      if (options.accounting && (request.type !== 'maintenance' || row.status !== 'pending')) {
+        fail('tenant_request_closed');
+      }
       if (request.type !== 'maintenance' || request.charge || !request.leaseId) {
         fail('tenant_charge_invalid');
       }
@@ -1440,6 +1458,17 @@ export async function decideTenantRequest(
       toStatus: status,
       metadata: { reference: row.reference, ...(effect ? { effect } : {}) },
     });
+
+    if (input.action === 'approve' && input.charge) {
+      await queueMaintenancePaymentLink(tx as unknown as ElevatedTx, {
+        orgId,
+        requestId: row.id,
+        actorUserId: claims.sub,
+        resend: false,
+        note,
+      });
+      return { id: row.id, status };
+    }
 
     if (row.requesterPartyId) {
       const [tenant] = await tx

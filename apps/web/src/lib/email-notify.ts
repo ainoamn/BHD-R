@@ -23,6 +23,8 @@ export type BrandedEmailJob = BrandedEmailInput & {
   aggregateId: string;
   /** Reminders carry one; a reminder already queued under the same key is not queued again. */
   dedupeKey?: string | undefined;
+  notificationId?: string | undefined;
+  paymentInvoiceId?: string | undefined;
 };
 
 /** A real mailbox: placeholder addresses minted for phone-only accounts never receive mail. */
@@ -47,12 +49,13 @@ export async function queueBrandedEmail(tx: OutboxWriter, job: BrandedEmailJob):
   } catch {
     /* keep built-in wishes if settings are unavailable */
   }
-  const notificationId = randomUUID();
+  const notificationId = job.notificationId ?? randomUUID();
   const body = renderBrandedEmail(job, {
     origin: publicWebOrigin(),
     seed: job.dedupeKey ?? notificationId,
   });
   await tx.insert(outboxEvents).values({
+    ...(job.notificationId ? { id: job.notificationId } : {}),
     organizationId: job.orgId,
     topic: 'notification.delivery.requested',
     aggregateType: job.aggregateType,
@@ -67,6 +70,7 @@ export async function queueBrandedEmail(tx: OutboxWriter, job: BrandedEmailJob):
       text: body.text,
       html: body.html,
       ...(job.dedupeKey ? { dedupeKey: job.dedupeKey } : {}),
+      ...(job.paymentInvoiceId ? { paymentInvoiceId: job.paymentInvoiceId } : {}),
     },
   });
   return true;

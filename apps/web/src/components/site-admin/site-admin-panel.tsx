@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { WhatsAppConnectionAdmin } from '@/components/site-admin/whatsapp-connection-admin';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
@@ -148,6 +149,7 @@ export function SiteAdminPanel({
       </header>
 
       <div className="sa-page__body">
+      {canEditInbox ? <WhatsAppConnectionAdmin locale={locale} /> : null}
       {notice ? (
         <p
           className={`sa-banner sa-banner--${notice.tone}`}

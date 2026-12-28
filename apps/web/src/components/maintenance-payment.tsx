@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MaintenanceReceipt } from '@/components/maintenance-receipt';
+import { MaintenancePaymentLinkButton } from '@/components/maintenance-payment-link';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { MAINTENANCE_DECLINED_CARD, MAINTENANCE_DEMO_CARD } from '@/lib/maintenance-receipt-shared';
 import { formatMoney } from '@/lib/format';
@@ -199,14 +200,54 @@ function PaymentIcon({ kind }: { kind: 'card' | 'bank' | 'wallet' }) {
   );
 }
 
+export function PublicMaintenancePaymentDetails({
+  token,
+  locale,
+  onView,
+}: {
+  token: string;
+  locale: 'ar' | 'en';
+  onView?: (data: PublicMaintenancePaymentData) => void;
+}) {
+  return (
+    <MaintenancePaymentDetails
+      requestId={token.slice(0, 36)}
+      locale={locale}
+      side="tenant"
+      publicToken={token}
+      onPublicView={onView}
+    />
+  );
+}
+
+export type PublicMaintenancePaymentData = {
+  view: MaintenancePaymentView;
+  invoice: {
+    tenantName: string;
+    issuerAr: string;
+    issuerEn: string;
+    description: string;
+    issuedOn: string;
+    dueOn: string;
+    subtotalMinor: string;
+    taxMinor: string;
+    url: string;
+    qrSvg: string;
+  };
+};
+
 function MaintenancePaymentDetails({
   requestId,
   locale,
   side,
+  publicToken,
+  onPublicView,
 }: {
   requestId: string;
   locale: 'ar' | 'en';
   side: MaintenancePaymentSide;
+  publicToken?: string;
+  onPublicView?: ((data: PublicMaintenancePaymentData) => void) | undefined;
 }) {
   const ar = locale === 'ar';
   const [view, setView] = useState<MaintenancePaymentView | null>(null);
@@ -224,17 +265,37 @@ function MaintenancePaymentDetails({
   const [cardExpiry, setCardExpiry] = useState('');
   const [cardCvc, setCardCvc] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
-  const url = maintenancePaymentUrl(requestId, side);
+  const url = publicToken
+    ? `/api/public/maintenance-payments/${encodeURIComponent(publicToken)}`
+    : maintenancePaymentUrl(requestId, side);
+  const publicViewRef = useRef(onPublicView);
+  publicViewRef.current = onPublicView;
 
   const load = useCallback(
     async (verify = false) => {
+      if (publicToken) {
+        const response = await fetch(
+          `/api/public/maintenance-payments/${encodeURIComponent(publicToken)}${verify ? '?verify=1' : ''}`,
+          { credentials: 'omit', cache: 'no-store', headers: { accept: 'application/json' } },
+        );
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload) {
+          throw new Error(
+            (payload as { error?: { code?: string } } | null)?.error?.code ?? 'load_failed',
+          );
+        }
+        const data = payload as PublicMaintenancePaymentData;
+        setView(data.view);
+        publicViewRef.current?.(data);
+        return data.view;
+      }
       const data = await maintenanceGet<MaintenancePaymentView>(
         maintenancePaymentUrl(requestId, side, verify ? '&verify=1' : ''),
       );
       setView(data);
       return data;
     },
-    [requestId, side],
+    [requestId, side, publicToken],
   );
 
   useEffect(() => {
@@ -282,10 +343,30 @@ function MaintenancePaymentDetails({
     setError(null);
     setMessage(null);
     try {
-      const result = await browserNextMutation<{ ok: true; redirectUrl?: string }>(url, {
-        method: 'POST',
-        body: body instanceof FormData ? body : JSON.stringify(body),
-      });
+      let result: { ok: true; redirectUrl?: string };
+      if (publicToken) {
+        const response = await fetch(url, {
+          method: 'POST',
+          credentials: 'omit',
+          headers:
+            body instanceof FormData
+              ? { accept: 'application/json' }
+              : { accept: 'application/json', 'content-type': 'application/json' },
+          body: body instanceof FormData ? body : JSON.stringify(body),
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(
+            (payload as { error?: { code?: string } } | null)?.error?.code ?? 'update_failed',
+          );
+        }
+        result = payload as { ok: true; redirectUrl?: string };
+      } else {
+        result = await browserNextMutation<{ ok: true; redirectUrl?: string }>(url, {
+          method: 'POST',
+          body: body instanceof FormData ? body : JSON.stringify(body),
+        });
+      }
       if (result?.redirectUrl) {
         window.location.assign(result.redirectUrl);
         return;
@@ -472,9 +553,11 @@ function MaintenancePaymentDetails({
           <bdi>{view.transfer.reference}</bdi>
         </span>
       ) : null}
-      <a href={receiptUrl} target="_blank" rel="noreferrer">
-        {ar ? 'عرض مرفق التحويل' : 'View transfer attachment'}
-      </a>
+      {publicToken ? null : (
+        <a href={receiptUrl} target="_blank" rel="noreferrer">
+          {ar ? 'عرض مرفق التحويل' : 'View transfer attachment'}
+        </a>
+      )}
     </div>
   ) : null;
 
@@ -1004,6 +1087,11 @@ function MaintenancePaymentDetails({
               {ar ? 'الفاتورة بانتظار سداد المستأجر.' : 'The invoice is awaiting payment by the tenant.'}
             </p>
           ) : null}
+          {view.state === 'unpaid' && side === 'staff' && !pending ? (
+            <div className="maintenance-payment__actions">
+              <MaintenancePaymentLinkButton requestId={requestId} locale={locale} />
+            </div>
+          ) : null}
           {feedback}
         </div>
       </div>
@@ -1317,6 +1405,9 @@ export function AccountingMaintenanceInvoices({
                   ? 'عرض وتسجيل الدفع'
                   : 'View and record payment'}
             </button>
+            {!invoice.transferPending ? (
+              <MaintenancePaymentLinkButton requestId={invoice.requestId} locale={locale} />
+            ) : null}
           </li>
         ))}
         {data.reviews.map((invoice) => (
