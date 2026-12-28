@@ -414,7 +414,14 @@ function TenantRequestItem({
   const bodyId = `tenant-request-body-${request.id}`;
   const unit =
     (ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr) ?? request.unitCode;
-  const kindLine = [requestSubjectForLocale(request.subject, ar), unit].filter(Boolean).join(' · ');
+  const typeLabel = tenantRequestTypeLabel(request.type, ar);
+  const subject = requestSubjectForLocale(request.subject, ar);
+  const statusLabel =
+    request.cancelledByManagement && request.status === 'cancelled'
+      ? ar
+        ? 'ملغى'
+        : 'Cancelled'
+      : tenantRequestStatusLabel(request.status, ar);
 
   async function act(action: 'cancel' | 'reply') {
     if (action === 'cancel' && !window.confirm(ar ? 'سحب هذا الطلب؟' : 'Withdraw this request?')) {
@@ -437,119 +444,153 @@ function TenantRequestItem({
   }
 
   return (
-    <li className={`tenant-request${expanded ? ' is-open' : ''}`}>
-      <RequestInboxRow
-        reference={request.reference}
-        party={tenantRequestTypeLabel(request.type, ar)}
-        kind={kindLine}
-        subject={requestSubjectForLocale(request.subject, ar)}
-        createdAt={request.createdAt}
-        status={request.status}
-        {...(request.cancelledByManagement && request.status === 'cancelled'
-          ? { statusLabel: ar ? 'ملغى' : 'Cancelled' }
-          : {})}
-        ar={ar}
-        expanded={expanded}
-        onToggle={() => setExpanded((value) => !value)}
-        controlsId={bodyId}
-        warning={
-            tenantCanPayMaintenance(request) ||
+    <tbody className={`tenant-requests-table__group${expanded ? ' is-open' : ''}`} role="rowgroup">
+      <tr className="tenant-requests-table__row" role="row">
+        <td role="cell" data-label={ar ? 'النوع' : 'Type'} className="tenant-requests-table__type">
+          <div>
+            <strong>{typeLabel}</strong>
+            {subject && subject !== typeLabel ? (
+              <small>
+                <bdi>{subject}</bdi>
+              </small>
+            ) : null}
+          </div>
+        </td>
+        <td role="cell" data-label={ar ? 'المرجع' : 'Reference'}>
+          <bdi dir="ltr" className="tenant-requests-table__reference">
+            {request.reference}
+          </bdi>
+        </td>
+        <td role="cell" data-label={ar ? 'الوحدة' : 'Unit'}>
+          <bdi>{unit || '—'}</bdi>
+        </td>
+        <td role="cell" data-label={ar ? 'التاريخ' : 'Date'}>
+          <time dateTime={request.createdAt}>{requestStamp(request.createdAt, ar)}</time>
+        </td>
+        <td role="cell" data-label={ar ? 'الحالة' : 'Status'}>
+          <span className={statusToneClass(request.status)}>{statusLabel}</span>
+        </td>
+        <td role="cell" data-label={ar ? 'الإجراءات' : 'Actions'}>
+          <div className="tenant-requests-table__actions">
+            {tenantCanPayMaintenance(request) ||
             paymentReturn ||
             (request.type === 'maintenance' && request.charge?.receiptNumber) ? (
-            <MaintenancePaymentButton
-              requestId={request.id}
-              locale={locale}
-              side="tenant"
-              primary
-              autoOpen={paymentReturn}
-              {...(request.charge?.transfer?.status === 'pending'
-                ? { label: ar ? 'التحويل قيد المراجعة' : 'Transfer under review' }
-                : request.charge?.paidAt
-                  ? {
-                      label: request.charge.receiptNumber
-                        ? ar
-                          ? 'إيصال الاستلام'
-                          : 'View receipt'
-                        : ar
-                          ? 'عرض الدفع'
-                          : 'View payment',
-                    }
-                  : {})}
-              onChanged={() => startRefresh(() => router.refresh())}
-            />
-          ) : null
-        }
-      />
-      {expanded ? (
-        <div className="tenant-request__body" id={bodyId}>
-          <RequestSummary request={request} ar={ar} locale={locale} showHead={false} />
-          {open ? (
-            <div className="tenant-request__act">
-              <h4 className="request-detail-heading">{ar ? 'إضافة رد أو مرفق' : 'Add a reply or attachment'}</h4>
-              <textarea
-                className="input"
-                rows={2}
-                maxLength={Math.min(1000, NOTE_TRANSLATE_MAX)}
-                placeholder={
-                  ar ? 'أضف رداً أو توضيحاً للمالك…' : 'Add a reply or detail for the landlord…'
-                }
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-              <NoteTranslateBar
-                value={note}
-                onChange={setNote}
+              <MaintenancePaymentButton
+                requestId={request.id}
                 locale={locale}
-                max={Math.min(1000, NOTE_TRANSLATE_MAX)}
-                disabled={busy !== null}
-                service={TENANT_NOTE_SERVICE}
+                side="tenant"
+                primary
+                autoOpen={paymentReturn}
+                {...(request.charge?.transfer?.status === 'pending'
+                  ? { label: ar ? 'التحويل قيد المراجعة' : 'Transfer under review' }
+                  : request.charge?.paidAt
+                    ? {
+                        label: request.charge.receiptNumber
+                          ? ar
+                            ? 'إيصال الاستلام'
+                            : 'View receipt'
+                          : ar
+                            ? 'عرض الدفع'
+                            : 'View payment',
+                      }
+                    : {})}
+                onChanged={() => startRefresh(() => router.refresh())}
               />
-              <div className="tenant-request__buttons">
-                <button
-                  type="button"
-                  className="button button--primary button--tiny"
-                  disabled={busy !== null || !note.trim()}
-                  onClick={() => void act('reply')}
-                >
-                  {busy === 'reply'
-                    ? ar
-                      ? 'جارٍ الإرسال…'
-                      : 'Sending…'
-                    : ar
-                      ? 'إرسال الرد'
-                      : 'Send reply'}
-                </button>
-                {request.status === 'pending' ? (
-                  <button
-                    type="button"
-                    className="button button--quiet button--tiny"
-                    disabled={busy !== null}
-                    onClick={() => void act('cancel')}
-                  >
-                    {ar ? 'سحب الطلب' : 'Withdraw'}
-                  </button>
-                ) : null}
-                {requestTakesPhotos(request.type) ? (
-                  <RequestMediaButton
-                    requestId={request.id}
-                    stage="report"
-                    ar={ar}
-                    label={ar ? '📎 إرفاق صورة أو فيديو' : '📎 Add a photo or video'}
-                    accept="image/*,video/mp4,video/quicktime,video/webm"
-                    onAdded={() => startRefresh(() => router.refresh())}
-                  />
-                ) : null}
-              </div>
-              {error ? (
-                <p className="notice notice--error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+            <button
+              type="button"
+              className="button button--quiet"
+              aria-expanded={expanded}
+              aria-controls={bodyId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? (ar ? 'إخفاء' : 'Hide') : ar ? 'استعراض' : 'Review'}
+            </button>
+          </div>
+        </td>
+      </tr>
+      {expanded ? (
+        <tr className="tenant-requests-table__details" role="row">
+          <td role="cell" colSpan={6}>
+            <ul className="tenant-requests tenant-requests--details">
+              <li className="tenant-request is-open">
+                <div className="tenant-request__body" id={bodyId}>
+                  <RequestSummary request={request} ar={ar} locale={locale} showHead={false} />
+                  {open ? (
+                    <div className="tenant-request__act">
+                      <h4 className="request-detail-heading">
+                        {ar ? 'إضافة رد أو مرفق' : 'Add a reply or attachment'}
+                      </h4>
+                      <textarea
+                        className="input"
+                        rows={2}
+                        maxLength={Math.min(1000, NOTE_TRANSLATE_MAX)}
+                        placeholder={
+                          ar
+                            ? 'أضف رداً أو توضيحاً للمالك…'
+                            : 'Add a reply or detail for the landlord…'
+                        }
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                      />
+                      <NoteTranslateBar
+                        value={note}
+                        onChange={setNote}
+                        locale={locale}
+                        max={Math.min(1000, NOTE_TRANSLATE_MAX)}
+                        disabled={busy !== null}
+                        service={TENANT_NOTE_SERVICE}
+                      />
+                      <div className="tenant-request__buttons">
+                        <button
+                          type="button"
+                          className="button button--primary button--tiny"
+                          disabled={busy !== null || !note.trim()}
+                          onClick={() => void act('reply')}
+                        >
+                          {busy === 'reply'
+                            ? ar
+                              ? 'جارٍ الإرسال…'
+                              : 'Sending…'
+                            : ar
+                              ? 'إرسال الرد'
+                              : 'Send reply'}
+                        </button>
+                        {request.status === 'pending' ? (
+                          <button
+                            type="button"
+                            className="button button--quiet button--tiny"
+                            disabled={busy !== null}
+                            onClick={() => void act('cancel')}
+                          >
+                            {ar ? 'سحب الطلب' : 'Withdraw'}
+                          </button>
+                        ) : null}
+                        {requestTakesPhotos(request.type) ? (
+                          <RequestMediaButton
+                            requestId={request.id}
+                            stage="report"
+                            ar={ar}
+                            label={ar ? '📎 إرفاق صورة أو فيديو' : '📎 Add a photo or video'}
+                            accept="image/*,video/mp4,video/quicktime,video/webm"
+                            onAdded={() => startRefresh(() => router.refresh())}
+                          />
+                        ) : null}
+                      </div>
+                      {error ? (
+                        <p className="notice notice--error" role="alert">
+                          {error}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            </ul>
+          </td>
+        </tr>
       ) : null}
-    </li>
+    </tbody>
   );
 }
 
@@ -679,9 +720,22 @@ export function TenantRequestsList({
             </span>
           </div>
         ) : null}
-        <table className="data-table tenant-table">
-          <thead>
-            <tr>
+        <table
+          className="data-table tenant-table tenant-requests-table"
+          role="table"
+          aria-label={ar ? 'طلباتي' : 'My requests'}
+          dir={ar ? 'rtl' : 'ltr'}
+        >
+          <colgroup>
+            <col className="tenant-requests-table__col-type" />
+            <col className="tenant-requests-table__col-reference" />
+            <col className="tenant-requests-table__col-unit" />
+            <col className="tenant-requests-table__col-date" />
+            <col className="tenant-requests-table__col-status" />
+            <col className="tenant-requests-table__col-actions" />
+          </colgroup>
+          <thead role="rowgroup">
+            <tr role="row">
               {columns.map((column) => (
                 <OpsThFilterHeader
                   key={column.key}
@@ -695,26 +749,31 @@ export function TenantRequestsList({
                   onFilterChange={setFilter}
                 />
               ))}
+              <th scope="col" role="columnheader">
+                {ar ? 'الإجراءات' : 'Actions'}
+              </th>
             </tr>
           </thead>
+          {visible.length ? (
+            visible.map((row) => (
+              <TenantRequestItem
+                key={row.id}
+                request={row.request}
+                locale={locale}
+                paymentReturn={paymentReturn === row.id && Boolean(row.request.charge)}
+              />
+            ))
+          ) : (
+            <tbody role="rowgroup">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="tenant-requests-table__empty">
+                  {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
+                </td>
+              </tr>
+            </tbody>
+          )}
         </table>
       </div>
-      {visible.length ? (
-        <ul className="tenant-requests">
-          {visible.map((row) => (
-            <TenantRequestItem
-              key={row.id}
-              request={row.request}
-              locale={locale}
-              paymentReturn={paymentReturn === row.id && Boolean(row.request.charge)}
-            />
-          ))}
-        </ul>
-      ) : (
-        <p className="tenant-home__calm">
-          {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
-        </p>
-      )}
     </div>
   );
 }
