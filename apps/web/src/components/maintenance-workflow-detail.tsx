@@ -410,6 +410,23 @@ export function MaintenanceWorkflowDetail({
     side,
     enabled: translatingSchedule,
   });
+  const translatingClosure =
+    side === 'staff' &&
+    Boolean(access?.work) &&
+    panel === 'main' &&
+    item?.stage === 'in_progress';
+  const closureTranslation = useMaintenanceTranslation({
+    value: note,
+    id,
+    side,
+    enabled: translatingClosure,
+  });
+  const partsTranslation = useMaintenanceTranslation({
+    value: parts,
+    id,
+    side,
+    enabled: translatingClosure,
+  });
 
   useEffect(() => {
     if (!trackedStage || isMaintenanceClosed(trackedStage)) return;
@@ -478,6 +495,19 @@ export function MaintenanceWorkflowDetail({
       if (original) translationData.noteTranslation = primary.translation!.token;
       if (internalText)
         translationData.instructionsTranslation = instructionsTranslation.translation!.token;
+    }
+    if (action === 'close') {
+      const original = typeof extra.note === 'string' ? extra.note.trim() : '';
+      const partsText = typeof extra.parts === 'string' ? extra.parts.trim() : '';
+      if (
+        (original && closureTranslation.translation?.original !== original) ||
+        (partsText && partsTranslation.translation?.original !== partsText)
+      ) {
+        setError(maintenanceError('mw_translation_required', ar));
+        return;
+      }
+      if (original) translationData.noteTranslation = closureTranslation.translation!.token;
+      if (partsText) translationData.partsTranslation = partsTranslation.translation!.token;
     }
     setBusy(true);
     setError(null);
@@ -551,6 +581,10 @@ export function MaintenanceWorkflowDetail({
       if (errorCode(caught) === 'mw_translation_required') {
         if (action === 'comment') commentTranslation.retry();
         if (action === 'reopen') reopenTranslation.retry();
+        if (action === 'close') {
+          if (note.trim()) closureTranslation.retry();
+          if (parts.trim()) partsTranslation.retry();
+        }
         if (action === 'schedule') {
           if (note.trim()) customerTranslation.retry();
           if (instructions.trim()) instructionsTranslation.retry();
@@ -956,12 +990,12 @@ export function MaintenanceWorkflowDetail({
                             : ''}
                           {closure.byName} · {maintenanceDate(closure.at, ar)}
                         </small>
-                        <p className="mw-text">{closure.resolution}</p>
+                        <MaintenanceBilingualText text={closure.resolution} />
                         {closure.parts ? (
-                          <p>
+                          <div>
                             <strong>{t('قطع الغيار والمواد: ', 'Parts and materials: ')}</strong>
-                            {closure.parts}
-                          </p>
+                            <MaintenanceBilingualText text={closure.parts} />
+                          </div>
                         ) : null}
                         {rating ? (
                           <p className="mw-rating-result">
@@ -1381,10 +1415,12 @@ export function MaintenanceWorkflowDetail({
                         placeholder={t('اشرح كيف عُولجت المشكلة…', 'Explain how the problem was fixed…')}
                       />
                     </label>
+                    <MaintenanceTranslationPreview state={closureTranslation} ar={ar} disabled={busy} />
                     <label>
                       <span>{t('قطع الغيار والمواد (اختياري)', 'Parts and materials (optional)')}</span>
                       <input maxLength={1000} value={parts} onChange={(e) => setParts(e.target.value)} />
                     </label>
+                    <MaintenanceTranslationPreview state={partsTranslation} ar={ar} disabled={busy} />
                     <PhotoPicker
                       photos={photos}
                       onChange={setPhotos}
@@ -1408,6 +1444,8 @@ export function MaintenanceWorkflowDetail({
                         busy ||
                         item.awaitingPayment ||
                         !note.trim() ||
+                        !closureTranslation.translation ||
+                        !partsTranslation.ready ||
                         (!photos.length && !closurePhotos.length)
                       }
                     >

@@ -1308,8 +1308,16 @@ export async function actOnMaintenance(
   if (side === 'staff' && !access.work) fail('forbidden');
   const translationScope = { userId: claims.sub, requestId: id, side };
   const bilingualNote =
-    action === 'comment' || action === 'schedule' || action === 'reopen'
+    action === 'comment' || action === 'schedule' || action === 'reopen' || action === 'close'
       ? verifiedMaintenanceMessage(translationScope, input.note, input.noteTranslation)
+      : '';
+  const bilingualParts =
+    action === 'close'
+      ? verifiedMaintenanceMessage(
+          translationScope,
+          str(input.parts, 1000),
+          input.partsTranslation,
+        )
       : '';
   const bilingualInstructions =
     action === 'schedule'
@@ -1724,23 +1732,35 @@ export async function actOnMaintenance(
           .where(eq(operationalRequests.id, row.id))
           .limit(1);
         data.media = mwObject(fresh?.metadata).media ?? [];
-        const parts = str(input.parts, 1000);
+        const parts = bilingualParts;
         flow.stage = 'closed';
         flow.closures = [
           ...flow.closures,
-          { cycle: flow.cycle, at, byId: claims.sub, byName: name, resolution: note, parts },
+          {
+            cycle: flow.cycle,
+            at,
+            byId: claims.sub,
+            byName: name,
+            resolution: bilingualNote,
+            parts,
+          },
         ];
         changedFlow = true;
         status = 'completed';
-        eventNote = [note, parts ? `قطع الغيار والمواد: ${parts}` : ''].filter(Boolean).join('\n');
+        eventNote = [
+          bilingualNote,
+          parts ? `قطع الغيار والمواد · Parts and materials:\n${parts}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
         publicReply = true;
         notice = {
           template: 'maintenance-closed',
           title: 'تم إغلاق بلاغ الصيانة',
           lines: [
             `أُنجزت أعمال الصيانة وأُغلق البلاغ ${row.reference}.`,
-            `العمل المنفذ: ${note}`,
-            ...(parts ? [`قطع الغيار والمواد: ${parts}`] : []),
+            `العمل المنفذ: ${bilingualNote}`,
+            ...(parts ? [`قطع الغيار والمواد · Parts and materials: ${parts}`] : []),
             ...(customerParty(row)
               ? ['يمكن للعميل فتح البلاغ لإضافة تعليق وتقييم خدمة الصيانة.']
               : []),

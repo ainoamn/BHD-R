@@ -143,6 +143,16 @@ export function MaintenanceTranslationPreview({
 
 /** Display both saved languages, including messages preceded by appointment details. */
 export function MaintenanceBilingualText({ text }: { text: string }) {
+  const partsLabel = '\nقطع الغيار والمواد · Parts and materials:\n';
+  const split = text.indexOf(partsLabel);
+  if (split >= 0 && text.startsWith('— العربية —\n')) {
+    return (
+      <div className="mw-bilingual">
+        <MaintenanceBilingualText text={text.slice(0, split)} />
+        <MaintenanceBilingualText text={text.slice(split + 1)} />
+      </div>
+    );
+  }
   const match = text.match(/^([\s\S]*?)(?:^|\n)— العربية —\n([\s\S]+?)\n— English —\n([\s\S]+)$/);
   if (!match) return <p className="mw-text">{text}</p>;
   return (
