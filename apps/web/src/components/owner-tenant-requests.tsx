@@ -1,13 +1,13 @@
 'use client';
 
 import { MaintenancePaymentLinkButton } from '@/components/maintenance-payment-link';
+import { MAINTENANCE_STAGES } from '@/lib/maintenance-workflow-shared';
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
-import { ClosureProofPanel } from '@/components/request-media';
 import { Link } from '@/i18n/navigation';
 import {
   REQUEST_DEPARTMENTS,
@@ -208,7 +208,16 @@ function OwnerRequestItem({
     >
       <div className="owner-request-grid owner-request-grid__row" role="row">
         <div role="cell" data-label={ar ? 'المستأجر' : 'Tenant'} className="owner-request-grid__tenant">
-          <strong>{request.tenantName?.trim() || (ar ? 'مستأجر' : 'Tenant')}</strong>
+          <strong>
+            {request.tenantName?.trim() ||
+              (request.manual
+                ? ar
+                  ? 'الإدارة'
+                  : 'Management'
+                : ar
+                  ? 'مستأجر'
+                  : 'Tenant')}
+          </strong>
           {debt.length ? (
             <span className="tenant-debt-badge">
               <span aria-hidden="true">⚠&nbsp;</span>
@@ -255,11 +264,13 @@ function OwnerRequestItem({
                 ? ar
                   ? 'ملغى'
                   : 'Cancelled'
-                : requestAwaitsPayment(request)
+                  : requestAwaitsPayment(request)
                   ? ar
                     ? 'بانتظار الدفع'
                     : 'Awaiting payment'
-                  : tenantRequestStatusLabel(request.status, ar)}
+                  : request.maintenanceStage && request.maintenanceStage !== 'pending_admin'
+                    ? MAINTENANCE_STAGES[request.maintenanceStage][ar ? 'ar' : 'en']
+                    : tenantRequestStatusLabel(request.status, ar)}
           </span>
         </div>
         <div role="cell" data-label={ar ? 'جهة التحويل' : 'Transferred to'}>
@@ -527,13 +538,21 @@ function OwnerRequestItem({
                   />
                 </label>
               ) : null}
-              {request.type === 'maintenance' && request.status !== 'pending' ? (
-                <ClosureProofPanel
-                  requestId={request.id}
-                  media={request.media}
-                  locale={locale}
-                  onAdded={refresh}
-                />
+              {request.type === 'maintenance' && requestWasRouted(request) ? (
+                <div className="tenant-request__verify">
+                  <span>
+                    {ar
+                      ? 'تُتابع مواعيد الصيانة وتعيين الفني وإغلاق البلاغ من صفحة الصيانة.'
+                      : 'Appointments, technician assignment and closure are managed on the maintenance page.'}
+                  </span>
+                  <Link
+                    className="button button--primary button--tiny"
+                    href={departmentHref('maintenance', request.id)}
+                    prefetch={false}
+                  >
+                    {ar ? 'فتح في الصيانة' : 'Open in maintenance'}
+                  </Link>
+                </div>
               ) : null}
               <textarea
                 className="input"
@@ -588,7 +607,7 @@ function OwnerRequestItem({
                             : 'Approve'}
                   </button>
                 ) : null}
-                {!cheque && request.status !== 'in_progress' ? (
+                {!cheque && request.type !== 'maintenance' && request.status !== 'in_progress' ? (
                   <button
                     type="button"
                     className="button button--quiet button--tiny"
@@ -598,7 +617,7 @@ function OwnerRequestItem({
                     {ar ? 'قيد التنفيذ' : 'In progress'}
                   </button>
                 ) : null}
-                {!cheque && request.status !== 'pending' ? (
+                {!cheque && request.type !== 'maintenance' && request.status !== 'pending' ? (
                   <button
                     type="button"
                     className="button button--quiet button--tiny"
@@ -621,7 +640,8 @@ function OwnerRequestItem({
                         : 'Completed'}
                   </button>
                 ) : null}
-                {request.status !== 'on_hold' ? (
+                {request.status !== 'on_hold' &&
+                !(request.type === 'maintenance' && requestWasRouted(request)) ? (
                   <button
                     type="button"
                     className="button button--quiet button--tiny"

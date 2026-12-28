@@ -63,6 +63,7 @@ import {
   type LeaseStatement,
 } from '@/lib/tenant-ledger';
 import { loadTenantPolicy } from '@/lib/tenant-policy-neon';
+import { ADMIN_MAINTENANCE_SOURCE } from '@/lib/maintenance-workflow-shared';
 import { maintenanceBlockedByPolicy } from '@/lib/tenant-policy-shared';
 import {
   TENANT_REQUEST_SOURCE,
@@ -825,7 +826,7 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
           and(
             eq(operationalRequests.organizationId, org),
             eq(operationalRequests.requesterPartyId, party),
-            eq(operationalRequests.source, TENANT_REQUEST_SOURCE),
+            inArray(operationalRequests.source, [TENANT_REQUEST_SOURCE, ADMIN_MAINTENANCE_SOURCE]),
           ),
         )
         .orderBy(desc(operationalRequests.createdAt))

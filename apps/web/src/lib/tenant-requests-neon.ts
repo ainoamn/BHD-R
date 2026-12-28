@@ -12,6 +12,7 @@ import {
   canWorkRoutedRequest,
 } from '@/lib/request-routing-access';
 import { notifyRequestDepartment } from '@/lib/request-routing-neon';
+import { isMaintenanceOnly } from '@/lib/maintenance-workflow-access';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
@@ -1298,6 +1299,19 @@ export async function decideTenantRequest(
       orgId,
     );
     if (departmentAccess && !canWorkRoutedRequest(claims, row.type, request)) fail('forbidden');
+    if (
+      row.type === 'maintenance' &&
+      ['approve', 'reject', 'in_progress', 'on_hold', 'complete'].includes(input.action)
+    ) {
+      if (isMaintenanceOnly(claims) && !requestWasRouted(request)) fail('forbidden');
+      if (
+        input.action === 'in_progress' ||
+        input.action === 'complete' ||
+        (requestWasRouted(request) && (input.action === 'approve' || input.action === 'on_hold'))
+      ) {
+        fail('mw_use_workflow');
+      }
+    }
     if (
       input.action === 'complete' &&
       request.type === 'maintenance' &&

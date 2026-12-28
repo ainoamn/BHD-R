@@ -11,7 +11,7 @@ import { OperationsWorkspaceClient } from '@/components/operations-workspace-cli
 import { PortalPageContext } from '@/components/portal-page';
 import { PropertySectionRecords } from '@/components/property-section-records';
 import { TeamManager } from '@/components/team-manager';
-import { TenantMaintenanceBoard } from '@/components/tenant-maintenance-board';
+import { OwnerMaintenanceWorkspace } from '@/components/tenant-maintenance-board';
 import { RoutedRequestsBoard } from '@/components/routed-requests-board';
 import { TenantSpaceHost } from '@/components/tenant-space-host';
 import { TermsWorkspaceClient } from '@/components/terms-workspace-client';
@@ -243,13 +243,10 @@ export function PortalMainSlot({
           ) : panel === 'accounting' ? (
             <AccountingHub portal={portal} locale={locale} active={panel === section} />
           ) : panel === 'maintenance' && portal === 'owner' ? (
-            <OperationsWorkspaceClient
-              portal={portal}
-              section={panel}
+            <OwnerMaintenanceWorkspace
               locale={locale}
               active={panel === section}
               initialPayload={initialOps?.section === panel ? initialOps.payload : null}
-              beforeList={<TenantMaintenanceBoard locale={locale} active={panel === section} />}
             />
           ) : panel === 'tasks' && (portal === 'owner' || portal === 'developer') ? (
             <OperationsWorkspaceClient

@@ -1,6 +1,16 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { MAINTENANCE_STAGES } from '@/lib/maintenance-workflow-shared';
+
+const MaintenanceWorkflowDetail = dynamic(
+  () =>
+    import('@/components/maintenance-workflow-detail').then(
+      (module) => module.MaintenanceWorkflowDetail,
+    ),
+  { ssr: false },
+);
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
 import { MaintenancePaymentButton, maintenanceGet, maintenancePaymentUrl } from '@/components/maintenance-payment';
 import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
@@ -404,6 +414,7 @@ function TenantRequestItem({
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [expanded, setExpanded] = useState(paymentReturn);
+  const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   useEffect(() => {
     if (paymentReturn) setExpanded(true);
   }, [paymentReturn]);
@@ -421,7 +432,9 @@ function TenantRequestItem({
       ? ar
         ? 'ملغى'
         : 'Cancelled'
-      : tenantRequestStatusLabel(request.status, ar);
+      : request.maintenanceStage && request.maintenanceStage !== 'pending_admin'
+        ? MAINTENANCE_STAGES[request.maintenanceStage][ar ? 'ar' : 'en']
+        : tenantRequestStatusLabel(request.status, ar);
 
   async function act(action: 'cancel' | 'reply') {
     if (action === 'cancel' && !window.confirm(ar ? 'سحب هذا الطلب؟' : 'Withdraw this request?')) {
@@ -515,6 +528,41 @@ function TenantRequestItem({
             <ul className="tenant-requests tenant-requests--details">
               <li className="tenant-request is-open">
                 <div className="tenant-request__body" id={bodyId}>
+                  {request.type === 'maintenance' ? (
+                    <div className="mw-tenant-summary">
+                      <span>
+                        {request.status === 'completed'
+                          ? ar
+                            ? 'اطّلع على صور الإصلاح، وأضف تعليقاً أو قيّم خدمة الصيانة.'
+                            : 'View the repair photos, add a comment or rate the maintenance service.'
+                          : ar
+                            ? 'تابع موعد الصيانة والفني المسؤول ومراحل تنفيذ البلاغ.'
+                            : 'Follow the maintenance appointment, responsible technician and progress.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="button button--primary button--tiny"
+                        onClick={() => setMaintenanceOpen(true)}
+                      >
+                        {request.status === 'completed'
+                          ? ar
+                            ? 'متابعة البلاغ وتقييمه'
+                            : 'Follow up and rate'
+                          : ar
+                            ? 'متابعة الصيانة'
+                            : 'Follow maintenance'}
+                      </button>
+                    </div>
+                  ) : null}
+                  {maintenanceOpen ? (
+                    <MaintenanceWorkflowDetail
+                      id={request.id}
+                      locale={locale}
+                      side="tenant"
+                      onClose={() => setMaintenanceOpen(false)}
+                      onChanged={() => startRefresh(() => router.refresh())}
+                    />
+                  ) : null}
                   <RequestSummary request={request} ar={ar} locale={locale} showHead={false} />
                   {open ? (
                     <div className="tenant-request__act">
@@ -608,10 +656,34 @@ export function TenantRequestsList({
     emptyOpsColumnFilter('createdAt'),
   );
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [linkedMaintenance, setLinkedMaintenance] = useState<string | null>(null);
 
   useEffect(() => {
-    setPaymentReturn(new URLSearchParams(window.location.search).get('maintenancePayment'));
+    const sync = () => {
+      const params = new URLSearchParams(window.location.search);
+      setPaymentReturn(params.get('maintenancePayment'));
+      const linked = params.get('maintenance');
+      setLinkedMaintenance(linked && /^[0-9a-f-]{36}$/i.test(linked) ? linked : null);
+    };
+    sync();
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
   }, []);
+
+  const linkedDialog = linkedMaintenance ? (
+    <MaintenanceWorkflowDetail
+      id={linkedMaintenance}
+      locale={locale}
+      side="tenant"
+      onClose={() => {
+        setLinkedMaintenance(null);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('maintenance');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }}
+      onChanged={() => router.refresh()}
+    />
+  ) : null;
 
   const syncKey = requests
     .filter(tenantCanPayMaintenance)
@@ -671,7 +743,9 @@ export function TenantRequestsList({
           ? ar
             ? 'ملغى'
             : 'Cancelled'
-          : tenantRequestStatusLabel(request.status, ar),
+          : request.maintenanceStage && request.maintenanceStage !== 'pending_admin'
+            ? MAINTENANCE_STAGES[request.maintenanceStage][ar ? 'ar' : 'en']
+            : tenantRequestStatusLabel(request.status, ar),
       request,
     }));
     const columnDefs = columns.map((column) => ({
@@ -692,16 +766,20 @@ export function TenantRequestsList({
 
   if (!requests.length) {
     return (
-      <p className="dash-alerts__empty">
-        {ar
-          ? 'لم ترسل أي طلب بعد. يمكنك طلب صيانة أو تأجيل شيك أو إيقافه أو إلغاء العقد، أو تقديم بلاغ عن العقار أو عن أحد العاملين لدى الشركة، ويصل مباشرة إلى المسؤولين.'
-          : 'No requests yet. Ask for maintenance, to postpone or stop a cheque, to cancel the lease, or report something about the property or a staff member; it reaches the people in charge directly.'}
-      </p>
+      <>
+        {linkedDialog}
+        <p className="dash-alerts__empty">
+          {ar
+            ? 'لم ترسل أي طلب بعد. يمكنك طلب صيانة أو تأجيل شيك أو إيقافه أو إلغاء العقد، أو تقديم بلاغ عن العقار أو عن أحد العاملين لدى الشركة، ويصل مباشرة إلى المسؤولين.'
+            : 'No requests yet. Ask for maintenance, to postpone or stop a cheque, to cancel the lease, or report something about the property or a staff member; it reaches the people in charge directly.'}
+        </p>
+      </>
     );
   }
 
   return (
     <div className="tenant-requests-wrap">
+      {linkedDialog}
       <div className="data-table-wrap tenant-table-wrap">
         {opsColumnFilterActive(filter) ? (
           <div className="tenant-table-filter-bar">

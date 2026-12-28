@@ -57,6 +57,7 @@ export type WorkTaskDetail = WorkTaskSummary & {
   related: WorkTaskRelated[];
   events: WorkTaskEvent[];
   legalCase: { id: string; reference: string } | null;
+  maintenanceRequestId?: string | null;
   people: Array<{ userId: string; name: string }>;
   lawyers: Array<{ id: string; name: string }>;
   parties: WorkTaskChoice[];

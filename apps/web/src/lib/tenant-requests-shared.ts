@@ -1,6 +1,7 @@
 /** Client-safe shapes and labels for the requests a tenant sends their landlord about a lease. */
 
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
+import { maintenanceStage, type MaintenanceStage } from '@/lib/maintenance-workflow-shared';
 import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 
 export const TENANT_REQUEST_TYPES = [
@@ -135,6 +136,7 @@ export type TenantRequest = {
   charge: TenantRequestCharge | null;
   cancelledByManagement?: boolean;
   routed?: boolean;
+  maintenanceStage?: MaintenanceStage;
   media: RequestMedia[];
 };
 
@@ -554,6 +556,7 @@ export function tenantRequestFromRow(
     charge: chargeOf(meta.charge),
     ...(meta.cancelledByManagement === true ? { cancelledByManagement: true } : {}),
     ...(meta.routing && typeof meta.routing === 'object' ? { routed: true } : {}),
+    ...(row.type === 'maintenance' ? { maintenanceStage: maintenanceStage(row) } : {}),
     media: mediaOf(meta.media),
   };
 }

@@ -107,6 +107,11 @@ export const ADDITIONAL_MESSAGE_TEMPLATES: MessageTemplateDefinition[] = [
   extra('worker-credentials', 'account', 'تفعيل الحساب واستعادة كلمة المرور من خدمة الخلفية', 'Background activation and password reset', 'alert', 'apps/worker/src/notifications', 'خدمة الخلفية'),
   extra('whatsapp-test', 'account', 'رسالة اختبار اتصال واتساب', 'WhatsApp connection test', 'general', 'lib/whatsapp-settings-neon.ts', 'إعدادات واتساب', [], 'automatic'),
   extra('request-department-routing', 'maintenance', 'تحويل الطلب المعتمد إلى القسم المختص', 'Approved request transferred to department', 'request', 'lib/request-routing-neon.ts', 'اعتماد طلب المستأجر وتحويله إلى القسم المختص'),
+  extra('maintenance-appointment', 'maintenance', 'موعد الصيانة وتعيين الفني', 'Maintenance appointment and assignment', 'maintenance', 'lib/maintenance-workflow-neon.ts', 'تحديد موعد الصيانة أو تعديله', [], 'automatic'),
+  extra('maintenance-assignment', 'maintenance', 'إسناد الصيانة أو تغيير المسؤول', 'Maintenance assignment', 'maintenance', 'lib/maintenance-workflow-neon.ts', 'إسناد بلاغ الصيانة أو تحويله إلى مهمة', [], 'automatic'),
+  extra('maintenance-closed', 'maintenance', 'إغلاق بلاغ الصيانة', 'Maintenance report closed', 'maintenance', 'lib/maintenance-workflow-neon.ts', 'إغلاق البلاغ بعد تصوير الحل', [], 'automatic'),
+  extra('maintenance-reopened', 'maintenance', 'إعادة فتح بلاغ الصيانة', 'Maintenance report reopened', 'maintenance', 'lib/maintenance-workflow-neon.ts', 'إعادة فتح البلاغ من الإدارة أو فريق الصيانة', [], 'automatic'),
+  extra('maintenance-update', 'maintenance', 'تحديثات بلاغ الصيانة', 'Maintenance report updates', 'maintenance', 'lib/maintenance-workflow-neon.ts', 'اعتماد البلاغ وبدء العمل والتعليقات والتقييم', [], 'automatic'),
   extra('general', 'account', 'رسائل أخرى', 'Other messages', 'general', 'lib/email-outbox.ts', 'أي رسالة لا ترتبط بقالب مخصص', [], 'automatic'),
 ];
 

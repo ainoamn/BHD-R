@@ -968,6 +968,8 @@ export async function readWorkTask(claims: SessionClaims, taskId: string): Promi
           .map((file) => ({ id: file.id, name: file.name || 'file' })),
       })),
       legalCase: legal ?? null,
+      maintenanceRequestId:
+        task.relatedType === 'maintenance_request' ? task.relatedId : null,
       people: [...seen.values()],
       lawyers,
       canUpdate: hasPermission(claims, 'task.update'),

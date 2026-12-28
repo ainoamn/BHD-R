@@ -309,8 +309,17 @@ export function WorkTaskWorkspace({
       {(detail.place.property ||
         detail.place.unit ||
         detail.place.party ||
+        detail.maintenanceRequestId ||
         detail.related?.length) && (
         <div className="task-desk__links">
+          {detail.maintenanceRequestId ? (
+            <Link
+              href={`/owner/maintenance?focus=${encodeURIComponent(detail.maintenanceRequestId)}`}
+              prefetch={false}
+            >
+              {ar ? 'فتح بلاغ الصيانة المرتبط' : 'Open linked maintenance report'}
+            </Link>
+          ) : null}
           {detail.place.property ? (
             <Link href={`/${portal}/properties/${encodeURIComponent(detail.place.property.id)}`}>
               {ar
