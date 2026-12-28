@@ -29,7 +29,7 @@ function encryptionKeyring(purpose: string): Keyring {
     ]),
   );
   return {
-    activeVersion: process.env.FIELD_ENCRYPTION_ACTIVE_VERSION ?? 'v1',
+    activeVersion: process.env.FIELD_ENCRYPTION_ACTIVE_VERSION?.trim() ?? 'v1',
     keys,
   };
 }

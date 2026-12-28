@@ -24,7 +24,7 @@ export function buildFieldKeyring(purpose: string, env: NodeJS.ProcessEnv = proc
     entries.push(['FIELD_ENCRYPTION_KEY_V1', 'development-field-key-change-in-production']);
   }
   return {
-    activeVersion: env.FIELD_ENCRYPTION_ACTIVE_VERSION ?? 'v1',
+    activeVersion: env.FIELD_ENCRYPTION_ACTIVE_VERSION?.trim() ?? 'v1',
     keys: Object.fromEntries(
       entries.map(([name, value]) => [
         name.replace('FIELD_ENCRYPTION_KEY_', '').toLowerCase(),

@@ -47,6 +47,7 @@ const schema = z.object({
   FIELD_ENCRYPTION_KEY_V1: z.string().min(32),
   FIELD_ENCRYPTION_ACTIVE_VERSION: z
     .string()
+    .trim()
     .regex(/^v\d+$/)
     .default('v1'),
   OTEL_EXPORTER_OTLP_ENDPOINT: optionalUrl,
