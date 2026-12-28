@@ -1,5 +1,7 @@
 import 'server-only';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { queueBrandedEmail } from '@/lib/email-notify';
+import { formatMoney } from '@/lib/format';
+import { randomBytes } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import { readStaysFlagsFromEnv, resolveStaysEnabledFromEnv } from '@bhd-r/config';
@@ -21,7 +23,7 @@ import { assertStayBookingTransition } from '@bhd-r/domain';
 import { ensureAccountCodeMap, postSourceDocumentInTx } from '@/lib/accounting-gl-neon';
 import { postingDepositHeld, postingRentReceipt } from '@/lib/accounting-posting';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
-import { escapeHtml } from '@/lib/lease-booking-contract';
+
 import {
   isRangeAvailableInTransaction,
   PublicStayBookingError,
@@ -766,51 +768,30 @@ export async function completeStaySandboxPaymentOnNeon(
 
     if (guestEmail) {
       const origin = publicWebOrigin();
-      const receiptPath = `/ar/stays/booking/receipt?ref=${encodeURIComponent(booking.referenceCode)}`;
-      const receiptUrl = `${origin}${receiptPath}`;
       const confirmedPath = `/ar/stays/booking/confirmed?ref=${encodeURIComponent(booking.referenceCode)}`;
-      const amountLabel = `${booking.totalMinor.toString()} ${booking.currency}`;
-      const subject = `تأكيد حجز BHD — ${booking.referenceCode}`;
-      const text = [
-        guestName ? `مرحباً ${guestName},` : 'مرحباً،',
-        '',
-        `تم تأكيد حجزك ${booking.referenceCode}.`,
-        `الوصول: ${booking.checkInOn}`,
-        `المغادرة: ${booking.checkOutOn}`,
-        `المبلغ: ${amountLabel}`,
-        '',
-        `إيصال الدفع (PDF / طباعة): ${receiptUrl}`,
-        `صفحة التأكيد: ${origin}${confirmedPath}`,
-        '',
-        'BHD R — A BHD Product',
-      ].join('\n');
-      const html = `
-        <p>${guestName ? `مرحباً <strong>${escapeHtml(guestName)}</strong>,` : 'مرحباً،'}</p>
-        <p>تم تأكيد حجزك <strong dir="ltr">${escapeHtml(booking.referenceCode)}</strong>.</p>
-        <ul>
-          <li>الوصول: <span dir="ltr">${escapeHtml(booking.checkInOn)}</span></li>
-          <li>المغادرة: <span dir="ltr">${escapeHtml(booking.checkOutOn)}</span></li>
-          <li>المبلغ: <span dir="ltr">${escapeHtml(amountLabel)}</span></li>
-        </ul>
-        <p><a href="${escapeHtml(receiptUrl)}">فتح إيصال الدفع (حفظ كـ PDF)</a></p>
-        <p><a href="${escapeHtml(origin + confirmedPath)}">صفحة تأكيد الحجز</a></p>
-        <p>BHD R — A BHD Product</p>
-      `;
-      await transaction.insert(outboxEvents).values({
-        organizationId: intent.organizationId,
-        topic: 'notification.delivery.requested',
+      const amountLabel = formatMoney(booking.totalMinor.toString(), booking.currency, 'ar');
+      const subject = `تأكيد حجز الإقامة — ${booking.referenceCode}`;
+      await queueBrandedEmail(transaction, {
+        templateId: 'stay-payment-receipt',
+        orgId: intent.organizationId,
+        recipient: guestEmail,
+        recipientName: guestName,
         aggregateType: 'stay_booking',
         aggregateId: booking.id,
-        payload: {
-          correlationId: randomUUID(),
-          organizationId: intent.organizationId,
-          notificationId: randomUUID(),
-          channel: 'email',
-          recipient: guestEmail,
-          subject,
-          text,
-          html,
-        },
+        tone: 'booking',
+        subject,
+        title: 'تم تأكيد حجز الإقامة',
+        intro: 'تم تأكيد حجز الإقامة واستلام الدفعة. يمكنكم تنزيل إيصال الدفع من هذه الرسالة.',
+        details: [
+          { label: 'رقم الحجز', value: booking.referenceCode },
+          { label: 'تاريخ الوصول', value: String(booking.checkInOn) },
+          { label: 'تاريخ المغادرة', value: String(booking.checkOutOn) },
+          { label: 'المبلغ', value: amountLabel },
+        ],
+        cta: { label: 'عرض تفاصيل الحجز', url: `${origin}${confirmedPath}` },
+        financialDocuments: [
+          { orgId: intent.organizationId, source: 'stay', id: booking.id, kind: 'receipt' },
+        ],
       });
       sendQueuedEmailsSoon();
     }

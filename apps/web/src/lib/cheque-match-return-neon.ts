@@ -179,7 +179,7 @@ export async function returnChequeMatchToAdmin(
         parties: [contract.ownerPartyId],
         managersOf: { orgId, propertyId: unit?.propertyId ?? null },
       },
-      content: () => ({
+      content: () => ({templateId: 'cheque-match-return-neon-1',
         tone: 'contract',
         subject: `↩️ المحاسب أعاد شيك التجديد ${reference}`,
         title: 'شيك معاد من المحاسب',
@@ -248,7 +248,7 @@ export async function reviewReturnedChequeMatch(
         aggregateType: 'contract',
         aggregateId: contract.id,
         audience: { rolesOf: { orgId, roles: ['finance_manager'] } },
-        content: () => ({
+        content: () => ({templateId: 'cheque-match-return-neon-2',
           tone: 'contract',
           subject: `↩️ الإدارة أعادت شيك التجديد للمحاسب`,
           title: 'الشيك عاد إلى المحاسب',
@@ -334,7 +334,7 @@ export async function reviewReturnedChequeMatch(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'cheque-match-return-neon-3',
         tone: 'contract',
         subject: `📎 مطلوب تصحيح صورة الشيك · ${reference}`,
         title: 'أعد رفع صورة الشيك',

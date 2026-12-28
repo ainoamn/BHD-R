@@ -378,7 +378,7 @@ export async function cancelOwnerStayBookingOnNeon(
               },
             ],
           },
-      content: () => ({
+      content: () => ({templateId: 'owner-stay-cancel-neon-1',
         tone: 'booking',
         subject: fromRequest
           ? `عن طلب حجزك ${booking.referenceCode} في ${booking.propertyNameAr}`
@@ -396,7 +396,7 @@ export async function cancelOwnerStayBookingOnNeon(
         ],
         lines: [
           fromRequest
-            ? 'لا تحزن، فالمكان المثالي ما زال ينتظرك؛ لدينا خيارات كثيرة أخرى تستحق نظرة.'
+            ? 'يمكنكم الاطلاع على الإقامات الأخرى المتاحة واختيار الموعد المناسب لكم.'
             : 'يسعدنا أن نستضيفك في وقت يناسبك — تصفّح الإقامات المتاحة.',
         ],
         cta: { label: 'تصفّح أماكن أخرى', url: appLink('/ar/stays') },
@@ -412,7 +412,7 @@ export async function cancelOwnerStayBookingOnNeon(
           managersOf: { orgId, propertyId: booking.propertyId },
           rolesOf: { orgId, roles: ['finance_manager'] },
         },
-        content: () => ({
+        content: () => ({templateId: 'owner-stay-cancel-neon-2',
           tone: 'booking',
           subject: `طلب إرجاع مبلغ حجز ${booking.referenceCode}`,
           title: 'طلب إرجاع مبلغ حجز ملغى',

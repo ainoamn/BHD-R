@@ -453,10 +453,11 @@ export async function createTenantCharge(
     aggregateType: 'invoice',
     aggregateId: invoice.id,
     audience: { parties: [lease.tenantPartyId] },
-    content: () => ({
+    content: () => ({templateId: 'tenant-charges-neon-1',
+      financialDocuments: [{ orgId, source: 'invoice', id: invoice.id, kind: 'invoice' }],
       tone: 'invoice',
       subject: `🧾 مطالبة جديدة: ${chargeLabel(input.category, true)} — ${invoice.number}`,
-      title: 'وصلتك مطالبة جديدة على عقدك',
+      title: 'مطالبة مالية جديدة',
       intro: 'أصدرت إدارة العقار مطالبة جديدة على عقد إيجارك، وهذه تفاصيلها:',
       details: [
         { label: 'رقم الفاتورة', value: invoice.number },
@@ -465,7 +466,7 @@ export async function createTenantCharge(
         { label: 'المبلغ', value: formatMoney(amount.toString(), lease.currency, 'ar') },
         { label: 'تاريخ الاستحقاق', value: arDate(invoice.dueOn) },
       ],
-      lines: ['يمكنك مراجعتها في كشف حسابك، والسداد قبل الموعد يجعل يومك (ويومنا) أجمل.'],
+      lines: ['يمكنكم مراجعة تفاصيل المطالبة في كشف الحساب. يرجى السداد قبل تاريخ الاستحقاق.'],
       cta: { label: 'فتح كشف الحساب', url: appLink('/ar/tenant/invoices') },
     }),
   });
@@ -633,7 +634,13 @@ export async function payTenantCharge(
       aggregateType: 'invoice',
       aggregateId: invoiceId,
       audience: { parties: [invoice.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'tenant-charges-neon-2',
+        financialDocuments: [
+          { orgId, source: 'invoice', id: invoiceId, kind: 'receipt' },
+          ...(left > 0n
+            ? [{ orgId, source: 'invoice' as const, id: invoiceId, kind: 'invoice' as const }]
+            : []),
+        ],
         tone: 'invoice',
         subject: `✅ استلمنا دفعتك — ${invoice.number}`,
         title: result.status === 'paid' ? 'تم السداد بالكامل، شكراً لك!' : 'سجّلنا دفعة على حسابك',
@@ -649,8 +656,8 @@ export async function payTenantCharge(
         ],
         lines: [
           result.status === 'paid'
-            ? 'حسابك على هذه الفاتورة صافٍ تماماً. نحب هذا النوع من الأخبار 😄'
-            : 'بقي جزء صغير، ونحن واثقون أنك ستنهيه قريباً.',
+            ? 'تم سداد هذه الفاتورة بالكامل. شكراً لالتزامكم بالسداد.'
+            : 'يرجى سداد المبلغ المتبقي الموضح في تفاصيل الفاتورة.',
         ],
         cta: { label: 'فتح كشف الحساب', url: appLink('/ar/tenant/invoices') },
       }),

@@ -211,7 +211,7 @@ async function extendInTx(
     note,
     metadata: { invoiceId: invoice.id, previousExpiresAt: current, expiresAt: next },
   });
-  await mailParty(tx, {
+  await mailParty(tx, {templateId: 'maintenance-deadlines-neon-1',
     orgId: target.organizationId,
     partyId: invoice.tenantPartyId,
     requestId: request.id,

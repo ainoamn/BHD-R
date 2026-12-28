@@ -752,7 +752,7 @@ export async function queueAwardEmails(tx: ElevatedTx, awardIds: string[]): Prom
       );
       for (const row of rows) {
         const serial = awardSerial(num(row.serial_year), num(row.serial_no));
-        await queueBrandedEmail(savepoint, {
+        await queueBrandedEmail(savepoint, {templateId: 'badges-engine-neon-1',
           orgId: row.organization_id,
           recipient: row.email,
           recipientName: row.name,
@@ -760,7 +760,7 @@ export async function queueAwardEmails(tx: ElevatedTx, awardIds: string[]): Prom
           aggregateType: 'badge_award',
           aggregateId: row.id,
           tone: 'reward',
-          title: `شارة «${row.name_ar}» صارت لك!`,
+          title: `تم منحكم شارة «${row.name_ar}»`,
           intro: row.property_name
             ? `استحق عقارك «${row.property_name}» شارة جديدة تظهر لكل من يزوره على المنصة.`
             : 'استحققت شارة جديدة تقديراً لأدائك، وتظهر في ملفك على المنصة.',

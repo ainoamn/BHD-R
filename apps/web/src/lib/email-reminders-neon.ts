@@ -269,11 +269,27 @@ export async function sendDailyReminders(
           aggregateId: lease.id,
           dedupeKey: key,
           audience: { parties: [lease.tenant_party_id] },
-          content: () => ({
+          content: () => ({templateId: 'email-reminders-neon-1',
+            financialDocuments: arrears.items.slice(0, 10).map((item) =>
+              item.invoiceId
+                ? {
+                    orgId: lease.organization_id,
+                    source: 'invoice' as const,
+                    id: item.invoiceId,
+                    kind: 'invoice' as const,
+                  }
+                : {
+                    orgId: lease.organization_id,
+                    source: 'lease' as const,
+                    id: lease.id,
+                    key: item.key,
+                    kind: 'invoice' as const,
+                  },
+            ),
             tone: 'arrears',
-            subject: `⏰ تذكير ودّي: مستحقات متأخرة على ${place}`,
+            subject: `⏰ تذكير بمستحقات متأخرة على ${place}`,
             title: 'لديك مستحقات تنتظر التسوية',
-            intro: `مرّ ${arDays(days)} على أقدم مبلغ مستحق ولم يُسدَّد بعد. نعرف أن الأيام تمضي سريعاً، فإليك الملخص لتسوّيه بنقرة.`,
+            intro: `نود تذكيركم بأن أقدم مبلغ مستحق على حسابكم متأخر منذ ${arDays(days)}. تجدون أدناه تفاصيل المبالغ المطلوب سدادها.`,
             details: [
               { label: 'العقار', value: place },
               { label: 'إجمالي المتأخرات', value: amountOf(arrears.totalMinor, lease.currency) },
@@ -284,7 +300,7 @@ export async function sendDailyReminders(
               { label: 'أقدم تاريخ استحقاق', value: arDate(oldest.dueOn) },
             ],
             lines: [
-              'فاتورة المطالبة الموقّعة إلكترونياً بكل التفاصيل جاهزة للتحميل من الزر أدناه، وكشف حسابك الكامل في مساحة المستأجر.',
+              'يمكنكم تنزيل فاتورة المطالبة من هذه الرسالة، والاطلاع على كشف الحساب الكامل من حساب المستأجر.',
             ],
             cta: {
               label: 'تحميل فاتورة المطالبة',
@@ -309,11 +325,27 @@ export async function sendDailyReminders(
         aggregateId: lease.id,
         dedupeKey: key,
         audience: { parties: [lease.tenant_party_id] },
-        content: () => ({
-          tone: 'reminder',
-          subject: `📅 دفعة ${place} تستحق بعد ${arDays(DUE_SOON_DAYS)}`,
+        content: () => ({templateId: 'email-reminders-neon-2',
+            financialDocuments: [
+              line.invoiceId
+                ? {
+                    orgId: lease.organization_id,
+                    source: 'invoice',
+                    id: line.invoiceId,
+                    kind: 'invoice',
+                  }
+                : {
+                    orgId: lease.organization_id,
+                    source: 'lease',
+                    id: lease.id,
+                    key: line.key,
+                    kind: 'invoice',
+                  },
+            ],
+            tone: 'reminder',
+            subject: `📅 دفعة ${place} تستحق بعد ${arDays(DUE_SOON_DAYS)}`,
           title: 'موعد السداد يقترب',
-          intro: `تذكير سريع قبل أن يفاجئك التقويم: لديك دفعة تستحق يوم ${arDate(line.dueOn)}.`,
+          intro: `نود تذكيركم بأن لديكم دفعة تستحق يوم ${arDate(line.dueOn)}.`,
           details: [
             { label: 'العقار', value: place },
             {
@@ -359,11 +391,11 @@ export async function sendDailyReminders(
           aggregateId: lease.id,
           dedupeKey: headsKey,
           audience: { parties: [lease.tenant_party_id] },
-          content: () => ({
+          content: () => ({templateId: 'email-reminders-neon-3',
             tone: 'contract',
             subject: `⏳ تبقّى ${arDays(RENEWAL_HEADS_UP_DAYS)} على عقدك في ${lease.property}`,
             title: 'تذكير بمدة عقد الإيجار',
-            intro: `يتبقّى على عقدك ${arDays(remaining)}. يُفتح باب التجديد الإلكتروني عند بقاء ${arDays(RENEWAL_OPEN_WITHIN_DAYS)}، فتجهّز المستندات المطلوبة مبكراً لتجديد هادئ دون انقطاع.`,
+            intro: `يتبقّى على عقدك ${arDays(remaining)}. يُفتح باب التجديد الإلكتروني عند بقاء ${arDays(RENEWAL_OPEN_WITHIN_DAYS)}، يرجى تجهيز المستندات المطلوبة مسبقاً لإتمام التجديد في موعده.`,
             details,
             lines: [
               'عند فتح نافذة التجديد ستصلك رسالة لإكمال التوقيع ورفع المستندات المطلوبة.',
@@ -386,7 +418,7 @@ export async function sendDailyReminders(
             aggregateId: lease.id,
             dedupeKey: `${dailyKey}:email`,
             audience: { parties: [lease.tenant_party_id] },
-            content: () => ({
+            content: () => ({templateId: 'email-reminders-neon-4',
               tone: 'contract',
               subject:
                 remaining < 0
@@ -411,6 +443,7 @@ export async function sendDailyReminders(
             aggregateId: lease.id,
             dedupeKey: `${dailyKey}:whatsapp`,
             draft: {
+              templateId: 'whatsapp-renewal-reminder',
               tone: 'contract',
               titleAr:
                 remaining < 0 ? 'عقدك انتهى — أكمل التجديد' : 'حان وقت تجديد عقد الإيجار',
@@ -452,12 +485,12 @@ export async function sendDailyReminders(
         aggregateId: lease.id,
         dedupeKey: `${leaseKey}:tenant`,
         audience: { parties: [lease.tenant_party_id] },
-        content: () => ({
+        content: () => ({templateId: 'email-reminders-neon-5',
           tone: 'contract',
           subject: `📜 عقدك في ${lease.property} ينتهي بعد ${arDays(remaining)}`,
-          title: 'عقدك يقترب من خط النهاية',
+          title: 'عقد الإيجار يقترب من تاريخ الانتهاء',
           intro:
-            'هل تودّ البقاء؟ أخبر المالك مبكراً لنرتّب التجديد بهدوء، أو لنجهّز خطوات التسليم دون عجلة.',
+            'يرجى إبلاغ المالك برغبتكم في تجديد العقد أو إنهائه، لترتيب إجراءات التجديد أو تسليم الوحدة.',
           details,
           cta: {
             label: 'عرض العقد',
@@ -476,11 +509,11 @@ export async function sendDailyReminders(
           parties: [lease.owner_party_id],
           managersOf: { orgId: lease.organization_id, propertyId: lease.property_id },
         },
-        content: () => ({
+        content: () => ({templateId: 'email-reminders-neon-6',
           tone: 'contract',
           subject: `📜 عقد ${place} ينتهي بعد ${arDays(remaining)}`,
           title: 'عقد على وشك الانتهاء',
-          intro: 'وقت مناسب للتواصل مع المستأجر بشأن التجديد، أو لتجهيز الوحدة لمستأجر جديد.',
+          intro: 'يرجى التواصل مع المستأجر لتحديد رغبته في تجديد العقد، أو البدء في تجهيز الوحدة للتسليم.',
           details,
           cta: {
             label: 'فتح العقد',
@@ -528,7 +561,7 @@ export async function sendDailyReminders(
         aggregateId: orgId,
         dedupeKey: key,
         audience: { managersOf: { orgId } },
-        content: () => ({
+        content: () => ({templateId: 'email-reminders-neon-7',
           tone: 'reminder',
           subject: `💳 شيكات واجبة التحصيل ${when}`,
           title: ahead === 0 ? 'تحصيل مستحق اليوم' : `تحصيل يستحق ${when}`,
@@ -568,11 +601,11 @@ export async function sendDailyReminders(
       aggregateId: orgId,
       dedupeKey: key,
       audience: { managersOf: { orgId } },
-      content: () => ({
+      content: () => ({templateId: 'email-reminders-neon-8',
         tone: vacantCount ? 'vacancy' : 'arrears',
         subject: `📊 ملخص الأسبوع لـ ${orgName} — الشواغر: ${vacantCount} · عقود متأخرة: ${owed?.leases ?? 0}`,
         title: 'ملخّصك الأسبوعي',
-        intro: 'صباح الخير! جهّزنا لك ما يحتاج انتباهك هذا الأسبوع قبل أن تبرد قهوتك ☕',
+        intro: 'نرسل إليكم ملخص الشواغر والعقود المتأخرة لهذا الأسبوع.',
         details: [
           { label: 'وحدات شاغرة', value: String(vacantCount) },
           ...(vacancy?.unlisted

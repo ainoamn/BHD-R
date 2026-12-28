@@ -1,5 +1,5 @@
 ﻿import 'server-only';
-import { randomUUID } from 'node:crypto';
+
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { SessionClaims } from '@bhd-r/authz';
 import {
@@ -19,7 +19,7 @@ import {
 import { applySessionSettings } from '@/lib/db-session-settings';
 import { formatMoney } from '@/lib/format';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
-import { escapeHtml } from '@/lib/lease-booking-contract';
+
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { decimalToMinor } from '@/lib/property-contracts-neon';
 import { publicWebOrigin } from '@/lib/seo';
@@ -50,7 +50,7 @@ import {
   type TrackClaimKind,
 } from '@/lib/stay-deposit-claims';
 import { openDepositNotReceivedFollowTask } from '@/lib/accounting-follow-task-neon';
-import { appLink, notifyByEmail } from '@/lib/email-notify';
+import { appLink, notifyByEmail, queueBrandedEmail } from '@/lib/email-notify';
 import {
   actorName,
   addToDepositRefund,
@@ -548,7 +548,7 @@ async function alertStaffDepositNotReceived(input: {
       managersOf: { orgId: input.orgId, propertyId: input.propertyId },
       rolesOf: { orgId: input.orgId, roles: ['finance_manager'] },
     },
-    content: () => ({
+    content: () => ({templateId: 'stay-deposit-claims-neon-1',
       tone: 'booking',
       subject: `بلاغ ضيف: لم يصل مبلغ التأمين — ${input.referenceCode}`,
       title: 'بلاغ: لم يصل مبلغ التأمين المحوَّل',
@@ -1004,6 +1004,24 @@ async function loadSettings(tx: Pick<Tx, 'select'>): Promise<SiteAdminSettings> 
   return readSettings(row?.value);
 }
 
+async function complaintWhatsAppText(tx: Tx, text: string, title: string): Promise<string> {
+  const [{ readMessageTemplates }, { renderConfiguredWhatsApp }] = await Promise.all([
+    import('@/lib/message-templates-neon'),
+    import('@/lib/message-templates-shared'),
+  ]);
+  const store = await readMessageTemplates(tx as unknown as Parameters<typeof readMessageTemplates>[0]);
+  return renderConfiguredWhatsApp(
+    {
+      templateId: 'stay-deposit-complaint',
+      text,
+      title,
+      link: text.match(/https?:\/\/\S+/g)?.at(-1),
+    },
+    undefined,
+    store,
+  );
+}
+
 /** Tells the site administration about a new complaint by email, or hands WhatsApp links back. */
 async function notifySiteAdmins(
   tx: Tx,
@@ -1041,36 +1059,32 @@ async function notifySiteAdmins(
   ];
   const adminUrl = `${publicWebOrigin()}/ar/admin/complaints`;
   if (settings.channel === 'whatsapp') {
-    const text = [
+    const text = await complaintWhatsAppText(
+      tx,
+      [
+        `شكوى تأمين جديدة — ${booking.referenceCode}`,
+        ...lines,
+        guestStayUrl(booking),
+      ].join('\n'),
       `شكوى تأمين جديدة — ${booking.referenceCode}`,
-      ...lines,
-      guestStayUrl(booking),
-    ].join('\n');
+    );
     return settings.whatsapp.flatMap((number) => {
       const url = whatsappLink(number, text);
       return url ? [{ number, url }] : [];
     });
   }
   for (const email of settings.emails) {
-    await tx.insert(outboxEvents).values({
-      organizationId: booking.organizationId,
-      topic: 'notification.delivery.requested',
+    await queueBrandedEmail(tx, {
+      templateId: 'stay-deposit-complaint',
+      orgId: booking.organizationId,
+      recipient: email,
       aggregateType: 'stay_booking',
       aggregateId: booking.id,
-      payload: {
-        correlationId: randomUUID(),
-        organizationId: booking.organizationId,
-        notificationId: randomUUID(),
-        channel: 'email',
-        recipient: email,
-        subject: `شكوى تأمين جديدة — ${booking.referenceCode}`,
-        text: [...lines, '', `للبتّ في الشكوى: ${adminUrl}`, '', 'BHD R'].join('\n'),
-        html: `<div dir="rtl">${lines
-          .map((line) => `<p>${escapeHtml(line)}</p>`)
-          .join(
-            '',
-          )}<p><a href="${escapeHtml(adminUrl)}">افتح شكاوى التأمين</a></p><p>BHD R</p></div>`,
-      },
+      tone: 'deposit',
+      subject: `شكوى تأمين جديدة — ${booking.referenceCode}`,
+      title: 'شكوى تأمين بانتظار المراجعة',
+      lines,
+      cta: { label: 'مراجعة شكاوى التأمين', url: adminUrl },
     });
   }
   if (settings.emails.length) sendQueuedEmailsSoon();
@@ -1085,11 +1099,15 @@ export async function loadComplaintWhatsapp(
   return elevated(async (tx) => {
     const settings = await loadSettings(tx);
     if (settings.channel !== 'whatsapp') return [];
-    const text = [
+    const text = await complaintWhatsAppText(
+      tx,
+      [
+        `شكوى بشأن تأمين الحجز ${referenceCode}`,
+        `نوع الطلب: ${claimKindLabel(claim.kind, true)}`,
+        claim.escalation?.message ?? claim.message,
+      ].join('\n'),
       `شكوى بشأن تأمين الحجز ${referenceCode}`,
-      `نوع الطلب: ${claimKindLabel(claim.kind, true)}`,
-      claim.escalation?.message ?? claim.message,
-    ].join('\n');
+    );
     return settings.whatsapp.flatMap((number) => {
       const url = whatsappLink(number, text);
       return url ? [{ number, url }] : [];

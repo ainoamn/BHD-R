@@ -1,4 +1,5 @@
 import 'server-only';
+import type { FinancialDocumentRef } from '@/lib/financial-document-links';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
@@ -161,7 +162,7 @@ export async function cancelMaintenanceInTx(
   });
   const partyId = invoice?.tenantPartyId ?? request.requesterPartyId;
   if (partyId) {
-    await mailParty(tx, {
+    await mailParty(tx, {templateId: 'maintenance-payment-core-1',
       orgId: input.orgId,
       partyId,
       requestId: request.id,
@@ -181,6 +182,8 @@ export async function mailParty(
     subject: string;
     lines: string[];
     cta?: { label: string; url: string };
+    templateId?: string | undefined;
+    financialDocuments?: FinancialDocumentRef[] | undefined;
   },
 ) {
   const [party] = await tx
@@ -190,6 +193,8 @@ export async function mailParty(
     .limit(1);
   if (!party?.email) return;
   await queueBrandedEmail(tx, {
+    templateId: input.templateId,
+    financialDocuments: input.financialDocuments,
     orgId: input.orgId,
     recipient: party.email,
     recipientName: party.name,
@@ -457,12 +462,19 @@ export async function recordMaintenancePaymentInTx(
       pilot: issuedReceipt.pilot,
     },
   });
-  await mailParty(tx, {
+  await mailParty(tx, {templateId: 'maintenance-payment-core-3',
     orgId: input.orgId,
     partyId: invoice.tenantPartyId,
     requestId: request.id,
     subject: `تم سداد فاتورة الصيانة ${invoice.invoiceNumber}`,
-    lines: [note],
+    financialDocuments: [
+      { orgId: input.orgId, source: 'invoice', id: invoice.id, kind: 'receipt' },
+    ],
+    lines: [
+      `نؤكد استلام مبلغ ${formatMoney(amount.toString(), invoice.currency, 'ar')} لسداد فاتورة الصيانة ${invoice.invoiceNumber} ${methodLabel}.`,
+      ...(issuedReceipt.pilot ? ['هذه دفعة تجريبية، ولم يُخصم أي مبلغ حقيقي.'] : []),
+      ...(reopen ? ['سيبدأ فريق الصيانة تنفيذ الطلب.'] : []),
+    ],
     cta: {
       label: 'عرض إيصال الاستلام',
       url: appLink(maintenanceReceiptPath('ar', request.id, 'tenant')),

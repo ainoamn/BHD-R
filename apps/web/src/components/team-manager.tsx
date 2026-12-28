@@ -1,4 +1,8 @@
 'use client';
+import {
+  applySharedWhatsApp,
+  useWhatsAppShareStore,
+} from '@/components/use-whatsapp-share-template';
 
 import {
   useCallback,
@@ -521,6 +525,7 @@ function InvitePanel({
 }) {
   const { busy, error, run } = useMutation(ar);
   const [copied, setCopied] = useState(false);
+  const shareTemplates = useWhatsAppShareStore();
   if (!view.canManage || !view.inviteUrl || person.signedIn || person.status !== 'active') {
     return null;
   }
@@ -563,9 +568,15 @@ function InvitePanel({
     },
     { seed: `team-invite:${person.userId}` },
   ).combined;
+  const customizedMessage = applySharedWhatsApp(
+    shareTemplates,
+    'whatsapp-team-invite',
+    message,
+    ar ? `دعوة للانضمام إلى فريق ${view.organizationName}` : `Invitation to join ${view.organizationName}`,
+  );
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(message);
+      await navigator.clipboard.writeText(customizedMessage);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2_000);
     } catch {
@@ -590,7 +601,7 @@ function InvitePanel({
         </button>
         <a
           className="ops-action"
-          href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+          href={`https://wa.me/?text=${encodeURIComponent(customizedMessage)}`}
           target="_blank"
           rel="noopener noreferrer"
         >

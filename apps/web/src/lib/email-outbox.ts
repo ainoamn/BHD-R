@@ -3,8 +3,8 @@ import { sql } from 'drizzle-orm';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
-import { wrapLegacyEmail } from '@/lib/email-template';
-import { publicWebOrigin } from '@/lib/seo';
+import { EMAIL_TONES, type EmailTone } from '@/lib/email-template';
+import type { MessageTemplateStore } from '@/lib/message-templates-shared';
 import {
   loadWhatsAppConfig,
   sendWhatsAppCloud,
@@ -18,6 +18,38 @@ export const EMAIL_MAX_ATTEMPTS = 6;
 export const EMAIL_MAX_AGE_HOURS = 12;
 const BATCH = 10;
 
+const financialRefSchema = z.object({
+  orgId: z.string().uuid(),
+  source: z.enum(['invoice', 'lease', 'stay']),
+  id: z.string().uuid(),
+  kind: z.enum(['invoice', 'receipt']),
+  key: z.string().optional(),
+  paymentId: z.string().uuid().optional(),
+});
+
+const documentLinkSchema = z.object({
+  kind: z.enum(['invoice', 'receipt', 'document']),
+  url: z.string(),
+  reference: z.string().optional(),
+});
+
+const storedContentSchema = z.object({
+  tone: z.enum(EMAIL_TONES as [EmailTone, ...EmailTone[]]),
+  recipientName: z.string().nullable().optional(),
+  subject: z.string(),
+  title: z.string(),
+  intro: z.string().optional(),
+  lines: z.array(z.string()).optional(),
+  details: z.array(z.object({ label: z.string(), value: z.string() })).optional(),
+  cta: z.object({ label: z.string(), url: z.string() }).optional(),
+  footnote: z.string().optional(),
+  heroImageUrl: z.string().optional(),
+  warmClosing: z.boolean().optional(),
+  documents: z.array(documentLinkSchema).optional(),
+  locale: z.enum(['ar', 'en']).optional(),
+  templateId: z.string().optional(),
+});
+
 const emailMessageSchema = z.object({
   channel: z.literal('email'),
   recipient: z.email().max(320),
@@ -25,6 +57,9 @@ const emailMessageSchema = z.object({
   text: z.string().min(1).max(50_000),
   html: z.string().max(200_000).optional(),
   paymentInvoiceId: z.string().uuid().optional(),
+  templateId: z.string().optional(),
+  content: storedContentSchema.optional(),
+  financialDocuments: z.array(financialRefSchema).optional(),
 });
 
 const whatsappMessageSchema = z.object({
@@ -40,6 +75,20 @@ const whatsappMessageSchema = z.object({
     })
     .optional(),
   paymentInvoiceId: z.string().uuid().optional(),
+  templateId: z.string().optional(),
+  financialDocuments: z.array(financialRefSchema).optional(),
+  whatsappContent: z
+    .object({
+      templateId: z.string().optional(),
+      text: z.string(),
+      title: z.string().optional(),
+      name: z.string().nullable().optional(),
+      message: z.string().optional(),
+      details: z.string().optional(),
+      link: z.string().optional(),
+      documents: z.string().optional(),
+    })
+    .optional(),
 });
 
 const messageSchema = z.discriminatedUnion('channel', [emailMessageSchema, whatsappMessageSchema]);
@@ -94,7 +143,7 @@ async function sendEmail(
         to: [message.recipient],
         subject: message.subject,
         text: message.text,
-        html: wrapLegacyEmail(message, { origin: publicWebOrigin(), seed: id }),
+        html: message.html,
         headers: { 'X-BHD-R-Notification-Id': id },
       }),
     });
@@ -118,6 +167,7 @@ async function deliver(
   whatsappConfig: WhatsAppConfig | null,
   id: string,
   message: z.infer<typeof messageSchema>,
+  store: MessageTemplateStore,
 ): Promise<Delivery> {
   if (message.paymentInvoiceId) {
     const [invoice] = rowsOf<{ status: string }>(
@@ -130,18 +180,41 @@ async function deliver(
       };
     }
   }
-  if (message.channel === 'email') {
-    if (!emailConfig) return { outcome: 'skip' };
-    const outcome = await sendEmail(emailConfig, id, message);
+  if (message.channel === 'email' && !emailConfig) return { outcome: 'skip' };
+  if (message.channel === 'whatsapp' && !whatsappConfig) return { outcome: 'reject' };
+  try {
+    const { loadDeliveryContext, prepareEmailDelivery, prepareWhatsAppDelivery } = await import(
+      '@/lib/notification-delivery-render'
+    );
+    const context = await loadDeliveryContext(tx, id);
+    if (!context) return { outcome: 'retry', error: 'Notification context unavailable' };
+    if (message.channel === 'email') {
+      const rendered = await prepareEmailDelivery(tx, id, context, message, store);
+      const outcome = await sendEmail(emailConfig!, id, { ...message, ...rendered });
+      return {
+        outcome,
+        ...(outcome === 'sent'
+          ? {}
+          : { error: 'تعذّر إرسال البريد الإلكتروني / Email could not be sent' }),
+      };
+    }
+    const rendered = await prepareWhatsAppDelivery(tx, context, message, store);
+    return sendWhatsAppCloud(whatsappConfig!, {
+      recipient: message.recipient,
+      text: rendered.text,
+      ...(rendered.payment ? { payment: rendered.payment } : {}),
+    });
+  } catch (error) {
+    console.error(
+      'notification rendering failed',
+      id,
+      error instanceof Error ? error.message : 'unknown',
+    );
     return {
-      outcome,
-      ...(outcome === 'sent'
-        ? {}
-        : { error: 'تعذّر إرسال البريد الإلكتروني / Email could not be sent' }),
+      outcome: 'retry',
+      error: 'تعذّر تجهيز الرسالة أو مستنداتها / Unable to prepare the message or its documents',
     };
   }
-  if (!whatsappConfig) return { outcome: 'reject' };
-  return sendWhatsAppCloud(whatsappConfig, message);
 }
 
 async function dispatchBatch(
@@ -156,6 +229,8 @@ async function dispatchBatch(
     /* keep built-in wishes if settings are unavailable */
   }
   return elevatedTx(async (tx) => {
+    const { readMessageTemplates } = await import('@/lib/message-templates-neon');
+    const store = await readMessageTemplates(tx);
     const channelFilter =
       emailConfig && whatsappConfig
         ? sql`true`
@@ -189,7 +264,7 @@ async function dispatchBatch(
     for (const row of rows) {
       const parsed = messageSchema.safeParse(row.payload);
       const delivery: Delivery = parsed.success
-        ? await deliver(tx, emailConfig, whatsappConfig, row.id, parsed.data)
+        ? await deliver(tx, emailConfig, whatsappConfig, row.id, parsed.data, store)
         : { outcome: 'reject' };
       const outcome = delivery.outcome;
       const patch = JSON.stringify({

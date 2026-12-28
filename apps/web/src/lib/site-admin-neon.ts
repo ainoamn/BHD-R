@@ -477,7 +477,7 @@ export function updateOrganizationSubscription(
         aggregateType: 'organization',
         aggregateId: organizationId,
         audience: { managersOf: { orgId: organizationId } },
-        content: () => ({
+        content: () => ({templateId: 'site-admin-neon-1',
           tone: 'upgrade',
           subject: upgraded
             ? `🚀 باقة ${orgName} الآن: ${plan.nameAr}`

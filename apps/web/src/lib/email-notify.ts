@@ -4,7 +4,8 @@ import { sql } from 'drizzle-orm';
 import { outboxEvents } from '@bhd-r/db';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
-import { renderBrandedEmail, type BrandedEmailInput } from '@/lib/email-template';
+import { cleanEmailText, renderBrandedEmail, type BrandedEmailInput } from '@/lib/email-template';
+import type { FinancialDocumentRef } from '@/lib/financial-document-links';
 import { normalizeEmailInput } from '@/lib/email-address';
 import { publicWebOrigin } from '@/lib/seo';
 
@@ -25,6 +26,8 @@ export type BrandedEmailJob = BrandedEmailInput & {
   dedupeKey?: string | undefined;
   notificationId?: string | undefined;
   paymentInvoiceId?: string | undefined;
+  templateId?: string | undefined;
+  financialDocuments?: FinancialDocumentRef[] | undefined;
 };
 
 /** A real mailbox: placeholder addresses minted for phone-only accounts never receive mail. */
@@ -50,10 +53,44 @@ export async function queueBrandedEmail(tx: OutboxWriter, job: BrandedEmailJob):
     /* keep built-in wishes if settings are unavailable */
   }
   const notificationId = job.notificationId ?? randomUUID();
-  const body = renderBrandedEmail(job, {
+  const content = {
+    tone: job.tone,
+    recipientName: job.recipientName ?? null,
+    subject: cleanEmailText(job.subject).slice(0, 300) || cleanEmailText(job.title).slice(0, 300),
+    title: job.title,
+    ...(job.intro !== undefined ? { intro: job.intro } : {}),
+    ...(job.lines !== undefined ? { lines: [...job.lines] } : {}),
+    ...(job.details !== undefined ? { details: [...job.details] } : {}),
+    ...(job.cta !== undefined ? { cta: job.cta } : {}),
+    ...(job.footnote !== undefined ? { footnote: job.footnote } : {}),
+    ...(job.heroImageUrl !== undefined ? { heroImageUrl: job.heroImageUrl } : {}),
+    ...(job.warmClosing !== undefined ? { warmClosing: job.warmClosing } : {}),
+    ...(job.documents !== undefined ? { documents: [...job.documents] } : {}),
+    ...(job.locale !== undefined ? { locale: job.locale } : {}),
+    ...(job.templateId ? { templateId: job.templateId } : {}),
+  };
+  let body = renderBrandedEmail(job, {
     origin: publicWebOrigin(),
     seed: job.dedupeKey ?? notificationId,
   });
+  let subject = content.subject;
+  try {
+    const [{ loadMessageTemplates }, { messageTemplate }, { renderConfiguredEmail }] =
+      await Promise.all([
+        import('@/lib/message-templates-neon'),
+        import('@/lib/message-template-registry'),
+        import('@/lib/message-templates-shared'),
+      ]);
+    const store = await loadMessageTemplates();
+    const rendered = renderConfiguredEmail(content, messageTemplate(job.templateId), store, {
+      origin: publicWebOrigin(),
+      seed: job.dedupeKey ?? notificationId,
+    });
+    body = { text: rendered.text, html: rendered.html };
+    subject = rendered.subject;
+  } catch {
+    /* Delivery renders the latest saved template again before sending. */
+  }
   await tx.insert(outboxEvents).values({
     ...(job.notificationId ? { id: job.notificationId } : {}),
     organizationId: job.orgId,
@@ -66,9 +103,12 @@ export async function queueBrandedEmail(tx: OutboxWriter, job: BrandedEmailJob):
       notificationId,
       channel: 'email',
       recipient,
-      subject: job.subject.slice(0, 300),
+      subject,
       text: body.text,
       html: body.html,
+      content,
+      ...(job.templateId ? { templateId: job.templateId } : {}),
+      ...(job.financialDocuments?.length ? { financialDocuments: job.financialDocuments } : {}),
       ...(job.dedupeKey ? { dedupeKey: job.dedupeKey } : {}),
       ...(job.paymentInvoiceId ? { paymentInvoiceId: job.paymentInvoiceId } : {}),
     },

@@ -127,7 +127,7 @@ function truncate(value: string, max: number): string {
   return `${text.slice(0, Math.max(1, max - 1))}…`;
 }
 
-function buildPdfFromJpegs(
+export function buildPdfFromJpegs(
   pages: Array<{ jpeg: Buffer; widthPx: number; heightPx: number }>,
   pagePt: { w: number; h: number },
 ): Uint8Array {

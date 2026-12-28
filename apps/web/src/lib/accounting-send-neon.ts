@@ -1,5 +1,10 @@
 import 'server-only';
-import { and, eq } from 'drizzle-orm';
+import { loadMessageTemplates } from '@/lib/message-templates-neon';
+import { messageTemplate } from '@/lib/message-template-registry';
+import { renderConfiguredWhatsApp } from '@/lib/message-templates-shared';
+import { and, eq, sql } from 'drizzle-orm';
+import { elevatedTx, rowsOf } from '@/lib/elevated-db';
+import { isDocumentUuid, type FinancialDocumentRef } from '@/lib/financial-document-links';
 import { journalLines, parties } from '@bhd-r/db';
 import type { SessionClaims } from '@bhd-r/authz';
 import {
@@ -60,7 +65,7 @@ function moneyText(minor: string, currency: string, ar: boolean) {
 }
 
 /** Queue branded email + return WhatsApp / mailto deep links for an accounting artefact. */
-export async function sendAccountingArtifact(
+async function sendAccountingArtifactBase(
   claims: SessionClaims,
   input: {
     kind: AccountingSendKind;
@@ -115,7 +120,7 @@ export async function sendAccountingArtifact(
           addresses: email ? [{ email, name: partyContact?.name ?? null }] : [],
           ...(email ? {} : { managersOf: { orgId } }),
         },
-        content: () => ({
+        content: () => ({templateId: 'accounting-send-neon-1',
           tone: 'invoice' as const,
           subject: `${title} ${journal.reference}`,
           title,
@@ -187,6 +192,44 @@ export async function sendAccountingArtifact(
       appLink(
         `/${input.locale}/owner/accounting/print?kind=document&id=${encodeURIComponent(doc.id)}`,
       );
+    const financialDocuments: FinancialDocumentRef[] =
+      (doc.kind === 'invoice' || doc.kind === 'receipt') && isDocumentUuid(doc.id)
+        ? await elevatedTx(async (tx) => {
+            const [invoice] = rowsOf<{ id: string; paid_minor: string }>(
+              await tx.execute(sql`
+                select id, paid_minor::text from invoices
+                where id = ${doc.id}::uuid and organization_id = ${orgId}::uuid
+              `),
+            );
+            if (invoice && (doc.kind === 'invoice' || BigInt(invoice.paid_minor) > 0n)) {
+              return [
+                {
+                  orgId,
+                  source: 'invoice' as const,
+                  id: invoice.id,
+                  kind: doc.kind === 'receipt' ? ('receipt' as const) : ('invoice' as const),
+                },
+              ];
+            }
+            const [stay] = rowsOf<{ booking_id: string }>(
+              await tx.execute(sql`
+                select booking_id from stay_payment_intents
+                where id = ${doc.id}::uuid and organization_id = ${orgId}::uuid
+                  and status = 'succeeded'
+              `),
+            );
+            return stay
+              ? [
+                  {
+                    orgId,
+                    source: 'stay' as const,
+                    id: stay.booking_id,
+                    kind: 'receipt' as const,
+                  },
+                ]
+              : [];
+          })
+        : [];
     const email = input.email ?? null;
     const phone = input.phone ?? null;
     let emailed = 0;
@@ -200,7 +243,8 @@ export async function sendAccountingArtifact(
           addresses: email ? [{ email, name: doc.partyName }] : [],
           ...(email ? {} : { managersOf: { orgId } }),
         },
-        content: () => ({
+        content: () => ({templateId: 'accounting-send-neon-2',
+          ...(financialDocuments.length ? { financialDocuments } : {}),
           tone: 'invoice' as const,
           subject: `${title} ${doc.reference}`,
           title,
@@ -282,7 +326,7 @@ export async function sendAccountingArtifact(
         addresses: input.email ? [{ email: input.email, name: null }] : [],
         ...(input.email ? {} : { managersOf: { orgId } }),
       },
-      content: () => ({
+      content: () => ({templateId: 'accounting-send-neon-3',
         tone: 'invoice' as const,
         subject: title,
         title,
@@ -304,6 +348,43 @@ export async function sendAccountingArtifact(
     reference: input.id || 'report',
     title,
   };
+}
+
+export async function sendAccountingArtifact(
+  ...args: Parameters<typeof sendAccountingArtifactBase>
+): Promise<AccountingSendResult> {
+  const result = await sendAccountingArtifactBase(...args);
+  try {
+    const store = await loadMessageTemplates();
+    const definition = messageTemplate('whatsapp-accounting-share');
+    const apply = (text: string) =>
+      renderConfiguredWhatsApp(
+        {
+          templateId: definition.id,
+          text,
+          title: result.title,
+          link: text.match(/https?:\/\/\S+/g)?.at(-1),
+        },
+        definition,
+        store,
+      );
+    let whatsappUrl = result.whatsappUrl;
+    if (whatsappUrl) {
+      const url = new URL(whatsappUrl);
+      const text = url.searchParams.get('text');
+      if (text) {
+        url.searchParams.set('text', apply(text));
+        whatsappUrl = url.toString();
+      }
+    }
+    return { ...result, whatsappUrl };
+  } catch (error) {
+    console.error(
+      'accounting share template unavailable',
+      error instanceof Error ? error.message : 'unknown',
+    );
+    return result;
+  }
 }
 
 /** After a journal is posted, email the linked party once (idempotent via dedupeKey). */

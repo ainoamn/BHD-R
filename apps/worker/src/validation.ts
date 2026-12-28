@@ -51,6 +51,7 @@ export const notificationJobSchema = z.object({
   subject: z.string().min(1).max(180),
   text: z.string().min(1).max(100_000),
   html: z.string().max(500_000).optional(),
+  templateId: z.string().max(120).optional(),
 });
 
 export const credentialNotificationJobSchema = z.object({

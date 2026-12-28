@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountingFinancialDocumentsButton } from '@/components/accounting/accounting-financial-documents';
 import {
   AccountingMaintenanceApprovals,
   MaintenancePaymentLinkButton,
@@ -1743,6 +1744,11 @@ export function AccountingHub({
                                         </td>
                                         <td data-label={ar ? 'رقم الفاتورة' : 'Invoice'} style={{ whiteSpace: 'nowrap' }}>
                                           <strong>{inv.invoiceNumber}</strong>
+                                          <AccountingFinancialDocumentsButton
+                                            invoiceId={inv.id}
+                                            invoiceNumber={inv.invoiceNumber}
+                                            locale={locale === 'en' ? 'en' : 'ar'}
+                                          />
                                         </td>
                                         <td data-label={ar ? 'تاريخ الاستحقاق' : 'Due'} style={{ whiteSpace: 'nowrap' }}>
                                           {inv.dueOn}
@@ -1897,6 +1903,11 @@ export function AccountingHub({
                                         </td>
                                         <td data-label={ar ? 'رقم الفاتورة' : 'Invoice'} style={{ whiteSpace: 'nowrap' }}>
                                           <strong>{inv.invoiceNumber}</strong>
+                                          <AccountingFinancialDocumentsButton
+                                            invoiceId={inv.id}
+                                            invoiceNumber={inv.invoiceNumber}
+                                            locale={locale === 'en' ? 'en' : 'ar'}
+                                          />
                                         </td>
                                         <td data-label={ar ? 'تاريخ الاستحقاق' : 'Due'} style={{ whiteSpace: 'nowrap' }}>
                                           {inv.dueOn}

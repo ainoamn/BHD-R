@@ -1157,7 +1157,7 @@ export function sendAdminPasswordReset(
       .returning({ id: credentialTokens.id });
 
     const localePath = '/ar/reset-password';
-    const sent = await queueBrandedEmail(tx, {
+    const sent = await queueBrandedEmail(tx, {templateId: 'site-admin-users-neon-1',
       orgId: user.organization_id,
       recipient: user.email,
       recipientName: user.display_name,
@@ -1252,7 +1252,7 @@ export function updateAdminUserPlan(
     );
     const previous = catalog.find((item) => item.key === current.plan_key);
     const upgraded = planKey !== current.plan_key;
-    await queueBrandedEmail(tx, {
+    await queueBrandedEmail(tx, {templateId: 'site-admin-users-neon-2',
       orgId: input.organizationId,
       recipient: user?.email,
       recipientName: user?.display_name ?? null,

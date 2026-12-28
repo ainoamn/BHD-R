@@ -1,5 +1,6 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
+import { queueBrandedEmail } from '@/lib/email-notify';
+
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
@@ -25,7 +26,7 @@ import { hasBookingReview } from '@/lib/booking-reviews-neon';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { formatMoney } from '@/lib/format';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
-import { escapeHtml } from '@/lib/lease-booking-contract';
+
 import { decimalToMinor } from '@/lib/property-contracts-neon';
 import { publicWebOrigin } from '@/lib/seo';
 import { muscatLocalToDate } from '@/lib/stay-arrival-neon';
@@ -447,24 +448,18 @@ export async function queueGuestEmail(
   if (!email) return;
   const name = text(contact.displayName);
   const pageUrl = guestStayUrl(booking);
-  const greeting = name ? `مرحباً ${name}،` : 'مرحباً،';
-  await tx.insert(outboxEvents).values({
-    organizationId: booking.organizationId,
-    topic: 'notification.delivery.requested',
+  await queueBrandedEmail(tx, {
+    templateId: 'stay-deposit-refund',
+    orgId: booking.organizationId,
+    recipient: email.toLowerCase(),
+    recipientName: name || null,
     aggregateType: 'stay_booking',
     aggregateId: booking.id,
-    payload: {
-      correlationId: randomUUID(),
-      organizationId: booking.organizationId,
-      notificationId: randomUUID(),
-      channel: 'email',
-      recipient: email.toLowerCase(),
-      subject: lines.subject,
-      text: [greeting, '', ...lines.body, '', `صفحة إقامتك: ${pageUrl}`, '', 'BHD R'].join('\n'),
-      html: `<div dir="rtl"><p>${escapeHtml(greeting)}</p>${lines.body
-        .map((line) => `<p>${escapeHtml(line)}</p>`)
-        .join('')}<p><a href="${escapeHtml(pageUrl)}">افتح صفحة إقامتك</a></p><p>BHD R</p></div>`,
-    },
+    tone: 'deposit',
+    subject: lines.subject,
+    title: lines.subject,
+    lines: lines.body,
+    cta: { label: 'عرض تفاصيل الإقامة', url: pageUrl },
   });
   sendQueuedEmailsSoon();
 }

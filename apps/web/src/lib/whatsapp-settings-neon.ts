@@ -347,7 +347,21 @@ function parameter(value: string, max = 900): string {
   const clean = value
     .replace(/\s+/g, ' ')
     .trim();
-  return (clean || '—').slice(0, max);
+  if (clean.length <= max) return clean || '—';
+  // Keep complete payment and document links when a provider template limits the message length.
+  const links = [...new Set(clean.match(/https?:\/\/\S+/g) ?? [])].filter(
+    (link) => link.length < max,
+  );
+  let suffix = '';
+  for (const link of links) {
+    const next = suffix ? `${suffix} ${link}` : link;
+    if (next.length > max - 20) break;
+    suffix = next;
+  }
+  if (!suffix) return clean.slice(0, max);
+  const body = clean.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+  const available = Math.max(0, max - suffix.length - 4);
+  return `${body.slice(0, available).trim()} … ${suffix}`;
 }
 
 export async function sendWhatsAppCloud(
@@ -582,17 +596,40 @@ export async function testWhatsApp(
   }
   const ar = config.language === 'ar';
   const url = `${publicWebOrigin()}/${config.language}`;
+  const [{ loadMessageTemplates }, { renderConfiguredWhatsApp }] = await Promise.all([
+    import('@/lib/message-templates-neon'),
+    import('@/lib/message-templates-shared'),
+  ]);
+  const templates = await loadMessageTemplates();
+  const testText = renderConfiguredWhatsApp(
+    {
+      templateId: 'whatsapp-test',
+      text: ar
+        ? 'هذه رسالة تجريبية لتأكيد ربط واتساب بمنصة BHD R.'
+        : 'This is a test message confirming the WhatsApp connection to BHD R.',
+      title: ar ? 'اختبار اتصال واتساب' : 'WhatsApp connection test',
+    },
+    undefined,
+    templates,
+  );
+  const customized = Boolean(templates['whatsapp-test']?.whatsapp || templates.global?.whatsapp);
   const sent = await sendWhatsAppCloud(config, {
     recipient,
-    text: ar
-      ? 'هذه رسالة تجريبية لتأكيد ربط واتساب بمنصة BHD R.'
-      : 'This is a test message confirming the WhatsApp connection to BHD R.',
-    payment: {
-      name: ar ? 'مدير الموقع' : 'Site administrator',
-      invoiceNumber: 'TEST',
-      details: ar ? 'رسالة تجريبية، لا يوجد مبلغ مستحق' : 'Test message, no amount due',
-      url,
-    },
+    text: testText,
+    ...(customized && config.generalTemplate
+      ? {}
+      : {
+          payment: {
+            name: ar ? 'مدير الموقع' : 'Site administrator',
+            invoiceNumber: 'TEST',
+            details: customized
+              ? testText
+              : ar
+                ? 'رسالة تجريبية، لا يوجد مبلغ مستحق'
+                : 'Test message, no amount due',
+            url,
+          },
+        }),
   });
   await elevatedTx((tx) => audit(tx, claims, 'test'));
   if (sent.outcome === 'sent') {

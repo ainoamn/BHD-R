@@ -27,6 +27,7 @@ export type WhatsAppJob = {
   aggregateId: string;
   dedupeKey?: string | undefined;
   draft: WhatsAppDraft;
+  templateId?: string | undefined;
 };
 
 /** Queue a WhatsApp text notice (drained by send-emails cron when WHATSAPP_* is set). */
@@ -49,6 +50,18 @@ export async function queueWhatsApp(tx: OutboxWriter, job: WhatsAppJob): Promise
       channel: 'whatsapp',
       recipient: to,
       text: rendered.textAr.slice(0, 4000),
+      templateId: job.templateId ?? job.draft.templateId ?? 'general',
+      whatsappContent: {
+        templateId: job.templateId ?? job.draft.templateId ?? 'general',
+        text: rendered.textAr.slice(0, 4000),
+        title: job.draft.titleAr,
+        name: job.draft.recipientName ?? null,
+        message: [job.draft.introAr, ...(job.draft.linesAr ?? [])].filter(Boolean).join('\n'),
+        details: (job.draft.details ?? [])
+          .map((item) => `• ${item.labelAr}: ${item.value}`)
+          .join('\n'),
+        ...(job.draft.link ? { link: job.draft.link } : {}),
+      },
       ...(job.dedupeKey ? { dedupeKey: job.dedupeKey } : {}),
     },
   });

@@ -71,7 +71,7 @@ export async function POST(request: Request) {
     try {
       let queued = false;
       await elevatedTx(async (tx) => {
-        queued = await queueBrandedEmail(tx, {
+        queued = await queueBrandedEmail(tx, {templateId: 'route-1',
           orgId: null,
           recipient: inbox,
           subject: `Valuation request ${reference} — ${body.fullName}`,

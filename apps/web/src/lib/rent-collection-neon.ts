@@ -377,12 +377,18 @@ export async function recordRentPayment(
     aggregateType: 'invoice',
     aggregateId: done.invoiceId,
     audience: { parties: [lease.tenantPartyId] },
-    content: () => ({
+    content: () => ({templateId: 'rent-collection-neon-1',
+      financialDocuments: [
+        { orgId, source: 'invoice', id: done.invoiceId, kind: 'receipt' },
+        ...(left > 0n
+          ? [{ orgId, source: 'invoice' as const, id: done.invoiceId, kind: 'invoice' as const }]
+          : []),
+      ],
       tone: 'invoice',
       subject: `🧾 إيصال قبض: ${subject.label.ar} عن ${month} — ${receiptNumber}`,
       title: done.status === 'paid' ? 'استلمنا دفعتك كاملة، شكراً لك!' : 'سجّلنا دفعة على حسابك',
       intro:
-        'سجّلت إدارة العقار استلام دفعتك، وإيصال القبض الموقّع إلكترونياً جاهز للتحميل في أي وقت:',
+        'نؤكد استلام دفعتكم وتسجيلها لدى إدارة العقار. يمكنكم تنزيل إيصال القبض من هذه الرسالة.',
       details: [
         { label: 'رقم الإيصال', value: receiptNumber },
         { label: 'البند', value: subject.label.ar },
@@ -395,7 +401,7 @@ export async function recordRentPayment(
       ],
       lines: [
         done.status === 'paid'
-          ? 'هذا البند صار صافياً تماماً. احتفظ بالإيصال، فهو موقّع إلكترونياً ويمكن لأي جهة التحقق منه بمسح رمز QR.'
+          ? 'تم سداد هذا البند بالكامل. يرجى الاحتفاظ بإيصال القبض للرجوع إليه عند الحاجة.'
           : 'بقي جزء من المبلغ، وستجد فاتورة المطالبة بالمتبقي في كشف حسابك.',
       ],
       cta: {

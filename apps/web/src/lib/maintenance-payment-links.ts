@@ -14,6 +14,7 @@ import {
 } from '@/lib/maintenance-payment-core';
 import { maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { publicWebOrigin } from '@/lib/seo';
+import { financialDocumentUrl } from '@/lib/financial-document-links';
 import { TENANT_REQUEST_SOURCE } from '@/lib/tenant-requests-shared';
 import { whatsappDigits } from '@/lib/whatsapp-settings-shared';
 
@@ -202,7 +203,12 @@ export async function queueMaintenancePaymentLink(
   const locale = contact.locale;
   const ar = locale === 'ar';
   const url = `${publicWebOrigin()}/${locale}/pay/${token}`;
-  const invoiceUrl = `${url}?view=invoice`;
+  const invoiceUrl = financialDocumentUrl({
+    orgId: input.orgId,
+    source: 'invoice',
+    id: invoice.id,
+    kind: 'invoice',
+  });
 
   const [details] = rowsOf<{
     issuer_ar: string;
@@ -247,8 +253,8 @@ export async function queueMaintenancePaymentLink(
       ? `تم اعتماد طلب الصيانة — فاتورة ${invoice.invoiceNumber}`
       : `Maintenance request approved — invoice ${invoice.invoiceNumber}`;
   const intro = ar
-    ? `${input.resend ? 'نرسل إليك' : 'تم اعتماد طلب الصيانة الخاص بك، وهذه'} فاتورة الصيانة الصادرة من ${issuer}. يمكنك الدفع مباشرة عبر الإنترنت من الرابط أدناه.`
-    : `${input.resend ? 'Here is' : 'Your maintenance request has been approved. Here is'} the maintenance invoice from ${issuer}. You can pay online directly using the link below.`;
+    ? `${input.resend ? 'نرسل إليكم' : 'تم اعتماد طلب الصيانة الخاص بكم. نرسل إليكم'} فاتورة الصيانة الصادرة من ${issuer}. يرجى مراجعة تفاصيل الفاتورة وإتمام السداد قبل الموعد المحدد.`
+    : `${input.resend ? 'Please find below' : 'Your maintenance request has been approved. Please find below'} the maintenance invoice issued by ${issuer}. Please review the invoice and complete payment before the deadline.`;
 
   const rows = [
     { label: ar ? 'رقم الفاتورة' : 'Invoice number', value: invoice.invoiceNumber },
@@ -272,7 +278,7 @@ export async function queueMaintenancePaymentLink(
   let sentWhatsApp = false;
   if (email) {
     const id = randomUUID();
-    sentEmail = await queueBrandedEmail(tx, {
+    sentEmail = await queueBrandedEmail(tx, {templateId: 'maintenance-payment-links-1',
       orgId: input.orgId,
       recipient: email,
       recipientName: contact.name,
@@ -284,11 +290,14 @@ export async function queueMaintenancePaymentLink(
       aggregateId: request.id,
       notificationId: id,
       paymentInvoiceId: invoice.id,
-      details: rows,
-      lines: [
-        ...(input.note ? [ar ? `ملاحظة الإدارة: «${input.note}»` : `Management note: ${input.note}`] : []),
-        ar ? `عرض الفاتورة وطباعتها: ${invoiceUrl}` : `View and print the invoice: ${invoiceUrl}`,
+      locale,
+      financialDocuments: [
+        { orgId: input.orgId, source: 'invoice', id: invoice.id, kind: 'invoice' },
       ],
+      details: rows,
+      lines: input.note
+        ? [ar ? `ملاحظة الإدارة: «${input.note}»` : `Management note: ${input.note}`]
+        : [],
       cta: { label: ar ? 'ادفع الآن عبر الإنترنت' : 'Pay online now', url },
     });
     if (sentEmail) ids.push(id);
@@ -306,7 +315,7 @@ export async function queueMaintenancePaymentLink(
       ar ? 'ادفع الآن عبر الإنترنت:' : 'Pay online now:',
       url,
       '',
-      ar ? 'عرض الفاتورة وطباعتها:' : 'View and print the invoice:',
+      ar ? 'لتنزيل الفاتورة:' : 'Download the invoice:',
       invoiceUrl,
     ].join('\n');
     await tx.insert(outboxEvents).values({
@@ -322,6 +331,20 @@ export async function queueMaintenancePaymentLink(
         channel: 'whatsapp',
         recipient: phone,
         text: text.slice(0, 4000),
+        templateId: 'maintenance-payment-links-1',
+        financialDocuments: [
+          { orgId: input.orgId, source: 'invoice', id: invoice.id, kind: 'invoice' },
+        ],
+        whatsappContent: {
+          templateId: 'maintenance-payment-links-1',
+          text: text.slice(0, 4000),
+          title,
+          name: contact.name,
+          message: intro,
+          details: rows.map((row) => `• ${row.label}: ${row.value}`).join('\n'),
+          link: url,
+          documents: invoiceUrl,
+        },
         paymentInvoiceId: invoice.id,
         payment: {
           name: contact.name || (ar ? 'عميلنا العزيز' : 'customer'),

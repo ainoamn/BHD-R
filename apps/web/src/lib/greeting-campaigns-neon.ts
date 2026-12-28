@@ -679,7 +679,7 @@ async function dispatchCampaign(
     const locale = row.locale === 'en' ? 'en' : 'ar';
     const title = locale === 'ar' ? design.headlineAr : design.headlineEn;
     const body = locale === 'ar' ? design.bodyAr : design.bodyEn;
-    const ok = await queueBrandedEmail(tx, {
+    const ok = await queueBrandedEmail(tx, {templateId: 'greeting-campaigns-neon-1',
       orgId: null,
       recipient: row.email,
       subject: `${title} · ${campaign.occasion}`.slice(0, 300),

@@ -673,7 +673,7 @@ async function queueWelcomeEmail(
   const loginUrl = inviteUrlFor(input.organizationId);
   const org = input.organizationName;
   const subject = `مرحباً بك في فريق ${org} على BHD R · Welcome to the ${org} team`;
-  const queued = await queueBrandedEmail(tx, {
+  const queued = await queueBrandedEmail(tx, {templateId: 'team-neon-1',
     orgId: input.organizationId,
     recipient: input.email,
     recipientName: input.name,
@@ -682,12 +682,12 @@ async function queueWelcomeEmail(
     aggregateId: input.memberId,
     tone: 'team',
     title: `أنت مدعو لفريق ${org} 🎉`,
-    intro: `خبر سار: ${input.invitedBy} دعاك للانضمام إلى فريق «${org}» على منصة BHD R بصفة ${input.roleText}. مرحباً بك معنا — فنجان القهوة الافتراضي جاهز!`,
+    intro: `دعاكم ${input.invitedBy} للانضمام إلى فريق «${org}» على منصة BHD R بصفة ${input.roleText}.`,
     lines: [
       'إن لم يكن لديك حساب بعد، اضغط الزر أدناه وسجّل أو فعّل حسابك بنفس هذا البريد، ثم ستظهر لك أعمال الفريق حسب صلاحياتك.',
       'إن كان حسابك في BHD ببريد آخر، اطلب من مدير الفريق إضافتك بذلك البريد.',
       '— English —',
-      `Good news: ${input.invitedBy} invited you to join the “${org}” team on BHD R as ${input.roleText}. Welcome aboard — virtual coffee is on us!`,
+      `${input.invitedBy} has invited you to join the “${org}” team on BHD R as ${input.roleText}.`,
       `Use the button below to sign in or activate your account with this same email (${input.email}). Your team workspace opens right away.`,
       'If your BHD account uses a different email, ask your team admin to invite that address instead.',
     ],

@@ -49,6 +49,7 @@ export interface NotificationJob extends JobContext {
   subject: string;
   text: string;
   html?: string | undefined;
+  templateId?: string | undefined;
 }
 
 export interface CredentialNotificationJob extends JobContext {

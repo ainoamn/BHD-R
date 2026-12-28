@@ -376,7 +376,7 @@ export async function createOwnerBookingInvite(
       parties: [result.partyId],
       addresses: [{ email: result.tenantEmail, name: result.tenantName }],
     },
-    content: () => ({
+    content: () => ({templateId: 'owner-booking-invite-neon-1',
       tone: 'booking',
       subject:
         result.locale === 'ar'
@@ -409,6 +409,7 @@ export async function createOwnerBookingInvite(
     aggregateId: result.reservationId,
     dedupeKey: `owner-invite:${result.reservationId}:whatsapp`,
     draft: {
+              templateId: 'whatsapp-booking-invite',
       tone: 'booking',
       recipientName: result.tenantName,
       titleAr: 'أكمل حجزك على BHD R',
@@ -779,7 +780,7 @@ export async function resendOwnerBookingInvite(
       ...(row.tenantPartyId ? { parties: [row.tenantPartyId] } : {}),
       ...(email ? { addresses: [{ email, name: fullName }] } : {}),
     },
-    content: () => ({
+    content: () => ({templateId: 'owner-booking-invite-neon-2',
       tone: 'booking',
       subject:
         locale === 'ar'
@@ -809,6 +810,7 @@ export async function resendOwnerBookingInvite(
       aggregateId: reservationId,
       dedupeKey: `owner-invite:${reservationId}:whatsapp:resend:${stamp}`,
       draft: {
+              templateId: 'whatsapp-booking-invite',
         tone: 'booking',
         recipientName: fullName,
         titleAr: 'أكمل حجزك على BHD R',

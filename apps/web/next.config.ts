@@ -48,6 +48,11 @@ const config: NextConfig = {
     '/api/site-admin/greetings/**/*': ['./assets/fonts/**/*', './public/fonts/**/*'],
     '/api/public/greeting-card/**/*': ['./assets/fonts/**/*', './public/fonts/**/*'],
     '/api/owner/leasing/report/**/*': ['./assets/fonts/**/*', './public/fonts/**/*'],
+    '/api/public/documents/**/*': [
+      './assets/fonts/**/*',
+      './public/fonts/**/*',
+      './public/brand/bhd-official-symbol.svg',
+    ],
     '/api/owner/properties/report': [
       './assets/fonts/**/*',
       './public/fonts/**/*',

@@ -610,7 +610,7 @@ async function writeVerificationEmail(
         : [],
     },
   }[notice];
-  await queueBrandedEmail(tx, {
+  await queueBrandedEmail(tx, {templateId: 'verification-neon-1',
     orgId: null,
     recipient: row.email,
     recipientName: row.name,

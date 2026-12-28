@@ -358,7 +358,7 @@ async function reconcileCards(
         aggregateType: 'invoice',
         aggregateId: invoice.id,
         audience: { rolesOf: { orgId, roles: ['finance_manager', 'organization_owner', 'organization_admin'] } },
-        content: () => ({
+        content: () => ({templateId: 'maintenance-payment-neon-1',
           tone: 'alert',
           subject: `دفعة بالبطاقة تحتاج إلى مراجعة — ${invoice.invoiceNumber}`,
           title: 'دفعة بالبطاقة تحتاج إلى مراجعة',
@@ -956,7 +956,7 @@ async function actForAccess(
           updatedAt: now,
         })
         .where(eq(operationalRequests.id, request.id));
-      await mailParty(tx, {
+      await mailParty(tx, {templateId: 'maintenance-payment-neon-2',
         orgId,
         partyId: state.invoice.tenantPartyId,
         requestId,
@@ -1036,7 +1036,7 @@ async function actForAccess(
         aggregateType: 'tenant_request',
         aggregateId: request.id,
         audience: { managersOf: { orgId, propertyId: request.propertyId } },
-        content: () => ({
+        content: () => ({templateId: 'maintenance-payment-neon-3',
           ...content,
           cta: { label: 'فتح الطلب', url: appLink(`/ar/owner/requests?focus=${request.id}`) },
         }),
@@ -1046,7 +1046,7 @@ async function actForAccess(
         aggregateType: 'tenant_request',
         aggregateId: request.id,
         audience: { rolesOf: { orgId, roles: ['finance_manager'] } },
-        content: () => ({
+        content: () => ({templateId: 'maintenance-payment-neon-4',
           ...content,
           cta: { label: 'فتح المحاسبة', url: appLink('/ar/owner/accounting') },
         }),

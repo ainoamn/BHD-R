@@ -12,6 +12,7 @@ import { createAttachmentProcessor } from './media/attachment-processor.js';
 import { createMediaProcessor } from './media/processor.js';
 import { ClamAvScanner, DisabledScanner } from './media/scanner.js';
 import { createNotificationProcessor } from './notifications/processor.js';
+import { renderWorkerNotification } from './notifications/template.js';
 import { OutboxDispatcher } from './outbox.js';
 import { createPdfProcessor } from './pdf/processor.js';
 import {
@@ -65,7 +66,30 @@ const scanner =
 const processMedia = createMediaProcessor(config, storage, scanner);
 const processAttachment = createAttachmentProcessor(config, storage, scanner);
 const processPdf = createPdfProcessor(config, storage);
-const processNotification = createNotificationProcessor(config);
+const processNotification = createNotificationProcessor(config, (job, sourceId) =>
+  renderWorkerNotification(
+    job,
+    async <Row extends QueryResultRow>(text: string, values: readonly unknown[]) => {
+      if (!text.includes('FROM platform_settings')) return workerQuery<Row>(text, values);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SET LOCAL app.worker = 'true'");
+        await client.query("SET LOCAL app.platform_admin = 'true'");
+        const result = await client.query<Row>(text, [...values]);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    config.WEB_ORIGIN,
+    sourceId,
+  ),
+);
 const processReport = createReportProcessor(pool, storage, processPdf);
 
 const credentialPayloadSchema = z.object({
@@ -236,7 +260,7 @@ const workers = [
     (job: Job<NotificationJob | CredentialNotificationJob>) =>
       runPermanentSafe(async () => {
         if (job.name !== 'send-credential-email') {
-          return processNotification(notificationJobSchema.parse(job.data));
+          return processNotification(notificationJobSchema.parse(job.data), job.id);
         }
         const input = credentialNotificationJobSchema.parse(job.data);
         const result = await workerQuery<CredentialNotificationRow>(
@@ -274,7 +298,8 @@ const workers = [
           channel: 'email',
           recipient: row.email,
           subject,
-          text: `مرحباً ${row.display_name}\nHello ${row.display_name}${username}\n\n${link}\n\nهذا الرابط أحادي الاستخدام ومحدود الوقت.`,
+          templateId: 'worker-credentials',
+          text: `مرحباً ${row.display_name}\n${username.trim() ? `${username.trim()}\n` : ''}${link}\n\nهذا الرابط أحادي الاستخدام ومحدود الوقت.`,
           correlationId: input.correlationId,
           organizationId: input.organizationId,
         });

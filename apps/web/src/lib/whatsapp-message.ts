@@ -6,7 +6,8 @@ import {
   COMPANY_NAME_AR,
   COMPANY_NAME_EN,
   PRODUCT_NAME,
-  emailGreetingParts,
+  cleanEmailText,
+  getEmailWishPoolOverride,
   emailToneUsesWarmClosing,
   emailWishParts,
   toneVisual,
@@ -20,6 +21,7 @@ export type WhatsAppDetail = {
 };
 
 export type WhatsAppDraft = {
+  templateId?: string | undefined;
   tone: EmailTone;
   recipientName?: string | null | undefined;
   titleAr: string;
@@ -60,9 +62,11 @@ function bullets(details: readonly WhatsAppDetail[] | undefined, lang: 'ar' | 'e
 
 function buildSide(draft: WhatsAppDraft, lang: 'ar' | 'en', options: { seed: string }): string {
   const visual = toneVisual(draft.tone);
-  const greet = emailGreetingParts(draft.recipientName, options.seed);
   const warm = draft.warmClosing ?? emailToneUsesWarmClosing(draft.tone);
-  const wish = warm ? emailWishParts(draft.tone, options.seed) : null;
+  const wish =
+    warm && getEmailWishPoolOverride()?.wishes?.[draft.tone]?.length
+      ? emailWishParts(draft.tone, options.seed)
+      : null;
   const title = lang === 'ar' ? draft.titleAr : draft.titleEn;
   const intro = lang === 'ar' ? draft.introAr : draft.introEn;
   const lines = lang === 'ar' ? draft.linesAr : draft.linesEn;
@@ -75,13 +79,14 @@ function buildSide(draft: WhatsAppDraft, lang: 'ar' | 'en', options: { seed: str
       : visual.badge.split('·')[1]!.trim()
     : visual.badge;
 
+  const name = draft.recipientName?.trim();
   const body: string[] = [
-    `${visual.icon} ${bold(brand)}`,
+    bold(brand),
     `${badge}`,
     '',
-    lang === 'ar' ? greet.ar : greet.en,
+    lang === 'ar' ? (name ? `مرحباً ${name}،` : 'مرحباً،') : name ? `Hello ${name},` : 'Hello,',
     '',
-    `${visual.icon} ${bold(title)}`,
+    bold(cleanEmailText(title)),
   ];
 
   if (intro?.trim()) {
@@ -98,7 +103,7 @@ function buildSide(draft: WhatsAppDraft, lang: 'ar' | 'en', options: { seed: str
 
   if (draft.link?.trim()) {
     body.push('');
-    body.push(`👉 ${linkLabel?.trim() || (lang === 'ar' ? 'افتح الرابط' : 'Open link')}:`);
+    body.push(`${cleanEmailText(linkLabel?.trim() || '') || (lang === 'ar' ? 'عرض التفاصيل' : 'View details')}:`);
     body.push(draft.link.trim());
   }
 

@@ -63,7 +63,7 @@ export async function sendEmailOtp(input: {
         and published_at is null
     `);
 
-    queued = await queueBrandedEmail(tx, {
+    queued = await queueBrandedEmail(tx, {templateId: 'email-otp-neon-1',
       orgId: input.organizationId ?? null,
       recipient: email,
       subject:

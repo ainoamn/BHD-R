@@ -825,7 +825,7 @@ async function cancelReservationInTx(
     aggregateType: 'reservation',
     aggregateId: row.id,
     audience: { parties: [row.tenantPartyId] },
-    content: () => ({
+    content: () => ({templateId: 'lease-reservation-lifecycle-neon-1',
       tone: 'alert',
       subject: `أُلغي حجزك ${row.snapshot.referenceCode ?? ''}`.trim(),
       title: 'أُلغي الحجز',
@@ -1024,7 +1024,7 @@ async function notifyReservationStep(reservationId: string, input: ReservationOw
     aggregateType: 'reservation',
     aggregateId: reservationId,
     audience: { parties: [facts.tenantPartyId] },
-    content: () => ({
+    content: () => ({templateId: 'lease-reservation-lifecycle-neon-2',
       tone: input.action === 'record_handover' ? 'booking' : 'contract',
       subject: `${notice.subject}${facts.referenceCode ? ` — ${facts.referenceCode}` : ''}`,
       title: notice.title,
@@ -1055,7 +1055,7 @@ async function notifyOwnersOfCustomerStep(
     aggregateType: 'reservation',
     aggregateId: reservationId,
     audience: { managersOf: { orgId: facts.organizationId, propertyId: facts.propertyId } },
-    content: () => ({
+    content: () => ({templateId: 'lease-reservation-lifecycle-neon-3',
       tone: 'booking',
       subject: `${notice.subject}${facts.referenceCode ? ` — ${facts.referenceCode}` : ''}`,
       title: notice.title,
@@ -2258,7 +2258,7 @@ export async function sendReservationDocumentsPackage(
         aggregateType: 'contract',
         aggregateId: result.contractId,
         audience: { parties: [result.tenantPartyId] },
-        content: () => ({
+        content: () => ({templateId: 'lease-reservation-lifecycle-neon-4',
           tone: 'contract',
           subject: `🎉 شكراً لتوقيعك — ${kind} ${reference} ساري الآن`,
           title: 'توقيعك وصل، والعقد ساري المفعول',
@@ -3327,7 +3327,7 @@ async function queueTenantHandoverEmail(
   },
 ) {
   const link = `${publicWebOrigin()}/ar/book/confirmed?ref=${encodeURIComponent(input.referenceCode)}`;
-  const queued = await queueBrandedEmail(tx, {
+  const queued = await queueBrandedEmail(tx, {templateId: 'lease-reservation-lifecycle-neon-5',
     orgId: input.orgId,
     recipient: input.recipient,
     subject: input.subject,

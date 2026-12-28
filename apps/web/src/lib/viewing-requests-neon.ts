@@ -472,7 +472,7 @@ export async function notifyOwnersOfViewingRequest(input: {
         managersOf: { orgId: input.organizationId, propertyId: facts.property_id },
       },
       dedupeKey: `viewing-requested:${input.viewingId}`,
-      content: () => ({
+      content: () => ({templateId: 'viewing-requests-neon-1',
         tone: 'booking',
         subject: `طلب معاينة جديد — ${input.reference}`,
         title: 'طلب معاينة جديد',
@@ -497,7 +497,7 @@ export async function notifyOwnersOfViewingRequest(input: {
         aggregateId: input.viewingId,
         audience: { parties: [facts.prospect_party_id] },
         dedupeKey: `viewing-requested-guest:${input.viewingId}`,
-        content: () => ({
+        content: () => ({templateId: 'viewing-requests-neon-2',
           tone: 'booking',
           subject: `استلمنا طلب المعاينة — ${input.reference} · Viewing request received`,
           title: 'استلمنا طلب المعاينة · Viewing request received',
@@ -879,7 +879,7 @@ export async function respondToViewingRequest(
       aggregateId: viewingId,
       audience: { parties: [pass.prospectPartyId] },
       dedupeKey: `viewing-scheduled:${viewingId}:${pass.when}`,
-      content: () => ({
+      content: () => ({templateId: 'viewing-requests-neon-3',
         tone: 'booking',
         subject: `موافقة المعاينة — ${pass.reference} · Viewing confirmed`,
         title: 'تمت الموافقة على موعد المعاينة · Viewing confirmed',
@@ -922,7 +922,7 @@ export async function respondToViewingRequest(
         managersOf: { orgId: pass.organizationId, propertyId: pass.propertyId },
       },
       dedupeKey: `viewing-guard:${viewingId}:${pass.when}`,
-      content: () => ({
+      content: () => ({templateId: 'viewing-requests-neon-4',
         tone: 'team',
         subject: `معاينة قادمة — ${pass.reference} · Upcoming viewing`,
         title: `زائر معاينة في الطريق 🤝 · A viewing guest is coming`,
@@ -1362,7 +1362,7 @@ export async function recordViewingGuestDecision(
       ...(facts.viewingContactUserId ? { users: [facts.viewingContactUserId] } : {}),
     },
     dedupeKey: `viewing-guest-decision:${facts.id}:${decision}`,
-    content: () => ({
+    content: () => ({templateId: 'viewing-requests-neon-5',
       tone: decision === 'declined' ? 'alert' : 'booking',
       subject: `قرار المعاينة — ${facts.reference}`,
       title: 'قرار العميل بعد المعاينة · Guest decision after viewing',
@@ -1488,7 +1488,7 @@ export async function requestViewingGuestReschedule(
       ...(facts.viewingContactUserId ? { users: [facts.viewingContactUserId] } : {}),
     },
     dedupeKey: `viewing-guest-reschedule:${facts.id}:${preferredAt.toISOString()}`,
-    content: () => ({
+    content: () => ({templateId: 'viewing-requests-neon-6',
       tone: 'booking',
       subject: `طلب تغيير موعد معاينة — ${facts.reference}`,
       title: 'طلب تغيير موعد المعاينة · Reschedule requested',
@@ -1572,7 +1572,7 @@ export async function cancelViewingGuestVisit(
       ...(facts.viewingContactUserId ? { users: [facts.viewingContactUserId] } : {}),
     },
     dedupeKey: `viewing-guest-${nextStatus}:${facts.id}`,
-    content: () => ({
+    content: () => ({templateId: 'viewing-requests-neon-7',
       tone: 'booking',
       subject:
         nextStatus === 'no_show'

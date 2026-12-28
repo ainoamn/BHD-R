@@ -1470,7 +1470,7 @@ export async function createLeaseRenewalOnNeon(
           aggregateType: 'contract',
           aggregateId: contract.id,
           audience: { parties: [lease.tenantPartyId] },
-          content: () => ({
+          content: () => ({templateId: 'lease-renewal-neon-1',
             tone: 'contract',
             subject: `✍️ ملحق التجديد ${contractReference} بانتظار توقيعك`,
             title: 'ملحق تجديد الإيجار جاهز لتوقيعك',
@@ -1523,7 +1523,7 @@ export async function createLeaseRenewalOnNeon(
             parties: [lease.ownerPartyId],
             managersOf: { orgId, propertyId: property.id },
           },
-          content: () => ({
+          content: () => ({templateId: 'lease-renewal-neon-2',
             tone: 'contract',
             subject: `📝 طلب تجديد من المستأجر — ${contractReference}`,
             title: 'المستأجر عبّأ ملحق تجديد',
@@ -1712,7 +1712,7 @@ export async function deliverDraftRenewalOnNeon(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-3',
         tone: 'contract',
         subject: `✍️ ملحق التجديد ${reference} بانتظار توقيعك`,
         title: 'ملحق تجديد الإيجار جاهز لتوقيعك',
@@ -1901,7 +1901,7 @@ export async function uploadRenewalDocumentOnNeon(
           parties: [contract.ownerPartyId],
           managersOf: { orgId, propertyId: null },
         },
-        content: () => ({
+        content: () => ({templateId: 'lease-renewal-neon-4',
           tone: 'contract',
           subject: `📎 أُعيد رفع مستند التجديد ${reference}`,
           title: 'مستند تجديد بانتظار المراجعة',
@@ -2347,7 +2347,7 @@ export async function completeTenantRenewalPackageOnNeon(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-5',
         tone: 'contract',
         subject: `📜 ملحق التجديد ${reference} موثّق إلكترونياً`,
         title: 'تم توثيق ملحق التجديد',
@@ -2365,7 +2365,7 @@ export async function completeTenantRenewalPackageOnNeon(
         parties: [contract.ownerPartyId],
         managersOf: { orgId, propertyId: null },
       },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-6',
         tone: 'contract',
         subject: `📎 ملحق تجديد موثّق — راجع المستندات · ${reference}`,
         title: 'تجديد موثّق إلكترونياً — مراجعة المستندات',
@@ -2512,7 +2512,7 @@ export async function voidRenewalForDocumentMismatchOnNeon(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-7',
         tone: 'contract',
         subject: `⛔ أُلغي ملحق التجديد ${reference} لاختلاف المستندات`,
         title: 'أُلغي ملحق التجديد',
@@ -2903,7 +2903,7 @@ async function finalizeRenewalDocumentsReview(
       managersOf: { orgId, propertyId: unit?.propertyId ?? null },
       rolesOf: { orgId, roles: ['finance_manager'] },
     },
-    content: () => ({
+    content: () => ({templateId: 'lease-renewal-neon-8',
       tone: 'contract',
       subject: `✅ اعتُمدت مستندات التجديد ${reference} — طابق الشيكات`,
       title: 'مستندات التجديد معتمدة',
@@ -2954,7 +2954,7 @@ async function finalizeRenewalReviewLean(
       managersOf: { orgId, propertyId: unit?.propertyId ?? null },
       rolesOf: { orgId, roles: ['finance_manager'] },
     },
-    content: () => ({
+    content: () => ({templateId: 'lease-renewal-neon-9',
       tone: 'contract',
       subject: `✅ اعتُمدت مستندات التجديد ${reference} — طابق الشيكات`,
       title: 'مستندات التجديد معتمدة',
@@ -3146,11 +3146,11 @@ export async function rejectRenewalDocumentOnNeon(
       aggregateType: 'contract',
       aggregateId: head.id,
       audience: { parties: [head.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-10',
         tone: 'contract',
         subject: `📎 مطلوب إعادة رفع مستند التجديد · ${reference}`,
         title: 'مستند مرفوض — أعد رفعه',
-        intro: `رُفض مستند «${label}». السبب: ${reason}. ارفع نسخة صحيحة من حسابك.`,
+        intro: `رُفض مستند «${label}». السبب: ${reason}\nيرجى رفع نسخة صحيحة من حسابكم.`,
         cta: {
           label: 'إعادة رفع المستند',
           url: appLink(`/ar/tenant/contracts/${head.id}`),
@@ -3239,7 +3239,7 @@ export async function requestRenewalDocumentOnNeon(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-neon-11',
         tone: 'contract',
         subject: `📎 مستند إضافي مطلوب لتجديد العقد · ${reference}`,
         title: 'مستند إضافي مطلوب',

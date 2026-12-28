@@ -246,7 +246,7 @@ export async function startSecurityUnlock(input: {
       metadata: { locale: input.locale },
     });
 
-    await queueBrandedEmail(tx, {
+    await queueBrandedEmail(tx, {templateId: 'security-recovery-1',
       orgId: null,
       recipient: email,
       subject:

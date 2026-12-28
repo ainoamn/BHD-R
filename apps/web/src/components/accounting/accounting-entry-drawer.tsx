@@ -1,4 +1,5 @@
 'use client';
+import { AccountingWhatsAppLink } from '@/components/accounting/accounting-whatsapp-link';
 
 import { useEffect, useState } from 'react';
 import {
@@ -12,11 +13,7 @@ import { AccountingRowMenu } from '@/components/accounting/accounting-row-menu';
 import { NoteAttachmentField } from '@/components/accounting/note-attachment-field';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { filesToNoteAttachments, type NoteAttachmentView } from '@/lib/collection-event';
-import {
-  accountingMailtoShare,
-  accountingWhatsappShare,
-  printAccountingJournal,
-} from '@/lib/accounting-print';
+import { accountingMailtoShare, printAccountingJournal } from '@/lib/accounting-print';
 import { formatMoney } from '@/lib/format';
 import { workflowEventLabel } from '@/lib/ui-labels';
 
@@ -452,22 +449,14 @@ export function AccountingEntryDrawer({
                 >
                   {ar ? 'بريد + واتساب' : 'Email + WhatsApp'}
                 </button>
-                <a
-                  role="menuitem"
-                  className="accounting-act"
-                  href={accountingWhatsappShare({
-                    ...(detail.partyPhone ? { phone: detail.partyPhone } : {}),
-                    title: ar ? 'قيد يومية' : 'Journal entry',
-                    reference: detail.reference,
-                    amountText: money(detail.totals.debitMinor, 'OMR', ar),
-                    occurredOn: detail.occurredOn,
-                    locale,
-                  })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {ar ? 'واتساب' : 'WhatsApp'}
-                </a>
+                <AccountingWhatsAppLink
+                  {...(detail.partyPhone ? { phone: detail.partyPhone } : {})}
+                  title={ar ? 'قيد يومية' : 'Journal entry'}
+                  reference={detail.reference}
+                  amountText={money(detail.totals.debitMinor, 'OMR', ar)}
+                  occurredOn={detail.occurredOn}
+                  locale={locale}
+                />
                 <a
                   role="menuitem"
                   className="accounting-act"

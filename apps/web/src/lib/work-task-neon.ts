@@ -1448,7 +1448,7 @@ export async function inviteWorkTaskFollower(
     aggregateType: 'work_task',
     aggregateId: detail.id,
     audience: { users: [userId] },
-    content: () => ({
+    content: () => ({templateId: 'work-task-neon-1',
       tone: 'team',
       subject: `مهمة ${detail.reference} · Task ${detail.reference}`,
       title: 'أُضيفت إلى مهمة في فريقك',

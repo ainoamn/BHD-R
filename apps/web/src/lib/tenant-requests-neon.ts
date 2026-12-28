@@ -1,4 +1,5 @@
 import 'server-only';
+import type { FinancialDocumentRef } from '@/lib/financial-document-links';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
@@ -143,9 +144,13 @@ async function queueEmail(
     details?: EmailDetail[] | undefined;
     link: string;
     linkLabel: string;
+    templateId?: string | undefined;
+    financialDocuments?: FinancialDocumentRef[] | undefined;
   },
 ) {
   await queueBrandedEmail(tx, {
+    templateId: input.templateId,
+    financialDocuments: input.financialDocuments,
     orgId: input.orgId,
     recipient: input.recipient,
     subject: input.subject,
@@ -616,7 +621,7 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     const maintenanceLink = `${publicWebOrigin()}/ar/owner/maintenance?focus=${row.id}`;
     const kind = isTenantReport(input.type) ? 'بلاغ' : 'طلب';
     for (const person of people) {
-      await queueEmail(tx, {
+      await queueEmail(tx, {templateId: 'tenant-requests-neon-2',
         orgId,
         requestId: row.id,
         recipient: person.email,
@@ -669,13 +674,13 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
       });
     }
     if (tenant?.email) {
-      await queueEmail(tx, {
+      await queueEmail(tx, {templateId: 'tenant-requests-neon-3',
         orgId,
         requestId: row.id,
         recipient: tenant.email,
         name: tenant.name,
         subject: `استلمنا ${kind}ك ${ref}: ${typeLabel}`,
-        title: `وصل ${kind}ك بأمان، ونحن عليه`,
+        title: `تم استلام ${kind}ك`,
         tone: requestTone(input.type),
         details: [
           { label: 'رقم المرجع', value: ref },
@@ -684,8 +689,8 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           { label: 'الحالة', value: 'بانتظار رد الإدارة' },
         ],
         lines: [
-          `شكراً لأنك أخبرتنا. وصل ${kind}ك إلى المسؤولين عن العقار مباشرة، وسنرسل لك كل تحديث عليه هنا وعلى بريدك.`,
-          ...(photos.length ? [`أرفقت ${photos.length} صورة، وهذا يساعد الفريق كثيراً.`] : []),
+          `تم استلام ${kind}ك وإحالته إلى المسؤولين عن العقار. سنرسل إليكم إشعاراً عند كل تحديث.`,
+          ...(photos.length ? [`عدد الصور المرفقة: ${photos.length}.`] : []),
         ],
         link: `${publicWebOrigin()}/ar/tenant/requests`,
         linkLabel: 'متابعة طلباتي',
@@ -767,7 +772,7 @@ export async function actOnTenantRequest(
       true,
     );
     for (const person of people) {
-      await queueEmail(tx, {
+      await queueEmail(tx, {templateId: 'tenant-requests-neon-4',
         orgId,
         requestId: row.id,
         recipient: person.email,
@@ -1311,7 +1316,7 @@ export async function decideTenantRequest(
         aggregateId: invoice.id,
         audience: { rolesOf: { orgId, roles: ['finance_manager', 'accountant'] } },
         dedupeKey: `maintenance-invoice:${invoice.id}`,
-        content: () => ({
+        content: () => ({templateId: 'tenant-requests-neon-5',
           tone: 'invoice',
           subject: `مطلوب الدفع من المستأجر — فاتورة الصيانة ${invoice.number}`,
           title: 'فاتورة صيانة مطلوبة من المستأجر',
@@ -1480,7 +1485,7 @@ export async function decideTenantRequest(
         const typeLabel = tenantRequestTypeLabel(request.type, true);
         const verdict =
           input.action === 'approve' && input.charge
-            ? 'وافقت إدارة العقار على طلب الصيانة، وعليك سداد تكلفتها قبل بدء التنفيذ من صفحة طلباتك بالبطاقة أو بالتحويل البنكي وإرفاق الإيصال.'
+            ? 'اعتمدت إدارة العقار طلب الصيانة. يرجى سداد تكلفة الصيانة قبل بدء التنفيذ، باستخدام البطاقة أو التحويل البنكي مع إرفاق إيصال التحويل.'
               : input.action === 'emergency_confirm'
                 ? 'تحققت الإدارة من طلبك المستعجل.'
                 : input.action === 'emergency_deny'
@@ -1498,7 +1503,7 @@ export async function decideTenantRequest(
         const resolver = fixed
           ? request.media.find((item) => item.stage === 'selfie' && item.by === 'team')?.name
           : null;
-        await queueEmail(tx, {
+        await queueEmail(tx, {templateId: 'tenant-requests-neon-6',
           orgId,
           requestId: row.id,
           recipient: tenant.email,
@@ -1506,7 +1511,7 @@ export async function decideTenantRequest(
           subject: fixed
             ? `✅ تم إصلاح المشكلة — طلبك ${row.reference}`
             : `تحديث على طلبك ${row.reference}: ${typeLabel}`,
-          title: fixed ? 'تم الإصلاح! عاد كل شيء إلى مكانه' : 'هناك جديد على طلبك',
+          title: fixed ? 'تم إنجاز أعمال الصيانة' : 'تحديث على طلبك',
           tone: fixed ? 'maintenance' : requestTone(request.type),
           details: [
             { label: 'رقم المرجع', value: row.reference },
@@ -1860,7 +1865,7 @@ export async function addTenantRequestMedia(
     if (viewer.side === 'tenant') {
       const people = await ownerRecipients(tx, orgId, row.propertyId);
       for (const person of people) {
-        await queueEmail(tx, {
+        await queueEmail(tx, {templateId: 'tenant-requests-neon-7',
           orgId,
           requestId: row.id,
           recipient: person.email,
@@ -1875,7 +1880,7 @@ export async function addTenantRequestMedia(
             { label: 'رقم الطلب', value: row.reference },
             { label: 'المستأجر', value: name ?? '—' },
           ],
-          lines: ['افتح الطلب لمشاهدته؛ الصورة تغني عن ألف رسالة، والفيديو عن ألف مكالمة 😉'],
+          lines: ['يرجى فتح الطلب للاطلاع على المرفقات الجديدة.'],
           link: `${publicWebOrigin()}/ar/owner/${row.type === 'maintenance' ? 'maintenance' : 'tenant-requests'}?focus=${row.id}`,
           linkLabel: 'فتح الطلب',
         });

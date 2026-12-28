@@ -46,7 +46,7 @@ const DelegatesAdmin = dynamic(() =>
   import('@/components/site-admin/delegates-admin').then((m) => m.DelegatesAdmin),
 );
 const NotificationTemplatesStudio = dynamic(() =>
-  import('@/components/notification-templates-studio').then((m) => m.NotificationTemplatesStudio),
+  import('@/components/site-admin/message-templates-admin').then((m) => m.MessageTemplatesAdmin),
 );
 const BadgesCenterBoard = dynamic(() =>
   import('@/components/badges/badges-center-board').then((m) => m.BadgesCenterBoard),

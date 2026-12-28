@@ -652,7 +652,7 @@ export async function proposeRenewalTermOnNeon(
         parties: [saved.ownerPartyId],
         managersOf: { orgId, propertyId: saved.propertyId },
       },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-automation-neon-1',
         tone: 'contract',
         subject: `⏳ طلب تعديل مدة التجديد — ${saved.reference}`,
         title: 'المستأجر يطلب مدة تجديد مختلفة',
@@ -673,7 +673,7 @@ export async function proposeRenewalTermOnNeon(
         parties: [saved.tenantPartyId, saved.ownerPartyId],
         managersOf: { orgId, propertyId: saved.propertyId },
       },
-      content: () => ({
+      content: () => ({templateId: 'lease-renewal-automation-neon-2',
         tone: 'contract',
         subject: `✅ اعتُمدت مدة التجديد — ${saved.reference}`,
         title: 'مدة التجديد محدّثة',
@@ -781,7 +781,7 @@ export async function decideRenewalTermProposalOnNeon(
       audience: { parties: [contract.tenantPartyId] },
       content: () =>
         decision === 'approved'
-          ? {
+          ? {templateId: 'lease-renewal-automation-neon-3',
               tone: 'contract',
               subject: modified
                 ? `✅ اعتمد المالك تاريخ تجديد معدّل — ${reference}`
@@ -795,7 +795,7 @@ export async function decideRenewalTermProposalOnNeon(
                 url: appLink(`/ar/tenant/contracts/${contract.id}`),
               },
             }
-          : {
+          : {templateId: 'lease-renewal-automation-neon-3',
               tone: 'contract',
               subject: `⛔ رُفض تعديل مدة التجديد — ${reference}`,
               title: 'المالك رفض المدة المقترحة',

@@ -546,20 +546,20 @@ async function issueContract(
     audience: { parties: [input.counterparty.id] },
     content: () =>
       awaiting
-        ? {
+        ? {templateId: 'property-contracts-neon-1',
             tone: 'contract',
             subject: `✍️ ${kind} ${reference} جاهز لتوقيعك`,
             title: `${kind} بانتظار توقيعك`,
             intro: `وقّع المالك ${kind}، وبقي توقيعك ليصبح سارياً.`,
             details,
-            lines: ['راجع البنود على مهل، ثم وقّع من حسابك. لا حاجة لقلم، فقط إصبعك 😉'],
+            lines: ['يرجى مراجعة جميع بنود العقد، ثم توقيعه إلكترونياً من حسابكم.'],
             cta: { label: 'مراجعة العقد وتوقيعه', url: contractLink },
           }
         : fullySigned
-          ? {
+          ? {templateId: 'property-contracts-neon-1',
               tone: 'contract',
               subject: `🎉 ${kind} ${reference} أصبح سارياً`,
-              title: `مبروك! ${kind} موقّع وساري المفعول`,
+              title: `${kind} موقّع وساري المفعول`,
               intro: `اكتملت التواقيع على ${kind}، وهذه أبرز تفاصيله:`,
               details,
               cta: { label: 'عرض العقد', url: contractLink },
@@ -573,7 +573,7 @@ async function issueContract(
     audience: canSign
       ? { parties: [property.ownerPartyId] }
       : { managersOf: { orgId, propertyId: property.id } },
-    content: () => ({
+    content: () => ({templateId: 'property-contracts-neon-2',
       tone: 'contract',
       subject: canSign
         ? `📜 ${kind} جديد ${reference} — ${input.counterparty.displayName}`
@@ -829,10 +829,10 @@ async function issueStayBookingContractInTx(
       aggregateType: 'stay_booking',
       aggregateId: booking.id,
       audience: { parties: [tenant.id] },
-      content: () => ({
+      content: () => ({templateId: 'property-contracts-neon-3',
         tone: 'booking',
         subject: `🌴 تأكّد حجزك ${booking.referenceCode} في ${property.nameAr}`,
-        title: 'حجزك مؤكد، فجهّز حقيبتك!',
+        title: 'تم تأكيد حجزك',
         intro: `وافق المضيف على حجزك في ${property.nameAr}.`,
         details: [
           { label: 'رقم الحجز', value: booking.referenceCode },
@@ -1392,7 +1392,7 @@ export async function approveContractOnNeon(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [parties_?.tenantPartyId, contract.ownerPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'property-contracts-neon-4',
         tone: 'contract',
         subject: `🎉 اعتُمد ${kind} ${reference} وأصبح سارياً`,
         title: `${kind} معتمد وساري المفعول`,
@@ -1975,7 +1975,7 @@ export async function completeCounterpartySignatureInTx(
         parties: [owner?.ownerPartyId],
         managersOf: { orgId: input.orgId, propertyId: owner?.propertyId },
       },
-      content: () => ({
+      content: () => ({templateId: 'property-contracts-neon-5',
         tone: 'contract',
         subject: `✍️ وقّع ${signer} ${kind} ${reference} — بانتظار المستندات`,
         title: `توقيع ${signer} وصل على ${kind}`,
@@ -1989,7 +1989,7 @@ export async function completeCounterpartySignatureInTx(
       aggregateType: 'contract',
       aggregateId: contract.id,
       audience: { parties: [contract.tenantPartyId] },
-      content: () => ({
+      content: () => ({templateId: 'property-contracts-neon-6',
         tone: 'contract',
         subject: `✍️ تم استلام توقيعك على ${kind} ${reference}`,
         title: 'توقيعك وصل — أكمل المستندات',
@@ -2014,7 +2014,7 @@ export async function completeCounterpartySignatureInTx(
       parties: [owner?.ownerPartyId],
       managersOf: { orgId: input.orgId, propertyId: owner?.propertyId },
     },
-    content: () => ({
+    content: () => ({templateId: 'property-contracts-neon-7',
       tone: 'contract',
       subject: `✍️ وقّع ${signer} ${kind} ${reference} — العقد ساري الآن`,
       title: `اكتملت التواقيع على ${kind} 🎉`,
@@ -2028,7 +2028,7 @@ export async function completeCounterpartySignatureInTx(
     aggregateType: 'contract',
     aggregateId: contract.id,
     audience: { parties: [contract.tenantPartyId] },
-    content: () => ({
+    content: () => ({templateId: 'property-contracts-neon-8',
       tone: 'contract',
       subject: `🎉 شكراً لتوقيعك — ${kind} ${reference} ساري الآن`,
       title: 'توقيعك وصل، والعقد ساري المفعول',

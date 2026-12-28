@@ -249,8 +249,8 @@ export const SITE_CONSOLE_SECTIONS: Array<{
     group: 'content',
     ar: 'قوالب الإشعارات',
     en: 'Notification templates',
-    hintAr: 'معاينة قوالب البريد والواتساب',
-    hintEn: 'Preview email and WhatsApp templates',
+    hintAr: 'عرض وتعديل قوالب البريد والواتساب',
+    hintEn: 'View and edit email and WhatsApp templates',
   },
   {
     id: 'emailWishes',

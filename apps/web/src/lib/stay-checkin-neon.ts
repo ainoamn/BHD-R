@@ -644,7 +644,7 @@ export async function notifyOwnersOfStayBooking(input: {
         managersOf: { orgId: input.organizationId, propertyId: facts.propertyId },
       },
       dedupeKey: `stay-${input.kind}:${input.bookingId}:${rescheduleAuto || rescheduleRequested ? facts.checkInOn : 'v1'}`,
-      content: () => ({
+      content: () => ({templateId: 'stay-checkin-neon-1',
         tone: 'booking' as const,
         subject: copy.subject,
         title: copy.title,

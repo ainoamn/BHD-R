@@ -1144,7 +1144,7 @@ export async function completeLeaseSandboxPayment(
       audience: {
         managersOf: { orgId: notice.organizationId, propertyId: notice.propertyId },
       },
-      content: () => ({
+      content: () => ({templateId: 'public-lease-booking-neon-1',
         tone: 'booking',
         subject: `عربون مدفوع — حجز ${modeLabel} ${notice.referenceCode}`,
         title: 'تم دفع عربون الحجز',

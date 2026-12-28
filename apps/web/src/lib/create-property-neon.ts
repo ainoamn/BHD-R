@@ -378,15 +378,15 @@ export async function createPropertyBundleOnNeon(
     });
     const liveUnits = input.asDraft ? [] : unitRows.filter((unit) => unit.publishWhenAvailable);
     if (liveUnits.length) {
-      await queueBrandedEmail(transaction, {
+      await queueBrandedEmail(transaction, {templateId: 'create-property-neon-1',
         orgId: claims.organizationId!,
         recipient: owner.email,
         recipientName: owner.displayName,
         aggregateType: 'property',
         aggregateId: property.id,
         tone: 'listing',
-        subject: `📣 إعلانك «${property.nameAr}» صار منشوراً`,
-        title: 'إعلانك على الهواء مباشرة!',
+        subject: `📣 إعلانك «${property.nameAr}» منشور الآن`,
+        title: 'تم نشر إعلانك',
         intro: `نُشر عقارك «${property.nameAr}» ويستطيع الباحثون عن سكن رؤيته وطلب الحجز الآن.`,
         details: [
           { label: 'العقار', value: property.nameAr },

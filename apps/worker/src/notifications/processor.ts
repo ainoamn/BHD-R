@@ -11,7 +11,8 @@ const emailSchema = z.string().email().max(320);
 
 export function createNotificationProcessor(
   config: WorkerConfig,
-): (job: NotificationJob) => Promise<{ messageId: string }> {
+  render?: (job: NotificationJob, sourceId?: string) => Promise<NotificationJob>,
+): (job: NotificationJob, sourceId?: string) => Promise<{ messageId: string }> {
   const auth =
     config.SMTP_USER && config.SMTP_PASSWORD
       ? { user: config.SMTP_USER, pass: config.SMTP_PASSWORD }
@@ -25,12 +26,15 @@ export function createNotificationProcessor(
     socketTimeout: 20_000,
   });
 
-  return async (job) => {
-    const parsed = emailSchema.safeParse(job.recipient);
+  return async (original, sourceId) => {
+    const parsed = emailSchema.safeParse(original.recipient);
     if (!parsed.success)
       throw new PermanentJobError('NOTIFICATION_RECIPIENT_INVALID', 'Recipient is invalid');
+    const job = render ? await render(original, sourceId) : original;
     const safeHtml = job.html
-      ? wrapPrintableHtml(sanitizeDocumentFragment(job.html), 'ar')
+      ? render
+        ? job.html
+        : wrapPrintableHtml(sanitizeDocumentFragment(job.html), 'ar')
       : undefined;
     const result = await transport.sendMail({
       from: config.EMAIL_FROM,

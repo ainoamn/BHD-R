@@ -1,22 +1,10 @@
 import 'server-only';
-import { randomUUID } from 'node:crypto';
+import { queueBrandedEmail } from '@/lib/email-notify';
+
 import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { hasPermission, roleKeys, rolePermissions, type SessionClaims } from '@bhd-r/authz';
-import {
-  contracts,
-  leases,
-  legalCases,
-  legalEvents,
-  memberships,
-  outboxEvents,
-  parties,
-  partyRoles,
-  properties,
-  units,
-  users,
-  workflowEvents,
-} from '@bhd-r/db';
+import { contracts, leases, legalCases, legalEvents, memberships, parties, partyRoles, properties, units, users, workflowEvents } from '@bhd-r/db';
 import {
   deterministicSourceId,
   ensureAccountCodeMap,
@@ -25,7 +13,7 @@ import {
 import { postingLegalRecovery } from '@/lib/accounting-posting';
 import { applySessionSettings } from '@/lib/db-session-settings';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
-import { escapeHtml } from '@/lib/lease-booking-contract';
+
 import {
   LEGAL_CHANGE_LABELS,
   LEGAL_FILE_MAX_CHARS,
@@ -597,28 +585,22 @@ async function notifyOtherSide(
       : `تحديث في القضية ${legal.reference}`;
   for (const person of people) {
     if (quiet.has(person.email)) continue;
-    const greeting = person.name ? `مرحباً ${person.name}،` : 'مرحباً،';
     const lines = [
       `${sender} ${action} في القضية ${legal.reference} — ${legal.title}.`,
       'افتح القضية في BHD R للاطلاع والرد. لا نرسل محتوى الرسائل أو المرفقات بالبريد.',
     ];
-    await tx.insert(outboxEvents).values({
-      organizationId: scope.organizationId,
-      topic: 'notification.delivery.requested',
+    await queueBrandedEmail(tx, {
+      templateId: 'legal-case-update',
+      orgId: scope.organizationId,
+      recipient: person.email,
+      recipientName: person.name,
       aggregateType: 'legal_case',
       aggregateId: legal.id,
-      payload: {
-        correlationId: randomUUID(),
-        organizationId: scope.organizationId,
-        notificationId: randomUUID(),
-        channel: 'email',
-        recipient: person.email,
-        subject,
-        text: [greeting, '', ...lines, '', `فتح القضية: ${link}`, '', 'BHD R'].join('\n'),
-        html: `<div dir="rtl"><p>${escapeHtml(greeting)}</p>${lines
-          .map((line) => `<p>${escapeHtml(line)}</p>`)
-          .join('')}<p><a href="${escapeHtml(link)}">فتح القضية</a></p><p>BHD R</p></div>`,
-      },
+      tone: 'legal',
+      subject,
+      title: subject,
+      lines,
+      cta: { label: 'فتح القضية', url: link },
     });
   }
   sendQueuedEmailsSoon();
