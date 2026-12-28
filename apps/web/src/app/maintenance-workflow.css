@@ -1050,3 +1050,106 @@ dialog.mw-dialog::backdrop {
     padding: 0.6rem 0.7rem;
   }
 }
+
+.mw-detail.mw-detail--report {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mw-trip-report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mw-trip-report select {
+  min-height: 1.85rem;
+  max-width: 100%;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  color: inherit;
+  font: inherit;
+}
+.mw-trip-report__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.mw-trip-report__metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+}
+.mw-trip-report__metrics span {
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.73rem;
+}
+.mw-trip-report__metrics .is-late strong { color: #b45309; }
+.mw-trip-report__metrics .is-on_time strong,
+.mw-trip-report__metrics .is-early strong { color: #0d7a6d; }
+.mw-trip-report__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0.6rem;
+  align-items: start;
+}
+.mw-trip-report__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem 0.65rem;
+  margin: 0;
+}
+.mw-trip-report__facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.3rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--pd-line, #eef0f2);
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+.mw-trip-report__facts dt { color: var(--pd-muted, #6b7280); }
+.mw-trip-report__facts dd { margin: 0; }
+.mw-trip-report__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  font-size: 0.77rem;
+  overflow-wrap: anywhere;
+}
+.mw-trip-report__summary h4 { margin: 0; font-size: 0.8rem; }
+.mw-trip-report__stops { max-height: 180px; }
+.mw-live-trips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #93c5fd;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+}
+.mw-live-trips i {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+.mw-team-trip-reports:empty { display: none; }
+.mw-map-marker--technician { transition: none; }
+@media (max-width: 1000px) {
+  .mw-trip-report__grid { grid-template-columns: minmax(0, 1fr); }
+  .mw-trip-report__facts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .mw-trip-report__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mw-trip-report .mw-movements__table { max-width: 100%; overflow-x: auto; }
+}

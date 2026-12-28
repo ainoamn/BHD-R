@@ -20,6 +20,15 @@ import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { cancelMaintenanceInTx } from '@/lib/maintenance-payment-core';
 import { verifiedMaintenanceMessage } from '@/lib/maintenance-translation';
+import { estimateMaintenanceRoute } from '@/lib/maintenance-route-estimate';
+import {
+  analyzeMaintenanceTrip,
+  writeMaintenanceTripSummary,
+  type MaintenanceRouteEstimate,
+  type MaintenanceTripReport,
+  type ReportTripInfo,
+  type TechnicianTripReports,
+} from '@/lib/maintenance-trip-report-shared';
 import {
   activeMaintenanceTrip,
   maintenanceDistance,
@@ -1007,13 +1016,8 @@ async function syncTasks(tx: Tx, row: Row, flow: MaintenanceFlow, status: Row['s
 
 const TRACKING_RESOURCE = 'maintenance_tracking';
 
-type StoredTrackingTrip = {
-  id: string;
-  technicianId: string;
-  technicianName: string | null;
-  startedAt: string;
-  endedAt: string | null;
-};
+type StoredTrackingTrip = ReportTripInfo;
+const TRIP_REPORT_RESOURCE = 'maintenance_trip_report';
 
 function storedTrackingTrips(metadata: unknown): StoredTrackingTrip[] {
   const value = mwObject(metadata).maintenanceTrackingTrips;
@@ -1131,6 +1135,167 @@ async function endMovementTrip(
   ];
 }
 
+async function savedTripReports(tx: Tx, row: Row): Promise<MaintenanceTripReport[]> {
+  const rows = await tx
+    .select({ metadata: workflowEvents.metadata })
+    .from(workflowEvents)
+    .where(
+      and(
+        eq(workflowEvents.organizationId, row.organizationId),
+        eq(workflowEvents.resourceType, TRIP_REPORT_RESOURCE),
+        eq(workflowEvents.resourceId, row.id),
+      ),
+    )
+    .orderBy(desc(workflowEvents.occurredAt));
+  return rows.flatMap((entry) => {
+    const report = mwObject(entry.metadata);
+    return typeof report.id === 'string' && Array.isArray(report.trips)
+      ? [report as unknown as MaintenanceTripReport]
+      : [];
+  });
+}
+
+async function tripMovements(tx: Tx, row: Row): Promise<MaintenanceMovement[]> {
+  const rows = await tx
+    .select({ metadata: workflowEvents.metadata })
+    .from(workflowEvents)
+    .where(
+      and(
+        eq(workflowEvents.organizationId, row.organizationId),
+        eq(workflowEvents.resourceType, TRACKING_RESOURCE),
+        eq(workflowEvents.resourceId, row.id),
+      ),
+    )
+    .orderBy(asc(workflowEvents.occurredAt));
+  return rows.flatMap((entry) => {
+    const m = mwObject(entry.metadata);
+    return typeof m.id === 'string' &&
+      typeof m.kind === 'string' &&
+      Object.prototype.hasOwnProperty.call(MAINTENANCE_MOVEMENT_LABELS, m.kind)
+      ? [m as unknown as MaintenanceMovement]
+      : [];
+  });
+}
+
+function completeTripReport(
+  report: Omit<MaintenanceTripReport, 'summaryAr' | 'summaryEn'>,
+): MaintenanceTripReport {
+  return {
+    ...report,
+    summaryAr: writeMaintenanceTripSummary(report, true),
+    summaryEn: writeMaintenanceTripSummary(report, false),
+  };
+}
+
+async function saveClosureTripReport(
+  tx: Tx,
+  row: Row,
+  data: Record<string, unknown>,
+  flow: MaintenanceFlow,
+  closedAt: string,
+  estimates: Map<string, MaintenanceRouteEstimate>,
+  destinationData: MaintenanceTracking['destination'] | null,
+) {
+  const previous = await savedTripReports(tx, row);
+  const reported = new Set(previous.flatMap((report) => report.trips.map((trip) => trip.id)));
+  const previousClosure = maintenanceFlow(row.metadata).closures
+    .filter((closure) => closure.cycle < flow.cycle)
+    .map((closure) => new Date(closure.at).getTime())
+    .sort((a, b) => b - a)[0];
+  const trips = storedTrackingTrips(data).filter((trip) => {
+    if (reported.has(trip.id)) return false;
+    if (typeof trip.cycle === 'number') return trip.cycle === flow.cycle;
+    return previousClosure === undefined || new Date(trip.startedAt).getTime() >= previousClosure;
+  });
+  const movements = await tripMovements(tx, row);
+  const last = trips[trips.length - 1];
+  const destination =
+    last?.destination ??
+    (destinationData && destinationData.latitude !== null && destinationData.longitude !== null
+      ? { latitude: destinationData.latitude, longitude: destinationData.longitude }
+      : null);
+  const analyzed = trips.map((trip) =>
+    analyzeMaintenanceTrip(
+      { ...trip, estimate: trip.estimate ?? estimates.get(trip.id) ?? null },
+      movements,
+      closedAt,
+      trip.destination ?? destination,
+      trip.scheduledAt ?? flow.scheduledAt,
+    ),
+  );
+  const report = completeTripReport({
+    id: randomUUID(),
+    requestId: row.id,
+    reference: row.reference,
+    subject: row.subject,
+    cycle: flow.cycle,
+    technicianId: last?.technicianId ?? flow.assigneeId,
+    technicianName: last?.technicianName ?? flow.assigneeName,
+    generatedAt: closedAt,
+    updatedAt: closedAt,
+    closedAt,
+    scheduledAt: flow.scheduledAt,
+    workStartedAt: flow.startedAt,
+    workSeconds: flow.startedAt
+      ? Math.max(
+          0,
+          Math.round((new Date(closedAt).getTime() - new Date(flow.startedAt).getTime()) / 1000),
+        )
+      : null,
+    destination,
+    destinationAddress: last?.destinationAddress ?? destinationData?.address ?? null,
+    trips: analyzed,
+  });
+  await tx.insert(workflowEvents).values({
+    id: report.id,
+    organizationId: row.organizationId,
+    actorUserId: report.technicianId,
+    resourceType: TRIP_REPORT_RESOURCE,
+    resourceId: row.id,
+    eventType: 'maintenance_trip_report.created',
+    occurredAt: new Date(closedAt),
+    metadata: report,
+  });
+}
+
+async function refreshTripReportAfterLateUpload(tx: Tx, row: Row, tripId: string) {
+  const reports = await savedTripReports(tx, row);
+  const report = reports.find((item) => item.trips.some((trip) => trip.id === tripId));
+  if (!report) return;
+  const movements = await tripMovements(tx, row);
+  const stored = storedTrackingTrips(row.metadata);
+  const trips = report.trips.map((trip) => {
+    if (trip.id !== tripId) return trip;
+    const info = stored.find((item) => item.id === trip.id);
+    return analyzeMaintenanceTrip(
+      {
+        ...info,
+        id: trip.id,
+        technicianId: trip.technicianId,
+        technicianName: trip.technicianName,
+        startedAt: trip.startedAt,
+        endedAt: trip.endedAt,
+        estimate: trip.estimate,
+      },
+      movements,
+      trip.endedAt,
+      info?.destination ?? report.destination,
+      info?.scheduledAt ?? report.scheduledAt,
+    );
+  });
+  const next = completeTripReport({ ...report, trips, updatedAt: new Date().toISOString() });
+  await tx
+    .update(workflowEvents)
+    .set({ metadata: next })
+    .where(
+      and(
+        eq(workflowEvents.id, report.id),
+        eq(workflowEvents.organizationId, row.organizationId),
+        eq(workflowEvents.resourceType, TRIP_REPORT_RESOURCE),
+      ),
+    );
+}
+
 export async function actOnMaintenance(
   claims: SessionClaims,
   id: string,
@@ -1163,6 +1328,82 @@ export async function actOnMaintenance(
   const closurePhotos: PreparedPhoto[] = [];
   if (side === 'staff' && action === 'close') {
     for (const bytes of decodePhotos(input.photos, 4)) closurePhotos.push(await preparePhoto(bytes));
+  }
+
+  // Capture road estimates outside the database transaction.
+  let departureRoute: {
+    estimate: MaintenanceRouteEstimate | null;
+    destination: { latitude: number; longitude: number } | null;
+    address: string | null;
+  } | null = null;
+  const closureEstimates = new Map<string, MaintenanceRouteEstimate>();
+  let closureDestination: MaintenanceTracking['destination'] | null = null;
+  if (side === 'staff' && (action === 'drive' || action === 'close')) {
+    try {
+      const tracking = await readMaintenanceTracking(claims, id, 'staff');
+      const dest = tracking.destination;
+      const destination =
+        dest.latitude !== null && dest.longitude !== null
+          ? { latitude: dest.latitude, longitude: dest.longitude }
+          : null;
+      if (action === 'drive') {
+        let estimate: MaintenanceRouteEstimate | null = null;
+        if (destination && tracking.stage === 'received') {
+          const origin = parseMaintenancePosition(input.position);
+          estimate = await estimateMaintenanceRoute(origin, destination, 'departure');
+        }
+        departureRoute = { estimate, destination, address: dest.address };
+      } else if (tracking.stage === 'in_progress') {
+        closureDestination = dest;
+        const missing = await elevatedTx(async (tx) => {
+          const row = await staffRow(tx, claims, id);
+          const trips = storedTrackingTrips(row.metadata);
+          const reported = await savedTripReports(tx, row);
+          const reportedTrips = new Set(reported.flatMap((report) => report.trips.map((t) => t.id)));
+          const pending = trips.filter((trip) => !trip.estimate && !reportedTrips.has(trip.id));
+          if (!pending.length) return [];
+          const events = await tx
+            .select({ metadata: workflowEvents.metadata })
+            .from(workflowEvents)
+            .where(
+              and(
+                eq(workflowEvents.organizationId, row.organizationId),
+                eq(workflowEvents.resourceType, TRACKING_RESOURCE),
+                eq(workflowEvents.resourceId, row.id),
+                eq(workflowEvents.eventType, 'maintenance_tracking.started'),
+              ),
+            );
+          return pending.slice(0, 3).flatMap((trip) => {
+            const start = events
+              .map((event) => mwObject(event.metadata))
+              .find((event) => event.tripId === trip.id);
+            return start && typeof start.latitude === 'number' && typeof start.longitude === 'number'
+              ? [
+                  {
+                    id: trip.id,
+                    origin: { latitude: start.latitude, longitude: start.longitude },
+                    destination: trip.destination ?? destination,
+                  },
+                ]
+              : [];
+          });
+        }, 15_000);
+        await Promise.all(
+          missing.map(async (trip) => {
+            if (!trip.destination) return;
+            const estimate = await estimateMaintenanceRoute(trip.origin, trip.destination, 'closure');
+            if (estimate) closureEstimates.set(trip.id, estimate);
+          }),
+        );
+      }
+    } catch (error) {
+      // A routing outage must not prevent starting a trip or closing a report.
+      console.error(
+        'maintenance route estimate failed',
+        id,
+        error instanceof Error ? error.message : 'unknown',
+      );
+    }
   }
 
   const result = await elevatedTx(async (tx) => {
@@ -1373,6 +1614,11 @@ export async function actOnMaintenance(
           technicianName: flow.assigneeName ?? name,
           startedAt: at,
           endedAt: null,
+          cycle: flow.cycle,
+          estimate: departureRoute?.estimate ?? null,
+          destination: departureRoute?.destination ?? null,
+          destinationAddress: departureRoute?.address ?? null,
+          scheduledAt: flow.scheduledAt,
         };
         data.maintenanceTrackingTrips = [...storedTrackingTrips(row.metadata), startedInfo];
         await saveMovements(tx, row, [movementEntry(startedInfo, 'started', position, at)]);
@@ -1783,6 +2029,9 @@ export async function actOnMaintenance(
         delete data.maintenanceTrip;
       }
     }
+    if (action === 'close') {
+      await saveClosureTripReport(tx, row, data, flow, at, closureEstimates, closureDestination);
+    }
     if (publicReply) {
       const reply = {
         at,
@@ -2175,6 +2424,7 @@ export async function updateMaintenanceLocation(
     }
 
     await saveMovements(tx, row, [...seed, ...saved]);
+    if (!active && saved.length) await refreshTripReportAfterLateUpload(tx, row, info.id);
     if (next && (saved.length || seed.length)) {
       next.trail = trail;
       await tx
@@ -2188,6 +2438,38 @@ export async function updateMaintenanceLocation(
             eq(operationalRequests.organizationId, row.organizationId),
           ),
         );
+    }
+    if (saved.length || seed.length) {
+      // Location updates are polled by the map. Avoid refreshing every portal page
+      // for each GPS point, which causes the tracking screen to flicker.
+      try {
+        await tx.transaction(async (sp) => {
+          await sp.execute(sql`
+            update live_changes
+            set table_name = 'maintenance_tracking'
+            where organization_id = ${row.organizationId}::uuid
+              and changed_at = now()
+              and xmin::text = (pg_current_xact_id()::text::numeric % 4294967296)::text
+              and (
+                (table_name = 'operational_requests' and resource_id = ${row.id}::uuid)
+                or (
+                  table_name = 'workflow_events'
+                  and resource_id in (
+                    select id from workflow_events
+                    where organization_id = ${row.organizationId}::uuid
+                      and resource_id = ${row.id}::uuid
+                      and resource_type in ('maintenance_tracking', 'maintenance_trip_report')
+                  )
+                )
+              )
+          `);
+        });
+      } catch (error) {
+        console.error(
+          'maintenance tracking live sync update failed',
+          error instanceof Error ? error.message : 'unknown',
+        );
+      }
     }
     return { active, synced: true };
   }, 15_000);
@@ -2259,14 +2541,196 @@ export async function readMaintenanceMovements(
   }, 15_000);
 }
 
+export async function readMaintenanceTripReports(
+  claims: SessionClaims,
+  id: string,
+): Promise<{ reports: MaintenanceTripReport[] }> {
+  if (!maintenanceAccess(claims).admin) fail('forbidden');
+  const initial = await elevatedTx(async (tx) => {
+    const row = await staffRow(tx, claims, id);
+    const reports = await savedTripReports(tx, row);
+    const flow = maintenanceFlow(row.metadata);
+    const missing =
+      flow.stage === 'closed' &&
+      !reports.some((report) => report.cycle === flow.cycle) &&
+      storedTrackingTrips(row.metadata).length > 0;
+    return { row, reports, flow, missing };
+  }, 15_000);
+  if (!initial.missing) return { reports: initial.reports };
+
+  // Save a report for a maintenance request that was closed before trip reports existed.
+  const tracking = await readMaintenanceTracking(claims, id, 'staff');
+  const d = tracking.destination;
+  const destination =
+    d.latitude !== null && d.longitude !== null
+      ? { latitude: d.latitude, longitude: d.longitude }
+      : null;
+  const estimates = new Map<string, MaintenanceRouteEstimate>();
+  const movements = await elevatedTx((tx) => tripMovements(tx, initial.row), 15_000);
+  const reported = new Set(initial.reports.flatMap((report) => report.trips.map((trip) => trip.id)));
+  await Promise.all(
+    storedTrackingTrips(initial.row.metadata)
+      .filter((trip) => !trip.estimate && !reported.has(trip.id))
+      .slice(-3)
+      .map(async (trip) => {
+        const start = movements.find(
+          (entry) =>
+            entry.tripId === trip.id &&
+            entry.latitude !== null &&
+            entry.longitude !== null &&
+            !entry.lastKnown,
+        );
+        const end = trip.destination ?? destination;
+        if (!start || !end) return;
+        const estimate = await estimateMaintenanceRoute(
+          { latitude: start.latitude!, longitude: start.longitude! },
+          end,
+          'closure',
+        );
+        if (estimate) estimates.set(trip.id, estimate);
+      }),
+  );
+  return elevatedTx(async (tx) => {
+    const row = await staffRow(tx, claims, id, true);
+    const flow = maintenanceFlow(row.metadata);
+    const reports = await savedTripReports(tx, row);
+    if (
+      flow.stage === 'closed' &&
+      flow.cycle === initial.flow.cycle &&
+      !reports.some((report) => report.cycle === flow.cycle)
+    ) {
+      const closure = flow.closures.find((entry) => entry.cycle === flow.cycle);
+      await saveClosureTripReport(
+        tx,
+        row,
+        mwObject(row.metadata),
+        flow,
+        closure?.at ?? new Date().toISOString(),
+        estimates,
+        d,
+      );
+    }
+    return { reports: await savedTripReports(tx, row) };
+  }, 15_000);
+}
+
+export async function listTechnicianTripReports(
+  claims: SessionClaims,
+  technicianId: string | null,
+  requestedPage: number,
+): Promise<TechnicianTripReports> {
+  if (!maintenanceAccess(claims).admin) fail('forbidden');
+  if (technicianId && !UUID.test(technicianId)) fail('mw_invalid');
+  const orgId = claims.organizationId!;
+  return elevatedTx(async (tx) => {
+    const scope = and(
+      eq(workflowEvents.organizationId, orgId),
+      eq(workflowEvents.resourceType, TRIP_REPORT_RESOURCE),
+      technicianId
+        ? sql`(${workflowEvents.metadata}->>'technicianId' = ${technicianId}
+            or exists (
+              select 1 from jsonb_array_elements(${workflowEvents.metadata}->'trips') as t
+              where t->>'technicianId' = ${technicianId}
+            ))`
+        : undefined,
+    );
+    const pageSize = 10;
+    const [count] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(workflowEvents)
+      .where(scope);
+    const total = Number(count?.total ?? 0);
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(
+      pages,
+      Math.max(1, Number.isFinite(requestedPage) ? Math.floor(requestedPage) : 1),
+    );
+    const rows = await tx
+      .select({ metadata: workflowEvents.metadata })
+      .from(workflowEvents)
+      .where(scope)
+      .orderBy(desc(workflowEvents.occurredAt), desc(workflowEvents.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
+    const people = new Map<string, { id: string; name: string }>();
+    for (const person of await members(tx, orgId)) {
+      if (person.maintenance) people.set(person.id, { id: person.id, name: person.name });
+    }
+    const recorded = rowsOf<{ id: string; name: string | null }>(
+      await tx.execute(sql`
+        select distinct t->>'technicianId' as id, t->>'technicianName' as name
+        from workflow_events w
+        cross join lateral jsonb_array_elements(w.metadata->'trips') as t
+        where w.organization_id = ${orgId}::uuid
+          and w.resource_type = ${TRIP_REPORT_RESOURCE}
+          and t->>'technicianId' is not null
+        union
+        select distinct w.metadata->>'technicianId', w.metadata->>'technicianName'
+        from workflow_events w
+        where w.organization_id = ${orgId}::uuid
+          and w.resource_type = ${TRIP_REPORT_RESOURCE}
+          and w.metadata->>'technicianId' is not null
+      `),
+    );
+    for (const person of recorded) {
+      if (!people.has(person.id))
+        people.set(person.id, { id: person.id, name: person.name || person.id });
+    }
+    const activeRows = await tx
+      .select({
+        id: operationalRequests.id,
+        reference: operationalRequests.reference,
+        subject: operationalRequests.subject,
+        status: operationalRequests.status,
+        metadata: operationalRequests.metadata,
+      })
+      .from(operationalRequests)
+      .where(
+        and(
+          eq(operationalRequests.organizationId, orgId),
+          eq(operationalRequests.type, 'maintenance'),
+          sql`${operationalRequests.metadata}->'maintenanceFlow'->>'stage' = 'en_route'`,
+        ),
+      )
+      .limit(100);
+    const active: ActiveMaintenanceTrip[] = activeRows.flatMap((row) => {
+      const trip = activeMaintenanceTrip(row);
+      if (!trip) return [];
+      const name = maintenanceFlow(row.metadata).assigneeName;
+      if (!people.has(trip.technicianId))
+        people.set(trip.technicianId, { id: trip.technicianId, name: name || trip.technicianId });
+      if (technicianId && trip.technicianId !== technicianId) return [];
+      return [
+        {
+          id: row.id,
+          reference: row.reference,
+          subject: row.subject,
+          technicianName: name,
+          tripId: trip.id,
+          startedAt: trip.startedAt,
+          technicianId: trip.technicianId,
+        },
+      ];
+    });
+    return {
+      reports: rows.map((row) => row.metadata as MaintenanceTripReport),
+      technicians: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      active,
+      total,
+      page,
+      pageSize,
+    };
+  }, 15_000);
+}
+
 export async function listActiveMaintenanceTrips(
   claims: SessionClaims,
   side: Side,
-): Promise<{ trips: ActiveMaintenanceTrip[] }> {
+): Promise<{ trips: ActiveMaintenanceTrip[]; watching: ActiveMaintenanceTrip[] }> {
   const access = maintenanceAccess(claims);
-  if (side === 'staff' && !access.work) return { trips: [] };
+  if (side === 'staff' && !access.view) return { trips: [], watching: [] };
   const links = side === 'tenant' ? await loadTenancyLinks(claims.sub) : [];
-  if (side === 'tenant' && !links.length) return { trips: [] };
+  if (side === 'tenant' && !links.length) return { trips: [], watching: [] };
   return elevatedTx(async (tx) => {
     const scope =
       side === 'tenant'
@@ -2279,10 +2743,7 @@ export async function listActiveMaintenanceTrips(
               ),
             ),
           )
-        : and(
-            eq(operationalRequests.organizationId, claims.organizationId!),
-            sql`${operationalRequests.metadata}->'maintenanceTrip'->>'technicianId' = ${claims.sub}`,
-          );
+        : eq(operationalRequests.organizationId, claims.organizationId!);
     const rows = await tx
       .select({
         id: operationalRequests.id,
@@ -2299,24 +2760,29 @@ export async function listActiveMaintenanceTrips(
           scope,
         ),
       )
-      .limit(20);
+      .orderBy(desc(operationalRequests.updatedAt))
+      .limit(100);
+    const all: ActiveMaintenanceTrip[] = rows.flatMap((row) => {
+      const trip = activeMaintenanceTrip(row);
+      if (side === 'staff' && !access.admin && maintenanceStage(row) === 'pending_admin') return [];
+      return trip
+        ? [
+            {
+              id: row.id,
+              reference: row.reference,
+              subject: row.subject,
+              technicianName: maintenanceFlow(row.metadata).assigneeName,
+              tripId: trip.id,
+              startedAt: trip.startedAt,
+              ...(side === 'staff' ? { technicianId: trip.technicianId } : {}),
+            },
+          ]
+        : [];
+    });
+    if (side === 'tenant') return { trips: all, watching: [] };
     return {
-      trips: rows.flatMap((row) => {
-        const trip = activeMaintenanceTrip(row);
-        return trip
-          ? [
-              {
-                id: row.id,
-                reference: row.reference,
-                subject: row.subject,
-                technicianName: maintenanceFlow(row.metadata).assigneeName,
-                tripId: trip.id,
-                startedAt: trip.startedAt,
-                ...(side === 'staff' ? { technicianId: trip.technicianId } : {}),
-              },
-            ]
-          : [];
-      }),
+      trips: access.work ? all.filter((trip) => trip.technicianId === claims.sub) : [],
+      watching: all.filter((trip) => !access.work || trip.technicianId !== claims.sub),
     };
   }, 15_000);
 }

@@ -46,7 +46,9 @@ export function MaintenanceMovementLogPanel({
         if (!response.ok) throw new Error('load_failed');
         const result = (await response.json()) as MaintenanceMovementLog;
         if (!controller.signal.aborted) {
-          setData(result);
+          setData((current) =>
+            current && JSON.stringify(current) === JSON.stringify(result) ? current : result,
+          );
           setError(false);
         }
       } catch {

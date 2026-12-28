@@ -67,6 +67,8 @@ export function LiveMap({
   const layers = useRef<LayerGroup | null>(null);
   const leaflet = useRef<typeof Leaflet | null>(null);
   const fitted = useRef('');
+  const drawn = useRef(new Map<string, { layer: Leaflet.Layer; signature: string }>());
+  const selectedKey = useRef('');
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -85,7 +87,8 @@ export function LiveMap({
       }
     }
     if (points.length === 1) m.setView(points[0]!, 16);
-    else if (points.length > 1) m.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 17 });
+    else if (points.length > 1)
+      m.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 17 });
   }, [data, history]);
 
   useEffect(() => {
@@ -103,11 +106,25 @@ export function LiveMap({
           zoom: 12,
           scrollWheelZoom: false,
         });
-        L.tileLayer(MAP_TILE_URL, { attribution: MAP_TILE_ATTRIBUTION, maxZoom: 20 }).addTo(m);
+        L.tileLayer(MAP_TILE_URL, {
+          attribution: MAP_TILE_ATTRIBUTION,
+          maxZoom: 20,
+          updateWhenIdle: true,
+          keepBuffer: 4,
+        }).addTo(m);
         map.current = m;
         layers.current = L.layerGroup().addTo(m);
         fitted.current = '';
-        observer = new ResizeObserver(() => m.invalidateSize());
+        let width = node.current.clientWidth;
+        let height = node.current.clientHeight;
+        observer = new ResizeObserver(() => {
+          const element = node.current;
+          if (!element || !element.clientWidth || !element.clientHeight) return;
+          if (element.clientWidth === width && element.clientHeight === height) return;
+          width = element.clientWidth;
+          height = element.clientHeight;
+          m.invalidateSize({ pan: false });
+        });
         observer.observe(node.current);
         setReady(true);
       } catch {
@@ -120,6 +137,7 @@ export function LiveMap({
       map.current?.remove();
       map.current = null;
       layers.current = null;
+      drawn.current.clear();
       setReady(false);
     };
   }, []);
@@ -128,7 +146,60 @@ export function LiveMap({
     const L = leaflet.current;
     const group = layers.current;
     if (!ready || !L || !group) return;
-    group.clearLayers();
+    const used = new Set<string>();
+    const put = (key: string, signature: unknown, create: () => Leaflet.Layer) => {
+      used.add(key);
+      const value = JSON.stringify(signature);
+      const previous = drawn.current.get(key);
+      if (previous?.signature === value) return;
+      if (previous) group.removeLayer(previous.layer);
+      const layer = create();
+      group.addLayer(layer);
+      drawn.current.set(key, { layer, signature: value });
+    };
+    const line = (key: string, points: [number, number][], options: Leaflet.PolylineOptions) => {
+      used.add(key);
+      const value = JSON.stringify(points);
+      const previous = drawn.current.get(key);
+      if (previous) {
+        if (previous.signature !== value) {
+          (previous.layer as Leaflet.Polyline).setLatLngs(points);
+          previous.signature = value;
+        }
+        return;
+      }
+      const layer = L.polyline(points, options);
+      group.addLayer(layer);
+      drawn.current.set(key, { layer, signature: value });
+    };
+    const marker = (key: string, point: MaintenancePoint, label: string, property: boolean) => {
+      used.add(key);
+      const previous = drawn.current.get(key);
+      if (previous?.signature === label) {
+        const existing = previous.layer as Leaflet.Marker;
+        const current = existing.getLatLng();
+        if (current.lat !== point.latitude || current.lng !== point.longitude)
+          existing.setLatLng([point.latitude, point.longitude]);
+        return;
+      }
+      if (previous) group.removeLayer(previous.layer);
+      const layer = L.marker([point.latitude, point.longitude], {
+        title: label,
+        alt: label,
+        zIndexOffset: property ? 0 : 1000,
+        icon: L.divIcon({
+          className: property
+            ? 'mw-map-marker mw-map-marker--property'
+            : 'mw-map-marker mw-map-marker--technician',
+          html: '<span></span>',
+          iconSize: [30, 30],
+          iconAnchor: property ? [15, 30] : [15, 15],
+        }),
+      }).bindTooltip(label);
+      group.addLayer(layer);
+      drawn.current.set(key, { layer, signature: label });
+    };
+
     const d = data.destination;
     const destination: MaintenancePoint | null =
       d.latitude !== null && d.longitude !== null
@@ -143,95 +214,96 @@ export function LiveMap({
         segment.push([entry.latitude, entry.longitude]);
         segments.set(entry.tripId, segment);
       }
-      for (const segment of segments.values()) {
+      for (const [tripId, segment] of segments) {
         if (segment.length > 1)
-          L.polyline(segment, { color: '#2563eb', weight: 4, opacity: 0.8 }).addTo(group);
+          line('history:' + tripId, segment, { color: '#2563eb', weight: 4, opacity: 0.8 });
       }
       for (const entry of history) {
         if (entry.latitude === null || entry.longitude === null) continue;
         const interruption = ['hidden', 'closed', 'offline', 'unavailable'].includes(entry.kind);
-        L.circleMarker([entry.latitude, entry.longitude], {
-          radius: 4,
-          color: interruption ? '#d97706' : '#2563eb',
-          weight: 1,
-          fillOpacity: 0.9,
-        })
-          .bindTooltip(
-            `${MAINTENANCE_MOVEMENT_LABELS[entry.kind][ar ? 'ar' : 'en']} — ${movementDate(entry.at, ar)}`,
-          )
-          .addTo(group);
+        const label = `${MAINTENANCE_MOVEMENT_LABELS[entry.kind][ar ? 'ar' : 'en']} — ${movementDate(entry.at, ar)}`;
+        put('point:' + entry.id, [entry.latitude, entry.longitude, label, interruption], () =>
+          L.circleMarker([entry.latitude!, entry.longitude!], {
+            radius: 4,
+            color: interruption ? '#d97706' : '#2563eb',
+            weight: 1,
+            fillOpacity: 0.9,
+          }).bindTooltip(label),
+        );
       }
     } else if (trip) {
       if (trip.trail.length > 1) {
-        L.polyline(
+        line(
+          'trail',
           trip.trail.map((p) => [p.latitude, p.longitude] as [number, number]),
           { color: '#2563eb', weight: 4, opacity: 0.8 },
-        ).addTo(group);
+        );
       }
-      if (destination && !history) {
-        L.polyline(
+      if (destination) {
+        line(
+          'direct',
           [
             [trip.position.latitude, trip.position.longitude],
             [destination.latitude, destination.longitude],
           ],
           { color: '#64748b', weight: 2, dashArray: '6 8' },
-        ).addTo(group);
+        );
       }
-      L.circle([trip.position.latitude, trip.position.longitude], {
-        radius: Math.min(trip.position.accuracy, 5000),
-        color: '#2563eb',
-        weight: 1,
-        fillOpacity: 0.1,
-      }).addTo(group);
+      const key = 'accuracy';
+      used.add(key);
+      const radius = Math.min(trip.position.accuracy, 5000);
+      const previous = drawn.current.get(key);
+      if (previous) {
+        const circle = previous.layer as Leaflet.Circle;
+        const current = circle.getLatLng();
+        if (current.lat !== trip.position.latitude || current.lng !== trip.position.longitude)
+          circle.setLatLng([trip.position.latitude, trip.position.longitude]);
+        if (circle.getRadius() !== radius) circle.setRadius(radius);
+      } else {
+        const circle = L.circle([trip.position.latitude, trip.position.longitude], {
+          radius,
+          color: '#2563eb',
+          weight: 1,
+          fillOpacity: 0.1,
+        });
+        group.addLayer(circle);
+        drawn.current.set(key, { layer: circle, signature: '' });
+      }
     }
-    if (destination) {
-      L.marker([destination.latitude, destination.longitude], {
-        title: ar ? 'موقع العقار' : 'Property location',
-        alt: ar ? 'موقع العقار' : 'Property location',
-        icon: L.divIcon({
-          className: 'mw-map-marker mw-map-marker--property',
-          html: '<span></span>',
-          iconSize: [30, 30],
-          iconAnchor: [15, 30],
-        }),
-      })
-        .bindTooltip(ar ? 'موقع العقار' : 'Property location')
-        .addTo(group);
-    }
-    if (trip) {
-      L.marker([trip.position.latitude, trip.position.longitude], {
-        title: ar ? 'موقع الفني' : 'Technician location',
-        alt: ar ? 'موقع الفني' : 'Technician location',
-        zIndexOffset: 1000,
-        icon: L.divIcon({
-          className: 'mw-map-marker mw-map-marker--technician',
-          html: '<span></span>',
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        }),
-      })
-        .bindTooltip(ar ? 'موقع الفني' : 'Technician location')
-        .addTo(group);
-    }
+    if (destination)
+      marker('property', destination, ar ? 'موقع العقار' : 'Property location', true);
+    if (trip) marker('technician', trip.position, ar ? 'موقع الفني' : 'Technician location', false);
     if (selected) {
-      L.circleMarker([selected.latitude, selected.longitude], {
-        radius: 10,
-        color: '#fff',
-        weight: 3,
-        fillColor: '#d97706',
-        fillOpacity: 1,
-      })
-        .bindTooltip(ar ? 'الموقع المحدد' : 'Selected location')
-        .addTo(group);
-      map.current?.setView([selected.latitude, selected.longitude], 16);
+      put('selected', [selected.latitude, selected.longitude, ar], () =>
+        L.circleMarker([selected.latitude, selected.longitude], {
+          radius: 10,
+          color: '#fff',
+          weight: 3,
+          fillColor: '#d97706',
+          fillOpacity: 1,
+        }).bindTooltip(ar ? 'الموقع المحدد' : 'Selected location'),
+      );
+    }
+    for (const [key, entry] of drawn.current) {
+      if (!used.has(key)) {
+        group.removeLayer(entry.layer);
+        drawn.current.delete(key);
+      }
+    }
+    const selection = selected ? `${selected.latitude}:${selected.longitude}` : '';
+    const selectionChanged = selectedKey.current !== selection;
+    selectedKey.current = selection;
+    if (selected) {
+      if (selectionChanged) map.current?.setView([selected.latitude, selected.longitude], 16);
       return;
     }
     const key = `${data.id}:${trip?.id ?? ''}:${destination?.latitude ?? ''}:${destination?.longitude ?? ''}`;
     if (fitted.current !== key) {
       fitted.current = key;
-      map.current?.invalidateSize();
+      if (node.current?.clientWidth && node.current.clientHeight)
+        map.current?.invalidateSize({ pan: false });
       fit();
-    } else if (trip && map.current) {
+    } else if (trip && map.current && node.current?.clientWidth) {
       const point: [number, number] = [trip.position.latitude, trip.position.longitude];
       if (!map.current.getBounds().contains(point)) fit();
     }
@@ -250,7 +322,13 @@ export function LiveMap({
         <p className="mw-warning">{ar ? 'تعذّر تحميل الخريطة.' : 'The map could not be loaded.'}</p>
       ) : null}
       <button type="button" className="mw-btn mw-map-fit" onClick={fit}>
-        {data.trip ? (ar ? 'عرض الفني والعقار' : 'Show technician and property') : ar ? 'عرض موقع العقار' : 'Show property'}
+        {data.trip
+          ? ar
+            ? 'عرض الفني والعقار'
+            : 'Show technician and property'
+          : ar
+            ? 'عرض موقع العقار'
+            : 'Show property'}
       </button>
     </div>
   );
@@ -283,31 +361,53 @@ export function MaintenanceTrackingPanel({
   useEffect(() => {
     const controller = new AbortController();
     let loading = false;
+    let failures = 0;
+    let loaded = false;
+    let lastLoaded = 0;
     const load = async () => {
       if (loading || controller.signal.aborted) return;
       loading = true;
+      lastLoaded = Date.now();
       try {
         const result = await getJson<MaintenanceTracking>(
           `${base(side)}/${encodeURIComponent(id)}/tracking`,
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        setData(result);
+        failures = 0;
+        loaded = true;
+        setData((current) =>
+          current &&
+          current.id === result.id &&
+          current.stage === result.stage &&
+          JSON.stringify(current.trip) === JSON.stringify(result.trip) &&
+          JSON.stringify(current.destination) === JSON.stringify(result.destination)
+            ? current
+            : result,
+        );
         setError(false);
         setNow(Date.now());
         if (result.stage !== currentStage.current) changed.current();
       } catch {
-        if (!controller.signal.aborted) setError(true);
+        failures++;
+        if (!controller.signal.aborted && (!loaded || failures >= 3)) setError(true);
       } finally {
         loading = false;
       }
     };
     void load();
     const active = stage === 'en_route';
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
-    }, active ? 4_000 : 15_000);
-    const refresh = () => void load();
+    const timer = window.setInterval(
+      () => {
+        if (document.visibilityState === 'visible') void load();
+      },
+      active ? 4_000 : 15_000,
+    );
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastLoaded < 1_500) return;
+      void load();
+    };
     window.addEventListener(LIVE_CHANGE_EVENT, refresh);
     window.addEventListener(MAINTENANCE_TRACKING_EVENT, refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -346,10 +446,9 @@ export function MaintenanceTrackingPanel({
   const age = trip
     ? Math.max(0, Math.round((now + offset - new Date(trip.position.updatedAt).getTime()) / 1000))
     : 0;
-  const navigation =
-    hasDestination
-      ? `https://www.google.com/maps/dir/?api=1&destination=${d.latitude},${d.longitude}&travelmode=driving`
-      : d.mapsUrl;
+  const navigation = hasDestination
+    ? `https://www.google.com/maps/dir/?api=1&destination=${d.latitude},${d.longitude}&travelmode=driving`
+    : d.mapsUrl;
 
   return (
     <section className="mw-tracking" aria-label={ar ? 'تتبع الصيانة' : 'Maintenance tracking'}>
@@ -404,12 +503,15 @@ export function MaintenanceTrackingPanel({
         {trip ? (
           <small className="mw-muted">
             {ar ? 'آخر تحديث: ' : 'Last update: '}
-            {new Date(trip.position.updatedAt).toLocaleTimeString(ar ? 'ar-OM-u-nu-latn' : 'en-GB', {
-              timeZone: 'Asia/Muscat',
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            })}
+            {new Date(trip.position.updatedAt).toLocaleTimeString(
+              ar ? 'ar-OM-u-nu-latn' : 'en-GB',
+              {
+                timeZone: 'Asia/Muscat',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              },
+            )}
           </small>
         ) : null}
       </div>
@@ -422,7 +524,9 @@ export function MaintenanceTrackingPanel({
       ) : null}
       {stage === 'en_route' && !trip ? (
         <p className="mw-warning">
-          {ar ? 'مشاركة الموقع المباشر غير نشطة حالياً.' : 'Live location sharing is currently inactive.'}
+          {ar
+            ? 'مشاركة الموقع المباشر غير نشطة حالياً.'
+            : 'Live location sharing is currently inactive.'}
         </p>
       ) : null}
       {error ? (
@@ -466,9 +570,9 @@ export function MaintenanceTrackingPanel({
                 ? ar
                   ? 'تعذّر تحديد موقعك. تأكد من تفعيل خدمة الموقع والسماح للمتصفح باستخدامها.'
                   : 'Your location is unavailable. Enable location services and allow the browser to use them.'
-                  : ar
-                    ? 'تعذّر إرسال الموقع. حُفظت النقاط على جهازك وستُرسل تلقائياً.'
-                    : 'The location could not be sent. Points are saved on your device and will be sent automatically.'}
+                : ar
+                  ? 'تعذّر إرسال الموقع. حُفظت النقاط على جهازك وستُرسل تلقائياً.'
+                  : 'The location could not be sent. Points are saved on your device and will be sent automatically.'}
             </p>
           ) : null}
         </div>
@@ -521,6 +625,7 @@ export function MaintenanceTrackingMonitor({
   const ar = locale === 'ar';
   const side: Side = portal === 'tenant' ? 'tenant' : 'staff';
   const [trips, setTrips] = useState<ActiveMaintenanceTrip[]>([]);
+  const [watching, setWatching] = useState<ActiveMaintenanceTrip[]>([]);
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [opened, setOpened] = useState<string | null>(null);
   const [staffList, setStaffList] = useState<MaintenanceList | null>(null);
@@ -604,25 +709,31 @@ export function MaintenanceTrackingMonitor({
       loading = true;
       const started = revision;
       try {
-        const result = await getJson<{ trips: ActiveMaintenanceTrip[] }>(
-          `${base(side)}/active-trips`,
-          controller.signal,
-        );
+        const result = await getJson<{
+          trips: ActiveMaintenanceTrip[];
+          watching?: ActiveMaintenanceTrip[];
+        }>(`${base(side)}/active-trips`, controller.signal);
         if (controller.signal.aborted) return;
         if (started !== revision) {
           again = true;
           return;
         }
-        setTrips(result.trips);
+        const observed = result.watching ?? [];
+        setTrips((current) =>
+          JSON.stringify(current) === JSON.stringify(result.trips) ? current : result.trips,
+        );
+        setWatching((current) =>
+          JSON.stringify(current) === JSON.stringify(observed) ? current : observed,
+        );
         setAcknowledged((current) => {
-          const saved = result.trips
+          const saved = [...result.trips, ...observed]
             .filter((trip) => readAcknowledged(`bhd-trip-alert:${side}:${trip.tripId}`))
             .map((trip) => trip.tripId);
           const next = [...new Set([...current, ...saved])];
           return next.length === current.length ? current : next;
         });
 
-        for (const trip of result.trips) {
+        for (const trip of [...result.trips, ...observed]) {
           if (announced.current.has(trip.tripId)) continue;
           announced.current.add(trip.tripId);
           if (readAcknowledged(`bhd-trip-alert:${side}:${trip.tripId}`)) continue;
@@ -719,114 +830,58 @@ export function MaintenanceTrackingMonitor({
     />
   ) : null;
 
-  if (!trips.length) return dialog;
+  const trip =
+    side === 'staff'
+      ? (trips.find((entry) => entry.tripId === driving.tripId) ?? trips[0])
+      : undefined;
+  const urgent = trip ? !acknowledged.includes(trip.tripId) : false;
+  const showTechnician = Boolean(trip && (urgent || !openReports.includes(trip.id)));
+  const customerTrips = side === 'tenant' ? trips : [];
+  const observed = watching.filter((entry) => !openReports.includes(entry.id));
+  const hasAlerts = showTechnician || customerTrips.length > 0 || observed.length > 0;
 
-  if (side === 'staff') {
-    const trip = trips.find((entry) => entry.tripId === driving.tripId) ?? trips[0];
-    if (!trip) return dialog;
-    const urgent = !acknowledged.includes(trip.tripId);
-    if (!urgent && openReports.includes(trip.id)) return dialog;
-    return (
-      <>
-        <MaintenanceTopLayer>
-          <div className="mw-trip-alerts">
-            <aside
-              className={`mw-trip-alert mw-trip-alert--technician${urgent ? ' is-urgent' : ''}`}
-              dir={ar ? 'rtl' : 'ltr'}
-              role="alert"
-            >
-              <div>
-                <strong>
-                  {ar
-                    ? 'تنبيه للفني: أبقِ الموقع مفتوحاً حتى تصل'
-                    : 'Technician alert: keep the site open until you arrive'}
-                </strong>
-                <span>
-                  {ar
-                    ? 'لا تغلق الموقع أو التطبيق قبل الضغط على «وصلت إلى الموقع وبدأت الصيانة». تُحفظ تحركاتك بالوقت والتاريخ والموقع وتظهر للإدارة.'
-                    : 'Do not close the site or app before pressing “Arrived and started maintenance”. Your movements are saved with the date, time, and location for management.'}
-                </span>
-                <small>
-                  <bdi dir="ltr">{trip.reference}</bdi>
-                  {' · '}
-                  {driving.tripId === trip.id
-                    ? driving.error
-                      ? ar
-                        ? 'التتبع متأثر؛ ستتم إعادة المحاولة تلقائياً'
-                        : 'Tracking interrupted; retrying automatically'
-                      : ar
-                        ? 'موقعك يُشارك ويُحفظ مباشرة'
-                        : 'Sharing and saving your live location'
-                    : ar
-                      ? 'جارٍ استئناف التتبع…'
-                      : 'Resuming tracking…'}
-                  {driving.pending > 0
-                    ? ar
-                      ? ` · بانتظار الإرسال: ${driving.pending}`
-                      : ` · Waiting to send: ${driving.pending}`
-                    : ''}
-                </small>
-              </div>
-              <div className="mw-inline">
-                <button
-                  type="button"
-                  className="mw-btn mw-btn--primary"
-                  onClick={() => void openTrip(trip.id, trip.tripId)}
-                >
-                  {ar ? 'عرض الخريطة' : 'View map'}
-                </button>
-                {urgent ? (
-                  <button
-                    type="button"
-                    className="mw-btn"
-                    onClick={() => acknowledge(trip.tripId)}
-                  >
-                    {ar ? 'فهمت، سأبقي الموقع مفتوحاً' : 'Understood, I’ll keep it open'}
-                  </button>
-                ) : null}
-              </div>
-            </aside>
-          </div>
-        </MaintenanceTopLayer>
-        {dialog}
-      </>
-    );
-  }
-
+  // Keep the dialog at the same position in the tree when alerts change.
   return (
     <>
-      <MaintenanceTopLayer>
-        <div className="mw-trip-alerts">
-          {trips.map((trip) => {
-            const urgent = !acknowledged.includes(trip.tripId);
-            if (!urgent && openReports.includes(trip.id)) return null;
-            return (
+      {hasAlerts ? (
+        <MaintenanceTopLayer>
+          <div className="mw-trip-alerts">
+            {showTechnician && trip ? (
               <aside
-                className={`mw-trip-alert mw-trip-alert--customer${urgent ? ' is-urgent' : ''}`}
-                key={trip.tripId}
+                className={`mw-trip-alert mw-trip-alert--technician${urgent ? ' is-urgent' : ''}`}
                 dir={ar ? 'rtl' : 'ltr'}
-                role={urgent ? 'alert' : 'status'}
+                role="alert"
               >
                 <div>
                   <strong>
-                    {ar ? 'تنبيه: الفني في طريقه إليك' : 'Alert: the technician is on the way'}
+                    {ar
+                      ? 'تنبيه للفني: أبقِ الموقع مفتوحاً حتى تصل'
+                      : 'Technician alert: keep the site open until you arrive'}
                   </strong>
                   <span>
-                    {trip.technicianName
-                      ? ar
-                        ? `بدأ الفني ${trip.technicianName} التوجه إليك الساعة ${alertTime(trip.startedAt, true)}.`
-                        : `${trip.technicianName} started driving to you at ${alertTime(trip.startedAt, false)}.`
-                      : ar
-                        ? 'بدأ الفني التوجه إلى موقع الصيانة.'
-                        : 'The technician has started driving to the maintenance location.'}
-                    {urgent
-                      ? ar
-                        ? ' يمكنك متابعة موقعه مباشرة على الخريطة.'
-                        : ' You can follow their live location on the map.'
-                      : ''}
+                    {ar
+                      ? 'لا تغلق الموقع أو التطبيق قبل الضغط على «وصلت إلى الموقع وبدأت الصيانة». تُحفظ تحركاتك بالوقت والتاريخ والموقع وتظهر للإدارة.'
+                      : 'Do not close the site or app before pressing “Arrived and started maintenance”. Your movements are saved with the date, time, and location for management.'}
                   </span>
                   <small>
                     <bdi dir="ltr">{trip.reference}</bdi>
+                    {' · '}
+                    {driving.tripId === trip.id
+                      ? driving.error
+                        ? ar
+                          ? 'التتبع متأثر؛ ستتم إعادة المحاولة تلقائياً'
+                          : 'Tracking interrupted; retrying automatically'
+                        : ar
+                          ? 'موقعك يُشارك ويُحفظ مباشرة'
+                          : 'Sharing and saving your live location'
+                      : ar
+                        ? 'جارٍ استئناف التتبع…'
+                        : 'Resuming tracking…'}
+                    {driving.pending > 0
+                      ? ar
+                        ? ` · بانتظار الإرسال: ${driving.pending}`
+                        : ` · Waiting to send: ${driving.pending}`
+                      : ''}
                   </small>
                 </div>
                 <div className="mw-inline">
@@ -835,7 +890,7 @@ export function MaintenanceTrackingMonitor({
                     className="mw-btn mw-btn--primary"
                     onClick={() => void openTrip(trip.id, trip.tripId)}
                   >
-                    {ar ? 'تتبع الفني مباشرة' : 'Track technician live'}
+                    {ar ? 'عرض الخريطة' : 'View map'}
                   </button>
                   {urgent ? (
                     <button
@@ -843,28 +898,136 @@ export function MaintenanceTrackingMonitor({
                       className="mw-btn"
                       onClick={() => acknowledge(trip.tripId)}
                     >
-                      {ar ? 'حسناً' : 'Got it'}
-                    </button>
-                  ) : null}
-                  {urgent && notificationPermission === 'default' ? (
-                    <button
-                      type="button"
-                      className="mw-btn"
-                      onClick={() => {
-                        void Notification.requestPermission()
-                          .then(setNotificationPermission)
-                          .catch(() => undefined);
-                      }}
-                    >
-                      {ar ? 'تفعيل إشعارات المتصفح' : 'Enable browser notifications'}
+                      {ar ? 'فهمت، سأبقي الموقع مفتوحاً' : 'Understood, I’ll keep it open'}
                     </button>
                   ) : null}
                 </div>
               </aside>
-            );
-          })}
-        </div>
-      </MaintenanceTopLayer>
+            ) : null}
+
+            {customerTrips.map((trip) => {
+              const urgent = !acknowledged.includes(trip.tripId);
+              if (!urgent && openReports.includes(trip.id)) return null;
+              return (
+                <aside
+                  className={`mw-trip-alert mw-trip-alert--customer${urgent ? ' is-urgent' : ''}`}
+                  key={trip.tripId}
+                  dir={ar ? 'rtl' : 'ltr'}
+                  role={urgent ? 'alert' : 'status'}
+                >
+                  <div>
+                    <strong>
+                      {ar ? 'تنبيه: الفني في طريقه إليك' : 'Alert: the technician is on the way'}
+                    </strong>
+                    <span>
+                      {trip.technicianName
+                        ? ar
+                          ? `بدأ الفني ${trip.technicianName} التوجه إليك الساعة ${alertTime(trip.startedAt, true)}.`
+                          : `${trip.technicianName} started driving to you at ${alertTime(trip.startedAt, false)}.`
+                        : ar
+                          ? 'بدأ الفني التوجه إلى موقع الصيانة.'
+                          : 'The technician has started driving to the maintenance location.'}
+                      {urgent
+                        ? ar
+                          ? ' يمكنك متابعة موقعه مباشرة على الخريطة.'
+                          : ' You can follow their live location on the map.'
+                        : ''}
+                    </span>
+                    <small>
+                      <bdi dir="ltr">{trip.reference}</bdi>
+                    </small>
+                  </div>
+                  <div className="mw-inline">
+                    <button
+                      type="button"
+                      className="mw-btn mw-btn--primary"
+                      onClick={() => void openTrip(trip.id, trip.tripId)}
+                    >
+                      {ar ? 'تتبع الفني مباشرة' : 'Track technician live'}
+                    </button>
+                    {urgent ? (
+                      <button
+                        type="button"
+                        className="mw-btn"
+                        onClick={() => acknowledge(trip.tripId)}
+                      >
+                        {ar ? 'حسناً' : 'Got it'}
+                      </button>
+                    ) : null}
+                    {urgent && notificationPermission === 'default' ? (
+                      <button
+                        type="button"
+                        className="mw-btn"
+                        onClick={() => {
+                          void Notification.requestPermission()
+                            .then(setNotificationPermission)
+                            .catch(() => undefined);
+                        }}
+                      >
+                        {ar ? 'تفعيل إشعارات المتصفح' : 'Enable browser notifications'}
+                      </button>
+                    ) : null}
+                  </div>
+                </aside>
+              );
+            })}
+
+            {observed.slice(0, 3).map((entry) => {
+              const unseen = !acknowledged.includes(entry.tripId);
+              return (
+                <aside
+                  key={entry.tripId}
+                  className={`mw-trip-alert mw-trip-alert--customer${unseen ? ' is-urgent' : ''}`}
+                  dir={ar ? 'rtl' : 'ltr'}
+                  role="status"
+                >
+                  <div>
+                    <strong>
+                      {ar
+                        ? 'الفني في الطريق — تتبع مباشر'
+                        : 'Technician on the way — live tracking'}
+                    </strong>
+                    <span>
+                      {entry.technicianName || (ar ? 'الفني' : 'Technician')}
+                      {' · '}
+                      <bdi dir="ltr">{entry.reference}</bdi>
+                      {' · '}
+                      {alertTime(entry.startedAt, ar)}
+                    </span>
+                  </div>
+                  <div className="mw-inline">
+                    <button
+                      type="button"
+                      className="mw-btn mw-btn--primary"
+                      onClick={() => void openTrip(entry.id, entry.tripId)}
+                    >
+                      {ar ? 'تتبع الفني مباشرة' : 'Track technician live'}
+                    </button>
+                    {unseen ? (
+                      <button
+                        type="button"
+                        className="mw-btn"
+                        onClick={() => acknowledge(entry.tripId)}
+                      >
+                        {ar ? 'حسناً' : 'Got it'}
+                      </button>
+                    ) : null}
+                  </div>
+                </aside>
+              );
+            })}
+            {observed.length > 3 ? (
+              <aside className="mw-trip-alert mw-trip-alert--customer" dir={ar ? 'rtl' : 'ltr'}>
+                <span>
+                  {ar
+                    ? `رحلات أخرى جارية: ${observed.length - 3}. يمكنك متابعتها من صفحة الصيانة.`
+                    : `Other ongoing trips: ${observed.length - 3}. Follow them on the maintenance page.`}
+                </span>
+              </aside>
+            ) : null}
+          </div>
+        </MaintenanceTopLayer>
+      ) : null}
       {dialog}
     </>
   );

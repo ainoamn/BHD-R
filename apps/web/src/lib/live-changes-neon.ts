@@ -43,6 +43,7 @@ export function organizationLiveVersion(organizationId: string): Promise<string 
     select coalesce(max(id), 0)::text as v
     from live_changes
     where organization_id = ${organizationId}::uuid
+      and table_name <> 'maintenance_tracking'
   `);
 }
 

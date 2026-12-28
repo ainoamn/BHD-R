@@ -7,6 +7,8 @@ import {
   listActiveMaintenanceTrips,
   listMaintenance,
   readMaintenanceMovements,
+  readMaintenanceTripReports,
+  listTechnicianTripReports,
   readMaintenanceTracking,
   updateMaintenanceLocation,
   readMaintenance,
@@ -28,6 +30,19 @@ export function maintenanceRoute(
       if (!path.length && side === 'staff') return listMaintenance(claims);
       if (path.length === 1 && path[0] === 'active-trips')
         return listActiveMaintenanceTrips(claims, side);
+      if (path.length === 1 && path[0] === 'trip-reports') {
+        if (side !== 'staff') throw new Error('forbidden');
+        const query = new URL(request.url).searchParams;
+        return listTechnicianTripReports(
+          claims,
+          query.get('technician') || null,
+          Number(query.get('page') ?? '1'),
+        );
+      }
+      if (path.length === 2 && path[1] === 'trip-reports') {
+        if (side !== 'staff') throw new Error('forbidden');
+        return readMaintenanceTripReports(claims, path[0]!);
+      }
       if (path.length === 2 && path[1] === 'tracking')
         return readMaintenanceTracking(claims, path[0]!, side);
       if (path.length === 2 && path[1] === 'movements') {

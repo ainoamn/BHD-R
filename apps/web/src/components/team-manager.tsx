@@ -38,6 +38,13 @@ import {
 } from '@/lib/team-shared';
 import { renderWhatsAppMessage } from '@/lib/whatsapp-message';
 import { ListReportButton } from '@/components/list-report-panel';
+import dynamic from 'next/dynamic';
+
+const TeamTechnicianReportsButton = dynamic(
+  () =>
+    import('@/components/maintenance-trip-report').then((m) => m.TeamTechnicianReportsButton),
+  { ssr: false },
+);
 
 const ERRORS: Record<string, [string, string]> = {
   team_seat_limit: [
@@ -683,6 +690,9 @@ function MemberRow({
       {!owner && !member.isSelf ? (
         <InvitePanel ar={ar} person={member} view={view} onChanged={onChanged} />
       ) : null}
+      <div className="team-actions mw-team-trip-reports">
+        <TeamTechnicianReportsButton userId={member.userId} ar={ar} />
+      </div>
       {manageable && !editing ? (
         <div className="team-actions">
           <button

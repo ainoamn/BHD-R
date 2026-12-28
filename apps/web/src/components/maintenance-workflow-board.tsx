@@ -1,6 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+
+const TechnicianTripReportsDialog = dynamic(
+  () =>
+    import('@/components/maintenance-trip-report').then((m) => m.TechnicianTripReportsDialog),
+  { ssr: false },
+);
 import { Link } from '@/i18n/navigation';
 import {
   MaintenanceBadge,
@@ -84,6 +91,7 @@ export function MaintenanceWorkflowBoard({
   const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(0);
   const [importing, setImporting] = useState<string | null>(null);
+  const [technicianReports, setTechnicianReports] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -251,6 +259,11 @@ export function MaintenanceWorkflowBoard({
           <button type="button" className="mw-btn" onClick={() => void load()}>
             {t('تحديث', 'Refresh')}
           </button>
+          {data?.access.admin ? (
+            <button type="button" className="mw-btn" onClick={() => setTechnicianReports(true)}>
+              {t('تقارير رحلات الفنيين', 'Technician trip reports')}
+            </button>
+          ) : null}
           {data?.access.create ? (
             <button type="button" className="mw-btn mw-btn--primary" onClick={() => setCreating(true)}>
               {t('＋ بلاغ صيانة جديد', '＋ New maintenance report')}
@@ -305,6 +318,26 @@ export function MaintenanceWorkflowBoard({
           <strong>{average ? `${average} / 5` : '—'}</strong>
         </div>
       </div>
+
+      {data && items.some((item) => item.stage === 'en_route') ? (
+        <div className="mw-live-trips" aria-label={t('التتبع المباشر للفنيين', 'Live technician tracking')}>
+          <strong>{t('التتبع المباشر للفنيين', 'Live technician tracking')}</strong>
+          {items
+            .filter((item) => item.stage === 'en_route')
+            .map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                className="mw-btn"
+                onClick={() => setSelected(item.id)}
+              >
+                <i className="mw-legend-technician" />
+                {item.flow.assigneeName || t('الفني', 'Technician')} ·{' '}
+                <bdi dir="ltr">{item.reference}</bdi> · {t('عرض الخريطة', 'View map')}
+              </button>
+            ))}
+        </div>
+      ) : null}
 
       <div className="mw-toolbar">
         <nav className="mw-tabs" aria-label={t('تصفية البلاغات', 'Filter reports')}>
@@ -614,6 +647,13 @@ export function MaintenanceWorkflowBoard({
           userId={data.userId}
           onClose={closeDetail}
           onChanged={() => void load()}
+        />
+      ) : null}
+      {technicianReports && data?.access.admin ? (
+        <TechnicianTripReportsDialog
+          locale={locale}
+          initialTechnician={assignee && assignee !== 'none' ? assignee : ''}
+          onClose={() => setTechnicianReports(false)}
         />
       ) : null}
       {creating && data ? (

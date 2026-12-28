@@ -50,6 +50,17 @@ const MaintenanceMovementLogPanel = dynamic(
   { ssr: false },
 );
 
+const MaintenanceTripReportsPanel = dynamic(
+  () =>
+    import('@/components/maintenance-trip-report').then((m) => m.MaintenanceTripReportsPanel),
+  { ssr: false },
+);
+const TechnicianTripReportsDialog = dynamic(
+  () =>
+    import('@/components/maintenance-trip-report').then((m) => m.TechnicianTripReportsDialog),
+  { ssr: false },
+);
+
 export type MaintenanceSide = 'staff' | 'tenant';
 
 export function maintenanceApi(side: MaintenanceSide, id?: string): string {
@@ -305,7 +316,8 @@ export function MaintenanceWorkflowDetail({
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>('main');
-  const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map' | 'movements'>('details');
+  const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map' | 'movements' | 'trip_report'>('details');
+  const [technicianPage, setTechnicianPage] = useState<string | null>(null);
   const trackedStage = item?.stage;
   useEffect(() => {
     if (!trackedStage) return;
@@ -337,13 +349,21 @@ export function MaintenanceWorkflowDetail({
   const workInput = useRef<HTMLInputElement>(null);
   const initialized = useRef(false);
 
+  const loadSequence = useRef(0);
+  const appliedSequence = useRef(0);
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     try {
       const data = await maintenanceFetch<MaintenanceDetail>(maintenanceApi(side, id));
-      setItem(data);
+      if (sequence >= appliedSequence.current) {
+        appliedSequence.current = sequence;
+        setItem((current) =>
+          current && JSON.stringify(current) === JSON.stringify(data) ? current : data,
+        );
+      }
       return data;
     } catch (caught) {
-      setError(errorMessage(caught, ar));
+      if (sequence >= appliedSequence.current) setError(errorMessage(caught, ar));
       return null;
     }
   }, [id, side, ar]);
@@ -565,7 +585,7 @@ export function MaintenanceWorkflowDetail({
   const title = item ? requestSubjectForLocale(item.subject, ar) : t('بلاغ الصيانة', 'Maintenance report');
   if (!item) {
     return (
-      <MaintenanceDialog title={title} onClose={onClose} ar={ar}>
+      <MaintenanceDialog title={title} onClose={onClose} ar={ar} maintenanceId={id}>
         {error ? (
           <p className="mw-error" role="alert">
             {error}{' '}
@@ -715,7 +735,9 @@ export function MaintenanceWorkflowDetail({
         </p>
       ) : null}
 
-      <div className={`mw-detail${item.stage === 'en_route' ? ' mw-detail--tracking' : ''}`}>
+      <div
+        className={`mw-detail${item.stage === 'en_route' ? ' mw-detail--tracking' : ''}${tab === 'trip_report' ? ' mw-detail--report' : ''}`}
+      >
         <div className="mw-detail__main">
           <nav className="mw-tabs" aria-label={t('تفاصيل البلاغ', 'Report details')}>
             {(
@@ -737,6 +759,9 @@ export function MaintenanceWorkflowDetail({
                 ],
                 ...(admin && (item.hasTracking || item.stage === 'en_route')
                   ? ([['movements', t('سجل تحركات الفني', 'Technician movement log')]] as const)
+                  : []),
+                ...(admin && (item.stage === 'closed' || flow.closures.length > 0)
+                  ? ([['trip_report', t('تقرير رحلة الفني', 'Technician trip report')]] as const)
                   : []),
                 ['history', `${t('السجل والتعليقات', 'History and comments')} (${item.events.length})`],
               ] as const
@@ -768,6 +793,31 @@ export function MaintenanceWorkflowDetail({
 
           {admin && tab === 'movements' ? (
             <MaintenanceMovementLogPanel id={id} ar={ar} stage={item.stage} />
+          ) : null}
+
+          {admin && tab === 'trip_report' ? (
+            <div className="mw-trip-report">
+              <MaintenanceTripReportsPanel id={id} ar={ar} stage={item.stage} />
+              {flow.assigneeId ? (
+                <div className="mw-inline">
+                  <button
+                    type="button"
+                    className="mw-btn"
+                    onClick={() => setTechnicianPage(flow.assigneeId)}
+                  >
+                    {t('صفحة الفني وجميع تقاريره', 'Technician page and all reports')}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {admin && technicianPage ? (
+            <TechnicianTripReportsDialog
+              locale={locale}
+              initialTechnician={technicianPage}
+              onClose={() => setTechnicianPage(null)}
+            />
           ) : null}
 
           {tab === 'details' ? (
@@ -820,7 +870,19 @@ export function MaintenanceWorkflowDetail({
                 </div>
                 <div>
                   <dt>{t('الفني المسؤول', 'Responsible technician')}</dt>
-                  <dd>{flow.assigneeName || t('لم يُعيّن بعد', 'Not assigned yet')}</dd>
+                  <dd>
+                    {admin && flow.assigneeId ? (
+                      <button
+                        type="button"
+                        className="mw-link"
+                        onClick={() => setTechnicianPage(flow.assigneeId)}
+                      >
+                        {flow.assigneeName || t('صفحة الفني', 'Technician page')}
+                      </button>
+                    ) : (
+                      flow.assigneeName || t('لم يُعيّن بعد', 'Not assigned yet')
+                    )}
+                  </dd>
                 </div>
                 {item.proposedDate ? (
                   <div>

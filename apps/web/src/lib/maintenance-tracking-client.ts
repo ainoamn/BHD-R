@@ -56,6 +56,18 @@ let memoryOnly = false;
 let unavailableLogged = false;
 let locating = false;
 const listeners = new Set<() => void>();
+let releaseTabLock: (() => void) | null = null;
+let tabLockAbort: AbortController | null = null;
+let waitingForTab = false;
+
+function releaseTrackingTab() {
+  tabLockAbort?.abort();
+  tabLockAbort = null;
+  const release = releaseTabLock;
+  releaseTabLock = null;
+  release?.();
+  waitingForTab = false;
+}
 
 function readQueue(): Queued[] {
   if (memoryOnly) return memoryQueue;
@@ -292,6 +304,15 @@ function sendOnExit() {
 }
 
 function recordPosition(position: DevicePosition, force = false, kind?: MaintenanceMovementKind) {
+  // A sudden, much less accurate reading should not move the live marker.
+  if (
+    !force &&
+    latest &&
+    Date.now() - latestAt < 30_000 &&
+    position.accuracy > 100 &&
+    position.accuracy > Math.max(latest.accuracy, 10) * 3
+  )
+    return;
   latest = position;
   latestAt = Date.now();
   unavailableLogged = false;
@@ -344,7 +365,7 @@ function requestFreshPosition() {
 }
 
 function onVisible() {
-  if (!state.id || leaving) return;
+  if (!state.id || leaving || waitingForTab) return;
   if (document.visibilityState === 'hidden') {
     enqueue('hidden');
     sendOnExit();
@@ -366,14 +387,24 @@ let leaving = false;
 function onPageHide() {
   if (!state.id || leaving) return;
   leaving = true;
+  if (waitingForTab) {
+    releaseTrackingTab();
+    return;
+  }
   enqueue('closed');
   sendOnExit();
+  releaseTrackingTab();
 }
 
 function onPageShow(event: PageTransitionEvent) {
   if (!state.id) return;
   if (event.persisted || leaving) {
     leaving = false;
+    if (state.tripId && navigator.locks && !releaseTabLock) {
+      const { id, tripId } = state;
+      startDrivingLocation(id, tripId, undefined, true, technician);
+      return;
+    }
     pendingResume = 'resumed';
     requestFreshPosition();
     void keepAwake();
@@ -382,13 +413,13 @@ function onPageShow(event: PageTransitionEvent) {
 }
 
 function onOffline() {
-  if (!state.id) return;
+  if (!state.id || waitingForTab) return;
   enqueue('offline');
   updatePending('network');
 }
 
 function onOnline() {
-  if (!state.id) return;
+  if (!state.id || waitingForTab) return;
   pendingResume = 'online';
   requestFreshPosition();
   void flushDrivingLocations(technician);
@@ -455,8 +486,43 @@ export function startDrivingLocation(
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
 
-  beginWatching(first);
-  void keepAwake();
+  if (navigator.locks) {
+    const current = generation;
+    const abort = new AbortController();
+    tabLockAbort = abort;
+    waitingForTab = true;
+    let acquired = false;
+    const fallback = () => {
+      if (current !== generation || acquired || leaving) return;
+      acquired = true;
+      waitingForTab = false;
+      beginWatching(first);
+      void keepAwake();
+    };
+    try {
+      void navigator.locks
+        .request(`bhd-maintenance-driving:${tripId}`, { signal: abort.signal }, async () => {
+          if (current !== generation || leaving || abort.signal.aborted) return;
+          acquired = true;
+          waitingForTab = false;
+          const held = new Promise<void>((resolve) => {
+            releaseTabLock = resolve;
+          });
+          beginWatching(first);
+          void keepAwake();
+          await held;
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+          fallback();
+        });
+    } catch {
+      fallback();
+    }
+  } else {
+    beginWatching(first);
+    void keepAwake();
+  }
   void flushDrivingLocations(technician);
 }
 
@@ -487,6 +553,7 @@ function clearStored(id?: string) {
 
 function halt() {
   generation++;
+  releaseTrackingTab();
   if (watchId !== null) navigator.geolocation?.clearWatch(watchId);
   if (heartbeat !== null) window.clearInterval(heartbeat);
   watchId = null;
