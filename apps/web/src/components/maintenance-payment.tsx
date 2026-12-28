@@ -204,10 +204,12 @@ export function PublicMaintenancePaymentDetails({
   token,
   locale,
   onView,
+  onError,
 }: {
   token: string;
   locale: 'ar' | 'en';
   onView?: (data: PublicMaintenancePaymentData) => void;
+  onError?: (message: string | null) => void;
 }) {
   return (
     <MaintenancePaymentDetails
@@ -216,6 +218,7 @@ export function PublicMaintenancePaymentDetails({
       side="tenant"
       publicToken={token}
       onPublicView={onView}
+      onPublicError={onError}
     />
   );
 }
@@ -242,12 +245,14 @@ function MaintenancePaymentDetails({
   side,
   publicToken,
   onPublicView,
+  onPublicError,
 }: {
   requestId: string;
   locale: 'ar' | 'en';
   side: MaintenancePaymentSide;
   publicToken?: string;
   onPublicView?: ((data: PublicMaintenancePaymentData) => void) | undefined;
+  onPublicError?: ((message: string | null) => void) | undefined;
 }) {
   const ar = locale === 'ar';
   const [view, setView] = useState<MaintenancePaymentView | null>(null);
@@ -270,6 +275,9 @@ function MaintenancePaymentDetails({
     : maintenancePaymentUrl(requestId, side);
   const publicViewRef = useRef(onPublicView);
   publicViewRef.current = onPublicView;
+  useEffect(() => {
+    onPublicError?.(error);
+  }, [error, onPublicError]);
 
   const load = useCallback(
     async (verify = false) => {

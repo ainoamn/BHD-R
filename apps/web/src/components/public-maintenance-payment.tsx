@@ -217,6 +217,7 @@ export function PublicMaintenancePayment({
   const ar = locale === 'ar';
   const [tab, setTab] = useState<'payment' | 'invoice'>(initialInvoice ? 'invoice' : 'payment');
   const [data, setData] = useState<PublicMaintenancePaymentData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const onView = useCallback((next: PublicMaintenancePaymentData) => setData(next), []);
   const other = ar ? 'en' : 'ar';
   return (
@@ -252,17 +253,20 @@ export function PublicMaintenancePayment({
         </div>
       </header>
       <section className="public-maintenance-payment__body">
-        <div hidden={tab !== 'payment'}>
-          <PublicMaintenancePaymentDetails token={token} locale={locale} onView={onView} />
+        <div hidden={tab !== 'payment' && !(loadError && !data)}>
+          <PublicMaintenancePaymentDetails
+            token={token}
+            locale={locale}
+            onView={onView}
+            onError={setLoadError}
+          />
         </div>
         {tab === 'invoice' ? (
           data ? (
             <PublicInvoiceDocument data={data} locale={locale} />
-          ) : (
+          ) : loadError ? null : (
             <p className="maintenance-payment__muted" role="status">
-              {ar
-                ? 'جارٍ تحميل الفاتورة. إذا لم تظهر، افتح قسم الدفع للتحقق من الرابط.'
-                : 'Loading the invoice. If it does not appear, open Payment to check the link.'}
+              {ar ? 'جارٍ تحميل الفاتورة…' : 'Loading invoice…'}
             </p>
           )
         ) : null}

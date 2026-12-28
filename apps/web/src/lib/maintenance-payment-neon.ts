@@ -231,7 +231,12 @@ async function locked(tx: PaymentTx, access: Pick<Access, 'orgId' | 'requestId'>
       failPayment('tenant_request_not_found');
     }
   }
-  if (access.side === 'tenant') {
+  if (access.publicToken) {
+    // The secret token above authorizes access to this specific request and invoice.
+    if (state.request.source !== TENANT_REQUEST_SOURCE) {
+      failPayment('tenant_request_not_found');
+    }
+  } else if (access.side === 'tenant') {
     if (
       state.request.source !== TENANT_REQUEST_SOURCE ||
       state.request.requesterPartyId !== access.partyId ||
