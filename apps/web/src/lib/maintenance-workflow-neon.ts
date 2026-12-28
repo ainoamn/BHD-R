@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import type { SessionClaims } from '@bhd-r/authz';
 import {
   addresses,
@@ -20,6 +20,15 @@ import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { cancelMaintenanceInTx } from '@/lib/maintenance-payment-core';
 import { verifiedMaintenanceMessage } from '@/lib/maintenance-translation';
+import {
+  activeMaintenanceTrip,
+  maintenanceDistance,
+  parseMaintenancePosition,
+  type ActiveMaintenanceTrip,
+  type MaintenanceTracking,
+  type MaintenanceTrip,
+} from '@/lib/maintenance-tracking-shared';
+import { googleMapsLinkFromCoords, parseGoogleMapsUrl } from '@/lib/parse-google-maps-url';
 import { maintenanceAccess, MAINTENANCE_ADMIN_ROLES } from '@/lib/maintenance-workflow-access';
 import {
   ADMIN_MAINTENANCE_SOURCE,
@@ -1005,7 +1014,7 @@ export async function actOnMaintenance(
         )
       : '';
 
-  const whatsappEnabled = ['schedule', 'close', 'reopen', 'cancel'].includes(action)
+  const whatsappEnabled = ['schedule', 'drive', 'close', 'reopen', 'cancel'].includes(action)
     ? await whatsappReady()
     : false;
 
@@ -1182,8 +1191,66 @@ export async function actOnMaintenance(
         eventNote = note || `استلم ${name} بلاغ الصيانة.`;
         break;
       }
+      case 'drive': {
+        if (stage !== 'received') fail('mw_state');
+        if (flow.assigneeId !== claims.sub) fail('mw_driver');
+        const position = parseMaintenancePosition(input.position, now);
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`maintenance-drive:${orgId}:${claims.sub}`}))`,
+        );
+        const others = await tx
+          .select({ status: operationalRequests.status, metadata: operationalRequests.metadata })
+          .from(operationalRequests)
+          .where(
+            and(
+              eq(operationalRequests.organizationId, orgId),
+              eq(operationalRequests.type, 'maintenance'),
+              ne(operationalRequests.id, row.id),
+              sql`${operationalRequests.metadata}->'maintenanceTrip'->>'technicianId' = ${claims.sub}`,
+            ),
+          );
+        if (others.some((other) => activeMaintenanceTrip(other))) fail('mw_trip_active');
+        flow.stage = 'en_route';
+        changedFlow = true;
+        status = baseStatus(flow, row);
+        data.maintenanceTrip = {
+          id: randomUUID(),
+          technicianId: claims.sub,
+          startedAt: at,
+          position,
+          trail: [{ latitude: position.latitude, longitude: position.longitude }],
+        } satisfies MaintenanceTrip;
+        eventNote = `الفني ${flow.assigneeName ?? name} في الطريق إلى الموقع.`;
+        notice = {
+          template: 'maintenance-update',
+          title: 'الفني في الطريق إليك',
+          lines: [
+            `الفني ${flow.assigneeName ?? name} في الطريق إلى موقع الصيانة للبلاغ ${row.reference}.`,
+            'يمكنك متابعة موقع الفني مباشرة من صفحة البلاغ.',
+          ],
+          customer: true,
+          whatsapp: true,
+        };
+        break;
+      }
+      case 'stop_drive': {
+        if (stage !== 'en_route') fail('mw_state');
+        requireTechnician();
+        flow.stage = 'received';
+        changedFlow = true;
+        status = baseStatus(flow, row);
+        delete data.maintenanceTrip;
+        eventNote = 'أوقف الفني الرحلة ومشاركة الموقع المباشر.';
+        notice = {
+          template: 'maintenance-update',
+          title: 'توقف الفني عن التوجه إلى الموقع مؤقتاً',
+          lines: [`توقف الفني عن التوجه إلى موقع الصيانة للبلاغ ${row.reference}، وانتهت مشاركة موقعه.`],
+          customer: true,
+        };
+        break;
+      }
       case 'start': {
-        if (stage !== 'scheduled' && stage !== 'received') fail('mw_state');
+        if (stage !== 'scheduled' && stage !== 'received' && stage !== 'en_route') fail('mw_state');
         requireTechnician();
         if (unpaid(row)) fail('mw_payment');
         flow.stage = 'in_progress';
@@ -1201,12 +1268,12 @@ export async function actOnMaintenance(
         break;
       }
       case 'hold': {
-        if (!['new', 'reopened', 'scheduled', 'received', 'in_progress'].includes(stage))
+        if (!['new', 'reopened', 'scheduled', 'received', 'en_route', 'in_progress'].includes(stage))
           fail('mw_state');
         if (flow.assigneeId && !access.admin && flow.assigneeId !== claims.sub) fail('forbidden');
         if (unpaid(row)) fail('mw_payment');
         if (!note) fail('mw_reason');
-        flow.resumeStage = stage as MaintenanceFlow['resumeStage'];
+        flow.resumeStage = (stage === 'en_route' ? 'received' : stage) as MaintenanceFlow['resumeStage'];
         flow.stage = 'on_hold';
         flow.holdReason = note;
         changedFlow = true;
@@ -1326,6 +1393,10 @@ export async function actOnMaintenance(
           note,
           status: 'cancelled',
         });
+        await tx
+          .update(operationalRequests)
+          .set({ metadata: sql`${operationalRequests.metadata} - 'maintenanceTrip'` })
+          .where(and(eq(operationalRequests.id, row.id), eq(operationalRequests.organizationId, orgId)));
         await syncTasks(tx, row, flow, 'cancelled');
         await tx.insert(workflowEvents).values({
           organizationId: orgId,
@@ -1544,6 +1615,8 @@ export async function actOnMaintenance(
     if (changedFlow) {
       flow.version += 1;
       data.maintenanceFlow = flow;
+      // Location sharing ends as soon as the technician leaves the driving stage.
+      if (flow.stage !== 'en_route') delete data.maintenanceTrip;
     }
     if (publicReply) {
       const reply = {
@@ -1593,7 +1666,8 @@ export async function actOnMaintenance(
       if (stage !== 'closed' || action === 'reopen') await syncTasks(tx, row, flow, status);
     }
     if (notice && updated) await notify(tx, updated, notice, whatsappEnabled);
-    return { id: row.id, ...(taskId ? { taskId } : {}) };
+    const trip = action === 'drive' ? (data.maintenanceTrip as MaintenanceTrip | undefined) : undefined;
+    return { id: row.id, ...(taskId ? { taskId } : {}), ...(trip ? { tripId: trip.id } : {}) };
   }, 30_000);
   sendQueuedEmailsSoon();
   return result;
@@ -1693,4 +1767,179 @@ export async function readMaintenanceMedia(
   }, 15_000);
   if (!found) fail('mw_not_found');
   return found;
+}
+
+export async function readMaintenanceTracking(
+  claims: SessionClaims,
+  id: string,
+  side: Side,
+): Promise<MaintenanceTracking> {
+  return elevatedTx(async (tx) => {
+    const row = side === 'tenant' ? await tenantRow(tx, claims, id) : await staffRow(tx, claims, id);
+    const [place] = rowsOf<{
+      latitude: number | string | null;
+      longitude: number | string | null;
+      notes: string | null;
+      governorate: string | null;
+      wilayat: string | null;
+      city: string | null;
+      area: string | null;
+      street: string | null;
+      building_number: string | null;
+    }>(
+      await tx.execute(sql`
+        select case when a.location is not null then ST_Y(a.location::geometry) end as latitude,
+               case when a.location is not null then ST_X(a.location::geometry) end as longitude,
+               pp.notes, a.governorate, a.wilayat, a.city, a.area, a.street, a.building_number
+        from operational_requests o
+        left join units u on u.id = o.unit_id and u.organization_id = o.organization_id
+        left join properties p on p.id = coalesce(o.property_id, u.property_id)
+          and p.organization_id = o.organization_id
+        left join addresses a on a.id = p.address_id and a.organization_id = o.organization_id
+        left join property_profiles pp on pp.property_id = p.id and pp.organization_id = o.organization_id
+        where o.id = ${row.id}::uuid and o.organization_id = ${row.organizationId}::uuid
+      `),
+    );
+    const address =
+      [...new Set([place?.governorate, place?.wilayat, place?.city, place?.area, place?.street, place?.building_number].filter(Boolean))].join('، ') ||
+      null;
+    let latitude = place?.latitude == null ? null : Number(place.latitude);
+    let longitude = place?.longitude == null ? null : Number(place.longitude);
+    const rawLink = place?.notes?.match(/Google Maps:\s*(https?:\/\/\S+)/i)?.[1] ?? null;
+    let mapsUrl: string | null = null;
+    if (rawLink) {
+      try {
+        const url = new URL(rawLink);
+        if (url.protocol === 'https:' || url.protocol === 'http:') mapsUrl = url.toString();
+      } catch {
+        /* Ignore an invalid saved map link. */
+      }
+    }
+    if ((latitude === null || longitude === null) && mapsUrl) {
+      const parsed = parseGoogleMapsUrl(mapsUrl);
+      latitude = parsed?.latitude ?? null;
+      longitude = parsed?.longitude ?? null;
+    }
+    if (
+      latitude !== null &&
+      longitude !== null &&
+      Number.isFinite(latitude) &&
+      Number.isFinite(longitude) &&
+      Math.abs(latitude) <= 90 &&
+      Math.abs(longitude) <= 180
+    ) {
+      mapsUrl = googleMapsLinkFromCoords(latitude, longitude);
+    } else {
+      latitude = null;
+      longitude = null;
+      if (!mapsUrl && address)
+        mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+    }
+    const trip = activeMaintenanceTrip(row);
+    return {
+      id: row.id,
+      stage: maintenanceStage(row),
+      destination: { latitude, longitude, mapsUrl, address },
+      trip,
+      serverTime: new Date().toISOString(),
+    };
+  }, 15_000);
+}
+
+export async function updateMaintenanceLocation(
+  claims: SessionClaims,
+  id: string,
+  input: Record<string, unknown>,
+): Promise<{ active: boolean }> {
+  if (!maintenanceAccess(claims).work) fail('forbidden');
+  return elevatedTx(async (tx) => {
+    const row = await staffRow(tx, claims, id, true);
+    const trip = activeMaintenanceTrip(row);
+    if (!trip || trip.id !== input.tripId) return { active: false };
+    if (trip.technicianId !== claims.sub) fail('forbidden');
+    const now = new Date();
+    const position = parseMaintenancePosition(input.position, now);
+    if (now.getTime() - new Date(trip.position.updatedAt).getTime() < 2000)
+      return { active: true };
+    const trail = Array.isArray(trip.trail) ? trip.trail : [];
+    const last = trail[trail.length - 1];
+    const nextTrail =
+      !last || maintenanceDistance(last, position) >= 10
+        ? [...trail, { latitude: position.latitude, longitude: position.longitude }].slice(-100)
+        : trail;
+    const next: MaintenanceTrip = { ...trip, position, trail: nextTrail };
+    await tx
+      .update(operationalRequests)
+      .set({
+        metadata: sql`jsonb_set(${operationalRequests.metadata}, '{maintenanceTrip}', ${JSON.stringify(next)}::jsonb)`,
+      })
+      .where(
+        and(
+          eq(operationalRequests.id, row.id),
+          eq(operationalRequests.organizationId, row.organizationId),
+        ),
+      );
+    return { active: true };
+  }, 15_000);
+}
+
+export async function listActiveMaintenanceTrips(
+  claims: SessionClaims,
+  side: Side,
+): Promise<{ trips: ActiveMaintenanceTrip[] }> {
+  const access = maintenanceAccess(claims);
+  if (side === 'staff' && !access.work) return { trips: [] };
+  const links = side === 'tenant' ? await loadTenancyLinks(claims.sub) : [];
+  if (side === 'tenant' && !links.length) return { trips: [] };
+  return elevatedTx(async (tx) => {
+    const scope =
+      side === 'tenant'
+        ? or(
+            ...links.map((link) =>
+              and(
+                eq(operationalRequests.organizationId, link.organizationId),
+                eq(operationalRequests.requesterPartyId, link.partyId),
+                inArray(operationalRequests.source, ['tenant_portal', ADMIN_MAINTENANCE_SOURCE]),
+              ),
+            ),
+          )
+        : and(
+            eq(operationalRequests.organizationId, claims.organizationId!),
+            sql`${operationalRequests.metadata}->'maintenanceTrip'->>'technicianId' = ${claims.sub}`,
+          );
+    const rows = await tx
+      .select({
+        id: operationalRequests.id,
+        reference: operationalRequests.reference,
+        subject: operationalRequests.subject,
+        status: operationalRequests.status,
+        metadata: operationalRequests.metadata,
+      })
+      .from(operationalRequests)
+      .where(
+        and(
+          eq(operationalRequests.type, 'maintenance'),
+          sql`${operationalRequests.metadata}->'maintenanceFlow'->>'stage' = 'en_route'`,
+          scope,
+        ),
+      )
+      .limit(20);
+    return {
+      trips: rows.flatMap((row) => {
+        const trip = activeMaintenanceTrip(row);
+        return trip
+          ? [
+              {
+                id: row.id,
+                reference: row.reference,
+                subject: row.subject,
+                technicianName: maintenanceFlow(row.metadata).assigneeName,
+                tripId: trip.id,
+                startedAt: trip.startedAt,
+              },
+            ]
+          : [];
+      }),
+    };
+  }, 15_000);
 }

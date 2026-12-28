@@ -4,7 +4,10 @@ import {
   addMaintenancePhoto,
   assertMaintenanceTranslationAccess,
   createMaintenance,
+  listActiveMaintenanceTrips,
   listMaintenance,
+  readMaintenanceTracking,
+  updateMaintenanceLocation,
   readMaintenance,
   readMaintenanceMedia,
 } from '@/lib/maintenance-workflow-neon';
@@ -22,6 +25,10 @@ export function maintenanceRoute(
     const path = (await context.params).path ?? [];
     if (request.method === 'GET') {
       if (!path.length && side === 'staff') return listMaintenance(claims);
+      if (path.length === 1 && path[0] === 'active-trips')
+        return listActiveMaintenanceTrips(claims, side);
+      if (path.length === 2 && path[1] === 'tracking')
+        return readMaintenanceTracking(claims, path[0]!, side);
       if (path.length === 1) return readMaintenance(claims, path[0]!, side);
       if (path.length === 3 && path[1] === 'media') {
         const file = await readMaintenanceMedia(claims, path[0]!, path[2]!, side);
@@ -40,6 +47,10 @@ export function maintenanceRoute(
       return createMaintenance(claims, await maintenanceBody(request));
     if (path.length === 1)
       return actOnMaintenance(claims, path[0]!, await maintenanceBody(request), side);
+    if (path.length === 2 && path[1] === 'tracking') {
+      if (side !== 'staff') throw new Error('forbidden');
+      return updateMaintenanceLocation(claims, path[0]!, await maintenanceBody(request));
+    }
     if (path.length === 2 && path[1] === 'translate') {
       const body = await maintenanceBody(request);
       await assertMaintenanceTranslationAccess(claims, path[0]!, side);

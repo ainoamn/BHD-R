@@ -32,6 +32,13 @@ import {
   MaintenanceTranslationPreview,
   useMaintenanceTranslation,
 } from '@/components/maintenance-translation';
+import { MaintenanceTrackingPanel } from '@/components/maintenance-tracking';
+import {
+  announceMaintenanceTracking,
+  currentDevicePosition,
+  startDrivingLocation,
+  stopDrivingLocation,
+} from '@/lib/maintenance-tracking-client';
 import '@/app/maintenance-workflow.css';
 
 export type MaintenanceSide = 'staff' | 'tenant';
@@ -286,7 +293,19 @@ export function MaintenanceWorkflowDetail({
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>('main');
-  const [tab, setTab] = useState<'details' | 'history' | 'photos'>('details');
+  const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map'>('details');
+  const trackedStage = item?.stage;
+  useEffect(() => {
+    if (!trackedStage) return;
+    if (
+      trackedStage === 'en_route' ||
+      (side === 'staff' && (trackedStage === 'scheduled' || trackedStage === 'received'))
+    ) {
+      setTab('map');
+    } else {
+      setTab((current) => (current === 'map' ? 'details' : current));
+    }
+  }, [trackedStage, side]);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [assignee, setAssignee] = useState('');
@@ -343,6 +362,14 @@ export function MaintenanceWorkflowDetail({
     side,
     enabled: translatingSchedule,
   });
+
+  useEffect(() => {
+    if (!trackedStage || isMaintenanceClosed(trackedStage)) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [trackedStage, load]);
 
   const fillSchedule = useCallback((data: MaintenanceDetail) => {
     const local = maintenanceLocalParts(data.flow.scheduledAt);
@@ -403,12 +430,22 @@ export function MaintenanceWorkflowDetail({
     setError(null);
     setSuccess(null);
     try {
-      await maintenancePost(maintenanceApi(side, id), {
-        action,
-        version: item.flow.version,
-        ...extra,
-        ...translationData,
-      });
+      const position = action === 'drive' ? await currentDevicePosition() : undefined;
+      const result = await maintenancePost<{ id: string; taskId?: string; tripId?: string }>(
+        maintenanceApi(side, id),
+        {
+          action,
+          version: item.flow.version,
+          ...extra,
+          ...translationData,
+          ...(position ? { position } : {}),
+        },
+      );
+      if (action === 'drive' && position && result.tripId)
+        startDrivingLocation(id, result.tripId, position);
+      if (!['comment', 'rate', 'priority', 'task'].includes(action) && action !== 'drive')
+        stopDrivingLocation(id);
+      announceMaintenanceTracking();
       const feedbackOnly = action === 'comment' || action === 'rate';
       if (!feedbackOnly) {
         setPanel('main');
@@ -435,6 +472,10 @@ export function MaintenanceWorkflowDetail({
         close: t('أُغلق البلاغ وأُرسل إشعار الإغلاق إلى الأطراف المعنية.', 'Report closed and the relevant parties were notified.'),
         reopen: t('أُعيد فتح البلاغ نفسه وأُرسل إلى فريق الصيانة.', 'The same report was reopened and sent to maintenance.'),
         task: t('أُنشئت مهمة مرتبطة بالبلاغ في نظام المهام.', 'A linked task was created in the task system.'),
+        drive: item.hasCustomer
+          ? t('بدأت الرحلة وأُبلغ العميل بأن الفني في الطريق.', 'Trip started. The customer was notified that the technician is on the way.')
+          : t('بدأت الرحلة ومشاركة الموقع المباشر.', 'Trip started and live location sharing is active.'),
+        stop_drive: t('أُوقفت الرحلة ومشاركة الموقع.', 'The trip and location sharing were stopped.'),
         rate: t('شكراً لك، تم تسجيل تقييمك.', 'Thank you. Your rating was saved.'),
       };
       setSuccess(messages[action] ?? t('تم حفظ التحديث.', 'Update saved.'));
@@ -443,7 +484,11 @@ export function MaintenanceWorkflowDetail({
       onChanged?.();
     } catch (caught) {
       if (errorCode(caught) === 'mw_conflict') setConflict(true);
-      setError(errorMessage(caught, ar));
+      setError(
+        caught instanceof Error && caught.message === 'mw_location_permission'
+          ? maintenanceError('mw_location_permission', ar)
+          : errorMessage(caught, ar),
+      );
       if (errorCode(caught) === 'mw_state') void load();
       if (errorCode(caught) === 'mw_translation_required') {
         if (action === 'comment') commentTranslation.retry();
@@ -502,6 +547,9 @@ export function MaintenanceWorkflowDetail({
   const mine = Boolean(item.flow.assigneeId && item.flow.assigneeId === userId);
   const technician = work && (admin || mine);
   const closed = isMaintenanceClosed(item.stage);
+  const mapAvailable =
+    item.stage === 'en_route' ||
+    (staff && !closed && item.stage !== 'pending_admin');
   const flow = item.flow;
   const closurePhotos = currentClosurePhotos(item.media, flow.cycle);
   const currentRating = flow.ratings.find((r) => r.cycle === flow.cycle);
@@ -594,12 +642,31 @@ export function MaintenanceWorkflowDetail({
         </p>
       ) : null}
 
-      <div className="mw-detail">
+      {!staff && item.stage === 'en_route' ? (
+        <p className="mw-success" role="status">
+          {t(
+            `الفني ${flow.assigneeName ?? ''} في طريقه إليك. يمكنك متابعة موقعه مباشرة على الخريطة.`,
+            `The technician ${flow.assigneeName ?? ''} is on the way. You can follow their live location on the map.`,
+          )}
+        </p>
+      ) : null}
+
+      <div className={`mw-detail${item.stage === 'en_route' ? ' mw-detail--tracking' : ''}`}>
         <div className="mw-detail__main">
           <nav className="mw-tabs" aria-label={t('تفاصيل البلاغ', 'Report details')}>
             {(
               [
                 ['details', t('التفاصيل', 'Details')],
+                ...(mapAvailable
+                  ? ([
+                      [
+                        'map',
+                        item.stage === 'en_route'
+                          ? t('الخريطة المباشرة', 'Live map')
+                          : t('موقع العقار', 'Property location'),
+                      ],
+                    ] as const)
+                  : []),
                 [
                   'photos',
                   `${t('الصور', 'Photos')} (${item.photoCount + item.media.length})`,
@@ -618,6 +685,19 @@ export function MaintenanceWorkflowDetail({
               </button>
             ))}
           </nav>
+
+          {mapAvailable ? (
+            <div hidden={tab !== 'map'}>
+              <MaintenanceTrackingPanel
+                id={id}
+                side={side}
+                ar={ar}
+                stage={item.stage}
+                mine={mine}
+                onStageChange={() => void load()}
+              />
+            </div>
+          ) : null}
 
           {tab === 'details' ? (
             <>
@@ -1084,7 +1164,8 @@ export function MaintenanceWorkflowDetail({
                 </p>
               ) : null}
 
-              {work && (item.stage === 'scheduled' || item.stage === 'received') ? (
+              {work &&
+              (item.stage === 'scheduled' || item.stage === 'received' || item.stage === 'en_route') ? (
                 technician ? (
                   <>
                     {item.stage === 'scheduled' ? (
@@ -1097,14 +1178,47 @@ export function MaintenanceWorkflowDetail({
                         {t('استلام البلاغ', 'Receive report')}
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      className={`mw-btn${item.stage === 'received' ? ' mw-btn--primary' : ''}`}
-                      disabled={busy || item.awaitingPayment}
-                      onClick={() => void act('start')}
-                    >
-                      {t('وصلت إلى الموقع وبدأت الصيانة', 'Arrived and started maintenance')}
-                    </button>
+                    {item.stage === 'received' && mine ? (
+                      <>
+                        <button
+                          type="button"
+                          className="mw-btn mw-btn--primary"
+                          disabled={busy}
+                          onClick={() => void act('drive')}
+                        >
+                          {busy ? t('جارٍ تحديد الموقع…', 'Getting location…') : t('القيادة إلى الموقع', 'Drive to location')}
+                        </button>
+                        <small className="mw-muted">
+                          {t(
+                            'يمكنك بدء القيادة قبل الموعد أو في وقته أو بعده. عند البدء، يُشارك موقعك المباشر مع العميل والإدارة وفريق الصيانة حتى وصولك.',
+                            'You can start driving before, at, or after the appointment. Your live location will be shared with the customer, management, and maintenance team until you arrive.',
+                          )}
+                        </small>
+                      </>
+                    ) : null}
+                    {item.stage === 'en_route' ? (
+                      <p>{t('الفني في الطريق إلى موقع الصيانة.', 'The technician is on the way to the property.')}</p>
+                    ) : null}
+                    {item.stage === 'received' || item.stage === 'en_route' ? (
+                      <button
+                        type="button"
+                        className={`mw-btn${item.stage === 'en_route' || !mine ? ' mw-btn--primary' : ''}`}
+                        disabled={busy || item.awaitingPayment}
+                        onClick={() => void act('start')}
+                      >
+                        {t('وصلت إلى الموقع وبدأت الصيانة', 'Arrived and started maintenance')}
+                      </button>
+                    ) : null}
+                    {item.stage === 'en_route' ? (
+                      <button
+                        type="button"
+                        className="mw-btn"
+                        disabled={busy}
+                        onClick={() => void act('stop_drive')}
+                      >
+                        {t('إيقاف الرحلة ومشاركة الموقع', 'Stop trip and location sharing')}
+                      </button>
+                    ) : null}
                   </>
                 ) : (
                   <p>
@@ -1254,7 +1368,9 @@ export function MaintenanceWorkflowDetail({
                       ? t('الفني ينفّذ أعمال الصيانة الآن.', 'The technician is carrying out the maintenance.')
                       : item.stage === 'on_hold'
                         ? t('الصيانة معلّقة مؤقتاً.', 'Maintenance is temporarily on hold.')
-                        : t('تم تحديد موعد الصيانة وتعيين الفني المسؤول.', 'The appointment is set and a technician is assigned.')}
+                        : item.stage === 'en_route'
+                          ? t('الفني في طريقه إليك.', 'The technician is on the way.')
+                          : t('تم تحديد موعد الصيانة وتعيين الفني المسؤول.', 'The appointment is set and a technician is assigned.')}
                 </p>
               ) : null}
               {staff && !work ? <p>{t('لديك صلاحية الاطلاع فقط.', 'You have read-only access.')}</p> : null}

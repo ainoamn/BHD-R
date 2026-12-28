@@ -31,13 +31,20 @@ export async function maintenanceHttp(
       const translation = /\/maintenance-workflow\/[^/]+\/translate\/?$/.test(
         new URL(request.url).pathname,
       );
+      const tracking = /\/maintenance-workflow\/[^/]+\/tracking\/?$/.test(
+        new URL(request.url).pathname,
+      );
       const limited = assertRouteRateLimit({
         key: hashRateKey([
-          translation ? 'maintenance-translation' : 'maintenance-workflow',
+          tracking
+            ? 'maintenance-tracking'
+            : translation
+              ? 'maintenance-translation'
+              : 'maintenance-workflow',
           claims.sub,
           clientIp(request),
         ]),
-        limit: translation ? 120 : 60,
+        limit: translation || tracking ? 120 : 60,
         windowMs: 60_000,
       });
       if (!limited.ok) throw new Error('rate_limited');

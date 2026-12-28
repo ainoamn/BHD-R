@@ -7,6 +7,7 @@ export type MaintenanceStage =
   | 'new'
   | 'scheduled'
   | 'received'
+  | 'en_route'
   | 'in_progress'
   | 'on_hold'
   | 'reopened'
@@ -21,6 +22,7 @@ export const MAINTENANCE_STAGES: Record<MaintenanceStage, { ar: string; en: stri
   new: { ar: 'جديد — يحتاج إلى إجراء', en: 'New — action required', tone: 'new' },
   scheduled: { ar: 'مجدول — بانتظار استلام الفني', en: 'Scheduled — awaiting technician', tone: 'info' },
   received: { ar: 'استلمه الفني', en: 'Received by technician', tone: 'info' },
+  en_route: { ar: 'الفني في الطريق', en: 'Technician on the way', tone: 'info' },
   in_progress: { ar: 'جارٍ تنفيذ الصيانة', en: 'Work in progress', tone: 'info' },
   on_hold: { ar: 'معلّق', en: 'On hold', tone: 'warn' },
   reopened: { ar: 'أُعيد فتحه — يحتاج إلى إجراء', en: 'Reopened — action required', tone: 'new' },
@@ -53,7 +55,7 @@ export type MaintenanceRating = {
 };
 
 export type MaintenanceFlow = {
-  stage: 'scheduled' | 'received' | 'in_progress' | 'on_hold' | 'closed' | 'reopened';
+  stage: 'scheduled' | 'received' | 'en_route' | 'in_progress' | 'on_hold' | 'closed' | 'reopened';
   cycle: number;
   version: number;
   assigneeId: string | null;
@@ -182,6 +184,8 @@ export const MAINTENANCE_EVENTS: Record<string, { ar: string; en: string }> = {
   'maintenance.schedule': { ar: 'اعتماد فريق الصيانة وتحديد الموعد والفني', en: 'Maintenance approved, scheduled and assigned' },
   'maintenance.reschedule': { ar: 'تعديل الموعد أو الفني', en: 'Appointment or technician changed' },
   'maintenance.receive': { ar: 'استلم الفني البلاغ', en: 'Technician received the report' },
+  'maintenance.drive': { ar: 'بدأ الفني القيادة إلى الموقع', en: 'Technician started driving to the property' },
+  'maintenance.stop_drive': { ar: 'أوقف الفني الرحلة ومشاركة الموقع', en: 'Technician stopped the trip and location sharing' },
   'maintenance.start': { ar: 'بدأ الفني تنفيذ الصيانة', en: 'Technician started the work' },
   'maintenance.hold': { ar: 'تعليق الصيانة', en: 'Maintenance put on hold' },
   'maintenance.resume': { ar: 'استئناف الصيانة', en: 'Maintenance resumed' },
@@ -205,7 +209,7 @@ export function mwObject(value: unknown): Record<string, unknown> {
 export function maintenanceFlow(metadata: unknown): MaintenanceFlow {
   const f = mwObject(mwObject(metadata).maintenanceFlow);
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
-  const stages = ['scheduled', 'received', 'in_progress', 'on_hold', 'closed', 'reopened'];
+  const stages = ['scheduled', 'received', 'en_route', 'in_progress', 'on_hold', 'closed', 'reopened'];
   return {
     stage: (stages.includes(String(f.stage)) ? f.stage : 'reopened') as MaintenanceFlow['stage'],
     cycle: typeof f.cycle === 'number' ? f.cycle : 1,
@@ -335,6 +339,18 @@ export const MAINTENANCE_ERRORS: Record<string, { ar: string; en: string }> = {
   mw_location: { ar: 'اختر المبنى ووحدة تابعة له إن أردت تحديد وحدة.', en: 'Choose a building and, optionally, a unit within it.' },
   mw_media_limit: { ar: 'وصل البلاغ إلى الحد الأقصى للصور.', en: 'This report has reached its photo limit.' },
   mw_use_workflow: { ar: 'أكمل إجراءات هذا البلاغ من صفحة الصيانة.', en: 'Complete this report through the maintenance page.' },
+  mw_location_permission: {
+    ar: 'تعذّر تحديد موقعك. فعّل خدمة الموقع واسمح للمتصفح باستخدامه ثم أعد المحاولة.',
+    en: 'Your location could not be determined. Enable location services, allow the browser to use them, and try again.',
+  },
+  mw_trip_active: {
+    ar: 'لديك رحلة نشطة إلى بلاغ صيانة آخر. أنهِ الرحلة الحالية قبل بدء رحلة جديدة.',
+    en: 'You already have an active trip to another maintenance report. Finish it before starting a new trip.',
+  },
+  mw_driver: {
+    ar: 'يبدأ الفني المسؤول عن البلاغ القيادة من حسابه.',
+    en: 'The technician assigned to this report starts driving from their own account.',
+  },
   mw_translation_required: {
     ar: 'يجب إكمال الترجمة بالذكاء الاصطناعي إلى العربية والإنجليزية قبل الإرسال.',
     en: 'Complete the AI translation into Arabic and English before sending.',

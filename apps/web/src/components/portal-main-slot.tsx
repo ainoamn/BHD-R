@@ -2,6 +2,12 @@
 
 import { Link } from '@/i18n/navigation';
 import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+
+const MaintenanceTrackingMonitor = dynamic(
+  () => import('@/components/maintenance-tracking').then((m) => m.MaintenanceTrackingMonitor),
+  { ssr: false },
+);
 import { AccountingHub } from '@/components/accounting/accounting-hub';
 import { ApprovalsHub } from '@/components/approvals-hub';
 import { ContactsBoard } from '@/components/contacts-board';
@@ -177,6 +183,9 @@ export function PortalMainSlot({
   const panels = visited.filter((id) => allowed.includes(id));
   return (
     <PortalPageContext.Provider value={register}>
+      {portal === 'tenant' || (portal === 'owner' && sections.includes('maintenance')) ? (
+        <MaintenanceTrackingMonitor portal={portal} locale={locale} />
+      ) : null}
       {/* Live RSC for the active route; hide only while soft panes own the main area. */}
       <div hidden={softPane} inert={softPane || undefined} aria-hidden={softPane || undefined}>
         {children}

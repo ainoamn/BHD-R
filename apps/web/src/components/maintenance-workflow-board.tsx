@@ -48,7 +48,7 @@ function matches(item: MaintenanceItem, filter: Filter): boolean {
     case 'scheduled':
       return item.stage === 'scheduled' || item.stage === 'received';
     case 'progress':
-      return item.stage === 'in_progress' || item.stage === 'on_hold';
+      return item.stage === 'en_route' || item.stage === 'in_progress' || item.stage === 'on_hold';
     case 'closed':
       return isMaintenanceClosed(item.stage);
     case 'pending':
@@ -205,7 +205,10 @@ export function MaintenanceWorkflowBoard({
     if (item.stage === 'pending_admin') return t('مراجعة', 'Review');
     if (maintenanceNeedsAction(item.stage)) return t('تحديد الموعد', 'Schedule');
     if (
-      (item.stage === 'scheduled' || item.stage === 'received' || item.stage === 'in_progress') &&
+      (item.stage === 'scheduled' ||
+        item.stage === 'received' ||
+        item.stage === 'en_route' ||
+        item.stage === 'in_progress') &&
       item.flow.assigneeId === data?.userId
     )
       return item.stage === 'scheduled'
