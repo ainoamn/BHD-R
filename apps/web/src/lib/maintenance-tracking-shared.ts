@@ -21,6 +21,56 @@ export type MaintenanceTrip = {
   startedAt: string;
   position: MaintenancePosition;
   trail: MaintenancePoint[];
+  lastContactAt?: string;
+  connection?: 'active' | 'hidden' | 'closed' | 'offline' | 'unavailable';
+  movementLogged?: boolean;
+  lastLoggedAt?: string;
+  lastLoggedPosition?: MaintenancePoint;
+};
+
+export const MAINTENANCE_MOVEMENT_LABELS = {
+  started: { ar: 'بدأ الرحلة', en: 'Trip started' },
+  moving: { ar: 'تحرك', en: 'Moving' },
+  stationary: { ar: 'متوقف في المكان نفسه', en: 'Stationary' },
+  hidden: { ar: 'انتقل الموقع إلى الخلفية', en: 'Site moved to background' },
+  closed: { ar: 'أغلق الموقع أو غادره', en: 'Closed or left the site' },
+  resumed: { ar: 'استؤنف التتبع', en: 'Tracking resumed' },
+  offline: { ar: 'انقطع الاتصال بالإنترنت', en: 'Internet connection lost' },
+  online: { ar: 'عاد الاتصال بالإنترنت', en: 'Internet connection restored' },
+  unavailable: { ar: 'تعذّر تحديد الموقع', en: 'Location unavailable' },
+  arrived: { ar: 'وصل إلى الموقع', en: 'Arrived at the property' },
+  stopped: { ar: 'أوقف الرحلة', en: 'Trip stopped' },
+  ended: { ar: 'انتهت الرحلة', en: 'Trip ended' },
+} as const;
+
+export type MaintenanceMovementKind = keyof typeof MAINTENANCE_MOVEMENT_LABELS;
+
+export type MaintenanceMovement = {
+  id: string;
+  tripId: string;
+  technicianId: string;
+  technicianName: string | null;
+  kind: MaintenanceMovementKind;
+  at: string;
+  receivedAt: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy: number | null;
+  delayed?: boolean;
+  lastKnown?: boolean;
+  gapSeconds?: number;
+};
+
+export type MaintenanceMovementLog = {
+  entries: MaintenanceMovement[];
+  total: number;
+  page: number;
+  pageSize: number;
+  destination: MaintenanceDestination;
+  route: MaintenanceMovement[];
+  active: boolean;
+  connection: MaintenanceTrip['connection'] | null;
+  lastContactAt: string | null;
 };
 
 export type MaintenanceDestination = {
@@ -45,6 +95,7 @@ export type ActiveMaintenanceTrip = {
   technicianName: string | null;
   tripId: string;
   startedAt: string;
+  technicianId?: string;
 };
 
 export function parseMaintenancePosition(value: unknown, now = new Date()): MaintenancePosition {
@@ -86,6 +137,32 @@ export function activeMaintenanceTrip(
   const position = mwObject(trip.position);
   if (typeof position.latitude !== 'number' || typeof position.longitude !== 'number') return null;
   return trip as unknown as MaintenanceTrip;
+}
+
+export function movementDate(
+  value: string,
+  ar: boolean,
+  part: 'date' | 'time' | 'both' = 'both',
+): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const locale = ar ? 'ar-OM-u-nu-latn' : 'en-GB';
+  if (part === 'date')
+    return date.toLocaleDateString(locale, {
+      timeZone: 'Asia/Muscat',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+  if (part === 'time')
+    return date.toLocaleTimeString(locale, {
+      timeZone: 'Asia/Muscat',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    });
+  return `${movementDate(value, ar, 'date')} ${movementDate(value, ar, 'time')}`;
 }
 
 export function maintenanceDistance(a: MaintenancePoint, b: MaintenancePoint): number {

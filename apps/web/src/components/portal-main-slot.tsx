@@ -74,6 +74,7 @@ function SectionUnavailable({
 export function PortalMainSlot({
   portal,
   locale,
+  viewerId,
   sections,
   legalManage = false,
   lawyer = false,
@@ -83,6 +84,7 @@ export function PortalMainSlot({
 }: {
   portal: PortalRole;
   locale: 'ar' | 'en';
+  viewerId?: string;
   /** Sections this viewer may open; any other shows a notice instead of an empty workspace. */
   sections: readonly OperationsSection[];
   /** May open legal cases (`legal.manage`). */
@@ -184,7 +186,11 @@ export function PortalMainSlot({
   return (
     <PortalPageContext.Provider value={register}>
       {portal === 'tenant' || (portal === 'owner' && sections.includes('maintenance')) ? (
-        <MaintenanceTrackingMonitor portal={portal} locale={locale} />
+        <MaintenanceTrackingMonitor
+          portal={portal}
+          locale={locale}
+          {...(viewerId ? { viewerId } : {})}
+        />
       ) : null}
       {/* Live RSC for the active route; hide only while soft panes own the main area. */}
       <div hidden={softPane} inert={softPane || undefined} aria-hidden={softPane || undefined}>

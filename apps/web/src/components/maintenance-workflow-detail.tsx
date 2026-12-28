@@ -33,13 +33,22 @@ import {
   useMaintenanceTranslation,
 } from '@/components/maintenance-translation';
 import { MaintenanceTrackingPanel } from '@/components/maintenance-tracking';
+import { tabBoundAuthHeaders } from '@/lib/identity/window-session';
+import dynamic from 'next/dynamic';
 import {
   announceMaintenanceTracking,
+  arrivalPosition,
   currentDevicePosition,
   startDrivingLocation,
   stopDrivingLocation,
 } from '@/lib/maintenance-tracking-client';
 import '@/app/maintenance-workflow.css';
+
+const MaintenanceMovementLogPanel = dynamic(
+  () =>
+    import('@/components/maintenance-movement-log').then((m) => m.MaintenanceMovementLogPanel),
+  { ssr: false },
+);
 
 export type MaintenanceSide = 'staff' | 'tenant';
 
@@ -52,7 +61,7 @@ export async function maintenanceFetch<T>(url: string): Promise<T> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { accept: 'application/json' },
+    headers: tabBoundAuthHeaders({ accept: 'application/json' }),
   });
   const payload = (await response.json().catch(() => null)) as
     | (T & { error?: { code?: string } })
@@ -105,6 +114,7 @@ export function MaintenanceDialog({
   children,
   ar,
   narrow = false,
+  maintenanceId,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
@@ -112,6 +122,7 @@ export function MaintenanceDialog({
   children: ReactNode;
   ar: boolean;
   narrow?: boolean;
+  maintenanceId?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -125,6 +136,7 @@ export function MaintenanceDialog({
     <dialog
       ref={ref}
       className={`mw-dialog${narrow ? ' mw-dialog--narrow' : ''}`}
+      data-maintenance-id={maintenanceId}
       dir={ar ? 'rtl' : 'ltr'}
       aria-label={typeof title === 'string' ? title : ar ? 'بلاغ صيانة' : 'Maintenance report'}
       onCancel={(event) => {
@@ -293,7 +305,7 @@ export function MaintenanceWorkflowDetail({
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>('main');
-  const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map'>('details');
+  const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map' | 'movements'>('details');
   const trackedStage = item?.stage;
   useEffect(() => {
     if (!trackedStage) return;
@@ -339,9 +351,19 @@ export function MaintenanceWorkflowDetail({
   useEffect(() => {
     void load();
     const refresh = () => void load();
+    const showMap = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === id) {
+        setTab('map');
+        void load();
+      }
+    };
     window.addEventListener(LIVE_CHANGE_EVENT, refresh);
-    return () => window.removeEventListener(LIVE_CHANGE_EVENT, refresh);
-  }, [load]);
+    window.addEventListener('bhd-r-maintenance-show-map', showMap);
+    return () => {
+      window.removeEventListener(LIVE_CHANGE_EVENT, refresh);
+      window.removeEventListener('bhd-r-maintenance-show-map', showMap);
+    };
+  }, [load, id]);
 
   const translatingSchedule =
     side === 'staff' &&
@@ -355,6 +377,12 @@ export function MaintenanceWorkflowDetail({
     id,
     side,
     enabled: translatingSchedule,
+  });
+  const reopenTranslation = useMaintenanceTranslation({
+    value: note,
+    id,
+    side,
+    enabled: side === 'staff' && Boolean(access?.work) && panel === 'reopen',
   });
   const instructionsTranslation = useMaintenanceTranslation({
     value: instructions,
@@ -408,8 +436,13 @@ export function MaintenanceWorkflowDetail({
   async function act(action: string, extra: Record<string, unknown> = {}) {
     if (!item || busy) return;
     const translationData: Record<string, unknown> = {};
-    if (action === 'comment' || action === 'schedule') {
-      const primary = action === 'comment' ? commentTranslation : customerTranslation;
+    if (action === 'comment' || action === 'schedule' || action === 'reopen') {
+      const primary =
+        action === 'comment'
+          ? commentTranslation
+          : action === 'reopen'
+            ? reopenTranslation
+            : customerTranslation;
       const original = typeof extra.note === 'string' ? extra.note.trim() : '';
       const internalText =
         action === 'schedule' && typeof extra.instructions === 'string'
@@ -430,7 +463,12 @@ export function MaintenanceWorkflowDetail({
     setError(null);
     setSuccess(null);
     try {
-      const position = action === 'drive' ? await currentDevicePosition() : undefined;
+      const position =
+        action === 'drive'
+          ? await currentDevicePosition()
+          : action === 'start' && side === 'staff' && item.stage === 'en_route' && item.flow.assigneeId === userId
+            ? await arrivalPosition(id)
+            : undefined;
       const result = await maintenancePost<{ id: string; taskId?: string; tripId?: string }>(
         maintenanceApi(side, id),
         {
@@ -442,7 +480,7 @@ export function MaintenanceWorkflowDetail({
         },
       );
       if (action === 'drive' && position && result.tripId)
-        startDrivingLocation(id, result.tripId, position);
+        startDrivingLocation(id, result.tripId, position, false, userId);
       if (!['comment', 'rate', 'priority', 'task'].includes(action) && action !== 'drive')
         stopDrivingLocation(id);
       announceMaintenanceTracking();
@@ -492,6 +530,7 @@ export function MaintenanceWorkflowDetail({
       if (errorCode(caught) === 'mw_state') void load();
       if (errorCode(caught) === 'mw_translation_required') {
         if (action === 'comment') commentTranslation.retry();
+        if (action === 'reopen') reopenTranslation.retry();
         if (action === 'schedule') {
           if (note.trim()) customerTranslation.retry();
           if (instructions.trim()) instructionsTranslation.retry();
@@ -602,6 +641,7 @@ export function MaintenanceWorkflowDetail({
     <MaintenanceDialog
       title={title}
       ar={ar}
+      maintenanceId={id}
       onClose={() => {
         if (!busy) onClose();
       }}
@@ -643,10 +683,34 @@ export function MaintenanceWorkflowDetail({
       ) : null}
 
       {!staff && item.stage === 'en_route' ? (
-        <p className="mw-success" role="status">
+        <div className="mw-customer-notice" role="alert">
+          <div>
+            <strong>{t('تنبيه: الفني في طريقه إليك', 'Alert: the technician is on the way')}</strong>
+            <span>
+              {t(
+                ` الفني ${flow.assigneeName ?? ''} متوجه إلى موقع الصيانة. تابع موقعه مباشرة على الخريطة.`,
+                ` ${flow.assigneeName ?? 'The technician'} is heading to the maintenance location. Follow their live location on the map.`,
+              )}
+            </span>
+          </div>
+          {tab !== 'map' ? (
+            <button type="button" className="mw-btn mw-btn--primary" onClick={() => setTab('map')}>
+              {t('تتبع الفني مباشرة', 'Track technician live')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {staff && mine && item.stage === 'en_route' ? (
+        <p className="mw-warning mw-technician-notice" role="alert">
+          <strong>
+            {t(
+              'تنبيه: أبقِ الموقع مفتوحاً حتى تصل.',
+              'Alert: keep the site open until you arrive.',
+            )}
+          </strong>{' '}
           {t(
-            `الفني ${flow.assigneeName ?? ''} في طريقه إليك. يمكنك متابعة موقعه مباشرة على الخريطة.`,
-            `The technician ${flow.assigneeName ?? ''} is on the way. You can follow their live location on the map.`,
+            'لا تغلق الموقع قبل تسجيل وصولك. تُحفظ تحركاتك للإدارة، ويُستأنف التتبع تلقائياً إذا أعدت فتح الموقع.',
+            'Do not close the site before recording your arrival. Your movements are saved for management, and tracking resumes automatically if you reopen the site.',
           )}
         </p>
       ) : null}
@@ -671,6 +735,9 @@ export function MaintenanceWorkflowDetail({
                   'photos',
                   `${t('الصور', 'Photos')} (${item.photoCount + item.media.length})`,
                 ],
+                ...(admin && (item.hasTracking || item.stage === 'en_route')
+                  ? ([['movements', t('سجل تحركات الفني', 'Technician movement log')]] as const)
+                  : []),
                 ['history', `${t('السجل والتعليقات', 'History and comments')} (${item.events.length})`],
               ] as const
             ).map(([key, label]) => (
@@ -697,6 +764,10 @@ export function MaintenanceWorkflowDetail({
                 onStageChange={() => void load()}
               />
             </div>
+          ) : null}
+
+          {admin && tab === 'movements' ? (
+            <MaintenanceMovementLogPanel id={id} ar={ar} stage={item.stage} />
           ) : null}
 
           {tab === 'details' ? (
@@ -1190,8 +1261,8 @@ export function MaintenanceWorkflowDetail({
                         </button>
                         <small className="mw-muted">
                           {t(
-                            'يمكنك بدء القيادة قبل الموعد أو في وقته أو بعده. عند البدء، يُشارك موقعك المباشر مع العميل والإدارة وفريق الصيانة حتى وصولك.',
-                            'You can start driving before, at, or after the appointment. Your live location will be shared with the customer, management, and maintenance team until you arrive.',
+                            'يمكنك بدء القيادة قبل الموعد أو في وقته أو بعده. أبقِ الموقع مفتوحاً حتى تصل؛ تُحفظ تحركاتك بالوقت والتاريخ والموقع للإدارة، ويُشارك موقعك المباشر مع العميل وفريق الصيانة.',
+                            'You can start driving before, at, or after the appointment. Keep the site open until you arrive. Your movements are saved with date, time, and location for management, and your live location is shared with the customer and maintenance team.',
                           )}
                         </small>
                       </>
@@ -1404,11 +1475,18 @@ export function MaintenanceWorkflowDetail({
                   onChange={(e) => setNote(e.target.value)}
                 />
               </label>
+              {panel === 'reopen' ? (
+                <MaintenanceTranslationPreview state={reopenTranslation} ar={ar} disabled={busy} />
+              ) : null}
               <div className="mw-actions">
                 <button
                   type="submit"
                   className={`mw-btn ${panel === 'cancel' || panel === 'reject' ? 'mw-btn--danger' : 'mw-btn--primary'}`}
-                  disabled={busy || !note.trim()}
+                  disabled={
+                    busy ||
+                    !note.trim() ||
+                    (panel === 'reopen' && (!reopenTranslation.ready || !reopenTranslation.translation))
+                  }
                 >
                   {t('تأكيد', 'Confirm')}
                 </button>

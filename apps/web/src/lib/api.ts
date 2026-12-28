@@ -73,6 +73,11 @@ export function humanizeBrowserError(error: unknown, ar: boolean): string {
 }
 
 let cachedNextCsrfToken: string | null = null;
+
+/** Available immediately when the browser is unloading the page. */
+export function cachedBrowserCsrfToken(): string | null {
+  return cachedNextCsrfToken;
+}
 let nextCsrfInflight: Promise<string> | null = null;
 let cachedNestCsrfToken: string | null = null;
 let nestCsrfInflight: Promise<string> | null = null;

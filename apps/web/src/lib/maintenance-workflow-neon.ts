@@ -24,7 +24,13 @@ import {
   activeMaintenanceTrip,
   maintenanceDistance,
   parseMaintenancePosition,
+  MAINTENANCE_MOVEMENT_LABELS,
+  MAINTENANCE_TRIP_MAX_MS,
   type ActiveMaintenanceTrip,
+  type MaintenanceMovement,
+  type MaintenanceMovementKind,
+  type MaintenanceMovementLog,
+  type MaintenancePosition,
   type MaintenanceTracking,
   type MaintenanceTrip,
 } from '@/lib/maintenance-tracking-shared';
@@ -503,7 +509,16 @@ export async function readMaintenance(
   return elevatedTx(async (tx) => {
     const row = side === 'tenant' ? await tenantRow(tx, claims, id) : await staffRow(tx, claims, id);
     const access = maintenanceAccess(claims);
-    return detail(tx, row, side, side === 'staff' && (access.admin || access.work));
+    const result = await detail(tx, row, side, side === 'staff' && (access.admin || access.work));
+    if (side === 'staff' && access.admin) {
+      const metadata = mwObject(row.metadata);
+      return {
+        ...result,
+        hasTracking:
+          Boolean(metadata.maintenanceTrip) || storedTrackingTrips(row.metadata).length > 0,
+      };
+    }
+    return result;
   }, 15_000);
 }
 
@@ -990,6 +1005,132 @@ async function syncTasks(tx: Tx, row: Row, flow: MaintenanceFlow, status: Row['s
     );
 }
 
+const TRACKING_RESOURCE = 'maintenance_tracking';
+
+type StoredTrackingTrip = {
+  id: string;
+  technicianId: string;
+  technicianName: string | null;
+  startedAt: string;
+  endedAt: string | null;
+};
+
+function storedTrackingTrips(metadata: unknown): StoredTrackingTrip[] {
+  const value = mwObject(metadata).maintenanceTrackingTrips;
+  return Array.isArray(value) ? (value as StoredTrackingTrip[]) : [];
+}
+
+function movementEntry(
+  trip: Pick<StoredTrackingTrip, 'id' | 'technicianId' | 'technicianName'>,
+  kind: MaintenanceMovementKind,
+  position: MaintenancePosition | null,
+  at: string,
+  extra: Partial<MaintenanceMovement> = {},
+): MaintenanceMovement {
+  return {
+    id: randomUUID(),
+    tripId: trip.id,
+    technicianId: trip.technicianId,
+    technicianName: trip.technicianName,
+    kind,
+    at,
+    receivedAt: new Date().toISOString(),
+    latitude: position?.latitude ?? null,
+    longitude: position?.longitude ?? null,
+    accuracy: position?.accuracy ?? null,
+    ...extra,
+  };
+}
+
+async function saveMovements(tx: Tx, row: Row, entries: MaintenanceMovement[]) {
+  if (!entries.length) return;
+  await tx
+    .insert(workflowEvents)
+    .values(
+      entries.map((entry) => ({
+        id: entry.id,
+        organizationId: row.organizationId,
+        actorUserId: entry.technicianId,
+        resourceType: TRACKING_RESOURCE,
+        resourceId: row.id,
+        eventType: `maintenance_tracking.${entry.kind}`,
+        occurredAt: new Date(entry.at),
+        metadata: { ...entry, internal: true },
+      })),
+    )
+    .onConflictDoNothing({ target: workflowEvents.id });
+}
+
+function trackingTripInfo(row: Row, trip: MaintenanceTrip): StoredTrackingTrip {
+  const existing = storedTrackingTrips(row.metadata).find((item) => item.id === trip.id);
+  return (
+    existing ?? {
+      id: trip.id,
+      technicianId: trip.technicianId,
+      technicianName: maintenanceFlow(row.metadata).assigneeName,
+      startedAt: trip.startedAt,
+      endedAt: null,
+    }
+  );
+}
+
+/** Preserve the known points of a trip that began before movement logging was added. */
+function legacyMovements(row: Row, trip: MaintenanceTrip): MaintenanceMovement[] {
+  if (trip.movementLogged) return [];
+  const info = trackingTripInfo(row, trip);
+  const first = trip.trail?.[0];
+  const entries: MaintenanceMovement[] = [];
+  if (first) {
+    entries.push(
+      movementEntry(
+        info,
+        'started',
+        { ...trip.position, latitude: first.latitude, longitude: first.longitude },
+        trip.startedAt,
+        { accuracy: trip.startedAt === trip.position.updatedAt ? trip.position.accuracy : null },
+      ),
+    );
+  }
+  if (trip.position.updatedAt !== trip.startedAt)
+    entries.push(movementEntry(info, 'moving', trip.position, trip.position.updatedAt));
+  return entries;
+}
+
+async function endMovementTrip(
+  tx: Tx,
+  row: Row,
+  data: Record<string, unknown>,
+  action: string,
+  at: string,
+  actor: string,
+  input: Record<string, unknown>,
+) {
+  const raw = mwObject(mwObject(row.metadata).maintenanceTrip);
+  if (typeof raw.id !== 'string' || typeof raw.technicianId !== 'string') return;
+  const trip = raw as unknown as MaintenanceTrip;
+  const info = { ...trackingTripInfo(row, trip), endedAt: at };
+  let position: MaintenancePosition | null = trip.position ?? null;
+  let lastKnown = true;
+  if (action === 'start' && actor === trip.technicianId && input.position) {
+    try {
+      position = parseMaintenancePosition(input.position, new Date(at));
+      lastKnown = false;
+    } catch {
+      /* Arrival still records the last known location. */
+    }
+  }
+  const kind: MaintenanceMovementKind =
+    action === 'start' ? 'arrived' : action === 'stop_drive' ? 'stopped' : 'ended';
+  await saveMovements(tx, row, [
+    ...legacyMovements(row, trip),
+    movementEntry(info, kind, position, at, { lastKnown }),
+  ]);
+  data.maintenanceTrackingTrips = [
+    ...storedTrackingTrips(row.metadata).filter((item) => item.id !== trip.id),
+    info,
+  ];
+}
+
 export async function actOnMaintenance(
   claims: SessionClaims,
   id: string,
@@ -1002,7 +1143,7 @@ export async function actOnMaintenance(
   if (side === 'staff' && !access.work) fail('forbidden');
   const translationScope = { userId: claims.sub, requestId: id, side };
   const bilingualNote =
-    action === 'comment' || action === 'schedule'
+    action === 'comment' || action === 'schedule' || action === 'reopen'
       ? verifiedMaintenanceMessage(translationScope, input.note, input.noteTranslation)
       : '';
   const bilingualInstructions =
@@ -1213,13 +1354,28 @@ export async function actOnMaintenance(
         flow.stage = 'en_route';
         changedFlow = true;
         status = baseStatus(flow, row);
-        data.maintenanceTrip = {
+        const startedTrip: MaintenanceTrip = {
           id: randomUUID(),
           technicianId: claims.sub,
           startedAt: at,
           position,
           trail: [{ latitude: position.latitude, longitude: position.longitude }],
-        } satisfies MaintenanceTrip;
+          lastContactAt: at,
+          connection: 'active',
+          movementLogged: true,
+          lastLoggedAt: at,
+          lastLoggedPosition: { latitude: position.latitude, longitude: position.longitude },
+        };
+        data.maintenanceTrip = startedTrip;
+        const startedInfo: StoredTrackingTrip = {
+          id: startedTrip.id,
+          technicianId: claims.sub,
+          technicianName: flow.assigneeName ?? name,
+          startedAt: at,
+          endedAt: null,
+        };
+        data.maintenanceTrackingTrips = [...storedTrackingTrips(row.metadata), startedInfo];
+        await saveMovements(tx, row, [movementEntry(startedInfo, 'started', position, at)]);
         eventNote = `الفني ${flow.assigneeName ?? name} في الطريق إلى الموقع.`;
         notice = {
           template: 'maintenance-update',
@@ -1355,6 +1511,7 @@ export async function actOnMaintenance(
         if (side !== 'staff') fail('forbidden');
         if (stage !== 'closed') fail('mw_state');
         if (!note) fail('mw_reason');
+        eventNote = bilingualNote;
         flow.cycle += 1;
         flow.stage = 'reopened';
         flow.scheduledAt = null;
@@ -1371,7 +1528,7 @@ export async function actOnMaintenance(
           title: 'إعادة فتح بلاغ الصيانة',
           lines: [
             `أُعيد فتح بلاغ الصيانة ${row.reference} لمتابعة المشكلة نفسها.`,
-            `السبب: ${note}`,
+            `السبب: ${bilingualNote}`,
             'سيحدّد فريق الصيانة موعداً جديداً للزيارة.',
           ],
           customer: true,
@@ -1393,9 +1550,14 @@ export async function actOnMaintenance(
           note,
           status: 'cancelled',
         });
+        await endMovementTrip(tx, row, data, action, at, claims.sub, input);
         await tx
           .update(operationalRequests)
-          .set({ metadata: sql`${operationalRequests.metadata} - 'maintenanceTrip'` })
+          .set({
+            metadata: data.maintenanceTrackingTrips
+              ? sql`jsonb_set(${operationalRequests.metadata} - 'maintenanceTrip', '{maintenanceTrackingTrips}', ${JSON.stringify(data.maintenanceTrackingTrips)}::jsonb)`
+              : sql`${operationalRequests.metadata} - 'maintenanceTrip'`,
+          })
           .where(and(eq(operationalRequests.id, row.id), eq(operationalRequests.organizationId, orgId)));
         await syncTasks(tx, row, flow, 'cancelled');
         await tx.insert(workflowEvents).values({
@@ -1616,7 +1778,10 @@ export async function actOnMaintenance(
       flow.version += 1;
       data.maintenanceFlow = flow;
       // Location sharing ends as soon as the technician leaves the driving stage.
-      if (flow.stage !== 'en_route') delete data.maintenanceTrip;
+      if (flow.stage !== 'en_route') {
+        await endMovementTrip(tx, row, data, action, at, claims.sub, input);
+        delete data.maintenanceTrip;
+      }
     }
     if (publicReply) {
       const reply = {
@@ -1846,40 +2011,251 @@ export async function readMaintenanceTracking(
   }, 15_000);
 }
 
+const CLIENT_MOVEMENT_KINDS: MaintenanceMovementKind[] = [
+  'moving',
+  'stationary',
+  'hidden',
+  'closed',
+  'resumed',
+  'offline',
+  'online',
+  'unavailable',
+];
+
 export async function updateMaintenanceLocation(
   claims: SessionClaims,
   id: string,
   input: Record<string, unknown>,
-): Promise<{ active: boolean }> {
+): Promise<{ active: boolean; synced: boolean }> {
   if (!maintenanceAccess(claims).work) fail('forbidden');
   return elevatedTx(async (tx) => {
     const row = await staffRow(tx, claims, id, true);
-    const trip = activeMaintenanceTrip(row);
-    if (!trip || trip.id !== input.tripId) return { active: false };
-    if (trip.technicianId !== claims.sub) fail('forbidden');
     const now = new Date();
-    const position = parseMaintenancePosition(input.position, now);
-    if (now.getTime() - new Date(trip.position.updatedAt).getTime() < 2000)
-      return { active: true };
-    const trail = Array.isArray(trip.trail) ? trip.trail : [];
-    const last = trail[trail.length - 1];
-    const nextTrail =
-      !last || maintenanceDistance(last, position) >= 10
-        ? [...trail, { latitude: position.latitude, longitude: position.longitude }].slice(-100)
-        : trail;
-    const next: MaintenanceTrip = { ...trip, position, trail: nextTrail };
-    await tx
-      .update(operationalRequests)
-      .set({
-        metadata: sql`jsonb_set(${operationalRequests.metadata}, '{maintenanceTrip}', ${JSON.stringify(next)}::jsonb)`,
-      })
-      .where(
-        and(
-          eq(operationalRequests.id, row.id),
-          eq(operationalRequests.organizationId, row.organizationId),
-        ),
+    const trip = activeMaintenanceTrip(row);
+    const active = Boolean(trip && trip.id === input.tripId);
+    const raw = mwObject(mwObject(row.metadata).maintenanceTrip);
+    const currentRaw =
+      typeof raw.id === 'string' && raw.id === input.tripId
+        ? (raw as unknown as MaintenanceTrip)
+        : null;
+    const info =
+      storedTrackingTrips(row.metadata).find((item) => item.id === input.tripId) ??
+      (currentRaw ? trackingTripInfo(row, currentRaw) : null);
+    if (!info) {
+      if (active && trip!.technicianId !== claims.sub) fail('forbidden');
+      return { active: false, synced: true };
+    }
+    if (info.technicianId !== claims.sub) fail('forbidden');
+
+    const legacy = !Array.isArray(input.entries);
+    const incoming: unknown[] = legacy
+      ? [
+          {
+            id: randomUUID(),
+            kind: 'moving',
+            at: now.toISOString(),
+            position: input.position,
+          },
+        ]
+      : (input.entries as unknown[]);
+    if (incoming.length > 100) fail('mw_invalid');
+
+    const clientNow =
+      typeof input.clientNow === 'number' && Number.isFinite(input.clientNow)
+        ? input.clientNow
+        : now.getTime();
+    const offset = legacy ? 0 : now.getTime() - clientNow;
+    const started = new Date(info.startedAt).getTime();
+    const limit = Math.min(
+      now.getTime(),
+      started + MAINTENANCE_TRIP_MAX_MS,
+      info.endedAt ? new Date(info.endedAt).getTime() : Infinity,
+    );
+
+    const ids = incoming.flatMap((value) => {
+      const entry = mwObject(value);
+      return typeof entry.id === 'string' && UUID.test(entry.id) ? [entry.id] : [];
+    });
+    const existing = ids.length
+      ? await tx
+          .select({ id: workflowEvents.id })
+          .from(workflowEvents)
+          .where(inArray(workflowEvents.id, ids))
+      : [];
+    const seen = new Set(existing.map((entry) => entry.id));
+
+    const seed = currentRaw ? legacyMovements(row, currentRaw) : [];
+    const next: MaintenanceTrip | null = currentRaw ? { ...currentRaw, movementLogged: true } : null;
+    let trail = currentRaw && Array.isArray(currentRaw.trail) ? [...currentRaw.trail] : [];
+    const saved: MaintenanceMovement[] = [];
+
+    const parsed = incoming.flatMap((value) => {
+      const entry = mwObject(value);
+      if (typeof entry.id !== 'string' || !UUID.test(entry.id)) fail('mw_invalid');
+      const kind = entry.kind as MaintenanceMovementKind;
+      if (!CLIENT_MOVEMENT_KINDS.includes(kind)) fail('mw_invalid');
+      if (seen.has(entry.id)) return [];
+      seen.add(entry.id);
+      const captured =
+        typeof entry.at === 'string' ? new Date(entry.at).getTime() : Number.NaN;
+      if (!Number.isFinite(captured)) fail('mw_invalid');
+      let time = captured + offset;
+      if (time < started - 10_000 || time > limit + 10_000) return [];
+      time = Math.max(started, Math.min(limit, time));
+      let position: MaintenancePosition | null = null;
+      if (entry.position != null) {
+        try {
+          position = parseMaintenancePosition(entry.position, new Date(time));
+        } catch (error) {
+          if (legacy) throw error;
+          fail('mw_invalid');
+        }
+      }
+      if ((kind === 'moving' || kind === 'stationary') && !position) fail('mw_invalid');
+      return [{ id: entry.id, kind, time, position, lastKnown: entry.lastKnown === true }];
+    });
+    parsed.sort((x, y) => x.time - y.time);
+
+    for (const entry of parsed) {
+      const at = new Date(entry.time).toISOString();
+      let kind = entry.kind;
+      const position = entry.position;
+      let gapSeconds: number | undefined;
+      if (next) {
+        const previousContact = new Date(next.lastContactAt ?? next.position.updatedAt).getTime();
+        if (entry.time >= previousContact) {
+          const gap = Math.round((entry.time - previousContact) / 1000);
+          if (kind === 'resumed' || (gap >= 90 && (kind === 'moving' || kind === 'stationary'))) {
+            gapSeconds = Math.max(0, gap);
+            if (kind === 'moving' || kind === 'stationary') kind = 'resumed';
+          }
+          next.lastContactAt = at;
+          next.connection =
+            entry.kind === 'hidden' ||
+            entry.kind === 'closed' ||
+            entry.kind === 'offline' ||
+            entry.kind === 'unavailable'
+              ? entry.kind
+              : 'active';
+        }
+        const freshPosition = position && !entry.lastKnown;
+        if (freshPosition && (entry.kind === 'moving' || entry.kind === 'stationary')) {
+          const anchor = next.lastLoggedPosition ?? next.position;
+          if (kind !== 'resumed')
+            kind = maintenanceDistance(anchor, position) >= 10 ? 'moving' : 'stationary';
+          if (entry.time >= new Date(next.lastLoggedAt ?? next.startedAt).getTime()) {
+            next.lastLoggedAt = at;
+            if (kind !== 'stationary')
+              next.lastLoggedPosition = {
+                latitude: position.latitude,
+                longitude: position.longitude,
+              };
+          }
+        }
+        if (
+          freshPosition &&
+          (entry.kind === 'moving' || entry.kind === 'stationary' || entry.kind === 'resumed') &&
+          entry.time >= new Date(next.position.updatedAt).getTime()
+        ) {
+          next.position = position;
+          const last = trail[trail.length - 1];
+          if (!last || maintenanceDistance(last, position) >= 10)
+            trail = [...trail, { latitude: position.latitude, longitude: position.longitude }].slice(-100);
+        }
+      }
+      saved.push(
+        movementEntry(info, kind, position ?? currentRaw?.position ?? null, at, {
+          id: entry.id,
+          receivedAt: now.toISOString(),
+          ...(now.getTime() - entry.time > 30_000 ? { delayed: true } : {}),
+          ...(entry.lastKnown || !position ? { lastKnown: true } : {}),
+          ...(gapSeconds !== undefined && gapSeconds > 0 ? { gapSeconds } : {}),
+        }),
       );
-    return { active: true };
+    }
+
+    await saveMovements(tx, row, [...seed, ...saved]);
+    if (next && (saved.length || seed.length)) {
+      next.trail = trail;
+      await tx
+        .update(operationalRequests)
+        .set({
+          metadata: sql`jsonb_set(${operationalRequests.metadata}, '{maintenanceTrip}', ${JSON.stringify(next)}::jsonb)`,
+        })
+        .where(
+          and(
+            eq(operationalRequests.id, row.id),
+            eq(operationalRequests.organizationId, row.organizationId),
+          ),
+        );
+    }
+    return { active, synced: true };
+  }, 15_000);
+}
+
+export async function readMaintenanceMovements(
+  claims: SessionClaims,
+  id: string,
+  requestedPage: number,
+): Promise<MaintenanceMovementLog> {
+  if (!maintenanceAccess(claims).admin) fail('forbidden');
+  const tracking = await readMaintenanceTracking(claims, id, 'staff');
+  return elevatedTx(async (tx) => {
+    const row = await staffRow(tx, claims, id);
+    const scope = and(
+      eq(workflowEvents.organizationId, row.organizationId),
+      eq(workflowEvents.resourceType, TRACKING_RESOURCE),
+      eq(workflowEvents.resourceId, row.id),
+    );
+    const pageSize = 50;
+    const [count] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(workflowEvents)
+      .where(scope);
+    const total = Number(count?.total ?? 0);
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(pages, Math.max(1, Number.isFinite(requestedPage) ? Math.floor(requestedPage) : 1));
+    const rows = await tx
+      .select({ metadata: workflowEvents.metadata })
+      .from(workflowEvents)
+      .where(scope)
+      .orderBy(desc(workflowEvents.occurredAt), desc(workflowEvents.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
+    const routeRows = await tx
+      .select({ metadata: workflowEvents.metadata })
+      .from(workflowEvents)
+      .where(scope)
+      .orderBy(desc(workflowEvents.occurredAt), desc(workflowEvents.id))
+      .limit(1000);
+    const toMovement = (value: { metadata: unknown }): MaintenanceMovement[] => {
+      const m = mwObject(value.metadata);
+      if (
+        typeof m.id !== 'string' ||
+        typeof m.kind !== 'string' ||
+        !Object.prototype.hasOwnProperty.call(MAINTENANCE_MOVEMENT_LABELS, m.kind)
+      )
+        return [];
+      return [m as unknown as MaintenanceMovement];
+    };
+    const raw = mwObject(mwObject(row.metadata).maintenanceTrip);
+    const current = typeof raw.id === 'string' ? (raw as unknown as MaintenanceTrip) : null;
+    const legacy = current ? legacyMovements(row, current) : [];
+    return {
+      entries: [...[...legacy].reverse(), ...rows.flatMap(toMovement)],
+      total: total + legacy.length,
+      page,
+      pageSize,
+      destination: tracking.destination,
+      route: [...routeRows.flatMap(toMovement), ...legacy].sort(
+        (x, y) => new Date(x.at).getTime() - new Date(y.at).getTime(),
+      ),
+      active: Boolean(tracking.trip),
+      connection: tracking.trip?.connection ?? null,
+      lastContactAt: tracking.trip
+        ? (tracking.trip.lastContactAt ?? tracking.trip.position.updatedAt)
+        : null,
+    };
   }, 15_000);
 }
 
@@ -1936,6 +2312,7 @@ export async function listActiveMaintenanceTrips(
                 technicianName: maintenanceFlow(row.metadata).assigneeName,
                 tripId: trip.id,
                 startedAt: trip.startedAt,
+                ...(side === 'staff' ? { technicianId: trip.technicianId } : {}),
               },
             ]
           : [];

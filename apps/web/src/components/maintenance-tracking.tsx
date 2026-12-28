@@ -5,18 +5,25 @@ import type * as Leaflet from 'leaflet';
 import type { LayerGroup, Map as LeafletMap } from 'leaflet';
 import dynamic from 'next/dynamic';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
+import { tabBoundAuthHeaders } from '@/lib/identity/window-session';
+import { MaintenanceTopLayer } from '@/components/maintenance-top-layer';
 import { MAP_TILE_ATTRIBUTION, MAP_TILE_URL } from '@/lib/map-tiles';
 import {
+  MAINTENANCE_MOVEMENT_LABELS,
   MAINTENANCE_TRACKING_EVENT,
   maintenanceDistance,
+  movementDate,
   type ActiveMaintenanceTrip,
+  type MaintenanceMovement,
   type MaintenancePoint,
   type MaintenanceTracking,
 } from '@/lib/maintenance-tracking-shared';
 import {
+  flushDrivingLocations,
   startDrivingLocation,
   stopDrivingLocation,
   storedDrivingTrip,
+  suspendDrivingLocation,
   useDrivingLocation,
 } from '@/lib/maintenance-tracking-client';
 import type { MaintenanceList, MaintenanceStage } from '@/lib/maintenance-workflow-shared';
@@ -37,14 +44,24 @@ async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     credentials: 'same-origin',
     cache: 'no-store',
-    headers: { accept: 'application/json' },
+    headers: tabBoundAuthHeaders({ accept: 'application/json' }),
     signal,
   });
   if (!response.ok) throw new Error('load_failed');
   return (await response.json()) as T;
 }
 
-function LiveMap({ data, ar }: { data: MaintenanceTracking; ar: boolean }) {
+export function LiveMap({
+  data,
+  ar,
+  selected = null,
+  history,
+}: {
+  data: MaintenanceTracking;
+  ar: boolean;
+  selected?: MaintenancePoint | null;
+  history?: MaintenanceMovement[];
+}) {
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
   const layers = useRef<LayerGroup | null>(null);
@@ -61,9 +78,15 @@ function LiveMap({ data, ar }: { data: MaintenanceTracking; ar: boolean }) {
     const d = data.destination;
     if (d.latitude !== null && d.longitude !== null) points.push([d.latitude, d.longitude]);
     if (data.trip) points.push([data.trip.position.latitude, data.trip.position.longitude]);
+    if (history) {
+      for (const entry of history) {
+        if (entry.latitude !== null && entry.longitude !== null)
+          points.push([entry.latitude, entry.longitude]);
+      }
+    }
     if (points.length === 1) m.setView(points[0]!, 16);
     else if (points.length > 1) m.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 17 });
-  }, [data]);
+  }, [data, history]);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,14 +135,40 @@ function LiveMap({ data, ar }: { data: MaintenanceTracking; ar: boolean }) {
         ? { latitude: d.latitude, longitude: d.longitude }
         : null;
     const trip = data.trip;
-    if (trip) {
+    if (history) {
+      const segments = new Map<string, [number, number][]>();
+      for (const entry of history) {
+        if (entry.latitude === null || entry.longitude === null) continue;
+        const segment = segments.get(entry.tripId) ?? [];
+        segment.push([entry.latitude, entry.longitude]);
+        segments.set(entry.tripId, segment);
+      }
+      for (const segment of segments.values()) {
+        if (segment.length > 1)
+          L.polyline(segment, { color: '#2563eb', weight: 4, opacity: 0.8 }).addTo(group);
+      }
+      for (const entry of history) {
+        if (entry.latitude === null || entry.longitude === null) continue;
+        const interruption = ['hidden', 'closed', 'offline', 'unavailable'].includes(entry.kind);
+        L.circleMarker([entry.latitude, entry.longitude], {
+          radius: 4,
+          color: interruption ? '#d97706' : '#2563eb',
+          weight: 1,
+          fillOpacity: 0.9,
+        })
+          .bindTooltip(
+            `${MAINTENANCE_MOVEMENT_LABELS[entry.kind][ar ? 'ar' : 'en']} — ${movementDate(entry.at, ar)}`,
+          )
+          .addTo(group);
+      }
+    } else if (trip) {
       if (trip.trail.length > 1) {
         L.polyline(
           trip.trail.map((p) => [p.latitude, p.longitude] as [number, number]),
           { color: '#2563eb', weight: 4, opacity: 0.8 },
         ).addTo(group);
       }
-      if (destination) {
+      if (destination && !history) {
         L.polyline(
           [
             [trip.position.latitude, trip.position.longitude],
@@ -164,6 +213,19 @@ function LiveMap({ data, ar }: { data: MaintenanceTracking; ar: boolean }) {
         .bindTooltip(ar ? 'موقع الفني' : 'Technician location')
         .addTo(group);
     }
+    if (selected) {
+      L.circleMarker([selected.latitude, selected.longitude], {
+        radius: 10,
+        color: '#fff',
+        weight: 3,
+        fillColor: '#d97706',
+        fillOpacity: 1,
+      })
+        .bindTooltip(ar ? 'الموقع المحدد' : 'Selected location')
+        .addTo(group);
+      map.current?.setView([selected.latitude, selected.longitude], 16);
+      return;
+    }
     const key = `${data.id}:${trip?.id ?? ''}:${destination?.latitude ?? ''}:${destination?.longitude ?? ''}`;
     if (fitted.current !== key) {
       fitted.current = key;
@@ -173,7 +235,7 @@ function LiveMap({ data, ar }: { data: MaintenanceTracking; ar: boolean }) {
       const point: [number, number] = [trip.position.latitude, trip.position.longitude];
       if (!map.current.getBounds().contains(point)) fit();
     }
-  }, [data, ready, ar, fit]);
+  }, [data, ready, ar, fit, selected, history]);
 
   return (
     <div className="mw-map-wrap">
@@ -375,17 +437,25 @@ export function MaintenanceTrackingPanel({
           <small className="mw-muted">
             {driving.tripId === trip.id
               ? ar
-                ? 'يُشارك موقعك حتى تصل إلى العقار. أبقِ هذه الصفحة مفتوحة أثناء القيادة.'
-                : 'Your location is shared until you reach the property. Keep this page open while driving.'
+                ? 'تُحفظ تحركاتك حتى تصل إلى العقار. إذا انقطع الاتصال، تُرسل النقاط المحفوظة عند عودته.'
+                : 'Your movements are saved until you reach the property. Saved points are sent when the connection returns.'
               : ar
-                ? 'مشاركة الموقع تبدأ من الجهاز الذي بدأ الرحلة.'
-                : 'Location sharing starts from the device that began the trip.'}
+                ? 'سيُستأنف التتبع تلقائياً أثناء رحلتك.'
+                : 'Tracking resumes automatically during your trip.'}
+            {driving.tripId === trip.id && driving.pending > 0 ? (
+              <>
+                {' '}
+                {ar
+                  ? `نقاط بانتظار الإرسال: ${driving.pending}`
+                  : `Points waiting to send: ${driving.pending}`}
+              </>
+            ) : null}
           </small>
           {driving.tripId !== trip.id || driving.error === 'permission' ? (
             <button
               type="button"
               className="mw-btn"
-              onClick={() => startDrivingLocation(id, trip.id, undefined, true)}
+              onClick={() => startDrivingLocation(id, trip.id, undefined, true, trip.technicianId)}
             >
               {ar ? 'مشاركة الموقع من هذا الجهاز' : 'Share location from this device'}
             </button>
@@ -396,9 +466,9 @@ export function MaintenanceTrackingPanel({
                 ? ar
                   ? 'تعذّر تحديد موقعك. تأكد من تفعيل خدمة الموقع والسماح للمتصفح باستخدامها.'
                   : 'Your location is unavailable. Enable location services and allow the browser to use them.'
-                : ar
-                  ? 'تعذّر إرسال الموقع. ستتم إعادة المحاولة تلقائياً.'
-                  : 'The location could not be sent. It will retry automatically.'}
+                  : ar
+                    ? 'تعذّر إرسال الموقع. حُفظت النقاط على جهازك وستُرسل تلقائياً.'
+                    : 'The location could not be sent. Points are saved on your device and will be sent automatically.'}
             </p>
           ) : null}
         </div>
@@ -407,44 +477,118 @@ export function MaintenanceTrackingPanel({
   );
 }
 
+function alertTime(value: string, ar: boolean) {
+  return new Date(value).toLocaleTimeString(ar ? 'ar-OM-u-nu-latn' : 'en-GB', {
+    timeZone: 'Asia/Muscat',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function readAcknowledged(key: string): boolean {
+  try {
+    return window.sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveAcknowledged(key: string) {
+  try {
+    window.sessionStorage.setItem(key, '1');
+  } catch {
+    /* The alert can still be acknowledged for this view. */
+  }
+}
+
+function playAlert() {
+  try {
+    navigator.vibrate?.([180, 80, 180]);
+  } catch {
+    /* Vibration is optional. */
+  }
+}
+
 export function MaintenanceTrackingMonitor({
   portal,
   locale,
+  viewerId,
 }: {
   portal: 'owner' | 'tenant';
   locale: 'ar' | 'en';
+  viewerId?: string;
 }) {
   const ar = locale === 'ar';
   const side: Side = portal === 'tenant' ? 'tenant' : 'staff';
   const [trips, setTrips] = useState<ActiveMaintenanceTrip[]>([]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [acknowledged, setAcknowledged] = useState<string[]>([]);
   const [opened, setOpened] = useState<string | null>(null);
   const [staffList, setStaffList] = useState<MaintenanceList | null>(null);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >('unsupported');
   const driving = useDrivingLocation();
+  const announced = useRef(new Set<string>());
+  const [openReports, setOpenReports] = useState<string[]>([]);
 
-  const openTrip = async (id: string) => {
+  useEffect(() => {
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      const ids = Array.from(
+        document.querySelectorAll<HTMLDialogElement>('dialog.mw-dialog[open][data-maintenance-id]'),
+      ).map((dialog) => dialog.dataset.maintenanceId!);
+      setOpenReports((current) =>
+        current.length === ids.length && current.every((id, index) => id === ids[index])
+          ? current
+          : ids,
+      );
+    };
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = window.requestAnimationFrame(sync);
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['open', 'data-maintenance-id'],
+    });
+    sync();
+    return () => {
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const acknowledge = (tripId: string) => {
+    saveAcknowledged(`bhd-trip-alert:${side}:${tripId}`);
+    setAcknowledged((current) => (current.includes(tripId) ? current : [...current, tripId]));
+  };
+
+  const openTrip = async (id: string, tripId?: string) => {
+    if (tripId) acknowledge(tripId);
     if (side === 'staff') {
       try {
-        const response = await fetch(base('staff'), { credentials: 'same-origin', cache: 'no-store' });
-        if (!response.ok) return;
-        setStaffList((await response.json()) as MaintenanceList);
+        const list = await getJson<MaintenanceList>(base('staff'), AbortSignal.timeout(15_000));
+        setStaffList(list);
       } catch {
         return;
       }
     }
+    // Reuse a report dialog that is already open instead of stacking another one.
+    const existing = document.querySelector<HTMLDialogElement>(
+      `dialog.mw-dialog[open][data-maintenance-id="${CSS.escape(id)}"]`,
+    );
+    if (existing) {
+      window.dispatchEvent(new CustomEvent('bhd-r-maintenance-show-map', { detail: id }));
+      return;
+    }
     setOpened(id);
   };
-  const dialog = opened ? (
-    <MaintenanceWorkflowDetail
-      id={opened}
-      locale={locale}
-      side={side}
-      {...(staffList
-        ? { people: staffList.people, access: staffList.access, userId: staffList.userId }
-        : {})}
-      onClose={() => setOpened(null)}
-    />
-  ) : null;
+
+  useEffect(() => {
+    if ('Notification' in window) setNotificationPermission(Notification.permission);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -470,15 +614,56 @@ export function MaintenanceTrackingMonitor({
           return;
         }
         setTrips(result.trips);
+        setAcknowledged((current) => {
+          const saved = result.trips
+            .filter((trip) => readAcknowledged(`bhd-trip-alert:${side}:${trip.tripId}`))
+            .map((trip) => trip.tripId);
+          const next = [...new Set([...current, ...saved])];
+          return next.length === current.length ? current : next;
+        });
+
+        for (const trip of result.trips) {
+          if (announced.current.has(trip.tripId)) continue;
+          announced.current.add(trip.tripId);
+          if (readAcknowledged(`bhd-trip-alert:${side}:${trip.tripId}`)) continue;
+          playAlert();
+          if (
+            side === 'tenant' &&
+            document.visibilityState === 'hidden' &&
+            'Notification' in window &&
+            Notification.permission === 'granted'
+          ) {
+            try {
+              const notification = new Notification(
+                ar ? 'تنبيه: الفني في طريقه إليك' : 'Alert: the technician is on the way',
+                {
+                  body: `${trip.technicianName ?? ''} ${trip.reference}`.trim(),
+                  tag: `maintenance-${trip.tripId}`,
+                },
+              );
+              notification.onclick = () => {
+                window.focus();
+                notification.close();
+              };
+            } catch {
+              /* The in-site alert remains visible. */
+            }
+          }
+        }
+
         if (side === 'staff') {
           const stored = storedDrivingTrip();
-          if (stored) {
-            const active = result.trips.find(
-              (trip) => trip.id === stored.id && trip.tripId === stored.tripId,
-            );
-            if (active) startDrivingLocation(active.id, active.tripId);
-            else stopDrivingLocation(stored.id);
+          const active =
+            result.trips.find(
+              (trip) => stored && trip.id === stored.id && trip.tripId === stored.tripId,
+            ) ?? result.trips[0];
+          if (active) {
+            // The server remembers the trip even if this browser has no saved marker.
+            startDrivingLocation(active.id, active.tripId, undefined, false, active.technicianId);
+          } else if (stored) {
+            stopDrivingLocation(stored.id);
           }
+          void flushDrivingLocations(viewerId ?? active?.technicianId);
         }
       } catch {
         /* Retry on the next poll. */
@@ -496,97 +681,191 @@ export function MaintenanceTrackingMonitor({
     };
     void load();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible' || (side === 'staff' && storedDrivingTrip()))
+      if (
+        document.visibilityState === 'visible' ||
+        side === 'staff' ||
+        ('Notification' in window && Notification.permission === 'granted')
+      )
         void load();
-    }, 8_000);
+    }, 4_000);
     window.addEventListener(LIVE_CHANGE_EVENT, refresh);
     window.addEventListener(MAINTENANCE_TRACKING_EVENT, refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener(LIVE_CHANGE_EVENT, refresh);
       window.removeEventListener(MAINTENANCE_TRACKING_EVENT, refresh);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
-      if (side === 'staff') {
-        // Preserve the device marker so a refreshed page can resume the same trip.
-        const stored = storedDrivingTrip();
-        stopDrivingLocation();
-        if (stored) {
-          try {
-            window.localStorage.setItem('bhd-maintenance-driving-trip', JSON.stringify(stored));
-          } catch {
-            /* Ignore unavailable storage. */
-          }
-        }
-      }
+      if (side === 'staff') suspendDrivingLocation();
     };
-  }, [side]);
+  }, [side, ar, viewerId]);
+
+  const dialog = opened ? (
+    <MaintenanceWorkflowDetail
+      id={opened}
+      locale={locale}
+      side={side}
+      {...(staffList
+        ? { people: staffList.people, access: staffList.access, userId: staffList.userId }
+        : {})}
+      onClose={() => setOpened(null)}
+    />
+  ) : null;
+
+  if (!trips.length) return dialog;
 
   if (side === 'staff') {
     const trip = trips.find((entry) => entry.tripId === driving.tripId) ?? trips[0];
     if (!trip) return dialog;
+    const urgent = !acknowledged.includes(trip.tripId);
+    if (!urgent && openReports.includes(trip.id)) return dialog;
     return (
       <>
-      <aside className="mw-trip-alert" dir={ar ? 'rtl' : 'ltr'} role="status">
-        <div>
-          <strong>{ar ? 'أنت في الطريق إلى موقع الصيانة' : 'You are on the way to the property'}</strong>
-          <small>
-            <bdi dir="ltr">{trip.reference}</bdi>
-            {' · '}
-            {driving.tripId === trip.id
-              ? driving.error
-                ? ar
-                  ? 'تعذّر تحديث موقعك'
-                  : 'Location update failed'
-                : ar
-                  ? 'موقعك يُشارك مباشرة'
-                  : 'Sharing your live location'
-              : ar
-                ? 'افتح البلاغ لمتابعة الرحلة'
-                : 'Open the report to continue the trip'}
-          </small>
-        </div>
-        <button type="button" className="mw-btn mw-btn--primary" onClick={() => void openTrip(trip.id)}>
-          {ar ? 'عرض الخريطة' : 'View map'}
-        </button>
-      </aside>
-      {dialog}
+        <MaintenanceTopLayer>
+          <div className="mw-trip-alerts">
+            <aside
+              className={`mw-trip-alert mw-trip-alert--technician${urgent ? ' is-urgent' : ''}`}
+              dir={ar ? 'rtl' : 'ltr'}
+              role="alert"
+            >
+              <div>
+                <strong>
+                  {ar
+                    ? 'تنبيه للفني: أبقِ الموقع مفتوحاً حتى تصل'
+                    : 'Technician alert: keep the site open until you arrive'}
+                </strong>
+                <span>
+                  {ar
+                    ? 'لا تغلق الموقع أو التطبيق قبل الضغط على «وصلت إلى الموقع وبدأت الصيانة». تُحفظ تحركاتك بالوقت والتاريخ والموقع وتظهر للإدارة.'
+                    : 'Do not close the site or app before pressing “Arrived and started maintenance”. Your movements are saved with the date, time, and location for management.'}
+                </span>
+                <small>
+                  <bdi dir="ltr">{trip.reference}</bdi>
+                  {' · '}
+                  {driving.tripId === trip.id
+                    ? driving.error
+                      ? ar
+                        ? 'التتبع متأثر؛ ستتم إعادة المحاولة تلقائياً'
+                        : 'Tracking interrupted; retrying automatically'
+                      : ar
+                        ? 'موقعك يُشارك ويُحفظ مباشرة'
+                        : 'Sharing and saving your live location'
+                    : ar
+                      ? 'جارٍ استئناف التتبع…'
+                      : 'Resuming tracking…'}
+                  {driving.pending > 0
+                    ? ar
+                      ? ` · بانتظار الإرسال: ${driving.pending}`
+                      : ` · Waiting to send: ${driving.pending}`
+                    : ''}
+                </small>
+              </div>
+              <div className="mw-inline">
+                <button
+                  type="button"
+                  className="mw-btn mw-btn--primary"
+                  onClick={() => void openTrip(trip.id, trip.tripId)}
+                >
+                  {ar ? 'عرض الخريطة' : 'View map'}
+                </button>
+                {urgent ? (
+                  <button
+                    type="button"
+                    className="mw-btn"
+                    onClick={() => acknowledge(trip.tripId)}
+                  >
+                    {ar ? 'فهمت، سأبقي الموقع مفتوحاً' : 'Understood, I’ll keep it open'}
+                  </button>
+                ) : null}
+              </div>
+            </aside>
+          </div>
+        </MaintenanceTopLayer>
+        {dialog}
       </>
     );
   }
 
-  const visible = trips.filter((trip) => !dismissed.includes(trip.tripId));
   return (
-    <div className="mw-trip-alerts">
+    <>
+      <MaintenanceTopLayer>
+        <div className="mw-trip-alerts">
+          {trips.map((trip) => {
+            const urgent = !acknowledged.includes(trip.tripId);
+            if (!urgent && openReports.includes(trip.id)) return null;
+            return (
+              <aside
+                className={`mw-trip-alert mw-trip-alert--customer${urgent ? ' is-urgent' : ''}`}
+                key={trip.tripId}
+                dir={ar ? 'rtl' : 'ltr'}
+                role={urgent ? 'alert' : 'status'}
+              >
+                <div>
+                  <strong>
+                    {ar ? 'تنبيه: الفني في طريقه إليك' : 'Alert: the technician is on the way'}
+                  </strong>
+                  <span>
+                    {trip.technicianName
+                      ? ar
+                        ? `بدأ الفني ${trip.technicianName} التوجه إليك الساعة ${alertTime(trip.startedAt, true)}.`
+                        : `${trip.technicianName} started driving to you at ${alertTime(trip.startedAt, false)}.`
+                      : ar
+                        ? 'بدأ الفني التوجه إلى موقع الصيانة.'
+                        : 'The technician has started driving to the maintenance location.'}
+                    {urgent
+                      ? ar
+                        ? ' يمكنك متابعة موقعه مباشرة على الخريطة.'
+                        : ' You can follow their live location on the map.'
+                      : ''}
+                  </span>
+                  <small>
+                    <bdi dir="ltr">{trip.reference}</bdi>
+                  </small>
+                </div>
+                <div className="mw-inline">
+                  <button
+                    type="button"
+                    className="mw-btn mw-btn--primary"
+                    onClick={() => void openTrip(trip.id, trip.tripId)}
+                  >
+                    {ar ? 'تتبع الفني مباشرة' : 'Track technician live'}
+                  </button>
+                  {urgent ? (
+                    <button
+                      type="button"
+                      className="mw-btn"
+                      onClick={() => acknowledge(trip.tripId)}
+                    >
+                      {ar ? 'حسناً' : 'Got it'}
+                    </button>
+                  ) : null}
+                  {urgent && notificationPermission === 'default' ? (
+                    <button
+                      type="button"
+                      className="mw-btn"
+                      onClick={() => {
+                        void Notification.requestPermission()
+                          .then(setNotificationPermission)
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {ar ? 'تفعيل إشعارات المتصفح' : 'Enable browser notifications'}
+                    </button>
+                  ) : null}
+                </div>
+              </aside>
+            );
+          })}
+        </div>
+      </MaintenanceTopLayer>
       {dialog}
-      {visible.map((trip) => (
-        <aside className="mw-trip-alert" key={trip.tripId} dir={ar ? 'rtl' : 'ltr'} role="alert">
-          <div>
-            <strong>{ar ? 'الفني في طريقه إليك' : 'The technician is on the way'}</strong>
-            <small>
-              {trip.technicianName ? `${trip.technicianName} · ` : ''}
-              <bdi dir="ltr">{trip.reference}</bdi>
-            </small>
-          </div>
-          <div className="mw-inline">
-            <button
-              type="button"
-              className="mw-btn mw-btn--primary"
-              onClick={() => void openTrip(trip.id)}
-            >
-              {ar ? 'تتبع الفني مباشرة' : 'Track technician live'}
-            </button>
-            <button
-              type="button"
-              className="mw-btn"
-              onClick={() => setDismissed((current) => [...current, trip.tripId])}
-            >
-              {ar ? 'إخفاء' : 'Hide'}
-            </button>
-          </div>
-        </aside>
-      ))}
-    </div>
+    </>
   );
 }

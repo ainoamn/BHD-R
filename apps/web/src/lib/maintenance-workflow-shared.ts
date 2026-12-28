@@ -121,7 +121,10 @@ export type MaintenanceEvent = {
   internal: boolean;
 };
 
-export type MaintenanceDetail = MaintenanceItem & { events: MaintenanceEvent[] };
+export type MaintenanceDetail = MaintenanceItem & {
+  events: MaintenanceEvent[];
+  hasTracking?: boolean;
+};
 
 export type MaintenancePerson = {
   id: string;

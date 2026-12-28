@@ -119,6 +119,7 @@ export async function PortalShell({
               key={`${viewer.id}:${viewer.organizationId}:${portal}:${loc}`}
               portal={portal}
               locale={loc}
+              viewerId={viewer.id}
               sections={sections}
               legalManage={viewer.permissions.includes('legal.manage')}
               lawyer={Boolean(lawyerParty(viewer))}

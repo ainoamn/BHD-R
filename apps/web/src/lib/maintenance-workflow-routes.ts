@@ -6,6 +6,7 @@ import {
   createMaintenance,
   listActiveMaintenanceTrips,
   listMaintenance,
+  readMaintenanceMovements,
   readMaintenanceTracking,
   updateMaintenanceLocation,
   readMaintenance,
@@ -29,6 +30,14 @@ export function maintenanceRoute(
         return listActiveMaintenanceTrips(claims, side);
       if (path.length === 2 && path[1] === 'tracking')
         return readMaintenanceTracking(claims, path[0]!, side);
+      if (path.length === 2 && path[1] === 'movements') {
+        if (side !== 'staff') throw new Error('forbidden');
+        return readMaintenanceMovements(
+          claims,
+          path[0]!,
+          Number(new URL(request.url).searchParams.get('page') ?? '1'),
+        );
+      }
       if (path.length === 1) return readMaintenance(claims, path[0]!, side);
       if (path.length === 3 && path[1] === 'media') {
         const file = await readMaintenanceMedia(claims, path[0]!, path[2]!, side);
