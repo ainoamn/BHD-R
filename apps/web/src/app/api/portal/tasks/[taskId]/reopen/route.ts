@@ -3,7 +3,6 @@ import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { legalErrorResponse, legalJson } from '@/lib/legal-case-route';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { assertRouteRateLimit, hashRateKey } from '@/lib/route-rate-limit';
-import { reopenWorkTask } from '@/lib/work-task-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -33,7 +32,7 @@ export async function POST(request: Request, context: Context) {
       .strict()
       .safeParse(await request.json().catch(() => null));
     if (!parsed.success) return legalJson({ error: { code: 'reason_required' } }, { status: 400 });
-    return legalJson(await reopenWorkTask(claims, taskId, parsed.data.note), { status: 201 });
+    return legalJson({ error: { code: 'tw_translation' } }, { status: 409 });
   } catch (error) {
     return legalErrorResponse(error, 'create_failed');
   }

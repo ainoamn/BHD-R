@@ -7,6 +7,7 @@ import { privatePortalRobots } from '@/lib/seo';
 import { requirePortal } from '@/lib/viewer';
 import { workTaskOpenUrl, workTaskQrSvg } from '@/lib/work-task-print';
 import { readWorkTask } from '@/lib/work-task-neon';
+import { readTaskWorkflow } from '@/lib/work-task-workflow-neon';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ export default async function Page({
   const claims = await readClaims();
   const detail = claims ? await readWorkTask(claims, taskId).catch(() => null) : null;
   if (!detail) notFound();
+  const workflow = claims ? await readTaskWorkflow(claims, taskId).catch(() => null) : null;
   const openUrl = workTaskOpenUrl(locale, 'developer', detail.id);
   const qrSvg = await workTaskQrSvg(openUrl);
   return (
@@ -36,6 +38,7 @@ export default async function Page({
       portal="developer"
       qrSvg={qrSvg}
       openUrl={openUrl}
+      flow={workflow?.info.flow}
     />
   );
 }

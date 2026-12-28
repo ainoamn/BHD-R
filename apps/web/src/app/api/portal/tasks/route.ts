@@ -109,6 +109,8 @@ export async function POST(request: Request) {
     const parsed = createSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return legalJson({ error: { code: 'invalid_body' } }, { status: 400 });
     const data = parsed.data;
+    if (data.status && data.status !== 'pending')
+      return legalJson({ error: { code: 'tw_state' } }, { status: 409 });
     return legalJson(
       await createWorkTask(claims, {
         title: data.title,

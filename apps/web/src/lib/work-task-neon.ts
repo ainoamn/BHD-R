@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
@@ -19,6 +19,7 @@ import { withinViewerTenant } from '@/lib/portal-ops-data';
 import { addTeamMember } from '@/lib/team-neon';
 import { validTeamEmail } from '@/lib/team-shared';
 import { muscatToday } from '@/lib/tenant-charges-neon';
+import { taskStatusFor, type TaskFlow, type TaskUpload } from '@/lib/work-task-workflow-shared';
 import type {
   WorkTaskChoice,
   WorkTaskDetail,
@@ -386,14 +387,22 @@ export async function createWorkTask(
     partyId?: string | null;
     linkKind?: 'party' | 'property' | 'unit';
     linkId?: string;
+    workflow?: {
+      flow: TaskFlow;
+      startsAt: Date | null;
+      dueAt: Date | null;
+      files: TaskUpload[];
+      submissionId: string | null;
+    };
   },
-): Promise<WorkTaskDetail> {
+): Promise<WorkTaskDetail & { duplicateSubmission?: boolean }> {
   if (!canRead(claims) || !hasPermission(claims, 'task.create')) deny();
   const title = input.title.trim().slice(0, 200);
   if (title.length < 2) bad();
   const priority = PRIORITIES.has(input.priority ?? '') ? input.priority! : 'normal';
-  const status =
-    input.status && STATUSES.has(input.status) && input.status !== 'completed'
+  const status = input.workflow
+    ? taskStatusFor(input.workflow.flow.stage)
+    : input.status && STATUSES.has(input.status) && input.status !== 'completed'
       ? input.status
       : 'pending';
   const tags = (input.tags ?? [])
@@ -405,12 +414,14 @@ export async function createWorkTask(
     .filter(Boolean)
     .slice(0, 40)
     .map((label) => ({ label, done: false }));
-  const startsAt =
-    input.startsAt && /^\d{4}-\d{2}-\d{2}/.test(input.startsAt)
+  const startsAt = input.workflow
+    ? input.workflow.startsAt
+    : input.startsAt && /^\d{4}-\d{2}-\d{2}/.test(input.startsAt)
       ? new Date(input.startsAt.slice(0, 10) + 'T08:00:00.000Z')
       : null;
-  const dueAt =
-    input.dueAt && /^\d{4}-\d{2}-\d{2}/.test(input.dueAt)
+  const dueAt = input.workflow
+    ? input.workflow.dueAt
+    : input.dueAt && /^\d{4}-\d{2}-\d{2}/.test(input.dueAt)
       ? new Date(input.dueAt.slice(0, 10) + 'T16:00:00.000Z')
       : null;
   const link =
@@ -424,7 +435,30 @@ export async function createWorkTask(
             ? { kind: 'party' as const, id: input.partyId }
             : null;
   const orgId = claims.organizationId!;
+  let duplicateSubmission = false;
   const createdId = await withinViewerTenant(claims, async (tx) => {
+    if (input.workflow?.submissionId) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`task-create:${orgId}:${input.workflow.submissionId}`}))`,
+      );
+      const [existing] = await tx
+        .select({ id: workflowEvents.resourceId })
+        .from(workflowEvents)
+        .where(
+          and(
+            eq(workflowEvents.organizationId, orgId),
+            eq(workflowEvents.resourceType, 'work_task'),
+            eq(workflowEvents.eventType, 'task.created'),
+            eq(workflowEvents.actorUserId, claims.sub),
+            sql`${workflowEvents.metadata}->>'submissionId' = ${input.workflow.submissionId}`,
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        duplicateSubmission = true;
+        return existing.id;
+      }
+    }
     if (input.assignedToUserId) {
       const [member] = await tx
         .select({ userId: memberships.userId })
@@ -466,7 +500,7 @@ export async function createWorkTask(
         organizationId: orgId,
         reference,
         title,
-        description: input.description?.trim().slice(0, 4000) || null,
+        description: input.description?.trim().slice(0, input.workflow ? 12000 : 4000) || null,
         category: (input.category?.trim() || 'general').slice(0, 60),
         status: status as typeof workTasks.$inferInsert.status,
         priority: priority as 'low' | 'normal' | 'high' | 'urgent',
@@ -491,8 +525,34 @@ export async function createWorkTask(
       metadata: {
         tags,
         followers: input.assignedToUserId ? [{ userId: input.assignedToUserId, duty: 'lead' }] : [],
+        ...(input.workflow?.submissionId ? { submissionId: input.workflow.submissionId } : {}),
       },
     });
+    if (input.workflow) {
+      await tx.insert(workflowEvents).values({
+        organizationId: orgId,
+        actorUserId: claims.sub,
+        resourceType: 'work_task',
+        resourceId: row.id,
+        eventType: 'task.flow.created',
+        toStatus: row.status,
+        note: null,
+        metadata: { flow: input.workflow.flow, toStage: input.workflow.flow.stage },
+      });
+      if (input.workflow.files.length) {
+        await tx.insert(workflowEvents).values(
+          input.workflow.files.map((file) => ({
+            organizationId: orgId,
+            actorUserId: claims.sub,
+            resourceType: 'work_task',
+            resourceId: row.id,
+            eventType: 'task.file',
+            note: file.name,
+            metadata: { name: file.name, data: file.data },
+          })),
+        );
+      }
+    }
     if (place) {
       const note =
         [place.propertyLabel, place.unitLabel, place.partyLabel].filter(Boolean).join(' · ') ||
@@ -519,7 +579,8 @@ export async function createWorkTask(
     }
     return row.id;
   });
-  return readWorkTask(claims, createdId);
+  const detail = await readWorkTask(claims, createdId);
+  return duplicateSubmission ? { ...detail, duplicateSubmission: true } : detail;
 }
 
 /** Closed tasks stay closed — reopen always opens a new ticket linked both ways. */
@@ -530,7 +591,7 @@ export async function reopenWorkTask(
 ): Promise<WorkTaskDetail> {
   if (!canRead(claims) || !hasPermission(claims, 'task.create')) deny();
   const orgId = claims.organizationId!;
-  const reason = note?.trim().slice(0, 2000) || '';
+  const reason = note?.trim().slice(0, 12000) || '';
   if (reason.length < 5) reasonRequired();
   const createdId = await withinViewerTenant(claims, async (tx) => {
     const [source] = await tx
@@ -739,19 +800,21 @@ export async function readWorkTask(claims: SessionClaims, taskId: string): Promi
       );
     }
 
-    const events = await tx
-      .select({
-        id: workflowEvents.id,
-        type: workflowEvents.eventType,
-        note: workflowEvents.note,
-        at: workflowEvents.occurredAt,
-        metadata: workflowEvents.metadata,
-        fromStatus: workflowEvents.fromStatus,
-        toStatus: workflowEvents.toStatus,
-        actorName: actor.displayName,
-      })
-      .from(workflowEvents)
-      .leftJoin(actor, eq(actor.id, workflowEvents.actorUserId))
+    const eventQuery = () =>
+      tx
+        .select({
+          id: workflowEvents.id,
+          type: workflowEvents.eventType,
+          note: workflowEvents.note,
+          at: workflowEvents.occurredAt,
+          metadata: workflowEvents.metadata,
+          fromStatus: workflowEvents.fromStatus,
+          toStatus: workflowEvents.toStatus,
+          actorName: actor.displayName,
+        })
+        .from(workflowEvents)
+        .leftJoin(actor, eq(actor.id, workflowEvents.actorUserId));
+    const recentEvents = await eventQuery()
       .where(
         and(
           eq(workflowEvents.organizationId, orgId),
@@ -760,8 +823,34 @@ export async function readWorkTask(claims: SessionClaims, taskId: string): Promi
           ne(workflowEvents.eventType, 'task.file'),
         ),
       )
-      .orderBy(asc(workflowEvents.occurredAt))
+      .orderBy(desc(workflowEvents.occurredAt))
       .limit(200);
+    const structuralEvents =
+      recentEvents.length === 200
+        ? await eventQuery()
+            .where(
+              and(
+                eq(workflowEvents.organizationId, orgId),
+                eq(workflowEvents.resourceType, 'work_task'),
+                eq(workflowEvents.resourceId, taskId),
+                inArray(workflowEvents.eventType, [
+                  'task.created',
+                  'task.roster',
+                  'task.tags',
+                  'task.link',
+                  'task.legal',
+                  'task.reopen',
+                ]),
+              ),
+            )
+            .orderBy(desc(workflowEvents.occurredAt))
+            .limit(100)
+        : [];
+    const events = [
+      ...new Map(
+        [...recentEvents, ...structuralEvents].map((event) => [event.id, event] as const),
+      ).values(),
+    ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
     const legalEvent = [...events].reverse().find((event) => event.type === 'task.legal');
     const legalId =
@@ -1351,10 +1440,20 @@ export async function addWorkTaskFollower(
       }
     }
     next.push({ userId: member.userId, name: member.name, duty });
+    const [currentTask] = await tx
+      .select({ assignedToUserId: workTasks.assignedToUserId })
+      .from(workTasks)
+      .where(and(eq(workTasks.organizationId, orgId), eq(workTasks.id, taskId)))
+      .limit(1);
     await tx
       .update(workTasks)
       .set({
-        assignedToUserId: next.find((person) => person.duty === 'lead')?.userId ?? member.userId,
+        assignedToUserId:
+          duty === 'lead'
+            ? member.userId
+            : (currentTask?.assignedToUserId ??
+              next.find((person) => person.duty === 'lead')?.userId ??
+              null),
         updatedAt: new Date(),
       })
       .where(and(eq(workTasks.organizationId, orgId), eq(workTasks.id, taskId)));

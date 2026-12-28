@@ -5,6 +5,13 @@ import type { WorkTaskDetail } from '@/lib/work-task-shared';
 import type { PortalRole } from '@/lib/types';
 import { taskPriorityLabel, taskStatusLabel } from '@/lib/work-task-ui';
 import { taskEventLabel } from '@/lib/work-task-print-labels';
+import {
+  TASK_STAGES,
+  taskCategoryLabel,
+  taskDate,
+  taskDuration,
+  type TaskFlow,
+} from '@/lib/work-task-workflow-shared';
 
 function day(value: string | null | undefined): string {
   return value ? value.slice(0, 10) : '—';
@@ -14,7 +21,7 @@ function stamp(value: string): string {
   return value.slice(0, 16).replace('T', ' ');
 }
 
-const CONVERSATION_TYPES = new Set(['task.reply']);
+const CONVERSATION_TYPES = new Set(['task.reply', 'task.flow.comment']);
 
 /** Printable task sheet: clearer sections, zebra conversation, branded QR. */
 export function WorkTaskPrintPage({
@@ -23,12 +30,14 @@ export function WorkTaskPrintPage({
   portal,
   qrSvg,
   openUrl,
+  flow,
 }: {
   detail: WorkTaskDetail;
   locale: 'ar' | 'en';
   portal: PortalRole;
   qrSvg: string;
   openUrl: string;
+  flow?: TaskFlow | undefined;
 }) {
   const ar = locale === 'ar';
   const backHref = `/${portal}/tasks/${encodeURIComponent(detail.id)}`;
@@ -76,7 +85,9 @@ export function WorkTaskPrintPage({
         <section className="task-print__grid" aria-label={ar ? 'ملخص' : 'Summary'}>
           <div>
             <span>{ar ? 'الحالة' : 'Status'}</span>
-            <strong>{taskStatusLabel(detail.status, locale)}</strong>
+              <strong>
+                {flow ? TASK_STAGES[flow.stage][locale] : taskStatusLabel(detail.status, locale)}
+              </strong>
           </div>
           <div>
             <span>{ar ? 'الأولوية' : 'Priority'}</span>
@@ -88,7 +99,7 @@ export function WorkTaskPrintPage({
           </div>
           <div>
             <span>{ar ? 'التصنيف' : 'Category'}</span>
-            <strong>{detail.category || '—'}</strong>
+              <strong>{taskCategoryLabel(detail.category, ar)}</strong>
           </div>
           <div>
             <span>{ar ? 'البدء' : 'Start'}</span>
@@ -217,6 +228,34 @@ export function WorkTaskPrintPage({
             ) : null}
           </section>
         </div>
+
+        {flow?.reports.length ? (
+          <section className="task-print__block">
+            <h2>{ar ? 'تقرير الإنجاز' : 'Completion report'}</h2>
+            {flow.reports.map((report) => (
+              <div key={`${report.cycle}-${report.closedAt}`}>
+                <p>
+                  <strong>
+                    {ar ? `دورة التنفيذ ${report.cycle}` : `Cycle ${report.cycle}`}
+                  </strong>
+                  {' · '}
+                  {taskDate(report.closedAt, ar)}
+                </p>
+                <p className="task-print__body">{report.resolution}</p>
+                <p>
+                  {ar ? 'وقت التنفيذ' : 'Work time'}: {taskDuration(report.workSeconds, ar)}
+                  {' · '}
+                  {ar ? 'المهام الفرعية' : 'Subtasks'}: {report.checklistDone}/{report.checklistTotal}
+                  {' · '}
+                  {ar ? 'التقييم' : 'Rating'}: {report.rating ? `${report.rating}/5` : '—'}
+                </p>
+                {report.ratingComment ? (
+                  <p className="task-print__body">{report.ratingComment}</p>
+                ) : null}
+              </div>
+            ))}
+          </section>
+        ) : null}
 
         <section className="task-print__block">
           <h2>

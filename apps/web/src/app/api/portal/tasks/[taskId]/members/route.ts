@@ -36,6 +36,8 @@ export async function POST(request: Request, context: Context) {
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return legalJson({ error: { code: 'invalid_body' } }, { status: 400 });
     const data = parsed.data;
+    if (data.duty === 'lead')
+      return legalJson({ error: { code: 'tw_state' } }, { status: 409 });
     if (data.email) {
       return legalJson(
         await inviteWorkTaskFollower(claims, taskId, {

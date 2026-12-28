@@ -73,6 +73,15 @@ export async function PATCH(request: Request, context: Context) {
     if (!limited.ok) return legalJson({ error: { code: 'rate_limited' } }, { status: 429 });
     const parsed = bodySchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return legalJson({ error: { code: 'invalid_body' } }, { status: 400 });
+    if (
+      parsed.data.status !== undefined ||
+      parsed.data.assignedToUserId !== undefined ||
+      parsed.data.startsAt !== undefined ||
+      parsed.data.dueAt !== undefined ||
+      parsed.data.checklistIndex !== undefined ||
+      parsed.data.checklistAdd !== undefined
+    )
+      return legalJson({ error: { code: 'tw_state' } }, { status: 409 });
     return legalJson(await updateWorkTask(claims, taskId, parsed.data));
   } catch (error) {
     return legalErrorResponse(error, 'update_failed');
