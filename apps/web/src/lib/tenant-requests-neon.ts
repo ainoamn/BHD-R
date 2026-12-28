@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
+  addresses,
   cheques,
   leases,
   memberships,
@@ -80,6 +81,7 @@ import {
   tenantRequestFromRow,
   tenantRequestTypeLabel,
   type EmergencyScope,
+  type OwnerRequestContact,
   type OwnerTenantRequest,
   type TenantRequestReply,
   type TenantRequestStatus,
@@ -808,9 +810,185 @@ export function ownerScope(claims: SessionClaims) {
 }
 
 /** Requests tenants sent the organization, newest first; owner-scoped users see their own. */
+async function ownerRequestContacts(
+  tx: Tx,
+  orgId: string,
+  requestIds: string[],
+  scoped: string | null,
+): Promise<Map<string, OwnerRequestContact>> {
+  const result = new Map<string, OwnerRequestContact>();
+  if (!requestIds.length) return result;
+  const rows = await tx
+    .select({
+      id: operationalRequests.id,
+      source: operationalRequests.source,
+      metadata: operationalRequests.metadata,
+      propertyNameAr: properties.nameAr,
+      propertyNameEn: properties.nameEn,
+      propertySerial: properties.serialNumber,
+      propertyKind: properties.kind,
+      governorate: addresses.governorate,
+      wilayat: addresses.wilayat,
+      city: addresses.city,
+      area: addresses.area,
+      street: addresses.street,
+      buildingNumber: addresses.buildingNumber,
+      unitId: units.id,
+      unitAr: units.nameAr,
+      unitEn: units.nameEn,
+      unitCode: units.code,
+      floor: units.floor,
+    })
+    .from(operationalRequests)
+    .leftJoin(
+      units,
+      and(eq(units.id, operationalRequests.unitId), eq(units.organizationId, orgId)),
+    )
+    .leftJoin(
+      properties,
+      and(
+        eq(properties.id, sql`coalesce(${operationalRequests.propertyId}, ${units.propertyId})`),
+        eq(properties.organizationId, orgId),
+      ),
+    )
+    .leftJoin(
+      addresses,
+      and(eq(addresses.id, properties.addressId), eq(addresses.organizationId, orgId)),
+    )
+    .where(
+      and(eq(operationalRequests.organizationId, orgId), inArray(operationalRequests.id, requestIds)),
+    );
+
+  const requesters = await tx
+    .select({ id: operationalRequests.id, partyId: operationalRequests.requesterPartyId })
+    .from(operationalRequests)
+    .where(
+      and(eq(operationalRequests.organizationId, orgId), inArray(operationalRequests.id, requestIds)),
+    );
+  const unitIds = [...new Set(rows.flatMap((row) => (row.unitId ? [row.unitId] : [])))];
+  const unitLeases = unitIds.length
+    ? await tx
+        .select({
+          id: leases.id,
+          unitId: leases.unitId,
+          tenantPartyId: leases.tenantPartyId,
+          status: leases.status,
+          startsOn: leases.startsOn,
+          endsOn: leases.endsOn,
+        })
+        .from(leases)
+        .innerJoin(units, eq(units.id, leases.unitId))
+        .innerJoin(properties, eq(properties.id, units.propertyId))
+        .where(
+          and(
+            eq(leases.organizationId, orgId),
+            inArray(leases.unitId, unitIds),
+            ne(leases.status, 'draft'),
+            ...(scoped ? [eq(properties.ownerPartyId, scoped)] : []),
+          ),
+        )
+        .orderBy(desc(leases.startsOn))
+    : [];
+
+  const resolved = rows.map((row) => {
+    const requester = requesters.find((item) => item.id === row.id)?.partyId ?? null;
+    const leaseId = meta(row.metadata).leaseId;
+    const candidates = unitLeases.filter((lease) => lease.unitId === row.unitId);
+    const manual = row.source !== TENANT_REQUEST_SOURCE;
+    const lease =
+      candidates.find((item) => item.id === leaseId) ??
+      candidates.find(
+        (item) =>
+          item.tenantPartyId === requester &&
+          (item.status === 'active'),
+      ) ??
+      (manual
+        ? candidates.find((item) => item.status === 'active')
+        : undefined) ??
+      candidates.find((item) => item.tenantPartyId === requester);
+    const partyId = manual && lease ? lease.tenantPartyId : requester;
+    return { row, lease, partyId };
+  });
+  const partyIds = [...new Set(resolved.flatMap((item) => (item.partyId ? [item.partyId] : [])))];
+  const people = partyIds.length
+    ? await tx
+        .select({
+          id: parties.id,
+          name: parties.displayName,
+          phone: parties.phone,
+          email: parties.email,
+          metadata: parties.metadata,
+        })
+        .from(parties)
+        .where(and(eq(parties.organizationId, orgId), inArray(parties.id, partyIds)))
+    : [];
+
+  for (const { row, lease, partyId } of resolved) {
+    const person = people.find((item) => item.id === partyId);
+    const personMeta = meta(person?.metadata);
+    const identity = meta(personMeta.identityAccount);
+    const identityContact = meta(identity.contact);
+    const booking = meta(personMeta.bookingParty);
+    const bookingPerson = meta(booking.person);
+    const bookingCompany = meta(booking.company);
+    const phones: string[] = [];
+    const seenPhones = new Set<string>();
+    for (const value of [
+      person?.phone,
+      identity.phone,
+      identityContact.phone,
+      bookingPerson.phone,
+      bookingCompany.phone,
+      personMeta.phone2,
+      personMeta.altPhone,
+      identity.phone2,
+      bookingPerson.altPhone,
+      bookingCompany.altPhone,
+    ]) {
+      if (typeof value !== 'string' || !value.trim()) continue;
+      const phone = value.trim();
+      const digits = phone.replace(/\D/g, '');
+      const key = digits.startsWith('00968')
+        ? digits.slice(5)
+        : digits.length === 11 && digits.startsWith('968')
+          ? digits.slice(3)
+          : digits || phone;
+      if (seenPhones.has(key)) continue;
+      seenPhones.add(key);
+      phones.push(phone);
+    }
+    const address = [
+      ...new Set(
+        [row.governorate, row.wilayat, row.city, row.area, row.street]
+          .map((part) => part?.trim() ?? '')
+          .filter(Boolean),
+      ),
+    ].join('، ');
+    result.set(row.id, {
+      tenantName: person?.name ?? null,
+      phone: phones[0] ?? null,
+      altPhones: phones.slice(1),
+      email: person?.email ?? null,
+      propertyNameAr: row.propertyNameAr,
+      propertyNameEn: row.propertyNameEn,
+      propertySerial: row.propertySerial,
+      propertyKind: row.propertyKind,
+      address: address || null,
+      buildingNumber: row.buildingNumber,
+      unitAr: row.unitAr,
+      unitEn: row.unitEn,
+      unitCode: row.unitCode,
+      floor: row.floor,
+      leaseStartsOn: lease?.startsOn ?? null,
+      leaseEndsOn: lease?.endsOn ?? null,
+    });
+  }
+  return result;
+}
+
 export async function listOwnerTenantRequests(
   claims: SessionClaims,
-  options: { type?: TenantRequestType } = {},
+  options: { type?: TenantRequestType; includeManual?: boolean } = {},
 ): Promise<OwnerTenantRequest[]> {
   if (!canHandleTenantRequests(claims)) fail('forbidden');
   const orgId = claims.organizationId!;
@@ -835,20 +1013,41 @@ export async function listOwnerTenantRequests(
         propertyId: operationalRequests.propertyId,
         propertyNameAr: properties.nameAr,
         propertyNameEn: properties.nameEn,
+        source: operationalRequests.source,
+        dueAt: operationalRequests.dueAt,
       })
       .from(operationalRequests)
       .leftJoin(units, eq(units.id, operationalRequests.unitId))
-      .leftJoin(properties, eq(properties.id, operationalRequests.propertyId))
+      .leftJoin(
+        properties,
+        options.includeManual
+          ? eq(properties.id, sql`coalesce(${operationalRequests.propertyId}, ${units.propertyId})`)
+          : eq(properties.id, operationalRequests.propertyId),
+      )
       .leftJoin(parties, eq(parties.id, operationalRequests.requesterPartyId))
       .where(
         and(
-          ownerScope(claims),
+          options.includeManual
+            ? and(
+                eq(operationalRequests.organizationId, orgId),
+                ...(ownerPartyScope(claims)
+                  ? [eq(properties.ownerPartyId, ownerPartyScope(claims)!)]
+                  : []),
+                ...(canSeeStaffReports(claims) ? [] : [ne(operationalRequests.type, 'report_staff')]),
+              )
+            : ownerScope(claims),
           ...(options.type ? [eq(operationalRequests.type, options.type)] : []),
         ),
       )
       .orderBy(desc(operationalRequests.createdAt))
       .limit(OWNER_LIST_LIMIT);
     const requests = rows.map((row) => tenantRequestFromRow(row, orgId));
+    const contacts = await ownerRequestContacts(
+      tx,
+      orgId,
+      rows.map((row) => row.id),
+      ownerPartyScope(claims),
+    );
     const partyIds = [...new Set(rows.flatMap((row) => (row.requesterPartyId ? [row.requesterPartyId] : [])))];
     const scoped = ownerPartyScope(claims);
     const tenantLeases = partyIds.length
@@ -887,12 +1086,22 @@ export async function listOwnerTenantRequests(
       );
       return {
         ...request,
-        tenantName: row.tenantName,
+        tenantName: contacts.get(row.id)?.tenantName ?? row.tenantName,
         propertyId: row.propertyId,
-        propertyNameAr: row.propertyNameAr,
-        propertyNameEn: row.propertyNameEn,
+        propertyNameAr: contacts.get(row.id)?.propertyNameAr ?? row.propertyNameAr,
+        propertyNameEn: contacts.get(row.id)?.propertyNameEn ?? row.propertyNameEn,
         arrearsMinor: arrears && arrears !== '0' ? arrears : null,
         debtWarnings,
+        ...(contacts.has(row.id) ? { contact: contacts.get(row.id)! } : {}),
+        ...(row.source !== TENANT_REQUEST_SOURCE
+          ? {
+              manual: {
+                type: row.type,
+                status: row.status,
+                dueAt: row.dueAt ? row.dueAt.toISOString() : null,
+              },
+            }
+          : {}),
       };
     });
   });

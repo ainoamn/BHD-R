@@ -30,12 +30,13 @@ export async function GET(request: Request) {
       { headers: { 'cache-control': 'private, no-store' } },
     );
   }
-  const type = new URL(request.url).searchParams.get('type');
+  const params = new URL(request.url).searchParams;
+  const type = params.get('type');
   try {
-    const requests = await listOwnerTenantRequests(
-      claims,
-      isTenantRequestType(type) ? { type } : {},
-    );
+    const requests = await listOwnerTenantRequests(claims, {
+      ...(isTenantRequestType(type) ? { type } : {}),
+      ...(params.get('includeManual') === '1' ? { includeManual: true } : {}),
+    });
     return NextResponse.json(
       { requests, allowed: true, canRecordPayments: canRecordTenantPayments(claims) },
       { headers: { 'cache-control': 'private, no-store' } },

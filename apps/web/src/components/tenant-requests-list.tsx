@@ -76,7 +76,9 @@ export function RequestInboxRow({
   controlsId,
   subject,
   warning,
+  statusLabel,
 }: {
+  statusLabel?: string;
   warning?: ReactNode;
   subject?: string;
   reference: string;
@@ -111,7 +113,9 @@ export function RequestInboxRow({
       </div>
       <div className="tenant-preview-row__side">
         {warning}
-        <span className={statusToneClass(status)}>{tenantRequestStatusLabel(status, ar)}</span>
+        <span className={statusToneClass(status)}>
+          {statusLabel ?? tenantRequestStatusLabel(status, ar)}
+        </span>
         <button
           type="button"
           className="button button--quiet"
@@ -134,7 +138,9 @@ export function RequestSummary({
   extra,
   showHead = true,
   groupReplies = false,
+  hideUnit = false,
 }: {
+  hideUnit?: boolean;
   groupReplies?: boolean;
   request: TenantRequest;
   ar: boolean;
@@ -199,7 +205,7 @@ export function RequestSummary({
       ) : null}
       <dl className="tenant-request__facts">
         {extra}
-        {unit ? (
+        {unit && !hideUnit ? (
           <div>
             <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
             <dd>{unit}</dd>

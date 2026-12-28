@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { PortalRole } from '@/lib/types';
 import type { OperationsSection, OperationsWorkspacePayload } from '@/lib/portal-ops-types';
 import {
@@ -13,6 +14,11 @@ import {
 } from '@/lib/portal-ops-client-cache';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { OperationsConsole } from './operations-console';
+
+const OwnerRequestsBoard = dynamic(
+  () => import('./owner-requests-board').then((module) => module.OwnerRequestsBoard),
+  { ssr: false },
+);
 
 function resolvePayload(
   portal: PortalRole,
@@ -55,6 +61,8 @@ export function OperationsWorkspaceClient({
     }
     return resolvePayload(portal, section, locale);
   });
+  const [requestsUnavailable, setRequestsUnavailable] = useState(false);
+  const useOriginalRequests = useCallback(() => setRequestsUnavailable(true), []);
   const [shownSection, setShownSection] = useState(section);
   // Suppress Nest/auth banners until the first real response for this section.
   const [statusReady, setStatusReady] = useState(
@@ -170,7 +178,16 @@ export function OperationsWorkspaceClient({
         loading={hydrating}
         loadError={statusReady ? Boolean(payload.loadError) : false}
         beforeList={beforeList}
-        listOverride={listOverride}
+        listOverride={
+          listOverride ??
+          (portal === 'owner' && section === 'requests' && !requestsUnavailable ? (
+            <OwnerRequestsBoard
+              locale={locale}
+              active={active}
+              onUnavailable={useOriginalRequests}
+            />
+          ) : null)
+        }
         allowCreate={allowCreate}
       />
     </div>

@@ -6,10 +6,14 @@ import type { CurrencyCode } from '@bhd-r/contracts';
 import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
-import { RequestInboxRow, RequestSummary } from '@/components/tenant-requests-list';
+import { RequestInboxRow, RequestSummary, requestStamp } from '@/components/tenant-requests-list';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
 import { OwnerTenantBackground } from '@/components/owner-tenant-background';
 import { OwnerRequestFilters } from '@/components/owner-request-toolbar';
+import { OwnerRequestContact } from '@/components/owner-request-contact';
+import { OwnerManualRequestActions } from '@/components/owner-manual-request-actions';
+import { opsStatusLabel, opsValueLabel } from '@/lib/ops-localized-values';
+import { guidePriorityLabel } from '@/lib/tenant-request-guide';
 import { debtWarningLabel, type DebtWarningItem } from '@/lib/tenant-debt-warning';
 import '@/app/tenant-debt-alert.css';
 import { ApiError, browserNextMutation } from '@/lib/api';
@@ -149,7 +153,13 @@ function OwnerRequestItem({
     : request.propertyNameEn || request.propertyNameAr;
   const unit =
     (ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr) ?? request.unitCode;
-  const kindLine = [tenantRequestTypeLabel(request.type, ar), property, unit]
+  const kindLine = [
+    request.manual
+      ? opsValueLabel(request.manual.type, locale)
+      : tenantRequestTypeLabel(request.type, ar),
+    property,
+    unit,
+  ]
     .filter(Boolean)
     .join(' · ');
 
@@ -182,6 +192,10 @@ function OwnerRequestItem({
         subject={requestSubjectForLocale(request.subject, ar)}
         createdAt={request.createdAt}
         status={request.status}
+        {...(request.manual &&
+        (request.manual.status === 'draft' || request.manual.status === 'cancelled')
+          ? { statusLabel: opsStatusLabel(request.manual.status, locale) }
+          : {})}
         ar={ar}
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
@@ -209,22 +223,34 @@ function OwnerRequestItem({
       />
       {expanded ? (
         <div className="tenant-request__body tenant-request__body--owner" id={bodyId}>
+          <OwnerRequestContact request={request} locale={locale} />
           <RequestSummary
             request={request}
             ar={ar}
             locale={locale}
             showHead={false}
             groupReplies
+            hideUnit
             extra={
               <>
                 <div>
-                  <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
-                  <dd>{request.tenantName ?? '—'}</dd>
+                  <dt>{ar ? 'نوع الطلب' : 'Request type'}</dt>
+                  <dd>
+                    {request.manual
+                      ? opsValueLabel(request.manual.type, locale)
+                      : tenantRequestTypeLabel(request.type, ar)}
+                  </dd>
                 </div>
-                {property ? (
+                {!request.guided ? (
                   <div>
-                    <dt>{ar ? 'العقار' : 'Property'}</dt>
-                    <dd>{property}</dd>
+                    <dt>{ar ? 'الأولوية' : 'Priority'}</dt>
+                    <dd>{guidePriorityLabel(request.priority, ar)}</dd>
+                  </div>
+                ) : null}
+                {request.manual?.dueAt ? (
+                  <div>
+                    <dt>{ar ? 'تاريخ الاستحقاق' : 'Due date'}</dt>
+                    <dd>{requestStamp(request.manual.dueAt, ar)}</dd>
                   </div>
                 ) : null}
                 {request.arrearsMinor ? (
@@ -236,11 +262,15 @@ function OwnerRequestItem({
               </>
             }
           />
-          <OwnerTenantBackground
-            requestId={request.id}
-            locale={locale}
-            revision={`${request.status}:${request.updatedAt}:${request.charge?.paidAt ?? ''}`}
-          />
+          {request.manual ? (
+            <OwnerManualRequestActions request={request} locale={locale} onChanged={refresh} />
+          ) : (
+            <OwnerTenantBackground
+              requestId={request.id}
+              locale={locale}
+              revision={`${request.status}:${request.updatedAt}:${request.charge?.paidAt ?? ''}`}
+            />
+          )}
           {request.charge && !request.charge.paidAt && canRecordPayments ? (
             <div className="tenant-request__charge-pay">
               <span>
@@ -270,7 +300,7 @@ function OwnerRequestItem({
               </button>
             </div>
           ) : null}
-          {open ? (
+          {open && !request.manual ? (
             <div className="tenant-request__act">
               <h4 className="request-detail-heading">
                 {ar ? 'الرد واتخاذ القرار' : 'Reply and decision'}
@@ -532,7 +562,10 @@ export function OwnerTenantRequests({
   showReports?: boolean;
 }) {
   const ar = locale === 'ar';
-  const [filter, setFilter] = useState<'open' | 'reports' | 'all'>('open');
+  const [filter, setFilter] = useState<'open' | 'reports' | 'all'>(() => {
+    const target = focus ? requests.find((item) => item.id === focus) : null;
+    return target && !OPEN_TENANT_REQUEST.has(target.status) ? 'all' : 'open';
+  });
   const reports = requests.filter((item) => isTenantReport(item.type));
   const shown =
     filter === 'open'
@@ -557,16 +590,22 @@ export function OwnerTenantRequests({
           subtitle={ar ? 'الطلبات الظاهرة في التصفية الحالية' : 'Requests in the current filter'}
           columns={
             ar
-              ? ['المرجع', 'الموضوع', 'النوع', 'المستأجر', 'العقار', 'الحالة']
-              : ['Reference', 'Subject', 'Type', 'Tenant', 'Property', 'Status']
+              ? ['المرجع', 'الموضوع', 'النوع', 'المستأجر', 'رقم الهاتف', 'العقار', 'الحالة']
+              : ['Reference', 'Subject', 'Type', 'Tenant', 'Phone number', 'Property', 'Status']
           }
           rows={shown.map((request) => [
             request.reference,
             request.subject,
-            tenantRequestTypeLabel(request.type, ar),
+            request.manual
+              ? opsValueLabel(request.manual.type, locale)
+              : tenantRequestTypeLabel(request.type, ar),
             request.tenantName || '—',
+            request.contact?.phone || '—',
             (ar ? request.propertyNameAr : request.propertyNameEn) || request.propertyNameAr || '—',
-            tenantRequestStatusLabel(request.status, ar),
+            request.manual &&
+            (request.manual.status === 'draft' || request.manual.status === 'cancelled')
+              ? opsStatusLabel(request.manual.status, locale)
+              : tenantRequestStatusLabel(request.status, ar),
           ])}
         />
         <button

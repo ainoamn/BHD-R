@@ -156,6 +156,27 @@ export type OwnerTenantRequest = TenantRequest & {
   arrearsMinor: string | null;
   /** Overdue amounts and unpaid service bills across the tenant's visible leases. */
   debtWarnings?: DebtWarningItem[];
+  contact?: OwnerRequestContact;
+  manual?: { type: string; status: string; dueAt: string | null };
+};
+
+export type OwnerRequestContact = {
+  tenantName: string | null;
+  phone: string | null;
+  altPhones: string[];
+  email: string | null;
+  propertyNameAr: string | null;
+  propertyNameEn: string | null;
+  propertySerial: string | null;
+  propertyKind: string | null;
+  address: string | null;
+  buildingNumber: string | null;
+  unitAr: string | null;
+  unitEn: string | null;
+  unitCode: string | null;
+  floor: string | null;
+  leaseStartsOn: string | null;
+  leaseEndsOn: string | null;
 };
 
 const TYPE_LABEL: Record<TenantRequestType, { ar: string; en: string }> = {

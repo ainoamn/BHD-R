@@ -877,6 +877,71 @@ ul.tenant-requests .tenant-request__body--owner .tenant-request__reply {
   }
 }
 
+ul.tenant-requests .tenant-request__body > .request-contact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+}
+.tenant-request .request-contact > .request-detail-section {
+  gap: .2rem;
+  padding: .35rem .55rem;
+}
+.tenant-request .request-contact h4 {
+  color: var(--request-accent);
+  padding-bottom: .2rem;
+  border-bottom: 1px solid var(--pd-line, #d9dee3);
+}
+.tenant-request .request-contact dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .1rem .75rem;
+  margin: 0;
+}
+.tenant-request .request-contact dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 .35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  line-height: 1.45;
+}
+.tenant-request .request-contact dt {
+  margin: 0;
+  color: #5b6470;
+  font-size: .75rem;
+  font-weight: 500;
+}
+.tenant-request .request-contact dt::after { content: ':'; }
+.tenant-request .request-contact dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--pd-ink, #1f2933);
+  font-size: .8rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tenant-request .request-contact__phone {
+  color: var(--request-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  unicode-bidi: isolate;
+}
+.tenant-request .request-contact__phones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+@container (max-width: 1000px) {
+  .tenant-request .request-contact dl { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 620px) {
+  ul.tenant-requests .tenant-request__body > .request-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .tenant-requests-wrap {
   grid-template-columns: minmax(0, 1fr);
   gap: .4rem;

@@ -5089,7 +5089,7 @@ export function OperationsConsole({
       {beforeList}
 
       {/* One compact pulse for every ops section — no duplicated KPI/metrics stacks. */}
-      {!isDailyBookings ? (
+      {!isDailyBookings && !(portal === 'owner' && section === 'requests' && listOverride) ? (
         <section
           className="ops-section-pulse"
           aria-label={ar ? 'ملخص القسم ومراحل الحالة' : 'Section pulse and status stages'}
