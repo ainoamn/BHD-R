@@ -66,6 +66,15 @@ import {
   propertyOccupancyTone,
 } from '@/lib/property-ops-status';
 import { domainStatusLabel } from '@/lib/ui-labels';
+import {
+  opsErrorLabel,
+  opsLocalizedCell,
+  opsLocalizedText,
+  opsOptionLabel,
+  opsStatusLabel,
+  opsValueLabel,
+} from '@/lib/ops-localized-values';
+import { TENANT_REQUEST_TYPES, tenantRequestTypeLabel } from '@/lib/tenant-requests-shared';
 import type { PortalRole } from '@/lib/types';
 import type { OperationsSection } from './operations-workspace';
 import { LeasingConvertPanel } from './leasing-convert-panel';
@@ -1286,12 +1295,12 @@ function displayCellValue(
   }
   if (column.format === 'status') {
     const status = safeString(value);
-    const labeled = flow?.find((item) => item.value === status);
-    const lifecycleLabel = labeled
-      ? locale === 'ar'
-        ? labeled.ar
-        : labeled.en
-      : domainStatusLabel(status, locale);
+    const lifecycleLabel =
+      column.key === 'priority'
+        ? locale === 'ar'
+          ? opsValueLabel(status, locale)
+          : opsOptionLabel(status, locale)
+        : opsStatusLabel(status, locale, flow);
     const occupancy = safeString(row.occupancy) || null;
     const label = formatPropertyOpsStatus(status, occupancy, locale, lifecycleLabel);
     const occTone = propertyOccupancyTone(occupancy);
@@ -1367,6 +1376,8 @@ function displayCellValue(
   }
   if (typeof value === 'boolean')
     return value ? (locale === 'ar' ? 'نعم' : 'Yes') : locale === 'ar' ? 'لا' : 'No';
+  const localized = opsLocalizedCell(column.key, column.format, value, locale);
+  if (localized !== null) return localized;
   if (column.key.endsWith('Id')) {
     const sources = [
       ...(context.properties ?? []),
@@ -1803,10 +1814,66 @@ function CurrencySelect({ locale }: { locale: 'ar' | 'en' }) {
       <span>{locale === 'ar' ? 'العملة' : 'Currency'}</span>
       <select className="select" name="currency" defaultValue="OMR">
         {['OMR', 'AED', 'SAR', 'BHD', 'KWD', 'QAR', 'USD'].map((currency) => (
-          <option key={currency}>{currency}</option>
+          <option key={currency} value={currency}>
+            {opsOptionLabel(currency, locale)}
+          </option>
         ))}
       </select>
     </label>
+  );
+}
+
+/** Localized choices for fields that also accept a custom value. */
+function LocalizedCodeField({
+  name,
+  label,
+  locale,
+  defaultValue,
+  options,
+  required = false,
+}: {
+  name: string;
+  label: string;
+  locale: 'ar' | 'en';
+  defaultValue: string;
+  options: readonly string[];
+  required?: boolean;
+}) {
+  const [selected, setSelected] = useState(defaultValue);
+  const ar = locale === 'ar';
+  const custom = selected === '__custom__';
+  return (
+    <div className="field">
+      <label className="field">
+        <span>{label}</span>
+        <select
+          className="select"
+          name={custom ? undefined : name}
+          value={selected}
+          required={required && !custom}
+          onChange={(event) => setSelected(event.target.value)}
+        >
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {name === 'type' && TENANT_REQUEST_TYPES.some((type) => type === option)
+                ? tenantRequestTypeLabel(option as (typeof TENANT_REQUEST_TYPES)[number], ar)
+                : opsOptionLabel(option, locale)}
+            </option>
+          ))}
+          <option value="__custom__">{ar ? 'إدخال قيمة أخرى…' : 'Enter another value…'}</option>
+        </select>
+      </label>
+      {custom ? (
+        <input
+          className="input"
+          name={name}
+          aria-label={label}
+          placeholder={label}
+          required={required}
+          minLength={2}
+        />
+      ) : null}
+    </div>
   );
 }
 
@@ -1900,11 +1967,13 @@ function CreateFields({
       return (
         <>
           <Input name="subject" label={ar ? 'موضوع الطلب' : 'Request subject'} required />
-          <Input
+          <LocalizedCodeField
             name="type"
             label={ar ? 'نوع الطلب' : 'Request type'}
+            locale={locale}
             required
             defaultValue="customer_service"
+            options={['customer_service', 'complaint', 'inquiry', ...TENANT_REQUEST_TYPES]}
           />
           <PrioritySelect locale={locale} />
           <SelectOptions
@@ -1930,11 +1999,13 @@ function CreateFields({
       return (
         <>
           <Input name="title" label={ar ? 'عنوان المهمة' : 'Task title'} required />
-          <Input
+          <LocalizedCodeField
             name="category"
             label={ar ? 'الفئة' : 'Category'}
+            locale={locale}
             required
             defaultValue="operations"
+            options={['operations', 'maintenance', 'leasing', 'sales', 'finance', 'collection', 'inspection', 'follow_up', 'legal', 'other']}
           />
           <PrioritySelect locale={locale} />
           <SelectOptions
@@ -2009,7 +2080,13 @@ function CreateFields({
             defaultValue={tomorrow}
             required
           />
-          <Input name="channel" label={ar ? 'المصدر' : 'Channel'} defaultValue="ops" />
+          <LocalizedCodeField
+            name="channel"
+            label={ar ? 'المصدر' : 'Channel'}
+            locale={locale}
+            defaultValue="ops"
+            options={['ops', 'website', 'phone', 'email', 'walk_in', 'tenant_portal', 'owner_portal']}
+          />
           <label className="field span-2">
             <span>{ar ? 'ملاحظات / مبالغ إضافية' : 'Notes / other amounts'}</span>
             <textarea className="textarea" name="notes" />
@@ -2266,11 +2343,13 @@ function CreateFields({
               <option value="cheque">{ar ? 'شيك' : 'Cheque'}</option>
             </select>
           </label>
-          <Input
+          <LocalizedCodeField
             name="provider"
             label={ar ? 'مزود الدفع' : 'Provider'}
+            locale={locale}
             defaultValue="manual"
             required
+            options={['manual', 'bank_transfer', 'cash', 'card', 'cheque', 'online']}
           />
           <Input
             name="providerReference"
@@ -2325,11 +2404,13 @@ function CreateFields({
       return (
         <>
           <Input name="description" label={ar ? 'بيان المصروف' : 'Description'} required />
-          <Input
+          <LocalizedCodeField
             name="category"
             label={ar ? 'الفئة' : 'Category'}
+            locale={locale}
             defaultValue="operations"
             required
+            options={['operations', 'maintenance', 'repairs', 'electricity', 'water', 'utilities', 'cleaning', 'security', 'insurance', 'taxes', 'management_fee', 'commission', 'salaries', 'marketing', 'legal', 'other']}
           />
           <Input name="amount" label={ar ? 'المبلغ' : 'Amount'} type="number" min="0" required />
           <Input name="tax" label={ar ? 'الضريبة' : 'Tax'} type="number" min="0" defaultValue="0" />
@@ -2372,7 +2453,9 @@ function CreateFields({
             <select className="select" name="category" defaultValue="other">
               {['plumbing', 'electricity', 'hvac', 'appliance', 'structural', 'other'].map(
                 (value) => (
-                  <option key={value}>{value}</option>
+                  <option key={value} value={value}>
+                    {opsOptionLabel(value, locale)}
+                  </option>
                 ),
               )}
             </select>
@@ -2422,11 +2505,13 @@ function CreateFields({
       return (
         <>
           <Input name="title" label={ar ? 'موضوع الملف' : 'Case subject'} required />
-          <Input
+          <LocalizedCodeField
             name="caseType"
             label={ar ? 'نوع القضية' : 'Case type'}
+            locale={locale}
             defaultValue="collection"
             required
+            options={['collection', 'eviction', 'dispute', 'damage', 'contract', 'other']}
           />
           <SelectOptions
             name="unitId"
@@ -2496,16 +2581,20 @@ function CreateFields({
                 'general_ledger',
                 'expenses',
               ].map((value) => (
-                <option key={value}>{value.replaceAll('_', ' ')}</option>
+                <option key={value} value={value}>
+                  {ar ? opsOptionLabel(value, locale) : value.replaceAll('_', ' ')}
+                </option>
               ))}
             </select>
           </label>
           <label className="field">
             <span>{ar ? 'الصيغة' : 'Format'}</span>
             <select className="select" name="format" defaultValue="xlsx">
-              <option>xlsx</option>
-              <option>pdf</option>
-              <option>csv</option>
+              {['xlsx', 'pdf', 'csv'].map((format) => (
+                <option key={format} value={format}>
+                  {opsOptionLabel(format, locale)}
+                </option>
+              ))}
             </select>
           </label>
         </>
@@ -2518,12 +2607,18 @@ function CreateFields({
           <label className="field span-2">
             <span>{ar ? 'الدور المفوض' : 'Delegated role'}</span>
             <select className="select" name="roleKey" defaultValue="property_manager" required>
-              <option value="organization_admin">organization admin</option>
-              <option value="developer_admin">developer admin</option>
-              <option value="property_manager">property manager</option>
-              <option value="finance_manager">finance manager</option>
-              <option value="maintenance_agent">maintenance agent</option>
-              <option value="auditor">auditor</option>
+              {[
+                'organization_admin',
+                'developer_admin',
+                'property_manager',
+                'finance_manager',
+                'maintenance_agent',
+                'auditor',
+              ].map((role) => (
+                <option key={role} value={role}>
+                  {ar ? opsValueLabel(role, locale) : role.replaceAll('_', ' ')}
+                </option>
+              ))}
             </select>
           </label>
           <p className="notice notice--info span-2">
@@ -3404,13 +3499,41 @@ export function OperationsConsole({
       if (
         !matchesOpsColumnFilter(row, columnFilter, definition.columns, (item, key) => {
           const column = definition.columns.find((entry) => entry.key === key);
-          return column ? scalar(item, column) : item[key];
+          const raw = column ? scalar(item, column) : item[key];
+          if (
+            column &&
+            ar &&
+            !columnFilter.select[key] &&
+            columnFilter.text[key]?.trim() &&
+            typeof raw === 'string'
+          ) {
+            const localized =
+              column.format === 'status'
+                ? column.key === 'priority'
+                  ? opsValueLabel(raw, locale)
+                  : opsStatusLabel(raw, locale, definition.flow)
+                : opsLocalizedCell(column.key, column.format, raw, locale);
+            if (localized) return `${raw} ${localized}`;
+          }
+          return raw;
         })
       ) {
         return false;
       }
       if (!normalized) return true;
-      return JSON.stringify(row).toLocaleLowerCase().includes(normalized);
+      if (JSON.stringify(row).toLocaleLowerCase().includes(normalized)) return true;
+      if (!ar) return false;
+      return definition.columns.some((column) => {
+        const raw = scalar(row, column);
+        if (typeof raw !== 'string') return false;
+        const localized =
+          column.format === 'status'
+            ? column.key === 'priority'
+              ? opsValueLabel(raw, locale)
+              : opsStatusLabel(raw, locale, definition.flow)
+            : opsLocalizedCell(column.key, column.format, raw, locale);
+        return Boolean(localized?.toLocaleLowerCase().includes(normalized));
+      });
     });
   }, [
     query,
@@ -3426,6 +3549,9 @@ export function OperationsConsole({
     section,
     archiveMode,
     bookingPurposeTab,
+    ar,
+    locale,
+    definition.flow,
   ]);
 
   const dailyStayItems = useMemo(() => {
@@ -3931,11 +4057,11 @@ export function OperationsConsole({
       return [
         safeString(row.reference),
         safeString(row.occurredOn) || safeString(row.createdAt).slice(0, 10),
-        safeString(row.description) || safeString(row.memo),
+        opsLocalizedText(safeString(row.description) || safeString(row.memo), locale),
         safeString(row.debitMinor) || safeString(row.amountMinor) || '0',
         safeString(row.creditMinor) || '0',
-        safeString(row.currency) || 'OMR',
-        safeString(row.status),
+        ar ? opsValueLabel(safeString(row.currency) || 'OMR', locale) : safeString(row.currency) || 'OMR',
+        ar && row.status ? opsStatusLabel(safeString(row.status), locale, definition.flow) : safeString(row.status),
         kind,
       ].map((cell) => escape(cell));
     });
@@ -3957,10 +4083,10 @@ export function OperationsConsole({
         return `<tr>
 <td>${safeString(row.reference) || '—'}</td>
 <td>${safeString(row.occurredOn) || safeString(row.createdAt).slice(0, 10) || '—'}</td>
-<td>${safeString(row.description) || safeString(row.memo) || '—'}</td>
+<td>${opsLocalizedText(safeString(row.description) || safeString(row.memo), locale) || '—'}</td>
 <td dir="ltr">${formatMoney(safeString(row.debitMinor) || safeString(row.amountMinor) || '0', cur, locale)}</td>
 <td dir="ltr">${formatMoney(safeString(row.creditMinor) || '0', cur, locale)}</td>
-<td>${safeString(row.status) || '—'}</td>
+<td>${row.status ? (ar ? opsStatusLabel(safeString(row.status), locale, definition.flow) : safeString(row.status)) : '—'}</td>
 <td>${accountingKindLabel(safeString(row.recordKind), ar)}</td>
 </tr>`;
       })
@@ -5440,7 +5566,7 @@ export function OperationsConsole({
           ) : null}
           {error ? (
             <div className="notice notice--error" role="alert">
-              {error}
+              {opsErrorLabel(error, locale)}
             </div>
           ) : null}
           {section === 'bookings' && bookingPurposeTab === 'daily' ? (
@@ -5917,7 +6043,7 @@ export function OperationsConsole({
                                   onClick={() => void advance(row)}
                                 >
                                   {ar
-                                    ? `نقل إلى ${action.next.replaceAll('_', ' ')}`
+                                    ? `نقل إلى ${opsStatusLabel(action.next, locale, definition.flow)}`
                                     : `Move to ${action.next.replaceAll('_', ' ')}`}
                                 </button>
                               ) : (
@@ -6015,7 +6141,9 @@ export function OperationsConsole({
                     ? ar
                       ? statusLabeled.ar
                       : statusLabeled.en
-                    : statusRaw;
+                    : ar && statusRaw !== '—'
+                      ? opsStatusLabel(statusRaw, locale, definition.flow)
+                      : statusRaw;
                   const status =
                     section === 'properties'
                       ? formatPropertyOpsStatus(
@@ -6338,7 +6466,7 @@ export function OperationsConsole({
                           <>
                             <div>
                               <dt>{ar ? 'الحالة' : 'Status'}</dt>
-                              <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                              <dd>{accountingDetail.status ? opsStatusLabel(safeString(accountingDetail.status), locale, definition.flow) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'الإجمالي' : 'Total'}</dt>
@@ -6374,11 +6502,11 @@ export function OperationsConsole({
                           <>
                             <div>
                               <dt>{ar ? 'النوع' : 'Kind'}</dt>
-                              <dd>{safeString(accountingDetail.recordKind) || '—'}</dd>
+                              <dd>{accountingDetail.recordKind ? (ar ? opsValueLabel(safeString(accountingDetail.recordKind), locale) : safeString(accountingDetail.recordKind)) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'الحالة' : 'Status'}</dt>
-                              <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                              <dd>{accountingDetail.status ? opsStatusLabel(safeString(accountingDetail.status), locale, definition.flow) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
@@ -6392,7 +6520,7 @@ export function OperationsConsole({
                             </div>
                             <div>
                               <dt>{ar ? 'الطريقة' : 'Method'}</dt>
-                              <dd>{safeString(accountingDetail.method) || '—'}</dd>
+                              <dd>{accountingDetail.method ? (ar ? opsValueLabel(safeString(accountingDetail.method), locale) : safeString(accountingDetail.method)) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'الاستلام' : 'Received'}</dt>
@@ -6415,11 +6543,11 @@ export function OperationsConsole({
                           <>
                             <div>
                               <dt>{ar ? 'البيان' : 'Description'}</dt>
-                              <dd>{safeString(accountingDetail.description) || '—'}</dd>
+                              <dd>{opsLocalizedText(safeString(accountingDetail.description), locale) || '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'الفئة' : 'Category'}</dt>
-                              <dd>{safeString(accountingDetail.category) || '—'}</dd>
+                              <dd>{accountingDetail.category ? (ar ? opsValueLabel(safeString(accountingDetail.category), locale) : safeString(accountingDetail.category)) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'المبلغ' : 'Amount'}</dt>
@@ -6433,7 +6561,7 @@ export function OperationsConsole({
                             </div>
                             <div>
                               <dt>{ar ? 'الحالة' : 'Status'}</dt>
-                              <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                              <dd>{accountingDetail.status ? opsStatusLabel(safeString(accountingDetail.status), locale, definition.flow) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'التاريخ' : 'Date'}</dt>
@@ -6458,14 +6586,16 @@ export function OperationsConsole({
                             <div>
                               <dt>{ar ? 'البيان' : 'Description'}</dt>
                               <dd>
-                                {safeString(accountingDetail.description) ||
-                                  safeString(accountingDetail.memo) ||
-                                  '—'}
+                                {opsLocalizedText(
+                                  safeString(accountingDetail.description) ||
+                                    safeString(accountingDetail.memo),
+                                  locale,
+                                ) || '—'}
                               </dd>
                             </div>
                             <div>
                               <dt>{ar ? 'الحالة' : 'Status'}</dt>
-                              <dd>{safeString(accountingDetail.status) || '—'}</dd>
+                              <dd>{accountingDetail.status ? opsStatusLabel(safeString(accountingDetail.status), locale, definition.flow) : '—'}</dd>
                             </div>
                             <div>
                               <dt>{ar ? 'النوع' : 'Kind'}</dt>
@@ -6527,7 +6657,7 @@ export function OperationsConsole({
                                 </div>
                                 <div>
                                   <dt>{ar ? 'المزود' : 'Provider'}</dt>
-                                  <dd>{safeString(accountingDetail.provider) || '—'}</dd>
+                                  <dd>{accountingDetail.provider ? (ar ? opsValueLabel(safeString(accountingDetail.provider), locale) : safeString(accountingDetail.provider)) : '—'}</dd>
                                 </div>
                               </>
                             ) : null}
@@ -6547,7 +6677,7 @@ export function OperationsConsole({
                                 </div>
                                 <div>
                                   <dt>{ar ? 'المزود' : 'Provider'}</dt>
-                                  <dd>{safeString(accountingDetail.provider) || '—'}</dd>
+                                  <dd>{accountingDetail.provider ? (ar ? opsValueLabel(safeString(accountingDetail.provider), locale) : safeString(accountingDetail.provider)) : '—'}</dd>
                                 </div>
                                 <div>
                                   <dt>{ar ? 'الوصول / المغادرة' : 'Check-in / out'}</dt>
@@ -6897,7 +7027,9 @@ export function OperationsConsole({
                       ? ar
                         ? 'تكامل BHD R'
                         : 'BHD R integration'
-                      : 'BHD R WORKFLOW'}
+                      : ar
+                        ? 'سير العمل'
+                        : 'BHD R WORKFLOW'}
                   </span>
                   <h2 id="ops-create-title">{ar ? definition.createAr : definition.createEn}</h2>
                 </div>
@@ -7008,7 +7140,7 @@ export function OperationsConsole({
                   </div>
                   {error ? (
                     <div className="notice notice--error" role="alert">
-                      {error}
+                      {opsErrorLabel(error, locale)}
                     </div>
                   ) : null}
                   <div className="form-actions">
@@ -7089,7 +7221,7 @@ export function OperationsConsole({
               </div>
               {error ? (
                 <div className="notice notice--error" role="alert">
-                  {error}
+                  {opsErrorLabel(error, locale)}
                 </div>
               ) : null}
               <div className="form-actions">

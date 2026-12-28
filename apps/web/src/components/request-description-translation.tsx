@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import {
+  hasNoteTranslation,
   joinNoteTranslation,
+  noteForLocale,
   noteLanguage,
   otherLanguage,
   type NoteLang,
@@ -151,6 +153,7 @@ export function requestSubjectForLocale(subject: string, ar: boolean): string {
   ) {
     return ar ? parts[0]! : parts[1]!;
   }
+  if (hasNoteTranslation(subject)) return noteForLocale(subject, ar ? 'ar' : 'en');
   return subject;
 }
 

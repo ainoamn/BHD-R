@@ -10,6 +10,7 @@ import { listReportCleanCell } from '@/lib/list-report';
 import { formatPropertyOpsStatus } from '@/lib/property-ops-status';
 import { offeringChannelLabel, type PropertyOfferingChannel } from '@/lib/property-offering-channels';
 import { domainStatusLabel } from '@/lib/ui-labels';
+import { opsLocalizedCell, opsStatusLabel, opsValueLabel } from '@/lib/ops-localized-values';
 import { leasingRowProperty, leasingRowUnit } from '@/lib/leasing-ops-table';
 
 type DataRow = Record<string, unknown>;
@@ -151,8 +152,10 @@ export function opsListReportCell(
   }
   if (column.format === 'status') {
     const status = text(value);
-    const labeled = flow?.find((item) => item.value === status);
-    const lifecycleLabel = labeled ? (locale === 'ar' ? labeled.ar : labeled.en) : domainStatusLabel(status, locale);
+    const lifecycleLabel =
+      column.key === 'priority' && locale === 'ar'
+        ? opsValueLabel(status, locale)
+        : opsStatusLabel(status, locale, flow);
     return formatPropertyOpsStatus(status, text(row.occupancy) || null, locale, lifecycleLabel);
   }
   if (column.format === 'channels') {
@@ -164,6 +167,8 @@ export function opsListReportCell(
     const scopes = Array.isArray(row.scopes) ? row.scopes.map((item) => String(item)) : [];
     return scopes.length ? String(scopes.length) : '—';
   }
+  const localized = opsLocalizedCell(column.key, column.format, value, locale);
+  if (localized !== null) return localized;
   if (column.key === 'kind' || column.key === 'recordKind' || column.key === 'bookingPurpose' || column.format === 'kind') {
     const kind = text(value);
     const hit = KIND_LABELS[kind];
