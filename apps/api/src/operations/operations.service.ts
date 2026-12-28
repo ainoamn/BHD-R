@@ -783,6 +783,15 @@ export class OperationsService {
           }
         }
       }
+      if (input.status === 'approved' && current.source !== 'tenant_portal') {
+        nextMetadata = {
+          ...(nextMetadata ?? initialMetadata),
+          routing: {
+            approvedAt: new Date().toISOString(),
+            approvedBy: claims.sub,
+          },
+        };
+      }
       const rows = await transaction
         .update(operationalRequests)
         .set({

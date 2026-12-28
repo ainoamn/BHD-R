@@ -8,8 +8,16 @@ import type { CurrencyCode } from '@bhd-r/contracts';
 import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
+import { Link } from '@/i18n/navigation';
 import {
-  RequestInboxRow,
+  REQUEST_DEPARTMENTS,
+  departmentHref,
+  ownerRequestDepartment,
+  requestWasRouted,
+  type RequestDepartment,
+} from '@/lib/request-routing-shared';
+import '@/app/owner-request-grid.css';
+import {
   RequestSummary,
   requestStamp,
   tenantCanPayMaintenance,
@@ -38,6 +46,7 @@ import type { ChargePayment } from '@/lib/tenant-charges-shared';
 import {
   OPEN_TENANT_REQUEST,
   closureProofMissing,
+  requestAwaitsPayment,
   isTenantReport,
   requestChangesCheque,
   requestNeedsCheque,
@@ -76,18 +85,34 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, { ar: string; en: strin
   cheque: { ar: 'شيك', en: 'Cheque' },
 };
 
+function ownerStatusClass(status: string): string {
+  const tone =
+    status === 'approved' || status === 'completed'
+      ? 'good'
+      : status === 'pending' || status === 'on_hold'
+        ? 'warn'
+        : status === 'in_progress'
+          ? 'info'
+          : status === 'rejected'
+            ? 'bad'
+            : '';
+  return tone ? `tenant-status tenant-status--${tone}` : 'tenant-status';
+}
+
 function OwnerRequestItem({
   request,
   locale,
   focused,
   canRecordPayments,
   onChanged,
+  departmentView = false,
 }: {
   request: OwnerTenantRequest;
   locale: 'ar' | 'en';
   focused: boolean;
   canRecordPayments: boolean;
   onChanged?: (() => void) | undefined;
+  departmentView?: boolean;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -159,16 +184,6 @@ function OwnerRequestItem({
     : request.propertyNameEn || request.propertyNameAr;
   const unit =
     (ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr) ?? request.unitCode;
-  const kindLine = [
-    request.manual
-      ? opsValueLabel(request.manual.type, locale)
-      : tenantRequestTypeLabel(request.type, ar),
-    property,
-    unit,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
   const debt: DebtWarningItem[] = request.debtWarnings?.length
     ? request.debtWarnings
     : request.arrearsMinor && BigInt(request.arrearsMinor) > 0n
@@ -191,25 +206,10 @@ function OwnerRequestItem({
         .filter(Boolean)
         .join(' ')}
     >
-      <RequestInboxRow
-        reference={request.reference}
-        party={request.tenantName?.trim() || (ar ? 'مستأجر' : 'Tenant')}
-        kind={kindLine}
-        subject={requestSubjectForLocale(request.subject, ar)}
-        createdAt={request.createdAt}
-        status={request.status}
-        {...(request.manual &&
-        (request.manual.status === 'draft' || request.manual.status === 'cancelled')
-          ? { statusLabel: opsStatusLabel(request.manual.status, locale) }
-          : request.cancelledByManagement && request.status === 'cancelled'
-            ? { statusLabel: ar ? 'ملغى' : 'Cancelled' }
-            : {})}
-        ar={ar}
-        expanded={expanded}
-        onToggle={() => setExpanded((value) => !value)}
-        controlsId={bodyId}
-        warning={
-          debt.length ? (
+      <div className="owner-request-grid owner-request-grid__row" role="row">
+        <div role="cell" data-label={ar ? 'المستأجر' : 'Tenant'} className="owner-request-grid__tenant">
+          <strong>{request.tenantName?.trim() || (ar ? 'مستأجر' : 'Tenant')}</strong>
+          {debt.length ? (
             <span className="tenant-debt-badge">
               <span aria-hidden="true">⚠&nbsp;</span>
               {debt.some((item) => item.overdue)
@@ -226,9 +226,83 @@ function OwnerRequestItem({
               {' · '}
               {debt.map((item) => debtWarningLabel(item.category, ar)).filter((label, index, all) => all.indexOf(label) === index).join(ar ? '، ' : ', ')}
             </span>
-          ) : null
-        }
-      />
+          ) : null}
+        </div>
+        <div role="cell" data-label={ar ? 'النوع' : 'Type'} className="owner-request-grid__stack">
+          <strong className="owner-request-grid__type">
+            {request.manual
+              ? opsValueLabel(request.manual.type, locale)
+              : tenantRequestTypeLabel(request.type, ar)}
+          </strong>
+          {request.subject ? <small><bdi>{requestSubjectForLocale(request.subject, ar)}</bdi></small> : null}
+        </div>
+        <div role="cell" data-label={ar ? 'المرجع' : 'Reference'}>
+          <bdi dir="ltr" className="owner-request-grid__reference">{request.reference}</bdi>
+        </div>
+        <div role="cell" data-label={ar ? 'العقار والوحدة' : 'Property and unit'} className="owner-request-grid__stack">
+          <span>{property || unit || '—'}</span>
+          {property && unit && property !== unit ? <small>{unit}</small> : null}
+        </div>
+        <div role="cell" data-label={ar ? 'التاريخ' : 'Date'}>
+          <time dateTime={request.createdAt}>{requestStamp(request.createdAt, ar)}</time>
+        </div>
+        <div role="cell" data-label={ar ? 'الحالة' : 'Status'}>
+          <span className={ownerStatusClass(request.status)}>
+            {request.manual &&
+            (request.manual.status === 'draft' || request.manual.status === 'cancelled')
+              ? opsStatusLabel(request.manual.status, locale)
+              : request.cancelledByManagement && request.status === 'cancelled'
+                ? ar
+                  ? 'ملغى'
+                  : 'Cancelled'
+                : requestAwaitsPayment(request)
+                  ? ar
+                    ? 'بانتظار الدفع'
+                    : 'Awaiting payment'
+                  : tenantRequestStatusLabel(request.status, ar)}
+          </span>
+        </div>
+        <div role="cell" data-label={ar ? 'جهة التحويل' : 'Transferred to'}>
+          {requestWasRouted(request) ? (
+            departmentView ? (
+              <span>
+                {ar
+                  ? REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].ar
+                  : REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].en}
+              </span>
+            ) : (
+              <Link
+                className="owner-request-grid__destination"
+                href={departmentHref(ownerRequestDepartment(request), request.id)}
+                prefetch={false}
+              >
+                {ar
+                  ? REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].ar
+                  : REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].en}
+              </Link>
+            )
+          ) : (
+            <span className="muted">
+              {request.status === 'pending'
+                ? ar
+                  ? `بعد الاعتماد: ${REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].ar}`
+                  : `After approval: ${REQUEST_DEPARTMENTS[ownerRequestDepartment(request)].en}`
+                : '—'}
+            </span>
+          )}
+        </div>
+        <div role="cell" data-label={ar ? 'الإجراءات' : 'Actions'}>
+          <button
+            type="button"
+            className="button button--quiet"
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {expanded ? (ar ? 'إخفاء' : 'Hide') : ar ? 'استعراض' : 'Review'}
+          </button>
+        </div>
+      </div>
       {expanded ? (
         <div className="tenant-request__body tenant-request__body--owner" id={bodyId}>
           <OwnerRequestContact request={request} locale={locale} />
@@ -594,6 +668,7 @@ export function OwnerTenantRequests({
   canRecordPayments,
   onChanged,
   showReports = true,
+  department,
 }: {
   requests: OwnerTenantRequest[];
   locale: 'ar' | 'en';
@@ -602,6 +677,7 @@ export function OwnerTenantRequests({
   /** Reload after an action when the list is not server-rendered. */
   onChanged?: () => void;
   showReports?: boolean;
+  department?: RequestDepartment;
 }) {
   const ar = locale === 'ar';
   const [filter, setFilter] = useState<'open' | 'reports' | 'all'>(() => {
@@ -686,18 +762,36 @@ export function OwnerTenantRequests({
       </div>
       </OwnerRequestFilters>
       {shown.length ? (
-        <ul className="tenant-requests">
-          {shown.map((request) => (
-            <OwnerRequestItem
-              key={request.id}
-              request={request}
-              locale={locale}
-              focused={request.id === focus}
-              canRecordPayments={canRecordPayments}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
+        <div
+          className="owner-request-grid-wrap"
+          role="table"
+          aria-label={ar ? 'طلبات وبلاغات المستأجرين' : 'Tenant requests and reports'}
+          dir={ar ? 'rtl' : 'ltr'}
+        >
+          <div className="owner-request-grid owner-request-grid__head" role="row">
+            {(ar
+              ? ['المستأجر', 'النوع', 'المرجع', 'العقار والوحدة', 'التاريخ', 'الحالة', 'جهة التحويل', 'الإجراءات']
+              : ['Tenant', 'Type', 'Reference', 'Property and unit', 'Date', 'Status', 'Transferred to', 'Actions']
+            ).map((label) => (
+              <div role="columnheader" key={label}>
+                {label}
+              </div>
+            ))}
+          </div>
+          <ul className="tenant-requests owner-request-grid__list" role="rowgroup">
+            {shown.map((request) => (
+              <OwnerRequestItem
+                key={request.id}
+                request={request}
+                locale={locale}
+                focused={request.id === focus}
+                canRecordPayments={canRecordPayments}
+                onChanged={onChanged}
+                departmentView={Boolean(department)}
+              />
+            ))}
+          </ul>
+        </div>
       ) : (
         <p className="dash-alerts__empty">
           {ar ? 'لا طلبات مفتوحة من المستأجرين الآن.' : 'No open tenant requests right now.'}

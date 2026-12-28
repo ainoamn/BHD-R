@@ -16,7 +16,11 @@ import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { leaseStatementsInTx } from '@/lib/tenancy-neon';
 import type { TenantBackground } from '@/lib/tenant-background-shared';
 import { groupDebtWarnings, statementDebtWarnings, unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
-import { canHandleTenantRequests, ownerScope } from '@/lib/tenant-requests-neon';
+import {
+  canHandleTenantRequests,
+  canReadRoutedRequestBackground,
+  ownerScope,
+} from '@/lib/tenant-requests-neon';
 import { tenantRequestFromRow } from '@/lib/tenant-requests-shared';
 
 /** Background of the tenant behind one request, limited to what this landlord viewer may see. */
@@ -24,7 +28,11 @@ export async function loadTenantBackground(
   claims: SessionClaims,
   requestId: string,
 ): Promise<TenantBackground | null> {
-  if (!canHandleTenantRequests(claims)) throw new Error('forbidden');
+  if (
+    !canHandleTenantRequests(claims) &&
+    !(await canReadRoutedRequestBackground(claims, requestId))
+  )
+    throw new Error('forbidden');
   const orgId = claims.organizationId!;
   const scoped = ownerPartyScope(claims);
 
@@ -158,7 +166,13 @@ export async function loadTenantBackground(
       .from(operationalRequests)
       .leftJoin(units, eq(units.id, operationalRequests.unitId))
       .leftJoin(properties, eq(properties.id, operationalRequests.propertyId))
-      .where(and(ownerScope(claims), eq(operationalRequests.requesterPartyId, partyId)))
+      .where(
+        and(
+          ownerScope(claims),
+          eq(operationalRequests.requesterPartyId, partyId),
+          ...(canHandleTenantRequests(claims) ? [] : [eq(operationalRequests.id, requestId)]),
+        ),
+      )
       .orderBy(desc(operationalRequests.createdAt));
 
     return {

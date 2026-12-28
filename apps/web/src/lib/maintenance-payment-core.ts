@@ -17,6 +17,7 @@ import {
 import { ensureAccountCodeMap, postSourceDocumentInTx, type GlTx } from '@/lib/accounting-gl-neon';
 import { channelFromMethod, postingChargeReceipt } from '@/lib/accounting-posting';
 import { appLink, queueBrandedEmail } from '@/lib/email-notify';
+import { notifyRequestDepartment } from '@/lib/request-routing-neon';
 import type { ElevatedTx } from '@/lib/elevated-db';
 import { formatMoney } from '@/lib/format';
 import {
@@ -462,6 +463,15 @@ export async function recordMaintenancePaymentInTx(
       pilot: issuedReceipt.pilot,
     },
   });
+  if (reopen) {
+    await notifyRequestDepartment(tx, {
+      orgId: input.orgId,
+      requestId: request.id,
+      reference: request.reference,
+      type: request.type,
+      afterPayment: true,
+    });
+  }
   await mailParty(tx, {templateId: 'maintenance-payment-core-3',
     orgId: input.orgId,
     partyId: invoice.tenantPartyId,

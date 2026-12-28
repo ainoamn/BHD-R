@@ -106,6 +106,7 @@ export const ADDITIONAL_MESSAGE_TEMPLATES: MessageTemplateDefinition[] = [
   extra('worker-contract', 'contract', 'إشعار توقيع العقد من خدمة الخلفية', 'Background contract signature notice', 'contract', 'apps/worker/src/outbox.ts', 'خدمة الخلفية'),
   extra('worker-credentials', 'account', 'تفعيل الحساب واستعادة كلمة المرور من خدمة الخلفية', 'Background activation and password reset', 'alert', 'apps/worker/src/notifications', 'خدمة الخلفية'),
   extra('whatsapp-test', 'account', 'رسالة اختبار اتصال واتساب', 'WhatsApp connection test', 'general', 'lib/whatsapp-settings-neon.ts', 'إعدادات واتساب', [], 'automatic'),
+  extra('request-department-routing', 'maintenance', 'تحويل الطلب المعتمد إلى القسم المختص', 'Approved request transferred to department', 'request', 'lib/request-routing-neon.ts', 'اعتماد طلب المستأجر وتحويله إلى القسم المختص'),
   extra('general', 'account', 'رسائل أخرى', 'Other messages', 'general', 'lib/email-outbox.ts', 'أي رسالة لا ترتبط بقالب مخصص', [], 'automatic'),
 ];
 

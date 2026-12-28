@@ -12,6 +12,7 @@ import { PortalPageContext } from '@/components/portal-page';
 import { PropertySectionRecords } from '@/components/property-section-records';
 import { TeamManager } from '@/components/team-manager';
 import { TenantMaintenanceBoard } from '@/components/tenant-maintenance-board';
+import { RoutedRequestsBoard } from '@/components/routed-requests-board';
 import { TenantSpaceHost } from '@/components/tenant-space-host';
 import { TermsWorkspaceClient } from '@/components/terms-workspace-client';
 import type { TermsWorkspacePayload } from '@/components/booking-terms-workspace-view';
@@ -226,6 +227,15 @@ export function PortalMainSlot({
           inert={panel !== section}
           aria-hidden={panel !== section || undefined}
         >
+          {portal === 'owner' &&
+          sections.includes(panel) &&
+          (panel === 'accounting' ||
+            panel === 'contracts' ||
+            panel === 'properties' ||
+            panel === 'team' ||
+            panel === 'tasks') ? (
+            <RoutedRequestsBoard locale={locale} active={panel === section} department={panel} />
+          ) : null}
           {!sections.includes(panel) ? (
             <SectionUnavailable portal={portal} locale={locale} lawyer={lawyer} />
           ) : panel === 'team' ? (

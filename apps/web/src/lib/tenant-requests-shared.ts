@@ -134,6 +134,7 @@ export type TenantRequest = {
   /** Maintenance accepted at the tenant's cost, billed as an invoice on the lease. */
   charge: TenantRequestCharge | null;
   cancelledByManagement?: boolean;
+  routed?: boolean;
   media: RequestMedia[];
 };
 
@@ -552,6 +553,7 @@ export function tenantRequestFromRow(
         : {},
     charge: chargeOf(meta.charge),
     ...(meta.cancelledByManagement === true ? { cancelledByManagement: true } : {}),
+    ...(meta.routing && typeof meta.routing === 'object' ? { routed: true } : {}),
     media: mediaOf(meta.media),
   };
 }

@@ -3,7 +3,12 @@ import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { clientSafeErrorCode, statusForSafeCode } from '@/lib/client-safe-error';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 import { canRecordTenantPayments } from '@/lib/tenant-charges-neon';
-import { canHandleTenantRequests, listOwnerTenantRequests } from '@/lib/tenant-requests-neon';
+import {
+  canHandleTenantRequests,
+  canViewDepartmentRequests,
+  listOwnerTenantRequests,
+} from '@/lib/tenant-requests-neon';
+import { isRequestDepartment } from '@/lib/request-routing-shared';
 import { isTenantRequestType } from '@/lib/tenant-requests-shared';
 
 export const runtime = 'nodejs';
@@ -24,18 +29,27 @@ export async function GET(request: Request) {
     const mapped = guardErrorResponse(error);
     return NextResponse.json(mapped.body, { status: mapped.status });
   }
-  if (!canHandleTenantRequests(claims)) {
+  const params = new URL(request.url).searchParams;
+  const requestedDepartment = params.get('department');
+  const department = isRequestDepartment(requestedDepartment) ? requestedDepartment : null;
+  if (requestedDepartment && !department) {
+    return NextResponse.json({ error: { code: 'tenant_request_invalid' } }, { status: 400 });
+  }
+  const allowed = department
+    ? canViewDepartmentRequests(claims, department)
+    : canHandleTenantRequests(claims);
+  if (!allowed) {
     return NextResponse.json(
       { requests: [], allowed: false, canRecordPayments: false },
       { headers: { 'cache-control': 'private, no-store' } },
     );
   }
-  const params = new URL(request.url).searchParams;
   const type = params.get('type');
   try {
     const requests = await listOwnerTenantRequests(claims, {
       ...(isTenantRequestType(type) ? { type } : {}),
-      ...(params.get('includeManual') === '1' ? { includeManual: true } : {}),
+      ...(params.get('includeManual') === '1' || department ? { includeManual: true } : {}),
+      ...(department ? { department } : {}),
     });
     return NextResponse.json(
       { requests, allowed: true, canRecordPayments: canRecordTenantPayments(claims) },

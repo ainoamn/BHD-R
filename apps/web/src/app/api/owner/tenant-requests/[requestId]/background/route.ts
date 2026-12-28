@@ -4,6 +4,7 @@ import { clientSafeErrorCode, statusForSafeCode } from '@/lib/client-safe-error'
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 import { loadTenantBackground } from '@/lib/tenant-background-neon';
 import { canHandleTenantRequests } from '@/lib/tenant-requests-neon';
+import { canWorkDepartmentRequests } from '@/lib/request-routing-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export async function GET(
     const mapped = guardErrorResponse(error);
     return NextResponse.json(mapped.body, { status: mapped.status, headers });
   }
-  if (!canHandleTenantRequests(claims)) {
+  if (!canHandleTenantRequests(claims) && !canWorkDepartmentRequests(claims, 'accounting')) {
     return NextResponse.json({ error: { code: 'forbidden' } }, { status: 403, headers });
   }
   const { requestId } = await context.params;

@@ -1,5 +1,17 @@
 import 'server-only';
 import type { FinancialDocumentRef } from '@/lib/financial-document-links';
+import {
+  REQUEST_DEPARTMENTS,
+  ownerRequestDepartment,
+  requestDepartment,
+  requestWasRouted,
+  type RequestDepartment,
+} from '@/lib/request-routing-shared';
+import {
+  canWorkDepartmentRequests,
+  canWorkRoutedRequest,
+} from '@/lib/request-routing-access';
+import { notifyRequestDepartment } from '@/lib/request-routing-neon';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
@@ -79,6 +91,7 @@ import {
   REQUEST_VIDEO_MAX_BYTES,
   TENANT_REQUEST_PHOTOS_MAX,
   TENANT_REQUEST_SOURCE,
+  TENANT_REQUEST_TYPES,
   closureProofMissing,
   emergencyScopeLabel,
   tenantRequestStatusLabel,
@@ -618,7 +631,6 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         ? await staffReportRecipients(tx, orgId)
         : await ownerRecipients(tx, orgId, lease.propertyId);
     const ownerLink = `${publicWebOrigin()}/ar/owner/tenant-requests?focus=${row.id}`;
-    const maintenanceLink = `${publicWebOrigin()}/ar/owner/maintenance?focus=${row.id}`;
     const kind = isTenantReport(input.type) ? 'بلاغ' : 'طلب';
     for (const person of people) {
       await queueEmail(tx, {templateId: 'tenant-requests-neon-2',
@@ -668,9 +680,8 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           ...(initialMedia.length ? [`أرفق ${initialMedia.length} ملف إضافي.`] : []),
           'افتحه في BHD R للرد عليه.',
         ],
-        link: input.type === 'maintenance' ? maintenanceLink : ownerLink,
-        linkLabel:
-          input.type === 'maintenance' ? 'فتح بلاغات الصيانة' : 'فتح طلبات وبلاغات المستأجرين',
+        link: ownerLink,
+        linkLabel: 'فتح طلبات وبلاغات المستأجرين',
       });
     }
     if (tenant?.email) {
@@ -792,8 +803,8 @@ export async function actOnTenantRequest(
             : `أضاف المستأجر ${tenant?.name ?? ''} رداً على الطلب (${typeLabel}).`,
           ...(note ? [`«${note}»`] : []),
         ],
-        link: `${publicWebOrigin()}/ar/owner/${row.type === 'maintenance' ? 'maintenance' : 'tenant-requests'}?focus=${row.id}`,
-        linkLabel: row.type === 'maintenance' ? 'فتح بلاغات الصيانة' : 'فتح طلبات المستأجرين',
+        link: `${publicWebOrigin()}/ar/owner/tenant-requests?focus=${row.id}`,
+        linkLabel: 'فتح طلبات المستأجرين',
       });
     }
     return { id: row.id, status };
@@ -998,11 +1009,48 @@ async function ownerRequestContacts(
   return result;
 }
 
+export function canViewDepartmentRequests(
+  claims: SessionClaims,
+  department: RequestDepartment,
+): boolean {
+  if (!claims.organizationId) return false;
+  if (department === 'team' && !canSeeStaffReports(claims)) return false;
+  if (canWorkDepartmentRequests(claims, department)) return true;
+  if (!canHandleTenantRequests(claims)) return false;
+  // Managers follow every department; other request handlers see their own department.
+  return (
+    claims.roles.some((role) =>
+      ['organization_owner', 'organization_admin', 'property_manager', 'platform_admin'].includes(
+        role,
+      ),
+    ) ||
+    (department === 'maintenance' && hasPermission(claims, 'maintenance.read')) ||
+    (department === 'accounting' && hasPermission(claims, 'accounting.read')) ||
+    (department === 'contracts' && hasPermission(claims, 'contract.read')) ||
+    (department === 'properties' && hasPermission(claims, 'property.read')) ||
+    (department === 'tasks' && hasPermission(claims, 'task.read'))
+  );
+}
+
+function departmentTypes(department: RequestDepartment): string[] {
+  return TENANT_REQUEST_TYPES.filter((type) => requestDepartment(type) === department);
+}
+
 export async function listOwnerTenantRequests(
   claims: SessionClaims,
-  options: { type?: TenantRequestType; includeManual?: boolean } = {},
+  options: {
+    type?: TenantRequestType;
+    includeManual?: boolean;
+    department?: RequestDepartment;
+  } = {},
 ): Promise<OwnerTenantRequest[]> {
-  if (!canHandleTenantRequests(claims)) fail('forbidden');
+  const department = options.department;
+  if (
+    !canHandleTenantRequests(claims) &&
+    !(department && canWorkDepartmentRequests(claims, department))
+  )
+    fail('forbidden');
+  if (department && !canViewDepartmentRequests(claims, department)) fail('forbidden');
   const orgId = claims.organizationId!;
   return withinViewerTenant(claims, async (tx) => {
     const rows = await tx
@@ -1049,6 +1097,17 @@ export async function listOwnerTenantRequests(
               )
             : ownerScope(claims),
           ...(options.type ? [eq(operationalRequests.type, options.type)] : []),
+          ...(department
+            ? [
+                department === 'tasks'
+                  ? or(
+                      inArray(operationalRequests.type, departmentTypes(department)),
+                      sql`${operationalRequests.type} <> all(${`{${TENANT_REQUEST_TYPES.join(',')}}`}::text[])`,
+                    )
+                  : inArray(operationalRequests.type, departmentTypes(department)),
+                sql`${operationalRequests.status}::text not in ('pending', 'draft')`,
+              ]
+            : []),
         ),
       )
       .orderBy(desc(operationalRequests.createdAt))
@@ -1083,7 +1142,7 @@ export async function listOwnerTenantRequests(
       ),
       ...tenantLeases.map((lease) => lease.id),
     ]);
-    return rows.map((row, index) => {
+    const result = rows.map((row, index) => {
       const request = requests[index]!;
       const arrears = request.leaseId && OPEN_TENANT_REQUEST.has(request.status)
         ? statements.get(request.leaseId)?.statement.arrears.totalMinor
@@ -1116,6 +1175,15 @@ export async function listOwnerTenantRequests(
           : {}),
       };
     });
+    if (!department) return result;
+    return result
+      .filter(
+        (request) => ownerRequestDepartment(request) === department && requestWasRouted(request),
+      )
+      .map((request) => {
+        if (canHandleTenantRequests(claims) || department === 'accounting') return request;
+        return { ...request, arrearsMinor: null, debtWarnings: [] };
+      });
   });
 }
 
@@ -1175,7 +1243,16 @@ export async function decideTenantRequest(
     input.action === 'approve' &&
     Boolean(input.charge) &&
     canApproveMaintenanceFromAccounting(claims);
-  if (!canHandleTenantRequests(claims) && !accountingApproval) fail('forbidden');
+  const departmentAccess =
+    !canHandleTenantRequests(claims) &&
+    !accountingApproval &&
+    !input.charge &&
+    ['in_progress', 'on_hold', 'complete', 'reply', 'charge_paid'].includes(input.action) &&
+    (Object.keys(REQUEST_DEPARTMENTS) as RequestDepartment[]).some((department) =>
+      canWorkDepartmentRequests(claims, department),
+    );
+  if (!canHandleTenantRequests(claims) && !accountingApproval && !departmentAccess)
+    fail('forbidden');
   const note = input.note?.trim().slice(0, 1000) ?? '';
   if (
     (input.action === 'reject' || input.action === 'reply' || input.action === 'emergency_deny') &&
@@ -1220,6 +1297,7 @@ export async function decideTenantRequest(
       { ...row, unitCode: null, unitAr: null, unitEn: null },
       orgId,
     );
+    if (departmentAccess && !canWorkRoutedRequest(claims, row.type, request)) fail('forbidden');
     if (
       input.action === 'complete' &&
       request.type === 'maintenance' &&
@@ -1430,6 +1508,21 @@ export async function decideTenantRequest(
       status = 'completed';
     }
 
+    const previouslyRouted = requestWasRouted(request);
+    const routeNow =
+      !previouslyRouted &&
+      (input.action === 'approve' ||
+        input.action === 'in_progress' ||
+        input.action === 'complete');
+    const destination = requestDepartment(row.type);
+    if (routeNow) {
+      data.routing = {
+        department: destination,
+        approvedAt: now.toISOString(),
+        approvedBy: claims.sub,
+      };
+    }
+
     const [actor] = await tx
       .select({ name: users.displayName })
       .from(users)
@@ -1461,8 +1554,30 @@ export async function decideTenantRequest(
       eventType: `tenant_request.${input.action}`,
       fromStatus: row.status,
       toStatus: status,
-      metadata: { reference: row.reference, ...(effect ? { effect } : {}) },
+      metadata: {
+        reference: row.reference,
+        ...(effect ? { effect } : {}),
+        ...(routeNow ? { department: destination } : {}),
+      },
     });
+
+    if (routeNow && status !== 'completed') {
+      await notifyRequestDepartment(tx as unknown as ElevatedTx, {
+        orgId,
+        requestId: row.id,
+        reference: row.reference,
+        type: row.type,
+        awaitingPayment: Boolean(input.charge),
+      });
+    } else if (routeNow && destination === 'accounting') {
+      // Cheque changes applied on approval still need to reach accounting for follow-up.
+      await notifyRequestDepartment(tx as unknown as ElevatedTx, {
+        orgId,
+        requestId: row.id,
+        reference: row.reference,
+        type: row.type,
+      });
+    }
 
     if (input.action === 'approve' && input.charge) {
       await queueMaintenancePaymentLink(tx as unknown as ElevatedTx, {
@@ -1633,16 +1748,29 @@ export async function readTenantRequestPhoto(
         .limit(1);
       return row ? requestPhotoInTx(tx, link.organizationId, row.metadata, index) : null;
     });
-  } else if (canHandleTenantRequests(claims)) {
+  } else if (canHandleTenantRequests(claims) || hasAnyDepartmentAccess(claims)) {
     const orgId = claims.organizationId!;
     dataUrl = await withinViewerTenant(claims, async (tx) => {
       const [row] = await tx
-        .select({ metadata: operationalRequests.metadata })
+        .select({ request: operationalRequests })
         .from(operationalRequests)
         .leftJoin(properties, eq(properties.id, operationalRequests.propertyId))
         .where(and(eq(operationalRequests.id, requestId), ownerScope(claims)))
         .limit(1);
-      return row ? requestPhotoInTx(tx, orgId, row.metadata, index) : null;
+      if (!row) return null;
+      if (
+        !canHandleTenantRequests(claims) &&
+        !canWorkRoutedRequest(
+          claims,
+          row.request.type,
+          tenantRequestFromRow(
+            { ...row.request, unitCode: null, unitAr: null, unitEn: null },
+            orgId,
+          ),
+        )
+      )
+        return null;
+      return requestPhotoInTx(tx, orgId, row.request.metadata, index);
     });
   }
   const parsed = dataUrl && REQUEST_IMAGE.test(dataUrl) ? DATA_URL.exec(dataUrl) : null;
@@ -1687,7 +1815,8 @@ async function onVisibleRequest<T>(
       return row ? work(tx, row, { side: 'tenant', partyId: link.partyId }) : null;
     });
   }
-  if (side === 'tenant' || !canHandleTenantRequests(claims)) return null;
+  if (side === 'tenant' || (!canHandleTenantRequests(claims) && !hasAnyDepartmentAccess(claims)))
+    return null;
   return withinViewerTenant(claims, async (tx) => {
     const [found] = await tx
       .select({ id: operationalRequests.id })
@@ -1698,8 +1827,46 @@ async function onVisibleRequest<T>(
     if (!found) return null;
     const query = tx.select().from(operationalRequests).where(eq(operationalRequests.id, found.id));
     const [row] = await (lock ? query.for('update') : query).limit(1);
+    if (
+      row &&
+      !canHandleTenantRequests(claims) &&
+      !canWorkRoutedRequest(
+        claims,
+        row.type,
+        tenantRequestFromRow({ ...row, unitCode: null, unitAr: null, unitEn: null }, claims.organizationId!),
+      )
+    )
+      return null;
     return row ? work(tx, row, { side: 'team', partyId: null }) : null;
   });
+}
+
+export async function canReadRoutedRequestBackground(
+  claims: SessionClaims,
+  requestId: string,
+): Promise<boolean> {
+  if (!canWorkDepartmentRequests(claims, 'accounting')) return false;
+  const orgId = claims.organizationId!;
+  return withinViewerTenant(claims, async (tx) => {
+    const [row] = await tx
+      .select({ request: operationalRequests })
+      .from(operationalRequests)
+      .leftJoin(properties, eq(properties.id, operationalRequests.propertyId))
+      .where(and(eq(operationalRequests.id, requestId), ownerScope(claims)))
+      .limit(1);
+    if (!row) return false;
+    return canWorkRoutedRequest(
+      claims,
+      row.request.type,
+      tenantRequestFromRow({ ...row.request, unitCode: null, unitAr: null, unitEn: null }, orgId),
+    );
+  });
+}
+
+function hasAnyDepartmentAccess(claims: SessionClaims): boolean {
+  return (Object.keys(REQUEST_DEPARTMENTS) as RequestDepartment[]).some((department) =>
+    canWorkDepartmentRequests(claims, department),
+  );
 }
 
 type SniffedMedia = { kind: 'photo' | 'video'; mime: string; ext: string };
