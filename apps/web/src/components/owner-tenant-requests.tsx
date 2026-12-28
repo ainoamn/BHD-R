@@ -6,7 +6,18 @@ import type { CurrencyCode } from '@bhd-r/contracts';
 import { ListReportButton } from '@/components/list-report-panel';
 import { NoteTranslateBar, OWNER_NOTE_SERVICE } from '@/components/note-translate';
 import { ClosureProofPanel } from '@/components/request-media';
-import { RequestInboxRow, RequestSummary, requestStamp } from '@/components/tenant-requests-list';
+import {
+  RequestInboxRow,
+  RequestSummary,
+  requestStamp,
+  tenantCanPayMaintenance,
+} from '@/components/tenant-requests-list';
+import {
+  MaintenanceCancelButton,
+  MaintenanceCashButton,
+  MaintenancePaymentButton,
+} from '@/components/maintenance-payment';
+import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
 import { OwnerTenantBackground } from '@/components/owner-tenant-background';
 import { OwnerRequestFilters } from '@/components/owner-request-toolbar';
@@ -85,9 +96,6 @@ function OwnerRequestItem({
   const [date, setDate] = useState(request.proposedDate ?? '');
   const [charged, setCharged] = useState(false);
   const [amount, setAmount] = useState('');
-  const [payment, setPayment] = useState<ChargePayment>('before_work');
-  const [dueOn, setDueOn] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('cash');
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = OPEN_TENANT_REQUEST.has(request.status);
@@ -110,15 +118,11 @@ function OwnerRequestItem({
     let charge: { amountMinor: string; payment: ChargePayment; dueOn?: string } | undefined;
     if (action === 'approve' && charged) {
       const amountMinor = minorOf(amount, currency);
-      if (amountMinor === '0' || (payment === 'deferred' && !dueOn)) {
-        setError(
-          ar
-            ? 'أدخل تكلفة الصيانة، وتاريخ السداد إن كانت مؤجلة.'
-            : 'Enter the maintenance cost, and the due date if deferred.',
-        );
+      if (amountMinor === '0') {
+        setError(ar ? 'أدخل تكلفة الصيانة.' : 'Enter the maintenance cost.');
         return;
       }
-      charge = { amountMinor, payment, ...(payment === 'deferred' ? { dueOn } : {}) };
+      charge = { amountMinor, payment: 'before_work' };
     }
     setBusy(action);
     setError(null);
@@ -134,7 +138,6 @@ function OwnerRequestItem({
             ? { date }
             : {}),
           ...(charge ? { charge } : {}),
-          ...(action === 'charge_paid' ? { method } : {}),
         }),
       });
       setNote('');
@@ -195,7 +198,9 @@ function OwnerRequestItem({
         {...(request.manual &&
         (request.manual.status === 'draft' || request.manual.status === 'cancelled')
           ? { statusLabel: opsStatusLabel(request.manual.status, locale) }
-          : {})}
+          : request.cancelledByManagement && request.status === 'cancelled'
+            ? { statusLabel: ar ? 'ملغى' : 'Cancelled' }
+            : {})}
         ar={ar}
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
@@ -271,33 +276,87 @@ function OwnerRequestItem({
               revision={`${request.status}:${request.updatedAt}:${request.charge?.paidAt ?? ''}`}
             />
           )}
-          {request.charge && !request.charge.paidAt && canRecordPayments ? (
-            <div className="tenant-request__charge-pay">
-              <span>
-                {ar
-                  ? `تكلفة الصيانة ${formatMoney(request.charge.amountMinor, request.charge.currency, locale)} غير مسددة بعد.`
-                  : `The maintenance cost of ${formatMoney(request.charge.amountMinor, request.charge.currency, locale)} is not paid yet.`}
-              </span>
-              <select
-                className="input"
-                value={method}
-                aria-label={ar ? 'طريقة السداد' : 'Payment method'}
-                onChange={(event) => setMethod(event.target.value as PaymentMethod)}
-              >
-                {(Object.keys(PAYMENT_METHOD_LABEL) as PaymentMethod[]).map((item) => (
-                  <option key={item} value={item}>
-                    {ar ? PAYMENT_METHOD_LABEL[item].ar : PAYMENT_METHOD_LABEL[item].en}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="button button--primary button--tiny"
-                disabled={busy !== null}
-                onClick={() => void act('charge_paid')}
-              >
-                {ar ? 'تسجيل السداد' : 'Record payment'}
-              </button>
+          {!request.manual &&
+          request.type === 'maintenance' &&
+          (open || request.charge) ? (
+            <div className="maintenance-payment__bar">
+              {request.charge ? (
+                <>
+                  <span>
+                    {ar ? 'فاتورة الصيانة ' : 'Maintenance invoice '}
+                    <bdi>{request.charge.invoiceNumber}</bdi>
+                    {' · '}
+                    <strong>
+                      {formatMoney(request.charge.amountMinor, request.charge.currency, locale)}
+                    </strong>
+                  </span>
+                  <span
+                    className={
+                      request.charge.paidAt
+                        ? 'maintenance-payment__success'
+                        : request.charge.cancelledAt || !open && request.status !== 'completed'
+                          ? 'maintenance-payment__muted'
+                          : 'maintenance-payment__due'
+                    }
+                  >
+                    {request.charge.paidAt
+                      ? `${ar ? 'مسددة' : 'Paid'}${request.charge.paidMethod ? ` (${maintenanceMethodLabel(request.charge.paidMethod, ar)})` : ''}`
+                      : request.charge.cancelledAt ||
+                          request.status === 'cancelled' ||
+                          request.status === 'rejected'
+                        ? ar
+                          ? 'الفاتورة ملغاة'
+                          : 'Invoice cancelled'
+                        : request.charge.transfer?.status === 'pending'
+                          ? ar
+                            ? 'تحويل بنكي بانتظار التأكيد'
+                            : 'Bank transfer awaiting confirmation'
+                          : ar
+                            ? 'مطلوب الدفع من المستأجر'
+                            : 'Payment required from tenant'}
+                  </span>
+                  {tenantCanPayMaintenance(request) && request.charge.expiresAt ? (
+                    <span className="maintenance-payment__muted">
+                      {ar ? 'آخر موعد: ' : 'Pay by: '}
+                      {maintenanceTime(request.charge.expiresAt, ar)}
+                    </span>
+                  ) : null}
+                  {tenantCanPayMaintenance(request) && canRecordPayments ? (
+                    <MaintenanceCashButton
+                      requestId={request.id}
+                      invoiceNumber={request.charge.invoiceNumber}
+                      locale={locale}
+                      onChanged={refresh}
+                    />
+                  ) : null}
+                  {request.charge.transfer || (tenantCanPayMaintenance(request) && canRecordPayments) ? (
+                    <MaintenancePaymentButton
+                      requestId={request.id}
+                      locale={locale}
+                      side="staff"
+                      onChanged={refresh}
+                      label={
+                        request.charge.transfer?.status === 'pending'
+                          ? ar
+                            ? 'مراجعة التحويل'
+                            : 'Review transfer'
+                          : ar
+                            ? 'تفاصيل الدفع'
+                            : 'Payment details'
+                      }
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {open && !request.charge?.paidAt ? (
+                <MaintenanceCancelButton
+                  requestId={request.id}
+                  locale={locale}
+                  hasInvoice={Boolean(request.charge)}
+                  note={note}
+                  onChanged={refresh}
+                />
+              ) : null}
             </div>
           ) : null}
           {open && !request.manual ? (
@@ -358,33 +417,11 @@ function OwnerRequestItem({
                           onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
                         />
                       </label>
-                      <label>
-                        <span>{ar ? 'موعد السداد' : 'When to pay'}</span>
-                        <select
-                          className="input"
-                          value={payment}
-                          onChange={(event) => setPayment(event.target.value as ChargePayment)}
-                        >
-                          <option value="before_work">
-                            {ar ? 'قبل تنفيذ العمل' : 'Before the work'}
-                          </option>
-                          <option value="deferred">
-                            {ar ? 'تأجيل السداد إلى وقت لاحق' : 'Later (deferred)'}
-                          </option>
-                        </select>
-                      </label>
-                      {payment === 'deferred' ? (
-                        <label>
-                          <span>{ar ? 'يُسدد حتى' : 'Due by'}</span>
-                          <input
-                            className="input"
-                            type="date"
-                            dir="ltr"
-                            value={dueOn}
-                            onChange={(event) => setDueOn(event.target.value)}
-                          />
-                        </label>
-                      ) : null}
+                      <span className="maintenance-payment__muted">
+                        {ar
+                          ? 'تصدر الفاتورة فوراً، ويسددها المستأجر قبل العمل خلال 3 أيام عمل؛ وإلا يُلغى الطلب والفاتورة تلقائياً.'
+                          : 'The invoice is issued immediately. The tenant pays before work within 3 working days; otherwise the request and invoice are cancelled automatically.'}
+                      </span>
                     </div>
                   ) : null}
                 </fieldset>
@@ -605,7 +642,11 @@ export function OwnerTenantRequests({
             request.manual &&
             (request.manual.status === 'draft' || request.manual.status === 'cancelled')
               ? opsStatusLabel(request.manual.status, locale)
-              : tenantRequestStatusLabel(request.status, ar),
+              : request.cancelledByManagement && request.status === 'cancelled'
+                ? ar
+                  ? 'ملغى'
+                  : 'Cancelled'
+                : tenantRequestStatusLabel(request.status, ar),
           ])}
         />
         <button

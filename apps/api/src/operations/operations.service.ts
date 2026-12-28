@@ -714,10 +714,80 @@ export class OperationsService {
       });
       if (!current) throw new NotFoundException('Request not found');
       assertTransition(current.status, input.status, workflowTransitions);
+      const initialMetadata =
+        current.metadata && typeof current.metadata === 'object'
+          ? (current.metadata as Record<string, unknown>)
+          : {};
+      let nextMetadata: Record<string, unknown> | undefined;
+      if (
+        current.type === 'maintenance' &&
+        initialMetadata.charge &&
+        typeof initialMetadata.charge === 'object'
+      ) {
+        const [lockedRequest] = await transaction
+          .select()
+          .from(operationalRequests)
+          .where(
+            and(
+              eq(operationalRequests.id, id),
+              eq(operationalRequests.organizationId, claims.organizationId!),
+            ),
+          )
+          .for('update');
+        if (!lockedRequest) throw new NotFoundException('Request not found');
+        assertTransition(lockedRequest.status, input.status, workflowTransitions);
+        const metadata = lockedRequest.metadata as Record<string, unknown>;
+        const charge = (metadata.charge ?? {}) as Record<string, unknown>;
+        if (typeof charge.invoiceId === 'string') {
+          const [invoice] = await transaction
+            .select()
+            .from(invoices)
+            .where(
+              and(
+                eq(invoices.id, charge.invoiceId),
+                eq(invoices.organizationId, claims.organizationId!),
+              ),
+            )
+            .for('update');
+          if (!invoice) throw new ConflictException('Maintenance invoice not found');
+          if (invoice.status === 'void' && input.status !== 'cancelled' && input.status !== 'rejected') {
+            throw new ConflictException('The maintenance invoice is cancelled');
+          }
+          if (input.status === 'cancelled' || input.status === 'rejected') {
+            if (invoice.paidMinor > 0n || invoice.status === 'paid') {
+              throw new ConflictException('Cannot cancel a maintenance request with a paid invoice');
+            }
+            const now = new Date();
+            await transaction
+              .update(invoices)
+              .set({ status: 'void', publicTokenExpiresAt: now, updatedAt: now })
+              .where(eq(invoices.id, invoice.id));
+            await appendWorkflowEvent(transaction, claims, {
+              resourceType: 'invoice',
+              resourceId: invoice.id,
+              eventType: 'invoice.voided',
+              fromStatus: invoice.status,
+              toStatus: 'void',
+            });
+            nextMetadata = {
+              ...metadata,
+              cancelledByManagement: true,
+              charge: { ...charge, cancelledAt: now.toISOString() },
+            };
+          } else if (
+            invoice.status !== 'paid' &&
+            (charge.payment === 'before_work' || charge.expiresAt) &&
+            ['approved', 'in_progress', 'completed'].includes(input.status)
+          ) {
+            throw new ConflictException('The tenant must pay the maintenance invoice first');
+          }
+        }
+      }
       const rows = await transaction
         .update(operationalRequests)
         .set({
           status: input.status,
+          ...(nextMetadata ? { metadata: nextMetadata } : {}),
           completedAt: input.status === 'completed' ? new Date() : current.completedAt,
           updatedAt: new Date(),
         })

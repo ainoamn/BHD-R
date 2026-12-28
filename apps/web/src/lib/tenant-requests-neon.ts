@@ -15,7 +15,16 @@ import {
   workflowEvents,
 } from '@bhd-r/db';
 import { brandUploadedPhoto } from '@/lib/brand-uploaded-photo';
-import { queueBrandedEmail } from '@/lib/email-notify';
+import { appLink, notifyInTx, queueBrandedEmail } from '@/lib/email-notify';
+import type { ElevatedTx } from '@/lib/elevated-db';
+import {
+  cancelMaintenanceInTx,
+  chargeDeadline,
+  lockMaintenancePayment,
+  recordMaintenancePaymentInTx,
+  type PaymentTx,
+} from '@/lib/maintenance-payment-core';
+import { maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import type { EmailDetail, EmailTone } from '@/lib/email-template';
 import { formatMoney } from '@/lib/format';
@@ -40,7 +49,6 @@ import {
   canRecordTenantPayments,
   insertChargeInvoice,
   muscatToday,
-  recordChargePayment,
   type ChargePaymentMethod,
 } from '@/lib/tenant-charges-neon';
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
@@ -62,6 +70,7 @@ import { loadTenantPolicy } from '@/lib/tenant-policy-neon';
 import { maintenanceBlockedByPolicy } from '@/lib/tenant-policy-shared';
 import {
   OPEN_TENANT_REQUEST,
+  maintenancePaymentDeadline,
   REQUEST_MEDIA_MAX,
   REQUEST_PHOTO_UPLOAD_MAX_BYTES,
   REQUEST_VIDEO_MAX_BYTES,
@@ -112,10 +121,6 @@ function meta(value: unknown): Record<string, unknown> {
 function reference(): string {
   const day = new Date().toISOString().slice(2, 10).replaceAll('-', '');
   return `TR-${day}-${randomBytes(3).toString('hex').toUpperCase()}`;
-}
-
-function requestAwaitsPaymentRow(status: string, payment: ChargePayment): boolean {
-  return status === 'on_hold' && payment === 'before_work';
 }
 
 function replies(value: unknown): TenantRequestReply[] {
@@ -1246,8 +1251,8 @@ export async function decideTenantRequest(
         .where(and(eq(leases.id, request.leaseId), eq(leases.organizationId, orgId)))
         .limit(1);
       if (!lease) fail('tenant_request_not_found');
-      const today = muscatToday();
-      const dueOn = input.charge.payment === 'before_work' ? today : (input.charge.dueOn ?? today);
+      const expiresAt = maintenancePaymentDeadline(now);
+      const dueOn = new Date(expiresAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
       const amount = BigInt(input.charge.amountMinor);
       const invoice = await insertChargeInvoice(tx, {
         orgId,
@@ -1266,33 +1271,82 @@ export async function decideTenantRequest(
         invoiceNumber: invoice.number,
         amountMinor: amount.toString(),
         currency: lease.currency,
-        payment: input.charge.payment,
+        payment: 'before_work',
         dueOn: invoice.dueOn,
         paidAt: null,
+        expiresAt,
       };
       const money = formatMoney(amount.toString(), lease.currency, 'ar');
-      if (input.charge.payment === 'before_work') {
-        status = 'on_hold';
-        effect = `تمت الموافقة على الصيانة بتكلفة ${money} على المستأجر (فاتورة ${invoice.number})، ويبدأ التنفيذ بعد سدادها.`;
-      } else {
-        effect = `تمت الموافقة على الصيانة بتكلفة ${money} على المستأجر (فاتورة ${invoice.number})، تُسدد حتى ${invoice.dueOn.split('-').reverse().join('/')}.`;
-      }
+      status = 'on_hold';
+      const deadlineText = maintenanceTime(expiresAt, true);
+      effect = `تمت الموافقة على الصيانة بتكلفة ${money} على المستأجر (فاتورة ${invoice.number})، ويبدأ التنفيذ بعد سدادها. آخر موعد للسداد ${deadlineText} (بتوقيت عُمان)؛ بعدها يُلغى الطلب والفاتورة تلقائياً إن لم تُسدد.`;
+      await notifyInTx(tx as unknown as ElevatedTx, {
+        orgId,
+        aggregateType: 'invoice',
+        aggregateId: invoice.id,
+        audience: { rolesOf: { orgId, roles: ['finance_manager', 'accountant'] } },
+        dedupeKey: `maintenance-invoice:${invoice.id}`,
+        content: () => ({
+          tone: 'invoice',
+          subject: `مطلوب الدفع من المستأجر — فاتورة الصيانة ${invoice.number}`,
+          title: 'فاتورة صيانة مطلوبة من المستأجر',
+          lines: [
+            `صدرت فاتورة الصيانة ${invoice.number} للطلب ${row.reference} بقيمة ${money}، والمطلوب دفعها من قبل المستأجر.`,
+            `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
+          ],
+          cta: { label: 'فتح المحاسبة', url: appLink('/ar/owner/accounting') },
+        }),
+      });
+    }
+
+    if (
+      input.action === 'reject' &&
+      request.type === 'maintenance' &&
+      request.charge
+    ) {
+      return cancelMaintenanceInTx(tx as unknown as PaymentTx, {
+        orgId,
+        requestId: row.id,
+        actorUserId: claims.sub,
+        automatic: false,
+        note,
+        status: 'rejected',
+      });
+    }
+
+    if (
+      (input.action === 'in_progress' ||
+        input.action === 'approve' ||
+        input.action === 'complete') &&
+      request.type === 'maintenance' &&
+      request.charge &&
+      !request.charge.paidAt &&
+      (request.charge.payment === 'before_work' || request.charge.expiresAt)
+    ) {
+      fail('maintenance_payment_required');
     }
 
     if (input.action === 'charge_paid') {
-      if (!request.charge || request.charge.paidAt) fail('tenant_charge_paid');
-      const paid = await recordChargePayment(tx, {
+      if (!request.charge) fail('tenant_request_not_found');
+      if (request.charge.paidAt) fail('tenant_charge_paid');
+      const lockedPayment = await lockMaintenancePayment(tx as unknown as PaymentTx, orgId, row.id);
+      if (lockedPayment.invoice) {
+        const deadline = chargeDeadline(lockedPayment.charge, lockedPayment.invoice.createdAt);
+        if (
+          deadline &&
+          Date.now() >= new Date(deadline).getTime() &&
+          meta(lockedPayment.charge.transfer).status !== 'pending' &&
+          lockedPayment.invoice.paidMinor === 0n
+        ) {
+          fail('maintenance_payment_expired');
+        }
+      }
+      return recordMaintenancePaymentInTx(tx as unknown as PaymentTx, {
         orgId,
+        requestId: row.id,
         actorUserId: claims.sub,
-        invoiceId: request.charge.invoiceId,
         method: input.method ?? 'cash',
       });
-      data.charge = { ...meta(data.charge), paidAt: paid.paidAt };
-      if (requestAwaitsPaymentRow(request.status, request.charge.payment)) status = 'approved';
-      effect =
-        status === 'approved' && request.status === 'on_hold'
-          ? 'سُجّل سداد تكلفة الصيانة؛ يُستأنف تنفيذ الطلب.'
-          : 'سُجّل سداد تكلفة الصيانة.';
     }
 
     if (input.action === 'approve' && requestChangesCheque(request.type) && request.chequeId) {
@@ -1389,10 +1443,8 @@ export async function decideTenantRequest(
       if (tenant?.email) {
         const typeLabel = tenantRequestTypeLabel(request.type, true);
         const verdict =
-          input.action === 'approve' && input.charge?.payment === 'before_work'
-            ? 'وافقت إدارة العقار على طلب الصيانة، وعليك سداد تكلفتها قبل بدء التنفيذ.'
-            : input.action === 'approve' && input.charge
-              ? 'وافقت إدارة العقار على طلب الصيانة، وتُضاف تكلفتها إلى حسابك للسداد لاحقاً.'
+          input.action === 'approve' && input.charge
+            ? 'وافقت إدارة العقار على طلب الصيانة، وعليك سداد تكلفتها قبل بدء التنفيذ من صفحة طلباتك بالبطاقة أو بالتحويل البنكي وإرفاق الإيصال.'
               : input.action === 'emergency_confirm'
                 ? 'تحققت الإدارة من طلبك المستعجل.'
                 : input.action === 'emergency_deny'

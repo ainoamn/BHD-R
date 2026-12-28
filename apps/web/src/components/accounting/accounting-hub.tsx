@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { AccountingMaintenanceInvoices } from '@/components/maintenance-payment';
 import { BankReconPanel } from '@/components/accounting/accounting-bank-recon-panel';
 import { AccountingChequesPanel } from '@/components/accounting/accounting-cheques-panel';
 import { RenewalCollectionActions } from '@/components/accounting/renewal-collection-actions';
@@ -1195,6 +1196,7 @@ export function AccountingHub({
 
         <AccountingTabPanel id="dashboard" tab={tab}>
           <div className="fin-dash accounting-book">
+            <AccountingMaintenanceInvoices locale={locale} active={active} />
             <AccountingTasksAlert locale={locale} onOpen={() => setTab('tasks')} />
             <AccountingRefundsAlert locale={locale} onOpen={() => setTab('deposits')} />
             {dash?.pendingRenewals?.length ? (

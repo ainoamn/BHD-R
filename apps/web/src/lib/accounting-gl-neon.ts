@@ -1448,12 +1448,38 @@ export async function voidAccountingInvoice(claims: SessionClaims, id: string) {
   if (!canManageAccounting(claims)) fail('forbidden');
   const orgId = claims.organizationId!;
   return withinViewerTenant(claims, async (tx) => {
-    const row = await tx.query.invoices.findFirst({
-      where: and(eq(invoices.id, id), eq(invoices.organizationId, orgId)),
-    });
+    const { operationalRequests } = await import('@bhd-r/db');
+    const [linked] = await tx
+      .select()
+      .from(operationalRequests)
+      .where(
+        and(
+          eq(operationalRequests.organizationId, orgId),
+          eq(operationalRequests.type, 'maintenance'),
+          sql`${operationalRequests.metadata}->'charge'->>'invoiceId' = ${id}`,
+        ),
+      )
+      .for('update')
+      .limit(1);
+    const [row] = await tx
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.id, id), eq(invoices.organizationId, orgId)))
+      .for('update')
+      .limit(1);
     if (!row) fail('not_found');
     if (row.status === 'void') fail('already_void');
     if (row.paidMinor > 0n) fail('has_payments');
+    if (linked) {
+      const { cancelMaintenanceInTx } = await import('@/lib/maintenance-payment-core');
+      if (['pending', 'approved', 'in_progress', 'on_hold'].includes(linked.status)) {
+        await cancelMaintenanceInTx(
+          tx as unknown as Parameters<typeof cancelMaintenanceInTx>[0],
+          { orgId, requestId: linked.id, actorUserId: claims.sub, automatic: false },
+        );
+        return { id, status: 'void' as const };
+      }
+    }
     await tx
       .update(invoices)
       .set({ status: 'void', updatedAt: new Date() })

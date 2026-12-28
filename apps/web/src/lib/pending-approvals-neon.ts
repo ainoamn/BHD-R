@@ -109,19 +109,84 @@ function queueItem(
  * first, after legal cases with unread messages. Owner-scoped users only see their own properties.
  */
 export async function loadPendingApprovals(claims: SessionClaims): Promise<PendingApprovals> {
-  const [queue, legal, requests, viewings] = await Promise.all([
+  const [queue, legal, requests, viewings, maintenance] = await Promise.all([
     loadApprovalQueue(claims),
     legalItems(claims),
     tenantRequestApprovalItems(claims).catch(() => [] as PendingApprovalItem[]),
     viewingRequestApprovalItems(claims).catch(() => [] as PendingApprovalItem[]),
+    maintenanceInvoiceItems(claims).catch(() => [] as PendingApprovalItem[]),
   ]);
-  const merged = withLegal(queue, [...legal, ...requests, ...viewings]);
+  const merged = withLegal(queue, [...legal, ...requests, ...viewings, ...maintenance]);
   if (!viewings.length) return merged;
   return {
     ...merged,
     viewings: viewings.length,
     total: merged.total,
   };
+}
+
+async function maintenanceInvoiceItems(claims: SessionClaims): Promise<PendingApprovalItem[]> {
+  const orgId = claims.organizationId;
+  if (!orgId || !hasPermission(claims, 'payment.record')) return [];
+  const scoped = ownerPartyScope(claims);
+  const { invoices, leases, operationalRequests } = await import('@bhd-r/db');
+  return withinViewerTenant(claims, async (tx) => {
+    const rows = await tx
+      .select({
+        id: operationalRequests.id,
+        reference: invoices.invoiceNumber,
+        propertyId: properties.id,
+        propertyNameAr: properties.nameAr,
+        propertyNameEn: properties.nameEn,
+        unitCode: units.code,
+        party: parties.displayName,
+        requestedAt: invoices.createdAt,
+        totalMinor: invoices.totalMinor,
+        paidMinor: invoices.paidMinor,
+        currency: invoices.currency,
+        transfer: sql<string | null>`${operationalRequests.metadata}->'charge'->'transfer'->>'status'`,
+      })
+      .from(operationalRequests)
+      .innerJoin(
+        invoices,
+        and(
+          eq(invoices.organizationId, operationalRequests.organizationId),
+          sql`${invoices.id}::text = ${operationalRequests.metadata}->'charge'->>'invoiceId'`,
+        ),
+      )
+      .innerJoin(leases, eq(leases.id, invoices.leaseId))
+      .innerJoin(units, eq(units.id, leases.unitId))
+      .innerJoin(properties, eq(properties.id, units.propertyId))
+      .leftJoin(parties, eq(parties.id, invoices.tenantPartyId))
+      .where(
+        and(
+          eq(operationalRequests.organizationId, orgId),
+          eq(operationalRequests.type, 'maintenance'),
+          inArray(invoices.status, ['issued', 'partially_paid', 'overdue']),
+          ne(operationalRequests.status, 'cancelled'),
+          ne(operationalRequests.status, 'rejected'),
+          ...(scoped ? [eq(properties.ownerPartyId, scoped)] : []),
+        ),
+      )
+      .orderBy(asc(invoices.createdAt))
+      .limit(ITEM_LIMIT);
+    return rows.map((row) => ({
+      kind: 'maintenance_invoice' as const,
+      id: row.id,
+      reference: row.reference,
+      propertyId: row.propertyId,
+      propertyNameAr: row.propertyNameAr,
+      propertyNameEn: row.propertyNameEn,
+      unitCode: row.unitCode,
+      party: row.party,
+      contractType: null,
+      fromOn: null,
+      requestedAt: iso(row.requestedAt) ?? '',
+      amountMinor: (row.totalMinor - row.paidMinor).toString(),
+      currency: row.currency,
+      transferPending: row.transfer === 'pending',
+    }));
+  });
 }
 
 async function loadApprovalQueue(claims: SessionClaims): Promise<PendingApprovals> {

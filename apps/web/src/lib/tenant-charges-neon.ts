@@ -21,6 +21,7 @@ import { claimChequeNumber, placeholderChequeNumber } from '@bhd-r/domain';
 import { appLink, notifyByEmail } from '@/lib/email-notify';
 import { formatMoney } from '@/lib/format';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
+import { OPEN_TENANT_REQUEST, maintenancePaymentDeadline } from '@/lib/tenant-requests-shared';
 import {
   CHARGE_CATEGORIES,
   chargeCategoryOf,
@@ -182,9 +183,26 @@ export async function recordChargePayment(
     eventMetadata?: Record<string, unknown>;
   },
 ) {
+  const [linked] = await tx
+    .select({
+      id: operationalRequests.id,
+      status: operationalRequests.status,
+      type: operationalRequests.type,
+      metadata: operationalRequests.metadata,
+    })
+    .from(operationalRequests)
+    .where(
+      and(
+        eq(operationalRequests.organizationId, input.orgId),
+        sql`${operationalRequests.metadata}->'charge'->>'invoiceId' = ${input.invoiceId}`,
+      ),
+    )
+    .for('update')
+    .limit(1);
   const [invoice] = await tx
     .select({
       id: invoices.id,
+      createdAt: invoices.createdAt,
       number: invoices.invoiceNumber,
       status: invoices.status,
       currency: invoices.currency,
@@ -200,6 +218,29 @@ export async function recordChargePayment(
     fail('tenant_request_not_found');
   }
   if (invoice.status === 'void') fail('tenant_charge_invalid');
+  if (linked?.type === 'maintenance') {
+    if (linked.status === 'cancelled' || linked.status === 'rejected') {
+      fail('tenant_request_closed');
+    }
+    const linkedData = linked.metadata as Record<string, unknown>;
+    const linkedCharge = (linkedData?.charge ?? {}) as Record<string, unknown>;
+    const deadline =
+      typeof linkedCharge.expiresAt === 'string'
+        ? linkedCharge.expiresAt
+        : linkedCharge.payment === 'before_work'
+          ? maintenancePaymentDeadline(invoice.createdAt)
+          : null;
+    const transfer = (linkedCharge.transfer ?? {}) as Record<string, unknown>;
+    if (
+      deadline &&
+      Date.now() >= new Date(deadline).getTime() &&
+      transfer.status !== 'pending' &&
+      invoice.paidMinor === 0n &&
+      OPEN_TENANT_REQUEST.has(linked.status)
+    ) {
+      fail('maintenance_payment_expired');
+    }
+  }
   const left = invoice.totalMinor - invoice.paidMinor;
   if (left <= 0n || invoice.status === 'paid') fail('tenant_charge_paid');
   const amount = input.amountMinor ?? left;
@@ -657,6 +698,22 @@ export async function settleRequestCharge(
     data.charge && typeof data.charge === 'object' ? (data.charge as Record<string, unknown>) : {};
   const reopen = row.status === 'on_hold' && charge.payment === 'before_work';
   const status = reopen ? 'approved' : row.status;
+  const [lastPayment] = await tx
+    .select({ method: payments.method })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.organizationId, input.orgId),
+        eq(payments.invoiceId, input.invoiceId),
+        eq(payments.status, 'succeeded'),
+      ),
+    )
+    .orderBy(desc(payments.createdAt))
+    .limit(1);
+  const transfer =
+    charge.transfer && typeof charge.transfer === 'object'
+      ? (charge.transfer as Record<string, unknown>)
+      : null;
   const replies: unknown[] = Array.isArray(data.replies) ? (data.replies as unknown[]) : [];
   await tx
     .update(operationalRequests)
@@ -664,7 +721,22 @@ export async function settleRequestCharge(
       status,
       metadata: {
         ...data,
-        charge: { ...charge, paidAt: input.paidAt },
+        charge: {
+          ...charge,
+          paidAt: input.paidAt,
+          ...(lastPayment ? { paidMethod: lastPayment.method } : {}),
+          ...(transfer?.status === 'pending'
+            ? {
+                transfer: {
+                  ...transfer,
+                  status: lastPayment?.method === 'bank_transfer' ? 'confirmed' : 'rejected',
+                  ...(lastPayment?.method === 'bank_transfer'
+                    ? {}
+                    : { rejection: 'سُددت الفاتورة بطريقة دفع أخرى.' }),
+                },
+              }
+            : {}),
+        },
         replies: [
           ...replies,
           {

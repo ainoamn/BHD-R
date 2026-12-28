@@ -1,0 +1,186 @@
+.maintenance-payment-dialog {
+  width: min(34rem, calc(100vw - 1.5rem));
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+  color: var(--pd-ink, #1f2933);
+  box-shadow: none;
+  font: inherit;
+  font-size: 0.82rem;
+}
+.maintenance-payment-dialog::backdrop {
+  background: rgb(15 23 42 / 0.4);
+}
+.maintenance-payment-dialog__body {
+  padding: 0.65rem 0.75rem;
+}
+.maintenance-payment-dialog__body > header,
+.maintenance-accounting > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.maintenance-payment-dialog h3 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.maintenance-payment {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.maintenance-payment p {
+  margin: 0;
+}
+.maintenance-payment__summary,
+.maintenance-payment__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  font-size: 0.78rem;
+}
+.maintenance-payment__tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+.maintenance-payment__tabs button {
+  flex: 1;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  color: var(--pd-ink, #1f2933);
+  font: inherit;
+  cursor: pointer;
+}
+.maintenance-payment__tabs button[aria-selected='true'] {
+  border-color: var(--pd-accent, #0d7a6d);
+  color: var(--pd-accent, #0d7a6d);
+  font-weight: 700;
+}
+.maintenance-payment__panel {
+  display: grid;
+  gap: 0.45rem;
+}
+.maintenance-payment__bank,
+.maintenance-payment__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 0.65rem;
+  margin: 0;
+}
+.maintenance-payment__bank > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.maintenance-payment__bank dt,
+.maintenance-payment__muted {
+  color: var(--pd-muted, #6b7280);
+}
+.maintenance-payment__bank dd {
+  margin: 0;
+}
+.maintenance-payment__fields label,
+.maintenance-payment__reason {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.maintenance-payment-dialog .input {
+  width: 100%;
+  min-width: 0;
+  min-height: 1.9rem;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.78rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+.maintenance-payment-dialog .button {
+  min-height: 1.75rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.76rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  box-shadow: none;
+}
+.maintenance-payment__actions,
+.maintenance-payment__transfer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+.maintenance-payment__actions .input {
+  flex: 1 1 12rem;
+  width: auto;
+}
+.maintenance-payment__transfer {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #f0d9a8;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fffbeb;
+}
+.maintenance-payment__success {
+  color: #166534;
+  font-weight: 600;
+}
+.maintenance-payment__error {
+  color: #b91c1c;
+}
+.maintenance-payment__due {
+  color: #b91c1c;
+  font-weight: 600;
+}
+.maintenance-payment__pending {
+  color: #92400e;
+  font-weight: 600;
+}
+.maintenance-accounting {
+  margin-bottom: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+  color: var(--pd-ink, #1f2933);
+  font-size: 0.78rem;
+}
+.maintenance-accounting ul {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 15rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.maintenance-accounting li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.7rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--pd-line, #d9dee3);
+}
+.maintenance-payment-list {
+  display: grid;
+  gap: 0.3rem;
+}
+@media (max-width: 600px) {
+  .maintenance-payment__bank,
+  .maintenance-payment__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

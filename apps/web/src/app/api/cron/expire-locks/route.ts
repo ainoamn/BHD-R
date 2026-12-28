@@ -6,7 +6,7 @@ import { assertCronAuthorized } from '@/lib/route-rate-limit';
 import { expireStayNoShowsOnNeon } from '@/lib/stay-checkin-neon';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /**
  * Vercel Cron: expire timed-out holds and reservations globally.
@@ -61,10 +61,19 @@ export async function GET(request: Request) {
       return { expired: true as const };
     });
     const noShows = await expireStayNoShowsOnNeon().catch(() => ({ marked: 0 }));
+    let maintenance = { cancelled: 0, failed: 0 };
+    try {
+      const { expireMaintenancePayments } = await import('@/lib/maintenance-payment-neon');
+      maintenance = await expireMaintenancePayments();
+    } catch (error) {
+      maintenance.failed++;
+      console.error('[cron/expire-locks] maintenance', error);
+    }
     return NextResponse.json({
       ok: true,
       ...result,
       stayNoShows: noShows.marked,
+      maintenance,
       ms: Date.now() - started,
     });
   } catch (error) {

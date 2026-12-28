@@ -1,7 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { MaintenancePaymentButton, maintenanceGet, maintenancePaymentUrl } from '@/components/maintenance-payment';
+import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { NoteTranslateBar, TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import {
@@ -294,9 +296,13 @@ export function RequestSummary({
               <bdi>{request.charge.invoiceNumber}</bdi>
               {' · '}
               {request.charge.paidAt
-                ? ar
-                  ? 'مسددة'
-                  : 'Paid'
+                ? `${ar ? 'مسددة' : 'Paid'}${request.charge.paidMethod ? ` (${maintenanceMethodLabel(request.charge.paidMethod, ar)})` : ''}`
+                : request.charge.cancelledAt ||
+                    request.status === 'cancelled' ||
+                    request.status === 'rejected'
+                  ? ar
+                    ? 'الفاتورة ملغاة'
+                    : 'Invoice cancelled'
                 : request.charge.payment === 'before_work'
                   ? ar
                     ? 'تُسدد قبل بدء العمل'
@@ -310,9 +316,21 @@ export function RequestSummary({
       </dl>
       {requestAwaitsPayment(request) ? (
         <p className="notice notice--error tenant-request__pay">
-          {ar
-            ? 'وافقت الإدارة على الطلب، ويبدأ التنفيذ بعد سداد التكلفة المذكورة. تواصل مع الإدارة للسداد، وسيُستأنف الطلب تلقائياً بعد تسجيله.'
-            : 'Management approved the request; the work starts once the cost above is paid. Contact management to pay; the request resumes as soon as it is recorded.'}
+          {request.charge?.transfer?.status === 'pending'
+            ? ar
+              ? 'استُلم إيصال التحويل، ويبدأ التنفيذ بعد تأكيد الإدارة استلام المبلغ.'
+              : 'The transfer receipt was received; work starts once management confirms the payment.'
+            : ar
+              ? 'وافقت الإدارة على الطلب، ويبدأ التنفيذ تلقائياً بعد سداد الفاتورة.'
+              : 'Management approved the request; the work starts automatically once the invoice is paid.'}
+          {request.charge?.expiresAt && request.charge.transfer?.status !== 'pending' ? (
+            <>
+              {' '}
+              {ar
+                ? `آخر موعد للسداد ${maintenanceTime(request.charge.expiresAt, true)}، وبعده يُلغى الطلب والفاتورة تلقائياً.`
+                : `Pay by ${maintenanceTime(request.charge.expiresAt, false)}, after which the request and invoice are cancelled automatically.`}
+            </>
+          ) : null}
         </p>
       ) : null}
       {request.description || request.photoCount || request.media?.length || (groupReplies && request.replies.length) ? (
@@ -362,11 +380,33 @@ export function RequestSummary({
 }
 
 
-function TenantRequestItem({ request, locale }: { request: TenantRequest; locale: 'ar' | 'en' }) {
+export function tenantCanPayMaintenance(request: TenantRequest): boolean {
+  return Boolean(
+    request.type === 'maintenance' &&
+      request.charge &&
+      !request.charge.paidAt &&
+      !request.charge.cancelledAt &&
+      request.status !== 'cancelled' &&
+      request.status !== 'rejected',
+  );
+}
+
+function TenantRequestItem({
+  request,
+  locale,
+  paymentReturn = false,
+}: {
+  request: TenantRequest;
+  locale: 'ar' | 'en';
+  paymentReturn?: boolean;
+}) {
   const ar = locale === 'ar';
   const router = useRouter();
   const [, startRefresh] = useTransition();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(paymentReturn);
+  useEffect(() => {
+    if (paymentReturn) setExpanded(true);
+  }, [paymentReturn]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'cancel' | 'reply' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -405,10 +445,30 @@ function TenantRequestItem({ request, locale }: { request: TenantRequest; locale
         subject={requestSubjectForLocale(request.subject, ar)}
         createdAt={request.createdAt}
         status={request.status}
+        {...(request.cancelledByManagement && request.status === 'cancelled'
+          ? { statusLabel: ar ? 'ملغى' : 'Cancelled' }
+          : {})}
         ar={ar}
         expanded={expanded}
         onToggle={() => setExpanded((value) => !value)}
         controlsId={bodyId}
+        warning={
+          tenantCanPayMaintenance(request) || paymentReturn ? (
+            <MaintenancePaymentButton
+              requestId={request.id}
+              locale={locale}
+              side="tenant"
+              primary
+              autoOpen={paymentReturn}
+              {...(request.charge?.transfer?.status === 'pending'
+                ? { label: ar ? 'التحويل قيد المراجعة' : 'Transfer under review' }
+                : request.charge?.paidAt
+                  ? { label: ar ? 'عرض الدفع' : 'View payment' }
+                  : {})}
+              onChanged={() => startRefresh(() => router.refresh())}
+            />
+          ) : null
+        }
       />
       {expanded ? (
         <div className="tenant-request__body" id={bodyId}>
@@ -491,10 +551,48 @@ export function TenantRequestsList({
   locale: 'ar' | 'en';
 }) {
   const ar = locale === 'ar';
+  const router = useRouter();
+  const [paymentReturn, setPaymentReturn] = useState<string | null>(null);
   const [filter, setFilter] = useState<OpsColumnTableFilter>(() =>
     emptyOpsColumnFilter('createdAt'),
   );
   const [openKey, setOpenKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPaymentReturn(new URLSearchParams(window.location.search).get('maintenancePayment'));
+  }, []);
+
+  const syncKey = requests
+    .filter(tenantCanPayMaintenance)
+    .map((request) => `${request.id}:${request.charge?.expiresAt ?? ''}:${request.charge?.transfer?.status ?? ''}`)
+    .join('|');
+  useEffect(() => {
+    if (!syncKey) return;
+    let active = true;
+    const due = requests.filter(
+      (request) =>
+        tenantCanPayMaintenance(request) &&
+        request.charge?.transfer?.status !== 'pending' &&
+        (!request.charge?.expiresAt || Date.now() >= Date.parse(request.charge.expiresAt)),
+    );
+    void (async () => {
+      let changed = false;
+      for (const request of due.slice(0, 5)) {
+        try {
+          const view = await maintenanceGet<{ state: string }>(
+            maintenancePaymentUrl(request.id, 'tenant'),
+          );
+          if (view.state !== 'unpaid') changed = true;
+        } catch {
+          /* The scheduled job retries expiration. */
+        }
+      }
+      if (active && changed) router.refresh();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [syncKey, router]);
 
   const columns = useMemo(
     () => [
@@ -517,7 +615,12 @@ export function TenantRequestsList({
         request.unitCode ??
         '',
       createdAt: request.createdAt.slice(0, 10),
-      status: tenantRequestStatusLabel(request.status, ar),
+      status:
+        request.cancelledByManagement && request.status === 'cancelled'
+          ? ar
+            ? 'ملغى'
+            : 'Cancelled'
+          : tenantRequestStatusLabel(request.status, ar),
       request,
     }));
     const columnDefs = columns.map((column) => ({
@@ -589,7 +692,12 @@ export function TenantRequestsList({
       {visible.length ? (
         <ul className="tenant-requests">
           {visible.map((row) => (
-            <TenantRequestItem key={row.id} request={row.request} locale={locale} />
+            <TenantRequestItem
+              key={row.id}
+              request={row.request}
+              locale={locale}
+              paymentReturn={paymentReturn === row.id && Boolean(row.request.charge)}
+            />
           ))}
         </ul>
       ) : (

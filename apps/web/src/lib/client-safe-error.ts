@@ -178,6 +178,14 @@ const KNOWN_CODES = new Set([
   'tenant_request_translation',
   'tenant_charge_invalid',
   'tenant_charge_paid',
+  'maintenance_cancel_paid',
+  'maintenance_payment_expired',
+  'maintenance_payment_required',
+  'maintenance_receipt_invalid',
+  'maintenance_card_unavailable',
+  'maintenance_gateway_error',
+  'maintenance_transfer_pending',
+  'maintenance_transfer_changed',
   'viewing_invalid',
   'viewing_schedule_required',
   'viewing_schedule_invalid',
@@ -236,6 +244,7 @@ export function statusForSafeCode(code: string): number {
     case 'tenant_request_media':
     case 'tenant_request_attachment_required':
     case 'tenant_charge_invalid':
+    case 'maintenance_receipt_invalid':
     case 'renewal_document_invalid':
     case 'renewal_document_code':
     case 'renewal_document_storage':
@@ -250,6 +259,12 @@ export function statusForSafeCode(code: string): number {
     case 'tenant_request_arrears':
     case 'tenant_request_proof':
     case 'tenant_charge_paid':
+    case 'maintenance_cancel_paid':
+    case 'maintenance_payment_expired':
+    case 'maintenance_payment_required':
+    case 'maintenance_card_unavailable':
+    case 'maintenance_transfer_pending':
+    case 'maintenance_transfer_changed':
     case 'renewal_not_deliverable':
     case 'renewal_docs_pending_review':
     case 'renewal_document_rejected':

@@ -24,7 +24,9 @@ export type PendingApprovalItem = {
     | 'guest_review'
     | 'legal_message'
     | 'tenant_request'
+    | 'maintenance_invoice'
     | 'viewing_request';
+  transferPending?: boolean;
   id: string;
   reference: string;
   propertyId: string;
@@ -92,6 +94,7 @@ export const PENDING_APPROVALS_CHANGED_EVENT = 'bhd-r-pending-approvals-changed'
 
 /** Where the viewer approves the item: the property hub tab that holds the approve button. */
 export function pendingApprovalHref(portal: string, item: PendingApprovalItem): string {
+  if (item.kind === 'maintenance_invoice') return `/${portal}/accounting?tab=dashboard`;
   if (item.kind === 'legal_message') return `/${portal}/legal/${encodeURIComponent(item.id)}`;
   if (item.kind === 'tenant_request') {
     return `/owner/tenant-requests?focus=${encodeURIComponent(item.id)}`;
@@ -145,9 +148,18 @@ export function pendingApprovalAmount(
   item: PendingApprovalItem,
   locale: 'ar' | 'en',
 ): string | null {
-  if (item.kind !== 'refund_transfer' && item.kind !== 'lease_reservation') return null;
+  if (
+    item.kind !== 'refund_transfer' &&
+    item.kind !== 'lease_reservation' &&
+    item.kind !== 'maintenance_invoice'
+  ) {
+    return null;
+  }
   if (!item.amountMinor || !/^\d+$/.test(item.amountMinor)) return null;
   const amount = formatMoney(item.amountMinor, item.currency || 'OMR', locale);
+  if (item.kind === 'maintenance_invoice') {
+    return locale === 'ar' ? `المبلغ المطلوب: ${amount}` : `Amount due: ${amount}`;
+  }
   if (item.kind === 'lease_reservation') {
     return locale === 'ar' ? `عربون مدفوع: ${amount}` : `Deposit paid: ${amount}`;
   }
@@ -155,6 +167,16 @@ export function pendingApprovalAmount(
 }
 
 export function pendingApprovalTitle(item: PendingApprovalItem, ar: boolean): string {
+  if (item.kind === 'maintenance_invoice') {
+    if (item.transferPending) {
+      return ar
+        ? 'فاتورة صيانة — تحويل المستأجر بانتظار التأكيد'
+        : 'Maintenance invoice — tenant transfer awaiting confirmation';
+    }
+    return ar
+      ? 'فاتورة صيانة — مطلوب الدفع من المستأجر'
+      : 'Maintenance invoice — payment required from tenant';
+  }
   if (item.kind === 'legal_message') {
     const count = item.unread ?? 1;
     if (ar)

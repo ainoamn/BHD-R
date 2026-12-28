@@ -18,7 +18,8 @@ import {
 import { SoftPortalLink as Link } from '@/components/soft-portal-link';
 import { TenantRenewalIntentList } from '@/components/tenant-renewal-intent-list';
 import { TenantRequestLauncher } from '@/components/tenant-request-form';
-import { TenantRequestsList } from '@/components/tenant-requests-list';
+import { TenantRequestsList, tenantCanPayMaintenance } from '@/components/tenant-requests-list';
+import { MaintenancePaymentButton } from '@/components/maintenance-payment';
 import { TenantRowActionLink, TenantRowActionMenu } from '@/components/tenant-row-action-menu';
 import {
   requestLeasesOf,
@@ -1664,6 +1665,28 @@ export function TenantSpaceContent({
                 </nav>
               );
             })()}
+            {filteredRequests.some(tenantCanPayMaintenance) ? (
+              <div className="maintenance-payment-list">
+                {filteredRequests.filter(tenantCanPayMaintenance).map((request) => (
+                  <div className="maintenance-payment__bar" key={request.id}>
+                    <strong>{ar ? 'فاتورة صيانة' : 'Maintenance invoice'}</strong>
+                    <bdi>{request.charge!.invoiceNumber}</bdi>
+                    <span>
+                      {formatMoney(request.charge!.amountMinor, request.charge!.currency, locale)}
+                    </span>
+                    <MaintenancePaymentButton
+                      requestId={request.id}
+                      locale={locale}
+                      side="tenant"
+                      primary
+                      {...(request.charge!.transfer?.status === 'pending'
+                        ? { label: ar ? 'التحويل قيد المراجعة' : 'Transfer under review' }
+                        : {})}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
             <Section title={ar ? 'كشف حساب العقود والشيكات' : 'Lease statements & cheques'}>
               <TenantStatements statements={longTermStatements} ar={ar} locale={locale} />

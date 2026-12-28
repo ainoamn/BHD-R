@@ -133,6 +133,7 @@ export type TenantRequest = {
   guided?: boolean;
   /** Maintenance accepted at the tenant's cost, billed as an invoice on the lease. */
   charge: TenantRequestCharge | null;
+  cancelledByManagement?: boolean;
   media: RequestMedia[];
 };
 
@@ -144,7 +145,33 @@ export type TenantRequestCharge = {
   payment: ChargePayment;
   dueOn: string;
   paidAt: string | null;
+  expiresAt?: string | null;
+  cancelledAt?: string | null;
+  paidMethod?: string | null;
+  transfer?: MaintenanceTransfer | null;
 };
+
+export type MaintenanceTransfer = {
+  id: string;
+  status: 'pending' | 'confirmed' | 'rejected';
+  submittedAt: string;
+  reference: string | null;
+  fileName: string;
+  rejection?: string | null;
+};
+
+/** Three working days in Oman; Friday and Saturday are the weekend. */
+export function maintenancePaymentDeadline(from: Date): string {
+  const offset = 4 * 3_600_000;
+  let local = from.getTime() + offset;
+  let counted = 0;
+  while (counted < 3) {
+    local += 86_400_000;
+    const day = new Date(local).getUTCDay();
+    if (day !== 5 && day !== 6) counted++;
+  }
+  return new Date(local - offset).toISOString();
+}
 
 /** A request as the landlord's team sees it, with who sent it and from which property. */
 export type OwnerTenantRequest = TenantRequest & {
@@ -523,6 +550,7 @@ export function tenantRequestFromRow(
           )
         : {},
     charge: chargeOf(meta.charge),
+    ...(meta.cancelledByManagement === true ? { cancelledByManagement: true } : {}),
     media: mediaOf(meta.media),
   };
 }
@@ -566,6 +594,10 @@ function chargeOf(value: unknown): TenantRequestCharge | null {
   const invoiceNumber = text(item?.invoiceNumber);
   const amountMinor = text(item?.amountMinor);
   if (!item || !invoiceId || !invoiceNumber || !amountMinor) return null;
+  const transfer =
+    item.transfer && typeof item.transfer === 'object'
+      ? (item.transfer as Record<string, unknown>)
+      : null;
   return {
     invoiceId,
     invoiceNumber,
@@ -574,6 +606,25 @@ function chargeOf(value: unknown): TenantRequestCharge | null {
     payment: item.payment === 'before_work' ? 'before_work' : 'deferred',
     dueOn: text(item.dueOn) ?? '',
     paidAt: text(item.paidAt),
+    ...(text(item.expiresAt) ? { expiresAt: text(item.expiresAt) } : {}),
+    ...(text(item.cancelledAt) ? { cancelledAt: text(item.cancelledAt) } : {}),
+    ...(text(item.paidMethod) ? { paidMethod: text(item.paidMethod) } : {}),
+    ...(transfer &&
+    text(transfer.id) &&
+    (transfer.status === 'pending' ||
+      transfer.status === 'confirmed' ||
+      transfer.status === 'rejected')
+      ? {
+          transfer: {
+            id: String(transfer.id),
+            status: transfer.status,
+            submittedAt: text(transfer.submittedAt) ?? '',
+            reference: text(transfer.reference),
+            fileName: text(transfer.fileName) ?? '',
+            rejection: text(transfer.rejection),
+          } satisfies MaintenanceTransfer,
+        }
+      : {}),
   };
 }
 
@@ -635,6 +686,38 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
   tenant_charge_paid: {
     ar: 'هذه المطالبة مسددة بالكامل.',
     en: 'This charge is already paid in full.',
+  },
+  maintenance_cancel_paid: {
+    ar: 'لا يمكن إلغاء طلب الصيانة بعد تسجيل دفعة على فاتورته. راجع المحاسب لتسوية المبلغ أولاً.',
+    en: 'This maintenance request cannot be cancelled after a payment was recorded. Ask the accountant to settle the payment first.',
+  },
+  maintenance_payment_expired: {
+    ar: 'انتهت مهلة سداد فاتورة الصيانة.',
+    en: 'The deadline for paying this maintenance invoice has passed.',
+  },
+  maintenance_payment_required: {
+    ar: 'يجب سداد فاتورة الصيانة قبل بدء العمل أو إكماله.',
+    en: 'The maintenance invoice must be paid before starting or completing the work.',
+  },
+  maintenance_receipt_invalid: {
+    ar: 'أرفق إيصال التحويل بصورة JPG أو PNG أو WebP أو ملف PDF لا يتجاوز 4 ميغابايت.',
+    en: 'Attach the transfer receipt as a JPG, PNG, WebP image or a PDF up to 4 MB.',
+  },
+  maintenance_card_unavailable: {
+    ar: 'الدفع بالبطاقة غير متاح حالياً. يمكنك الدفع بالتحويل البنكي وإرفاق الإيصال.',
+    en: 'Card payment is currently unavailable. You can pay by bank transfer and attach the receipt.',
+  },
+  maintenance_gateway_error: {
+    ar: 'تعذّر التحقق من الدفع لدى بوابة الدفع. أعد المحاولة بعد قليل.',
+    en: 'The payment gateway could not be checked. Try again shortly.',
+  },
+  maintenance_transfer_pending: {
+    ar: 'إيصال التحويل بانتظار تأكيد الإدارة.',
+    en: 'The transfer receipt is awaiting management confirmation.',
+  },
+  maintenance_transfer_changed: {
+    ar: 'تغيّرت حالة التحويل. حدّث الصفحة وراجع البيانات.',
+    en: 'The transfer status changed. Refresh and review it.',
   },
   forbidden: { ar: 'ليست لديك صلاحية على هذا الطلب.', en: 'You may not act on this request.' },
   rate_limited: { ar: 'محاولات كثيرة، انتظر دقيقة.', en: 'Too many attempts; wait a minute.' },
