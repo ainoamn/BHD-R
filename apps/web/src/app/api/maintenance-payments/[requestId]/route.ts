@@ -22,6 +22,13 @@ const headers = { 'cache-control': 'no-store' };
 
 const schema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('card'), locale: z.enum(['ar', 'en']) }).strict(),
+  z
+    .object({
+      action: z.literal('card_sandbox'),
+      testCard: z.enum(['visa', 'demo', 'declined']),
+      cardholderName: z.string().trim().min(2).max(100),
+    })
+    .strict(),
   z.object({ action: z.literal('cash') }).strict(),
   z.object({ action: z.literal('confirm_transfer'), transferId: z.string().uuid() }).strict(),
   z

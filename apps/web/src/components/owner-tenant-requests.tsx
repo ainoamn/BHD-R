@@ -16,6 +16,7 @@ import {
   MaintenanceCancelButton,
   MaintenanceCashButton,
   MaintenancePaymentButton,
+  MaintenancePaymentPeriod,
 } from '@/components/maintenance-payment';
 import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
@@ -329,7 +330,9 @@ function OwnerRequestItem({
                       onChanged={refresh}
                     />
                   ) : null}
-                  {request.charge.transfer || (tenantCanPayMaintenance(request) && canRecordPayments) ? (
+                  {request.charge.transfer ||
+                  request.charge.receiptNumber ||
+                  (tenantCanPayMaintenance(request) && canRecordPayments) ? (
                     <MaintenancePaymentButton
                       requestId={request.id}
                       locale={locale}
@@ -417,11 +420,7 @@ function OwnerRequestItem({
                           onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
                         />
                       </label>
-                      <span className="maintenance-payment__muted">
-                        {ar
-                          ? 'تصدر الفاتورة فوراً، ويسددها المستأجر قبل العمل خلال 3 أيام عمل؛ وإلا يُلغى الطلب والفاتورة تلقائياً.'
-                          : 'The invoice is issued immediately. The tenant pays before work within 3 working days; otherwise the request and invoice are cancelled automatically.'}
-                      </span>
+                      <MaintenancePaymentPeriod ar={ar} />
                     </div>
                   ) : null}
                 </fieldset>

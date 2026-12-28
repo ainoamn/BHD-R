@@ -184,3 +184,592 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.maintenance-payment-dialog {
+  --mp-accent: var(--pd-accent, #1d4e89);
+  --mp-soft: color-mix(in srgb, var(--mp-accent) 6%, var(--pd-card, #fff));
+  box-sizing: border-box;
+}
+.maintenance-payment-dialog--wide {
+  width: min(47rem, calc(100vw - 1.5rem));
+}
+.maintenance-payment-dialog--wide:has(.maintenance-receipt) {
+  width: min(54rem, calc(100vw - 1.5rem));
+}
+.maintenance-payment-dialog__heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.maintenance-payment-dialog__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--mp-soft);
+  color: var(--mp-accent);
+}
+.maintenance-payment-dialog--wide > .maintenance-payment-dialog__body > header {
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.6rem;
+  border-bottom: 1px solid var(--pd-line, #d9dee3);
+}
+.maintenance-payment-dialog--wide > .maintenance-payment-dialog__body {
+  padding: 0.7rem;
+}
+.maintenance-payment__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: stretch;
+}
+.maintenance-payment__invoice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--mp-soft);
+  overflow-wrap: anywhere;
+}
+.maintenance-payment__amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--pd-line, #d9dee3);
+}
+.maintenance-payment__amount > strong {
+  color: var(--mp-accent);
+  font-size: 1.45rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.maintenance-payment__status {
+  margin-bottom: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid #e8d5a8;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.maintenance-payment__status[data-state='paid'] {
+  border-color: #bbdfc8;
+  background: #f0fdf4;
+  color: #166534;
+}
+.maintenance-payment__status[data-state='cancelled'] {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.maintenance-payment .maintenance-payment__subject {
+  font-weight: 600;
+}
+.maintenance-payment__invoice dl {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 0.75rem;
+}
+.maintenance-payment__invoice dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.1rem 0.4rem;
+}
+.maintenance-payment__invoice dt {
+  color: var(--pd-muted, #6b7280);
+}
+.maintenance-payment__invoice dd {
+  margin: 0;
+  font-weight: 600;
+  min-width: 0;
+}
+.maintenance-payment__deadline {
+  display: grid;
+  gap: 0.1rem;
+  margin-top: auto;
+  padding: 0.45rem;
+  border: 1px solid #eadfc4;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fffdf5;
+  color: #854d0e;
+  font-size: 0.74rem;
+}
+.maintenance-payment__deadline small {
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+.maintenance-payment__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.maintenance-payment__main > .maintenance-payment__tabs {
+  gap: 0.4rem;
+}
+.maintenance-payment__tabs button {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
+  text-align: start;
+}
+.maintenance-payment__tabs button > svg {
+  flex: none;
+}
+.maintenance-payment__tabs button > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.maintenance-payment__tabs small {
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+.maintenance-payment__tabs button[aria-selected='true'] {
+  border-color: var(--mp-accent);
+  background: var(--mp-soft);
+  color: var(--mp-accent);
+  box-shadow: inset 0 0 0 1px var(--mp-accent);
+}
+.maintenance-payment__field {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.maintenance-payment-dialog .maintenance-payment__field .input,
+.maintenance-payment-dialog .maintenance-payment__card-input .input {
+  min-height: 2rem;
+  box-sizing: border-box;
+}
+.maintenance-payment__card-input {
+  position: relative;
+  display: block;
+}
+.maintenance-payment-dialog .maintenance-payment__card-input .input {
+  padding-right: 3rem;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.maintenance-payment__card-input > b {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #1a3f8b;
+  font-size: 0.78rem;
+  font-style: italic;
+  pointer-events: none;
+}
+.maintenance-payment__card-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.maintenance-payment__pilot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid #eadfc4;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fffdf5;
+  color: #854d0e;
+  font-size: 0.73rem;
+}
+.maintenance-payment-dialog .maintenance-payment__submit {
+  width: 100%;
+  min-height: 2.15rem;
+  margin-top: 0.1rem;
+  border-color: var(--mp-accent);
+  background: var(--mp-accent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.maintenance-payment-dialog .maintenance-payment__submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.maintenance-payment__gateway {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.65rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+.maintenance-payment__gateway > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.maintenance-payment__gateway-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--mp-soft);
+  color: var(--mp-accent);
+}
+.maintenance-payment__brands {
+  display: flex;
+  gap: 0.3rem;
+}
+.maintenance-payment__brands b {
+  padding: 0 0.35rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  font-size: 0.68rem;
+}
+.maintenance-payment__steps {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-inline-start: 1.2rem;
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.75rem;
+}
+.maintenance-payment__actions--center {
+  justify-content: center;
+}
+.maintenance-payment__main .maintenance-payment__bank {
+  padding: 0.5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  gap: 0.4rem 0.65rem;
+}
+.maintenance-payment__main .maintenance-payment__bank > div {
+  display: grid;
+  gap: 0.05rem;
+}
+.maintenance-payment__main .maintenance-payment__bank dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+.maintenance-payment__wide {
+  grid-column: 1 / -1;
+}
+.maintenance-payment__copy {
+  padding: 0 0.35rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+  color: var(--mp-accent);
+  font: inherit;
+  font-size: 0.67rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.maintenance-payment__upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border: 1px dashed var(--mp-accent);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--mp-soft);
+  color: var(--mp-accent);
+  cursor: pointer;
+  min-width: 0;
+}
+.maintenance-payment__upload > svg {
+  flex: none;
+}
+.maintenance-payment__upload > span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--pd-ink, #1f2933);
+  font-size: 0.76rem;
+}
+.maintenance-payment__upload small {
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.68rem;
+}
+.maintenance-payment__upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.maintenance-payment__upload:focus-within {
+  outline: 2px solid var(--mp-accent);
+  outline-offset: 1px;
+}
+.maintenance-payment__transfer[data-status='confirmed'] {
+  border-color: #bbdfc8;
+  background: #f0fdf4;
+}
+.maintenance-payment__transfer[data-status='rejected'] {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.maintenance-payment .maintenance-payment__notice {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  font-size: 0.75rem;
+}
+
+.maintenance-deadlines {
+  margin-bottom: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+  color: var(--pd-ink, #1f2933);
+  font-size: 0.78rem;
+}
+.maintenance-deadlines__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+.maintenance-deadlines__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  margin-inline-end: auto;
+}
+.maintenance-deadlines__bar > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+.maintenance-deadlines__bar input[type='number'] {
+  width: 4.2rem;
+  min-height: 1.8rem;
+  padding: 0.15rem 0.35rem;
+  font-size: 0.78rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+.maintenance-deadlines__bar .button {
+  min-height: 1.8rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  box-shadow: none;
+}
+.maintenance-deadlines__search {
+  flex: 1 1 14rem;
+}
+.maintenance-deadlines__table {
+  max-height: min(55dvh, 28rem);
+  overflow: auto;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+}
+.maintenance-deadlines__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  text-align: start;
+}
+.maintenance-deadlines__table th,
+.maintenance-deadlines__table td {
+  padding: 0.35rem 0.45rem;
+  border-bottom: 1px solid var(--pd-line, #d9dee3);
+  text-align: start;
+  vertical-align: middle;
+}
+.maintenance-deadlines__table th {
+  position: sticky;
+  top: 0;
+  background: #f3f4f6;
+  font-weight: 600;
+}
+.maintenance-deadlines__table td small {
+  display: block;
+  color: var(--pd-muted, #6b7280);
+}
+
+.maintenance-receipt {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.maintenance-receipt__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.maintenance-receipt-page {
+  display: grid;
+  gap: 0.6rem;
+  width: min(54rem, 100%);
+  margin: 0 auto;
+  padding: 0.75rem;
+  box-sizing: border-box;
+}
+.maintenance-receipt-page > a {
+  justify-self: start;
+}
+@media screen {
+  .maintenance-payment-dialog .maintenance-receipt__doc {
+    padding: 1rem 1.15rem;
+    line-height: 1.4;
+    box-shadow: none;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__letterhead {
+    padding-bottom: 0.35rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__lh-logo img {
+    width: 100px;
+    height: 36px;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title {
+    margin: 0.6rem 0;
+    min-height: 6.5rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title h1 {
+    font-size: 1.5rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__meta {
+    margin-top: 0.45rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__meta > div {
+    padding: 0.2rem 0.6rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__seal {
+    width: 4.6rem;
+    height: 4.6rem;
+    font-size: 0.72rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__qr {
+    width: 4.4rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__row {
+    padding: 0.22rem 0;
+    gap: 0.4rem;
+    font-size: 0.76rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__row dt {
+    font-size: 0.72rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__pagefoot {
+    margin-top: 0.7rem;
+    padding-top: 0.35rem;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__para p {
+    margin: 0.15rem 0;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .maintenance-payment__layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+  .maintenance-payment__invoice {
+    padding: 0.5rem;
+    gap: 0.35rem;
+  }
+  .maintenance-payment__amount {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding-bottom: 0.35rem;
+  }
+  .maintenance-payment__amount .maintenance-payment__status {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: end;
+    margin: 0;
+  }
+  .maintenance-payment__amount > strong {
+    font-size: 1.15rem;
+  }
+  .maintenance-payment__invoice dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 0.5rem;
+  }
+  .maintenance-payment__invoice dl > div {
+    justify-content: flex-start;
+  }
+  .maintenance-payment__deadline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.4rem;
+  }
+  .maintenance-payment__deadline small {
+    flex-basis: 100%;
+  }
+  .maintenance-payment__tabs button {
+    padding: 0.4rem;
+    gap: 0.3rem;
+  }
+  @media screen {
+    .maintenance-payment-dialog .maintenance-receipt__doc {
+      padding: 0.65rem;
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__table {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__row,
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__row--wide {
+      grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__seal,
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__qr {
+      position: static;
+      margin-top: 0.35rem;
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__meta {
+      grid-template-columns: minmax(0, 1fr);
+      max-width: 100%;
+    }
+    .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__meta > div + div {
+      border-inline-start: 0;
+      border-top: 1px solid var(--doc-gold-soft);
+    }
+  }
+}
+@media screen and (max-width: 720px) {
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    justify-items: center;
+    align-items: center;
+    min-height: 0;
+  }
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title > h1,
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title > .contract-doc__title-alt,
+  .maintenance-payment-dialog .maintenance-receipt__doc .contract-doc__title > .contract-doc__meta {
+    grid-column: 1 / -1;
+  }
+}

@@ -872,6 +872,11 @@ const ERRORS: Record<string, { status: number; ar: string; en: string }> = {
     en: 'You do not have this site-admin permission.',
   },
   invalid_body: { status: 400, ar: 'البيانات المرسلة غير صحيحة.', en: 'The request is invalid.' },
+  maintenance_extension_unavailable: {
+    status: 409,
+    ar: 'لا يمكن تمديد هذا الطلب لأنه سُدد أو أُغلق أو انتهت مهلته.',
+    en: 'This request cannot be extended because it is paid, closed, or expired.',
+  },
   delegates_invalid: {
     status: 400,
     ar: 'تحقق من البريد والصلاحيات لكل مفوَّض.',

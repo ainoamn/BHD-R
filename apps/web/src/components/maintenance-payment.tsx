@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { MaintenanceReceipt } from '@/components/maintenance-receipt';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { MAINTENANCE_DECLINED_CARD, MAINTENANCE_DEMO_CARD } from '@/lib/maintenance-receipt-shared';
 import { formatMoney } from '@/lib/format';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import {
@@ -57,11 +59,13 @@ function PaymentDialog({
   ar,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   ar: boolean;
   onClose: () => void;
   children: ReactNode;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -74,7 +78,8 @@ function PaymentDialog({
   return createPortal(
     <dialog
       ref={ref}
-      className="maintenance-payment-dialog"
+      className={`maintenance-payment-dialog${wide ? ' maintenance-payment-dialog--wide' : ''}`}
+      data-payment-side={wide ? 'payment' : undefined}
       dir={ar ? 'rtl' : 'ltr'}
       aria-label={title}
       onCancel={(event) => {
@@ -87,7 +92,14 @@ function PaymentDialog({
     >
       <div className="maintenance-payment-dialog__body">
         <header>
-          <h3>{title}</h3>
+          <div className="maintenance-payment-dialog__heading">
+            {wide ? (
+              <span className="maintenance-payment-dialog__icon">
+                <PaymentIcon kind="wallet" />
+              </span>
+            ) : null}
+            <h3>{title}</h3>
+          </div>
           <button type="button" className="button button--quiet button--tiny" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
           </button>
@@ -132,6 +144,7 @@ export function MaintenancePaymentButton({
       </button>
       {open ? (
         <PaymentDialog
+          wide
           title={ar ? 'دفع فاتورة الصيانة' : 'Maintenance invoice payment'}
           ar={ar}
           onClose={() => {
@@ -143,6 +156,46 @@ export function MaintenancePaymentButton({
         </PaymentDialog>
       ) : null}
     </>
+  );
+}
+
+function normalizeDigits(value: string): string {
+  return value
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '');
+}
+
+function PaymentIcon({ kind }: { kind: 'card' | 'bank' | 'wallet' }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {kind === 'card' ? (
+        <>
+          <rect x="2.5" y="5" width="19" height="14" rx="2" />
+          <path d="M2.5 10h19M6.5 15h4" />
+        </>
+      ) : kind === 'bank' ? (
+        <>
+          <path d="M3 9.5 12 4l9 5.5M4 20h16M6 11v6M10 11v6M14 11v6M18 11v6" />
+        </>
+      ) : (
+        <>
+          <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v4" />
+          <rect x="4" y="8" width="16" height="12" rx="2" />
+          <path d="M15 14h2" />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -163,8 +216,14 @@ function MaintenancePaymentDetails({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [cardName, setCardName] = useState('');
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvc, setCardCvc] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
   const url = maintenancePaymentUrl(requestId, side);
 
   const load = useCallback(
@@ -180,15 +239,23 @@ function MaintenancePaymentDetails({
 
   useEffect(() => {
     let active = true;
-    const returned =
-      side === 'tenant' &&
-      new URLSearchParams(window.location.search).get('maintenancePayment') === requestId;
-    load(returned)
-      .then((data) => {
+    void (async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const returned = side === 'tenant' && params.get('maintenancePayment') === requestId;
+        let data = await load(returned);
         if (!active) return;
-        if (!data.cardAvailable) setMethod('transfer');
+        const cancelled = params.get('result') === 'cancel';
+        // The gateway may confirm shortly after the customer returns.
+        for (let attempt = 0; returned && !cancelled && data.state === 'unpaid' && attempt < 3; attempt++) {
+          await new Promise((resolve) => window.setTimeout(resolve, 1500));
+          if (!active) return;
+          data = await load(true);
+          if (!active) return;
+        }
+        if (!data.cardAvailable && data.transferAvailable) setMethod('transfer');
+        if (returned && data.state === 'paid') announce();
         if (returned && data.state === 'unpaid') {
-          const cancelled = new URLSearchParams(window.location.search).get('result') === 'cancel';
           setMessage(
             cancelled
               ? ar
@@ -199,16 +266,18 @@ function MaintenancePaymentDetails({
                 : 'Card payment confirmation has not arrived yet. Select “Check payment” to update the status.',
           );
         }
-      })
-      .catch((caught) => {
+      } catch (caught) {
         if (active) setError(errorText(caught, ar));
-      });
+      }
+    })();
     return () => {
       active = false;
     };
   }, [load, side, requestId, ar]);
 
   async function run(body: Record<string, unknown> | FormData) {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -225,6 +294,8 @@ function MaintenancePaymentDetails({
       setReference('');
       setRejecting(false);
       setReason('');
+      setCardNumber('');
+      setCardCvc('');
       const next = await load();
       announce();
       if (!(body instanceof FormData) && body.action === 'verify' && next.state === 'unpaid') {
@@ -238,8 +309,24 @@ function MaintenancePaymentDetails({
       setError(errorText(caught, ar));
       await load().catch(() => null);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  function chooseFile(selected: File | null) {
+    if (
+      selected &&
+      (selected.size < 1 ||
+        selected.size > MAINTENANCE_RECEIPT_MAX ||
+        !['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(selected.type))
+    ) {
+      setFile(null);
+      setError(tenantRequestErrorText('maintenance_receipt_invalid', ar));
+      return;
+    }
+    setError(null);
+    setFile(selected);
   }
 
   function submitTransfer() {
@@ -254,303 +341,695 @@ function MaintenancePaymentDetails({
     void run(form);
   }
 
+  function submitSandboxCard() {
+    const digits = normalizeDigits(cardNumber);
+    const expiry = /^(\d{2})\/(\d{2})$/.exec(cardExpiry);
+    const month = expiry ? Number(expiry[1]) : 0;
+    const year = expiry ? 2000 + Number(expiry[2]) : 0;
+    const validExpiry =
+      month >= 1 && month <= 12 && new Date(year, month, 0, 23, 59, 59).getTime() >= Date.now();
+    if (
+      cardName.trim().length < 2 ||
+      !validExpiry ||
+      !/^\d{3}$/.test(cardCvc)
+    ) {
+      setError(
+        ar
+          ? 'أدخل اسم حامل البطاقة وتاريخ انتهاء صالحاً ورمز أمان من 3 أرقام.'
+          : 'Enter the cardholder name, a valid expiry date, and a 3-digit security code.',
+      );
+      return;
+    }
+    const testCard =
+      digits === MAINTENANCE_DEMO_CARD
+        ? 'visa'
+        : digits === '1001198910011989'
+          ? 'demo'
+          : digits === MAINTENANCE_DECLINED_CARD
+            ? 'declined'
+            : null;
+    if (!testCard) {
+      setError(
+        ar
+          ? 'هذا دفع تجريبي. استخدم البطاقة التجريبية الظاهرة، ولا تُدخل بطاقتك الحقيقية.'
+          : 'This is a pilot payment. Use the test card shown here; do not enter your real card.',
+      );
+      return;
+    }
+    void run({ action: 'card_sandbox', testCard, cardholderName: cardName.trim() });
+  }
+
+  async function copy(value: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied((current) => (current === key ? null : current)), 1800);
+    } catch {
+      setCopied(null);
+    }
+  }
+
   if (!view) {
     return error ? (
-      <p className="maintenance-payment__error" role="alert">
-        {error}
-      </p>
+      <div className="maintenance-payment">
+        <p className="maintenance-payment__error" role="alert">
+          {error}
+        </p>
+        <div className="maintenance-payment__actions">
+          <button
+            type="button"
+            className="button button--quiet button--tiny"
+            onClick={() => {
+              setError(null);
+              void load().catch((caught) => setError(errorText(caught, ar)));
+            }}
+          >
+            {ar ? 'إعادة المحاولة' : 'Try again'}
+          </button>
+        </div>
+      </div>
     ) : (
-      <p className="maintenance-payment__muted">{ar ? 'جارٍ تحميل الفاتورة…' : 'Loading invoice…'}</p>
+      <p className="maintenance-payment__muted" role="status">
+        {ar ? 'جارٍ تحميل الفاتورة…' : 'Loading invoice…'}
+      </p>
     );
   }
 
   const money = (amount: string) => formatMoney(amount, view.currency, locale);
   const pending = view.transfer?.status === 'pending';
   const receiptUrl = maintenancePaymentUrl(requestId, side, '&receipt=1');
+  const property = ar
+    ? view.propertyNameAr || view.propertyNameEn
+    : view.propertyNameEn || view.propertyNameAr;
+  const status =
+    view.state === 'paid'
+      ? ar
+        ? 'مدفوعة'
+        : 'Paid'
+      : view.state === 'cancelled'
+        ? ar
+          ? 'ملغاة'
+          : 'Cancelled'
+        : pending
+          ? ar
+            ? 'التحويل قيد المراجعة'
+            : 'Transfer under review'
+          : ar
+            ? 'بانتظار السداد'
+            : 'Awaiting payment';
+
+  const feedback = (
+    <>
+      {message ? (
+        <p className="maintenance-payment__notice" role="status">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="maintenance-payment__error maintenance-payment__notice" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+
+  const transferStatus = view.transfer ? (
+    <div className="maintenance-payment__transfer" data-status={view.transfer.status}>
+      <span>
+        {pending
+          ? ar
+            ? 'إيصال التحويل بانتظار تأكيد الإدارة أو المحاسب. يتوقف الإلغاء التلقائي حتى مراجعة الإيصال.'
+            : 'The transfer receipt awaits confirmation by management or the accountant. Automatic cancellation is paused until it is reviewed.'
+          : view.transfer.status === 'confirmed'
+            ? ar
+              ? 'تم تأكيد التحويل البنكي.'
+              : 'Bank transfer confirmed.'
+            : `${ar ? 'رُفض إيصال التحويل' : 'Transfer receipt rejected'}${view.transfer.rejection ? `: ${view.transfer.rejection}` : ''}`}
+      </span>
+      {view.transfer.reference ? (
+        <span>
+          {ar ? 'مرجع التحويل: ' : 'Transfer reference: '}
+          <bdi>{view.transfer.reference}</bdi>
+        </span>
+      ) : null}
+      <a href={receiptUrl} target="_blank" rel="noreferrer">
+        {ar ? 'عرض مرفق التحويل' : 'View transfer attachment'}
+      </a>
+    </div>
+  ) : null;
+
+  if (view.state === 'paid' && view.paymentReceipt) {
+    return (
+      <div className="maintenance-payment">
+        <MaintenanceReceipt receipt={view.paymentReceipt} locale={locale} />
+        {view.transfer ? transferStatus : null}
+        {feedback}
+      </div>
+    );
+  }
+
+  const copyButton = (value: string, key: string) => (
+    <button
+      type="button"
+      className="maintenance-payment__copy"
+      onClick={() => void copy(value, key)}
+      aria-label={ar ? `نسخ ${key}` : `Copy ${key}`}
+    >
+      {copied === key ? (ar ? 'تم النسخ' : 'Copied') : ar ? 'نسخ' : 'Copy'}
+    </button>
+  );
 
   return (
     <div className="maintenance-payment">
-      <div className="maintenance-payment__summary">
-        <span>
-          {ar ? 'الفاتورة: ' : 'Invoice: '}
-          <bdi>{view.invoiceNumber}</bdi>
-        </span>
-        <strong>
-          {ar ? 'المبلغ: ' : 'Amount: '}
-          {money(view.state === 'unpaid' ? view.remainingMinor : view.totalMinor)}
-        </strong>
-        {view.state === 'unpaid' && view.expiresAt ? (
-          <span>
-            {ar ? 'آخر موعد للسداد: ' : 'Pay by: '}
-            {maintenanceTime(view.expiresAt, ar)}
-          </span>
-        ) : null}
-      </div>
-
-      {view.state === 'paid' ? (
-        <p className="maintenance-payment__success" role="status">
-          {ar ? 'تم سداد الفاتورة' : 'Invoice paid'}
-          {view.paidMethod ? ` — ${maintenanceMethodLabel(view.paidMethod, ar)}` : ''}
-        </p>
-      ) : null}
-      {view.state === 'cancelled' ? (
-        <p className="maintenance-payment__error" role="status">
-          {ar ? 'أُلغيت هذه الفاتورة.' : 'This invoice has been cancelled.'}
-        </p>
-      ) : null}
-
-      {view.transfer ? (
-        <div className="maintenance-payment__transfer">
-          <span>
-            {pending
-              ? ar
-                ? 'إيصال التحويل بانتظار تأكيد الإدارة أو المحاسب. يتوقف الإلغاء التلقائي حتى مراجعة الإيصال.'
-                : 'The transfer receipt awaits confirmation by management or the accountant. Automatic cancellation is paused until it is reviewed.'
-              : view.transfer.status === 'confirmed'
-                ? ar
-                  ? 'تم تأكيد التحويل البنكي.'
-                  : 'Bank transfer confirmed.'
-                : `${ar ? 'رُفض إيصال التحويل' : 'Transfer receipt rejected'}${view.transfer.rejection ? `: ${view.transfer.rejection}` : ''}`}
-          </span>
-          {view.transfer.reference ? (
-            <span>
-              {ar ? 'مرجع التحويل: ' : 'Transfer reference: '}
-              <bdi>{view.transfer.reference}</bdi>
+      <div className="maintenance-payment__layout">
+        <aside className="maintenance-payment__invoice" aria-label={ar ? 'ملخص الفاتورة' : 'Invoice summary'}>
+          <div className="maintenance-payment__amount">
+            <span className="maintenance-payment__status" data-state={pending ? 'pending' : view.state}>
+              {status}
             </span>
-          ) : null}
-          <a href={receiptUrl} target="_blank" rel="noreferrer">
-            {ar ? 'عرض الإيصال' : 'View receipt'}
-          </a>
-        </div>
-      ) : null}
-
-      {view.state === 'unpaid' && side === 'tenant' && !pending ? (
-        <>
-          <div className="maintenance-payment__tabs" role="tablist" aria-label={ar ? 'طريقة الدفع' : 'Payment method'}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === 'card'}
-              onClick={() => setMethod('card')}
-            >
-              {ar ? 'الدفع بالفيزا / البطاقة' : 'Visa / card'}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={method === 'transfer'}
-              onClick={() => setMethod('transfer')}
-            >
-              {ar ? 'تحويل بنكي' : 'Bank transfer'}
-            </button>
+            <span className="maintenance-payment__muted">
+              {view.state === 'unpaid' ? (ar ? 'المبلغ المستحق' : 'Amount due') : ar ? 'قيمة الفاتورة' : 'Invoice amount'}
+            </span>
+            <strong>{money(view.state === 'unpaid' ? view.remainingMinor : view.totalMinor)}</strong>
           </div>
-          {method === 'card' ? (
-            <div className="maintenance-payment__panel" role="tabpanel">
-              {view.cardAvailable ? (
-                <>
-                  <p>
-                    {ar
-                      ? 'ستنتقل إلى صفحة الدفع الآمنة، وتُسجّل الفاتورة مسددة بعد تأكيد بوابة الدفع.'
-                      : 'You will go to the secure payment page. The invoice is marked paid once the payment gateway confirms it.'}
-                  </p>
-                  <div className="maintenance-payment__actions">
+          {view.subject ? <p className="maintenance-payment__subject">{view.subject}</p> : null}
+          <dl>
+            <div>
+              <dt>{ar ? 'الفاتورة' : 'Invoice'}</dt>
+              <dd><bdi dir="ltr">{view.invoiceNumber}</bdi></dd>
+            </div>
+            <div>
+              <dt>{ar ? 'الطلب' : 'Request'}</dt>
+              <dd><bdi dir="ltr">{view.reference}</bdi></dd>
+            </div>
+            {property || view.unitCode ? (
+              <div>
+                <dt>{ar ? 'العقار' : 'Property'}</dt>
+                <dd>
+                  {property}
+                  {property && view.unitCode ? ' · ' : ''}
+                  {view.unitCode ? <bdi dir="ltr">{view.unitCode}</bdi> : null}
+                </dd>
+              </div>
+            ) : null}
+            {view.issuedAt ? (
+              <div>
+                <dt>{ar ? 'تاريخ الإصدار' : 'Issued'}</dt>
+                <dd>
+                  {new Date(view.issuedAt).toLocaleDateString(ar ? 'ar-OM' : 'en-GB', {
+                    timeZone: 'Asia/Muscat',
+                    dateStyle: 'medium',
+                  })}
+                </dd>
+              </div>
+            ) : null}
+            {view.state === 'unpaid' && view.paidMinor && view.paidMinor !== '0' ? (
+              <>
+                <div>
+                  <dt>{ar ? 'إجمالي الفاتورة' : 'Invoice total'}</dt>
+                  <dd>{money(view.totalMinor)}</dd>
+                </div>
+                <div>
+                  <dt>{ar ? 'المدفوع سابقاً' : 'Previously paid'}</dt>
+                  <dd>{money(view.paidMinor)}</dd>
+                </div>
+              </>
+            ) : null}
+          </dl>
+          {view.state === 'unpaid' && view.expiresAt ? (
+            <div className="maintenance-payment__deadline">
+              <strong>{ar ? 'آخر موعد للسداد' : 'Pay by'}</strong>
+              <span>{maintenanceTime(view.expiresAt, ar)}</span>
+              <small>
+                {pending
+                  ? ar
+                    ? 'الإلغاء التلقائي متوقف حتى مراجعة التحويل.'
+                    : 'Automatic cancellation is paused during transfer review.'
+                  : ar
+                    ? 'بتوقيت عُمان. يُلغى الطلب والفاتورة تلقائياً إذا لم يتم السداد قبل انتهاء المهلة.'
+                    : 'Muscat time. The request and invoice are cancelled automatically if unpaid by then.'}
+              </small>
+            </div>
+          ) : null}
+        </aside>
+
+        <div className="maintenance-payment__main">
+          {view.state === 'paid' ? (
+            <p className="maintenance-payment__success" role="status">
+              {ar ? 'تم سداد الفاتورة' : 'Invoice paid'}
+              {view.paidMethod ? ` — ${maintenanceMethodLabel(view.paidMethod, ar)}` : ''}
+            </p>
+          ) : null}
+          {view.state === 'cancelled' ? (
+            <p className="maintenance-payment__error" role="status">
+              {ar ? 'أُلغيت هذه الفاتورة.' : 'This invoice has been cancelled.'}
+            </p>
+          ) : null}
+
+          {transferStatus}
+
+          {view.state === 'unpaid' && side === 'tenant' && !pending ? (
+            <>
+              <div
+                className="maintenance-payment__tabs"
+                role="tablist"
+                aria-label={ar ? 'طريقة الدفع' : 'Payment method'}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id={`mp-card-${requestId}`}
+                  aria-selected={method === 'card'}
+                  disabled={busy}
+                  onClick={() => {
+                    setMethod('card');
+                    setError(null);
+                  }}
+                >
+                  <PaymentIcon kind="card" />
+                  <span>
+                    <strong>{ar ? 'فيزا / بطاقة بنكية' : 'Visa / bank card'}</strong>
+                    <small>{ar ? 'سداد فوري وإيصال استلام' : 'Instant payment and receipt'}</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id={`mp-transfer-${requestId}`}
+                  aria-selected={method === 'transfer'}
+                  disabled={busy}
+                  onClick={() => {
+                    setMethod('transfer');
+                    setError(null);
+                  }}
+                >
+                  <PaymentIcon kind="bank" />
+                  <span>
+                    <strong>{ar ? 'تحويل بنكي' : 'Bank transfer'}</strong>
+                    <small>{ar ? 'إرفاق إيصال التحويل' : 'Attach transfer receipt'}</small>
+                  </span>
+                </button>
+              </div>
+
+              {method === 'card' ? (
+                <div
+                  className="maintenance-payment__panel"
+                  role="tabpanel"
+                  aria-labelledby={`mp-card-${requestId}`}
+                >
+                  {view.cardAvailable && view.cardMode === 'sandbox' ? (
+                    <form
+                      className="maintenance-payment__panel"
+                      autoComplete="off"
+                      noValidate
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        submitSandboxCard();
+                      }}
+                    >
+                      <div className="maintenance-payment__pilot">
+                        <span>
+                          <strong>{ar ? 'دفع تجريبي' : 'Pilot payment'}</strong>
+                          {' — '}
+                          {ar ? 'لن يُخصم مبلغ حقيقي.' : 'No real money will be charged.'}
+                        </span>
+                        <button
+                          type="button"
+                          className="button button--quiet button--tiny"
+                          disabled={busy}
+                          onClick={() => {
+                            setCardNumber('4242 4242 4242 4242');
+                            setCardExpiry('12/30');
+                            setCardCvc('123');
+                            if (!cardName.trim()) setCardName(ar ? 'مستخدم تجريبي' : 'TEST USER');
+                            setError(null);
+                          }}
+                        >
+                          {ar ? 'تعبئة بطاقة تجريبية' : 'Fill in test card'}
+                        </button>
+                      </div>
+                      <label className="maintenance-payment__field">
+                        <span>{ar ? 'رقم البطاقة' : 'Card number'}</span>
+                        <span className="maintenance-payment__card-input" dir="ltr">
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={19}
+                            placeholder="4242 4242 4242 4242"
+                            value={cardNumber}
+                            disabled={busy}
+                            onChange={(event) =>
+                              setCardNumber(
+                                normalizeDigits(event.target.value)
+                                  .slice(0, 16)
+                                  .replace(/(\d{4})(?=\d)/g, '$1 '),
+                              )
+                            }
+                          />
+                          <b aria-hidden="true">VISA</b>
+                        </span>
+                      </label>
+                      <label className="maintenance-payment__field">
+                        <span>{ar ? 'الاسم على البطاقة' : 'Name on card'}</span>
+                        <input
+                          className="input"
+                          autoComplete="off"
+                          maxLength={100}
+                          value={cardName}
+                          disabled={busy}
+                          onChange={(event) => setCardName(event.target.value)}
+                        />
+                      </label>
+                      <div className="maintenance-payment__card-row">
+                        <label className="maintenance-payment__field">
+                          <span>{ar ? 'تاريخ الانتهاء' : 'Expiry date'}</span>
+                          <input
+                            className="input"
+                            dir="ltr"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={5}
+                            placeholder="MM/YY"
+                            value={cardExpiry}
+                            disabled={busy}
+                            onChange={(event) => {
+                              const digits = normalizeDigits(event.target.value).slice(0, 4);
+                              setCardExpiry(
+                                digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits,
+                              );
+                            }}
+                          />
+                        </label>
+                        <label className="maintenance-payment__field">
+                          <span>{ar ? 'رمز الأمان' : 'Security code'}</span>
+                          <input
+                            className="input"
+                            type="password"
+                            dir="ltr"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={3}
+                            placeholder="CVC"
+                            value={cardCvc}
+                            disabled={busy}
+                            onChange={(event) => setCardCvc(normalizeDigits(event.target.value).slice(0, 3))}
+                          />
+                        </label>
+                      </div>
+                      <button
+                        type="submit"
+                        className="button button--primary maintenance-payment__submit"
+                        disabled={busy}
+                      >
+                        {busy
+                          ? ar
+                            ? 'جارٍ معالجة الدفع…'
+                            : 'Processing payment…'
+                          : `${ar ? 'ادفع' : 'Pay'} ${money(view.remainingMinor)}`}
+                      </button>
+                      <p className="maintenance-payment__muted">
+                        {ar
+                          ? 'يصدر إيصال الاستلام فور نجاح الدفع. لا تُحفظ بيانات البطاقة.'
+                          : 'A receipt is issued as soon as the payment succeeds. Card details are not stored.'}
+                      </p>
+                    </form>
+                  ) : view.cardAvailable ? (
+                    <>
+                      <div className="maintenance-payment__gateway">
+                        <span className="maintenance-payment__gateway-icon">
+                          <PaymentIcon kind="card" />
+                        </span>
+                        <div>
+                          <strong>{ar ? 'الدفع الآمن بالبطاقة' : 'Secure card payment'}</strong>
+                          <p>
+                            {ar
+                              ? 'ستنتقل إلى صفحة بوابة الدفع الآمنة لإدخال بيانات بطاقتك.'
+                              : 'You will enter your card details on the secure payment gateway page.'}
+                          </p>
+                          <span className="maintenance-payment__brands" dir="ltr">
+                            <b>VISA</b>
+                            <b>Mastercard</b>
+                          </span>
+                        </div>
+                      </div>
+                      <ol className="maintenance-payment__steps">
+                        <li>{ar ? 'أدخل بيانات البطاقة في بوابة الدفع.' : 'Enter your card details at the payment gateway.'}</li>
+                        <li>{ar ? 'يتحقق النظام من نجاح العملية.' : 'The system verifies that the payment succeeded.'}</li>
+                        <li>{ar ? 'يصدر إيصال الاستلام ويبدأ تنفيذ الصيانة.' : 'A receipt is issued and maintenance proceeds.'}</li>
+                      </ol>
+                      <button
+                        type="button"
+                        className="button button--primary maintenance-payment__submit"
+                        disabled={busy}
+                        onClick={() => void run({ action: 'card', locale })}
+                      >
+                        {busy
+                          ? ar
+                            ? 'جارٍ المعالجة…'
+                            : 'Processing…'
+                          : `${ar ? 'ادفع بالبطاقة' : 'Pay by card'} ${money(view.remainingMinor)}`}
+                      </button>
+                      <div className="maintenance-payment__actions maintenance-payment__actions--center">
+                        <button
+                          type="button"
+                          className="button button--quiet button--tiny"
+                          disabled={busy}
+                          onClick={() => void run({ action: 'verify' })}
+                        >
+                          {ar ? 'التحقق من الدفع' : 'Check payment'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="maintenance-payment__notice">
+                      {ar
+                        ? 'الدفع بالبطاقة غير متاح حالياً. اختر التحويل البنكي وأرفق الإيصال.'
+                        : 'Card payment is currently unavailable. Choose bank transfer and attach the receipt.'}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div
+                  className="maintenance-payment__panel"
+                  role="tabpanel"
+                  aria-labelledby={`mp-transfer-${requestId}`}
+                >
+                  {view.transferAvailable ? (
+                    <>
+                      {view.bank ? (
+                        <dl className="maintenance-payment__bank">
+                          <div>
+                            <dt>{ar ? 'البنك' : 'Bank'}</dt>
+                            <dd>{view.bank.bankName}</dd>
+                          </div>
+                          <div>
+                            <dt>{ar ? 'اسم الحساب' : 'Account holder'}</dt>
+                            <dd>{ar ? view.bank.holderAr : view.bank.holderEn}</dd>
+                          </div>
+                          {view.bank.accountNumber ? (
+                            <div>
+                              <dt>{ar ? 'رقم الحساب' : 'Account number'}</dt>
+                              <dd>
+                                <bdi dir="ltr">{view.bank.accountNumber}</bdi>
+                                {copyButton(view.bank.accountNumber, ar ? 'رقم الحساب' : 'account number')}
+                              </dd>
+                            </div>
+                          ) : null}
+                          {view.bank.iban ? (
+                            <div className="maintenance-payment__wide">
+                              <dt>{ar ? 'الآيبان' : 'IBAN'}</dt>
+                              <dd>
+                                <bdi dir="ltr">{view.bank.iban}</bdi>
+                                {copyButton(view.bank.iban, ar ? 'الآيبان' : 'IBAN')}
+                              </dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                      ) : (
+                        <p className="maintenance-payment__notice">
+                          {ar
+                            ? 'اطلب بيانات الحساب البنكي من الإدارة، ثم أرفق إيصال التحويل هنا.'
+                            : 'Ask management for the bank account details, then attach the transfer receipt here.'}
+                        </p>
+                      )}
+                      <label
+                        className="maintenance-payment__upload"
+                        data-selected={file ? 'true' : undefined}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          if (!busy) chooseFile(event.dataTransfer.files?.[0] ?? null);
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                          <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+                        </svg>
+                        <span>
+                          <strong>
+                            {file ? <bdi>{file.name}</bdi> : ar ? 'أرفق إيصال التحويل' : 'Attach transfer receipt'}
+                          </strong>
+                          <small>
+                            {file
+                              ? `${Math.max(1, Math.round(file.size / 1024))} KB`
+                              : ar
+                                ? 'اختر ملفاً أو اسحبه هنا · JPG، PNG، WEBP، PDF · حتى 4 ميغابايت'
+                                : 'Choose or drop a file · JPG, PNG, WEBP, PDF · up to 4 MB'}
+                          </small>
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          disabled={busy}
+                          aria-label={ar ? 'إيصال التحويل (صورة أو PDF)' : 'Transfer receipt (image or PDF)'}
+                          onChange={(event) => {
+                            chooseFile(event.target.files?.[0] ?? null);
+                            event.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <label className="maintenance-payment__field">
+                        <span>{ar ? 'مرجع التحويل (اختياري)' : 'Transfer reference (optional)'}</span>
+                        <input
+                          className="input"
+                          dir="ltr"
+                          maxLength={100}
+                          value={reference}
+                          disabled={busy}
+                          onChange={(event) => setReference(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        className="button button--primary maintenance-payment__submit"
+                        disabled={busy || !file}
+                        onClick={submitTransfer}
+                      >
+                        {busy ? (ar ? 'جارٍ الإرسال…' : 'Sending…') : ar ? 'إرسال إيصال التحويل' : 'Send transfer receipt'}
+                      </button>
+                    </>
+                  ) : (
+                    <p>{ar ? 'التحويل البنكي غير متاح حالياً.' : 'Bank transfer is currently unavailable.'}</p>
+                  )}
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {view.state === 'unpaid' && side === 'staff' && view.canRecordPayments ? (
+            <div className="maintenance-payment__panel">
+              <strong>{ar ? 'تسجيل السداد' : 'Record payment'}</strong>
+              <div className="maintenance-payment__actions">
+                {pending && view.transfer ? (
+                  <>
                     <button
                       type="button"
                       className="button button--primary button--tiny"
                       disabled={busy}
-                      onClick={() => void run({ action: 'card', locale })}
+                      onClick={() =>
+                        void run({ action: 'confirm_transfer', transferId: view.transfer!.id })
+                      }
                     >
-                      {busy
-                        ? ar
-                          ? 'جارٍ المعالجة…'
-                          : 'Processing…'
-                        : `${ar ? 'ادفع بالبطاقة' : 'Pay by card'} ${money(view.remainingMinor)}`}
+                      {ar ? 'تأكيد استلام التحويل' : 'Confirm transfer received'}
                     </button>
                     <button
                       type="button"
                       className="button button--quiet button--tiny"
                       disabled={busy}
-                      onClick={() => void run({ action: 'verify' })}
+                      onClick={() => setRejecting((value) => !value)}
                     >
-                      {ar ? 'التحقق من الدفع' : 'Check payment'}
+                      {ar ? 'رفض الإيصال' : 'Reject receipt'}
                     </button>
-                  </div>
-                </>
-              ) : (
-                <p>
-                  {ar
-                    ? 'الدفع بالبطاقة غير متاح حالياً. اختر التحويل البنكي وأرفق الإيصال.'
-                    : 'Card payment is currently unavailable. Choose bank transfer and attach the receipt.'}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="maintenance-payment__panel" role="tabpanel">
-              {view.transferAvailable ? (
-                <>
-                  {view.bank ? (
-                    <dl className="maintenance-payment__bank">
-                      <div>
-                        <dt>{ar ? 'البنك' : 'Bank'}</dt>
-                        <dd>{view.bank.bankName}</dd>
-                      </div>
-                      <div>
-                        <dt>{ar ? 'اسم الحساب' : 'Account holder'}</dt>
-                        <dd>{ar ? view.bank.holderAr : view.bank.holderEn}</dd>
-                      </div>
-                      {view.bank.iban ? (
-                        <div>
-                          <dt>{ar ? 'الآيبان' : 'IBAN'}</dt>
-                          <dd>
-                            <bdi dir="ltr">{view.bank.iban}</bdi>
-                          </dd>
-                        </div>
-                      ) : null}
-                      {view.bank.accountNumber ? (
-                        <div>
-                          <dt>{ar ? 'رقم الحساب' : 'Account number'}</dt>
-                          <dd>
-                            <bdi dir="ltr">{view.bank.accountNumber}</bdi>
-                          </dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                  ) : (
-                    <p>
-                      {ar
-                        ? 'اطلب بيانات الحساب البنكي من الإدارة، ثم أرفق إيصال التحويل هنا.'
-                        : 'Ask management for the bank account details, then attach the transfer receipt here.'}
-                    </p>
-                  )}
-                  <div className="maintenance-payment__fields">
-                    <label>
-                      <span>{ar ? 'إيصال التحويل (صورة أو PDF)' : 'Transfer receipt (image or PDF)'}</span>
-                      <input
-                        className="input"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,application/pdf"
-                        disabled={busy}
-                        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                      />
-                    </label>
-                    <label>
-                      <span>{ar ? 'مرجع التحويل (اختياري)' : 'Transfer reference (optional)'}</span>
-                      <input
-                        className="input"
-                        dir="ltr"
-                        maxLength={100}
-                        value={reference}
-                        disabled={busy}
-                        onChange={(event) => setReference(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <div className="maintenance-payment__actions">
-                    <button
-                      type="button"
-                      className="button button--primary button--tiny"
-                      disabled={busy || !file}
-                      onClick={submitTransfer}
-                    >
-                      {busy ? (ar ? 'جارٍ الإرسال…' : 'Sending…') : ar ? 'إرسال إيصال التحويل' : 'Send transfer receipt'}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p>{ar ? 'التحويل البنكي غير متاح حالياً.' : 'Bank transfer is currently unavailable.'}</p>
-              )}
-            </div>
-          )}
-          {view.expiresAt ? (
-            <p className="maintenance-payment__muted">
-              {ar
-                ? 'إذا لم تُسدد الفاتورة قبل انتهاء المهلة، يُلغى طلب الصيانة والفاتورة تلقائياً.'
-                : 'If the invoice is not paid by the deadline, the maintenance request and invoice are cancelled automatically.'}
-            </p>
-          ) : null}
-        </>
-      ) : null}
-
-      {view.state === 'unpaid' && side === 'staff' && view.canRecordPayments ? (
-        <div className="maintenance-payment__panel">
-          <div className="maintenance-payment__actions">
-            {pending && view.transfer ? (
-              <>
+                  </>
+                ) : null}
                 <button
                   type="button"
-                  className="button button--primary button--tiny"
+                  className={`button ${pending ? 'button--quiet' : 'button--primary'} button--tiny`}
                   disabled={busy}
-                  onClick={() =>
-                    void run({ action: 'confirm_transfer', transferId: view.transfer!.id })
-                  }
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        ar
+                          ? `تسجيل الفاتورة ${view.invoiceNumber} كمدفوعة نقداً؟`
+                          : `Mark invoice ${view.invoiceNumber} as paid in cash?`,
+                      )
+                    ) {
+                      void run({ action: 'cash' });
+                    }
+                  }}
                 >
-                  {ar ? 'تأكيد استلام التحويل' : 'Confirm transfer received'}
+                  {ar ? 'مدفوع نقداً' : 'Paid in cash'}
                 </button>
                 <button
                   type="button"
                   className="button button--quiet button--tiny"
                   disabled={busy}
-                  onClick={() => setRejecting((value) => !value)}
+                  onClick={() => void run({ action: 'verify' })}
                 >
-                  {ar ? 'رفض الإيصال' : 'Reject receipt'}
+                  {ar ? 'التحقق من الدفع بالبطاقة' : 'Check card payment'}
                 </button>
-              </>
-            ) : null}
-            <button
-              type="button"
-              className={`button ${pending ? 'button--quiet' : 'button--primary'} button--tiny`}
-              disabled={busy}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    ar
-                      ? `تسجيل الفاتورة ${view.invoiceNumber} كمدفوعة نقداً؟`
-                      : `Mark invoice ${view.invoiceNumber} as paid in cash?`,
-                  )
-                ) {
-                  void run({ action: 'cash' });
-                }
-              }}
-            >
-              {ar ? 'مدفوع نقداً' : 'Paid in cash'}
-            </button>
-          </div>
-          {rejecting && view.transfer ? (
-            <div className="maintenance-payment__actions">
-              <input
-                className="input"
-                maxLength={500}
-                value={reason}
-                aria-label={ar ? 'سبب رفض الإيصال' : 'Reason for rejecting receipt'}
-                placeholder={ar ? 'سبب رفض الإيصال' : 'Reason for rejecting receipt'}
-                onChange={(event) => setReason(event.target.value)}
-              />
-              <button
-                type="button"
-                className="button button--danger button--tiny"
-                disabled={busy || !reason.trim()}
-                onClick={() =>
-                  void run({
-                    action: 'reject_transfer',
-                    transferId: view.transfer!.id,
-                    note: reason.trim(),
-                  })
-                }
-              >
-                {ar ? 'تأكيد الرفض' : 'Confirm rejection'}
-              </button>
+              </div>
+              {rejecting && view.transfer ? (
+                <div className="maintenance-payment__actions">
+                  <input
+                    className="input"
+                    maxLength={500}
+                    value={reason}
+                    aria-label={ar ? 'سبب رفض الإيصال' : 'Reason for rejecting receipt'}
+                    placeholder={ar ? 'سبب رفض الإيصال' : 'Reason for rejecting receipt'}
+                    onChange={(event) => setReason(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="button button--danger button--tiny"
+                    disabled={busy || !reason.trim()}
+                    onClick={() =>
+                      void run({
+                        action: 'reject_transfer',
+                        transferId: view.transfer!.id,
+                        note: reason.trim(),
+                      })
+                    }
+                  >
+                    {ar ? 'تأكيد الرفض' : 'Confirm rejection'}
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
-        </div>
-      ) : null}
 
-      {message ? <p className="maintenance-payment__muted" role="status">{message}</p> : null}
-      {error ? (
-        <p className="maintenance-payment__error" role="alert">
-          {error}
-        </p>
-      ) : null}
+          {view.state === 'unpaid' && side === 'staff' && !view.canRecordPayments ? (
+            <p className="maintenance-payment__muted">
+              {ar ? 'الفاتورة بانتظار سداد المستأجر.' : 'The invoice is awaiting payment by the tenant.'}
+            </p>
+          ) : null}
+          {feedback}
+        </div>
+      </div>
     </div>
+  );
+}
+
+export function MaintenancePaymentPeriod({ ar }: { ar: boolean }) {
+  const [days, setDays] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    maintenanceGet<{ days: number }>('/api/maintenance-payments/period')
+      .then((data) => {
+        if (active) setDays(data.days);
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return (
+    <span className="maintenance-payment__muted">
+      {ar
+        ? `تصدر الفاتورة فوراً، ويسددها المستأجر قبل العمل ${days ? `خلال ${days} أيام عمل` : 'خلال المهلة المعتمدة'}؛ وإلا يُلغى الطلب والفاتورة تلقائياً.`
+        : `The invoice is issued immediately. The tenant pays before work ${days ? `within ${days} working days` : 'within the approved period'}; otherwise the request and invoice are cancelled automatically.`}
+    </span>
   );
 }
 
@@ -768,6 +1247,7 @@ export function AccountingMaintenanceInvoices({
   }
   const dialog = selected ? (
     <PaymentDialog
+      wide
       title={ar ? 'دفع فاتورة الصيانة' : 'Maintenance invoice payment'}
       ar={ar}
       onClose={() => {

@@ -18,6 +18,7 @@ import {
 import { ensureAccountCodeMap, postSourceDocumentInTx } from '@/lib/accounting-gl-neon';
 import { channelFromMethod, postingChargeReceipt } from '@/lib/accounting-posting';
 import { claimChequeNumber, placeholderChequeNumber } from '@bhd-r/domain';
+import type { ElevatedTx } from '@/lib/elevated-db';
 import { appLink, notifyByEmail } from '@/lib/email-notify';
 import { formatMoney } from '@/lib/format';
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
@@ -676,6 +677,7 @@ export async function settleRequestCharge(
   const [row] = await tx
     .select({
       id: operationalRequests.id,
+      type: operationalRequests.type,
       status: operationalRequests.status,
       metadata: operationalRequests.metadata,
       reference: operationalRequests.reference,
@@ -699,7 +701,7 @@ export async function settleRequestCharge(
   const reopen = row.status === 'on_hold' && charge.payment === 'before_work';
   const status = reopen ? 'approved' : row.status;
   const [lastPayment] = await tx
-    .select({ method: payments.method })
+    .select({ id: payments.id, method: payments.method })
     .from(payments)
     .where(
       and(
@@ -715,6 +717,22 @@ export async function settleRequestCharge(
       ? (charge.transfer as Record<string, unknown>)
       : null;
   const replies: unknown[] = Array.isArray(data.replies) ? (data.replies as unknown[]) : [];
+  let paymentReceipt = charge.paymentReceipt;
+  if (!paymentReceipt && lastPayment && row.type === 'maintenance') {
+    const [paidInvoice] = await tx
+      .select({ status: invoices.status })
+      .from(invoices)
+      .where(and(eq(invoices.id, input.invoiceId), eq(invoices.organizationId, input.orgId)))
+      .limit(1);
+    if (paidInvoice?.status === 'paid') {
+      const { buildMaintenanceReceiptInTx } = await import('@/lib/maintenance-payment-core');
+      paymentReceipt = await buildMaintenanceReceiptInTx(tx as unknown as ElevatedTx, {
+        orgId: input.orgId,
+        requestId: row.id,
+        paymentId: lastPayment.id,
+      });
+    }
+  }
   await tx
     .update(operationalRequests)
     .set({
@@ -725,6 +743,7 @@ export async function settleRequestCharge(
           ...charge,
           paidAt: input.paidAt,
           ...(lastPayment ? { paidMethod: lastPayment.method } : {}),
+          ...(paymentReceipt ? { paymentReceipt } : {}),
           ...(transfer?.status === 'pending'
             ? {
                 transfer: {

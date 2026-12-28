@@ -453,7 +453,9 @@ function TenantRequestItem({
         onToggle={() => setExpanded((value) => !value)}
         controlsId={bodyId}
         warning={
-          tenantCanPayMaintenance(request) || paymentReturn ? (
+            tenantCanPayMaintenance(request) ||
+            paymentReturn ||
+            (request.type === 'maintenance' && request.charge?.receiptNumber) ? (
             <MaintenancePaymentButton
               requestId={request.id}
               locale={locale}
@@ -463,7 +465,15 @@ function TenantRequestItem({
               {...(request.charge?.transfer?.status === 'pending'
                 ? { label: ar ? 'التحويل قيد المراجعة' : 'Transfer under review' }
                 : request.charge?.paidAt
-                  ? { label: ar ? 'عرض الدفع' : 'View payment' }
+                  ? {
+                      label: request.charge.receiptNumber
+                        ? ar
+                          ? 'إيصال الاستلام'
+                          : 'View receipt'
+                        : ar
+                          ? 'عرض الدفع'
+                          : 'View payment',
+                    }
                   : {})}
               onChanged={() => startRefresh(() => router.refresh())}
             />

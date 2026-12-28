@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { MaintenanceDeadlinesAdmin } from '@/components/site-admin/maintenance-deadlines-admin';
 import { Link } from '@/i18n/navigation';
 import { pushSoftPortalUrl } from '@/lib/soft-portal-nav';
 import type { PlatformDiagnostics } from '@/lib/platform-admin-neon';
@@ -20,7 +21,7 @@ const GROUP_ORDER = (
   .filter((id) => id !== 'home');
 
 /** Landing hub for site owners / site managers — never shown inside owner/tenant portals. */
-export function SiteAdminOverview({ locale }: { locale: 'ar' | 'en' }) {
+export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en'; root?: boolean }) {
   const ar = locale === 'ar';
   const [pulse, setPulse] = useState<PlatformDiagnostics['counts'] | null>(null);
 
@@ -96,6 +97,8 @@ export function SiteAdminOverview({ locale }: { locale: 'ar' | 'en' }) {
           <span />
         </div>
       )}
+
+      {root ? <MaintenanceDeadlinesAdmin locale={locale} /> : null}
 
       <div className="sa-hub__modules">
         {modules.map(({ group, label, items }) => (

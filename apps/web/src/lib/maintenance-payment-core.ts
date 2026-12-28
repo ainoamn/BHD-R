@@ -5,9 +5,11 @@ import {
   invoices,
   leases,
   operationalRequests,
+  organizations,
   parties,
   payments,
   paymentSessions,
+  properties,
   units,
   workflowEvents,
 } from '@bhd-r/db';
@@ -16,6 +18,10 @@ import { channelFromMethod, postingChargeReceipt } from '@/lib/accounting-postin
 import { appLink, queueBrandedEmail } from '@/lib/email-notify';
 import type { ElevatedTx } from '@/lib/elevated-db';
 import { formatMoney } from '@/lib/format';
+import {
+  maintenanceReceiptPath,
+  type MaintenanceIssuedReceipt,
+} from '@/lib/maintenance-receipt-shared';
 import {
   OPEN_TENANT_REQUEST,
   maintenancePaymentDeadline,
@@ -88,7 +94,11 @@ export async function cancelMaintenanceInTx(
   const at = now.toISOString();
   const status = input.status ?? 'cancelled';
   const reason = input.automatic
-    ? 'أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد خلال 3 أيام عمل.'
+    ? typeof charge.paymentDays === 'number' && charge.paymentDays !== 3
+      ? `أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد خلال ${charge.paymentDays} يوماً من أيام العمل.`
+      : charge.extendedAt
+        ? 'أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد قبل انتهاء المهلة.'
+        : 'أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد خلال 3 أيام عمل.'
     : invoice
       ? 'ألغت الإدارة طلب الصيانة وألغت فاتورته غير المسددة.'
       : 'ألغت الإدارة طلب الصيانة.';
@@ -164,7 +174,14 @@ export async function cancelMaintenanceInTx(
 
 export async function mailParty(
   tx: PaymentTx,
-  input: { orgId: string; partyId: string; requestId: string; subject: string; lines: string[] },
+  input: {
+    orgId: string;
+    partyId: string;
+    requestId: string;
+    subject: string;
+    lines: string[];
+    cta?: { label: string; url: string };
+  },
 ) {
   const [party] = await tx
     .select({ email: parties.email, name: parties.displayName })
@@ -182,8 +199,88 @@ export async function mailParty(
     aggregateId: input.requestId,
     tone: 'maintenance',
     lines: input.lines,
-    cta: { label: 'فتح طلباتي', url: appLink('/ar/tenant/requests') },
+    cta: input.cta ?? { label: 'فتح طلباتي', url: appLink('/ar/tenant/requests') },
   });
+}
+
+/** Builds the receipt snapshot stored with a fully paid maintenance invoice. */
+export async function buildMaintenanceReceiptInTx(
+  tx: PaymentTx,
+  input: {
+    orgId: string;
+    requestId: string;
+    paymentId: string;
+    cardLast4?: string;
+    cardBrand?: string;
+  },
+): Promise<MaintenanceIssuedReceipt> {
+  const state = await lockMaintenancePayment(tx, input.orgId, input.requestId);
+  const { request, invoice } = state;
+  if (!invoice) failPayment('tenant_request_not_found');
+  const [payment] = await tx
+    .select()
+    .from(payments)
+    .where(
+      and(
+        eq(payments.id, input.paymentId),
+        eq(payments.organizationId, input.orgId),
+        eq(payments.invoiceId, invoice.id),
+        eq(payments.status, 'succeeded'),
+      ),
+    )
+    .limit(1);
+  if (!payment || invoice.status !== 'paid') failPayment('tenant_request_invalid');
+  const [details] = await tx
+    .select({
+      tenantName: parties.displayName,
+      issuerAr: organizations.displayNameAr,
+      issuerEn: organizations.displayNameEn,
+      propertyAr: properties.nameAr,
+      propertyEn: properties.nameEn,
+      unitCode: units.code,
+    })
+    .from(leases)
+    .innerJoin(organizations, eq(organizations.id, leases.organizationId))
+    .innerJoin(units, eq(units.id, leases.unitId))
+    .innerJoin(properties, eq(properties.id, units.propertyId))
+    .innerJoin(parties, eq(parties.id, invoice.tenantPartyId))
+    .where(and(eq(leases.id, invoice.leaseId), eq(leases.organizationId, input.orgId)))
+    .limit(1);
+  const issuedAt = payment.receivedAt.toISOString();
+  const day = payment.receivedAt
+    .toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' })
+    .replaceAll('-', '')
+    .slice(2);
+  return {
+    number: `RCP-${day}-${payment.id.replaceAll('-', '').slice(0, 10).toUpperCase()}`,
+    issuedAt,
+    paymentId: payment.id,
+    invoiceNumber: invoice.invoiceNumber,
+    requestReference: request.reference,
+    subject: request.subject,
+    tenantName: details?.tenantName ?? '—',
+    issuerAr: details?.issuerAr || 'BHD R',
+    issuerEn: details?.issuerEn || 'BHD R',
+    propertyAr: details?.propertyAr ?? '',
+    propertyEn: details?.propertyEn ?? '',
+    unitCode: details?.unitCode ?? '',
+    amountMinor: payment.amountMinor.toString(),
+    totalMinor: invoice.totalMinor.toString(),
+    currency: payment.currency,
+    method: payment.method,
+    provider: payment.provider,
+    transactionReference: payment.providerReference,
+    cardLast4: input.cardLast4 ?? null,
+    cardBrand: input.cardBrand ?? null,
+    pilot: payment.provider === 'bhd_pay_sandbox',
+  };
+}
+
+export function storedMaintenanceReceipt(charge: Record<string, unknown>): MaintenanceIssuedReceipt | null {
+  const receipt = obj(charge.paymentReceipt);
+  return typeof receipt.number === 'string' && receipt.number
+    ? (receipt as unknown as MaintenanceIssuedReceipt)
+    : null;
 }
 
 /** Records a full payment, its journal entry, and resumes the maintenance request. */
@@ -196,6 +293,8 @@ export async function recordMaintenancePaymentInTx(
     method: 'cash' | 'bank_transfer' | 'card' | 'cheque';
     provider?: string;
     providerReference?: string;
+    cardLast4?: string;
+    cardBrand?: string;
   },
 ) {
   const { request, data, charge, invoice } = await lockMaintenancePayment(
@@ -248,7 +347,10 @@ export async function recordMaintenancePaymentInTx(
     organizationId: input.orgId,
     actorUserId: input.actorUserId,
     occurredOn: now.toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' }),
-    description: `تحصيل مطالبة ${invoice.invoiceNumber}`,
+    description:
+      input.provider === 'bhd_pay_sandbox'
+        ? `تحصيل مطالبة ${invoice.invoiceNumber} (دفعة تجريبية)`
+        : `تحصيل مطالبة ${invoice.invoiceNumber}`,
     sourceType: 'tenant_charge_payment',
     sourceId: payment.id,
     lines: postingChargeReceipt(
@@ -273,7 +375,14 @@ export async function recordMaintenancePaymentInTx(
     card: 'بالبطاقة',
     cheque: 'بشيك',
   }[input.method];
-  const note = `سُجّل سداد فاتورة الصيانة ${invoice.invoiceNumber} ${methodLabel} (${formatMoney(amount.toString(), invoice.currency, 'ar')}).${reopen ? ' يُستأنف تنفيذ الطلب.' : ''}`;
+  const issuedReceipt = await buildMaintenanceReceiptInTx(tx, {
+    orgId: input.orgId,
+    requestId: input.requestId,
+    paymentId: payment.id,
+    ...(input.cardLast4 ? { cardLast4: input.cardLast4 } : {}),
+    ...(input.cardBrand ? { cardBrand: input.cardBrand } : {}),
+  });
+  const note = `سُجّل سداد فاتورة الصيانة ${invoice.invoiceNumber} ${methodLabel} (${formatMoney(amount.toString(), invoice.currency, 'ar')}).${issuedReceipt.pilot ? ' دفعة تجريبية لم يُخصم فيها مبلغ حقيقي.' : ''} صدر إيصال الاستلام ${issuedReceipt.number}.${reopen ? ' يُستأنف تنفيذ الطلب.' : ''}`;
   const transfer = obj(charge.transfer);
   await tx
     .update(operationalRequests)
@@ -285,6 +394,7 @@ export async function recordMaintenancePaymentInTx(
           ...charge,
           paidAt: at,
           paidMethod: input.method,
+          paymentReceipt: issuedReceipt,
           ...(transfer.status === 'pending'
             ? {
                 transfer: {
@@ -332,12 +442,31 @@ export async function recordMaintenancePaymentInTx(
       metadata: { reference: request.reference, invoiceId: invoice.id, method: input.method },
     },
   ]);
+  await tx.insert(workflowEvents).values({
+    organizationId: input.orgId,
+    actorUserId: input.actorUserId,
+    resourceType: 'invoice',
+    resourceId: invoice.id,
+    eventType: 'maintenance_payment.receipt_issued',
+    fromStatus: 'paid',
+    toStatus: 'paid',
+    metadata: {
+      receiptNumber: issuedReceipt.number,
+      paymentId: payment.id,
+      requestId: request.id,
+      pilot: issuedReceipt.pilot,
+    },
+  });
   await mailParty(tx, {
     orgId: input.orgId,
     partyId: invoice.tenantPartyId,
     requestId: request.id,
     subject: `تم سداد فاتورة الصيانة ${invoice.invoiceNumber}`,
     lines: [note],
+    cta: {
+      label: 'عرض إيصال الاستلام',
+      url: appLink(maintenanceReceiptPath('ar', request.id, 'tenant')),
+    },
   });
   return { id: request.id, status };
 }

@@ -102,7 +102,7 @@ function renderSection(
 ): ReactNode {
   switch (id) {
     case 'overview':
-      return <SiteAdminOverview locale={locale} />;
+      return <SiteAdminOverview locale={locale} root={access.root} />;
     case 'diagnostics':
       return (
         <div className="site-admin--wide">

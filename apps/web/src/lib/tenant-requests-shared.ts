@@ -148,6 +148,7 @@ export type TenantRequestCharge = {
   expiresAt?: string | null;
   cancelledAt?: string | null;
   paidMethod?: string | null;
+  receiptNumber?: string | null;
   transfer?: MaintenanceTransfer | null;
 };
 
@@ -160,12 +161,12 @@ export type MaintenanceTransfer = {
   rejection?: string | null;
 };
 
-/** Three working days in Oman; Friday and Saturday are the weekend. */
-export function maintenancePaymentDeadline(from: Date): string {
+/** Working days in Oman (three by default); Friday and Saturday are the weekend. */
+export function maintenancePaymentDeadline(from: Date, days = 3): string {
   const offset = 4 * 3_600_000;
   let local = from.getTime() + offset;
   let counted = 0;
-  while (counted < 3) {
+  while (counted < days) {
     local += 86_400_000;
     const day = new Date(local).getUTCDay();
     if (day !== 5 && day !== 6) counted++;
@@ -609,6 +610,11 @@ function chargeOf(value: unknown): TenantRequestCharge | null {
     ...(text(item.expiresAt) ? { expiresAt: text(item.expiresAt) } : {}),
     ...(text(item.cancelledAt) ? { cancelledAt: text(item.cancelledAt) } : {}),
     ...(text(item.paidMethod) ? { paidMethod: text(item.paidMethod) } : {}),
+    ...(item.paymentReceipt &&
+    typeof item.paymentReceipt === 'object' &&
+    text((item.paymentReceipt as Record<string, unknown>).number)
+      ? { receiptNumber: text((item.paymentReceipt as Record<string, unknown>).number) }
+      : {}),
     ...(transfer &&
     text(transfer.id) &&
     (transfer.status === 'pending' ||
@@ -706,6 +712,14 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
   maintenance_card_unavailable: {
     ar: 'الدفع بالبطاقة غير متاح حالياً. يمكنك الدفع بالتحويل البنكي وإرفاق الإيصال.',
     en: 'Card payment is currently unavailable. You can pay by bank transfer and attach the receipt.',
+  },
+  maintenance_card_declined: {
+    ar: 'رُفضت عملية الدفع بالبطاقة التجريبية. لم يُسجّل أي دفع ولم يصدر إيصال.',
+    en: 'The test card payment was declined. No payment was recorded and no receipt was issued.',
+  },
+  maintenance_card_invalid: {
+    ar: 'تحقق من بيانات البطاقة التجريبية.',
+    en: 'Check the test card details.',
   },
   maintenance_gateway_error: {
     ar: 'تعذّر التحقق من الدفع لدى بوابة الدفع. أعد المحاولة بعد قليل.',

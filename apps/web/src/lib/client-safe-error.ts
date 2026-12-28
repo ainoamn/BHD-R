@@ -183,6 +183,8 @@ const KNOWN_CODES = new Set([
   'maintenance_payment_required',
   'maintenance_receipt_invalid',
   'maintenance_card_unavailable',
+  'maintenance_card_declined',
+  'maintenance_card_invalid',
   'maintenance_gateway_error',
   'maintenance_transfer_pending',
   'maintenance_transfer_changed',
@@ -262,6 +264,9 @@ export function statusForSafeCode(code: string): number {
     case 'maintenance_cancel_paid':
     case 'maintenance_payment_expired':
     case 'maintenance_payment_required':
+    case 'maintenance_card_declined':
+    case 'maintenance_card_invalid':
+      return 400;
     case 'maintenance_card_unavailable':
     case 'maintenance_transfer_pending':
     case 'maintenance_transfer_changed':

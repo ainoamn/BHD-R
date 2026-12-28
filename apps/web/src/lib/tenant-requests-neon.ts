@@ -24,6 +24,7 @@ import {
   recordMaintenancePaymentInTx,
   type PaymentTx,
 } from '@/lib/maintenance-payment-core';
+import { maintenanceDaysForApproval } from '@/lib/maintenance-deadlines-neon';
 import { maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import type { EmailDetail, EmailTone } from '@/lib/email-template';
@@ -1173,6 +1174,10 @@ export async function decideTenantRequest(
   const orgId = claims.organizationId!;
   const policy = input.action === 'emergency_deny' ? await loadTenantPolicy(orgId) : null;
   const result = await withinViewerTenant(claims, async (tx) => {
+    const paymentDays =
+      input.action === 'approve' && input.charge
+        ? await maintenanceDaysForApproval(tx as unknown as ElevatedTx)
+        : 3;
     const [found] = await tx
       .select({ id: operationalRequests.id })
       .from(operationalRequests)
@@ -1251,7 +1256,7 @@ export async function decideTenantRequest(
         .where(and(eq(leases.id, request.leaseId), eq(leases.organizationId, orgId)))
         .limit(1);
       if (!lease) fail('tenant_request_not_found');
-      const expiresAt = maintenancePaymentDeadline(now);
+      const expiresAt = maintenancePaymentDeadline(now, paymentDays);
       const dueOn = new Date(expiresAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
       const amount = BigInt(input.charge.amountMinor);
       const invoice = await insertChargeInvoice(tx, {
@@ -1275,6 +1280,8 @@ export async function decideTenantRequest(
         dueOn: invoice.dueOn,
         paidAt: null,
         expiresAt,
+        paymentDays,
+        paymentStartedAt: now.toISOString(),
       };
       const money = formatMoney(amount.toString(), lease.currency, 'ar');
       status = 'on_hold';

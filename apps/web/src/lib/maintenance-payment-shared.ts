@@ -1,3 +1,4 @@
+import type { MaintenanceReceiptDocument } from '@/lib/maintenance-receipt-shared';
 import type { MaintenanceTransfer } from '@/lib/tenant-requests-shared';
 
 export type MaintenancePaymentSide = 'tenant' | 'staff';
@@ -16,6 +17,14 @@ export type MaintenancePaymentView = {
   paidMethod: string | null;
   transfer: MaintenanceTransfer | null;
   cardAvailable: boolean;
+  cardMode?: 'live' | 'sandbox' | null;
+  subject?: string;
+  propertyNameAr?: string | null;
+  propertyNameEn?: string | null;
+  unitCode?: string | null;
+  issuedAt?: string;
+  paidMinor?: string;
+  paymentReceipt?: MaintenanceReceiptDocument | null;
   transferAvailable: boolean;
   canRecordPayments: boolean;
   canCancel: boolean;

@@ -1687,6 +1687,37 @@ export function TenantSpaceContent({
                 ))}
               </div>
             ) : null}
+            {filteredRequests.some(
+              (request) => request.type === 'maintenance' && request.charge?.receiptNumber,
+            ) ? (
+              <details className="maintenance-payment-list">
+                <summary>
+                  {ar ? 'إيصالات سداد فواتير الصيانة' : 'Maintenance payment receipts'} (
+                  {
+                    filteredRequests.filter(
+                      (request) => request.type === 'maintenance' && request.charge?.receiptNumber,
+                    ).length
+                  }
+                  )
+                </summary>
+                {filteredRequests
+                  .filter((request) => request.type === 'maintenance' && request.charge?.receiptNumber)
+                  .map((request) => (
+                    <div className="maintenance-payment__bar" key={request.id}>
+                      <bdi dir="ltr">{request.charge!.invoiceNumber}</bdi>
+                      <span>
+                        {formatMoney(request.charge!.amountMinor, request.charge!.currency, locale)}
+                      </span>
+                      <MaintenancePaymentButton
+                        requestId={request.id}
+                        locale={locale}
+                        side="tenant"
+                        label={ar ? 'إيصال الاستلام' : 'View receipt'}
+                      />
+                    </div>
+                  ))}
+              </details>
+            ) : null}
             <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
             <Section title={ar ? 'كشف حساب العقود والشيكات' : 'Lease statements & cheques'}>
               <TenantStatements statements={longTermStatements} ar={ar} locale={locale} />

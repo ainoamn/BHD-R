@@ -7,18 +7,25 @@ import {
   leases,
   operationalRequests,
   parties,
+  payments,
   paymentSessions,
   properties,
   units,
   workflowEvents,
 } from '@bhd-r/db';
 import { canReadAccounting, readAccountingSettingsInTx } from '@/lib/accounting-gl-neon';
+import { contractQrSvg } from '@/lib/contract-verify';
+import {
+  maintenanceReceiptPath,
+  type MaintenanceReceiptDocument,
+} from '@/lib/maintenance-receipt-shared';
 import { bankAccountPayeeName, resolveRentBankAccount } from '@/lib/accounting-integrity';
 import { appLink, notifyInTx } from '@/lib/email-notify';
 import { elevatedTx, rowsOf } from '@/lib/elevated-db';
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { formatMoney } from '@/lib/format';
 import {
+  buildMaintenanceReceiptInTx,
   cancelMaintenanceInTx,
   chargeDeadline,
   failPayment,
@@ -28,6 +35,7 @@ import {
   mailParty,
   obj,
   recordMaintenancePaymentInTx,
+  storedMaintenanceReceipt,
   type PaymentTx,
 } from '@/lib/maintenance-payment-core';
 import {
@@ -77,6 +85,7 @@ async function loadGateways(): Promise<{
   gateways: Gateway[];
   card: boolean;
   transfer: boolean;
+  sandbox?: boolean;
 }> {
   const view = await readPaymentGatewaysPublic();
   const gateways: Gateway[] = [];
@@ -91,7 +100,19 @@ async function loadGateways(): Promise<{
       active: provider.active && provider.ready,
     });
   }
-  return { gateways, card: view.methods.card !== false, transfer: view.methods.bank_transfer !== false };
+  // The platform's pilot gateway is used only while no live provider is enabled.
+  const liveEnabled = view.providers.some(
+    (provider) => provider.id !== 'bhd_pay_sandbox' && provider.active && provider.ready,
+  );
+  const sandbox = view.providers.some(
+    (provider) => provider.id === 'bhd_pay_sandbox' && provider.active && provider.ready,
+  );
+  return {
+    gateways,
+    card: view.methods.card !== false,
+    transfer: view.methods.bank_transfer !== false,
+    sandbox: sandbox && !liveEnabled && view.methods.card !== false,
+  };
 }
 
 function isTestGateway(gateway: Gateway): boolean {
@@ -513,6 +534,37 @@ function transferOf(charge: Record<string, unknown>): MaintenanceTransfer | null
   };
 }
 
+async function receiptDocument(
+  tx: PaymentTx,
+  access: Access,
+  charge: Record<string, unknown>,
+  invoiceId: string,
+): Promise<MaintenanceReceiptDocument | null> {
+  let receipt = storedMaintenanceReceipt(charge);
+  if (!receipt) {
+    const [payment] = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.organizationId, access.orgId),
+          eq(payments.invoiceId, invoiceId),
+          eq(payments.status, 'succeeded'),
+        ),
+      )
+      .orderBy(desc(payments.receivedAt))
+      .limit(1);
+    if (!payment) return null;
+    receipt = await buildMaintenanceReceiptInTx(tx, {
+      orgId: access.orgId,
+      requestId: access.requestId,
+      paymentId: payment.id,
+    });
+  }
+  const url = appLink(maintenanceReceiptPath('ar', access.requestId, access.side));
+  return { ...receipt, url, qrSvg: await contractQrSvg(url) };
+}
+
 export async function readMaintenancePayment(
   claims: SessionClaims,
   requestId: string,
@@ -533,9 +585,15 @@ export async function readMaintenancePayment(
     const { request, charge, invoice } = await locked(tx, access);
     if (!invoice) failPayment('tenant_request_not_found');
     const [lease] = await tx
-      .select({ propertyId: units.propertyId })
+      .select({
+        propertyId: units.propertyId,
+        propertyNameAr: properties.nameAr,
+        propertyNameEn: properties.nameEn,
+        unitCode: units.code,
+      })
       .from(leases)
       .innerJoin(units, eq(units.id, leases.unitId))
+      .innerJoin(properties, eq(properties.id, units.propertyId))
       .where(and(eq(leases.id, invoice.leaseId), eq(leases.organizationId, access.orgId)))
       .limit(1);
     const settings = await readAccountingSettingsInTx(gl(tx), access.orgId);
@@ -559,7 +617,19 @@ export async function readMaintenancePayment(
       expiresAt: chargeDeadline(charge, invoice.createdAt),
       paidMethod: typeof charge.paidMethod === 'string' ? charge.paidMethod : null,
       transfer: transferOf(charge),
-      cardAvailable: Boolean(activeCardGateway(config, invoice.currency)),
+      cardAvailable: Boolean(activeCardGateway(config, invoice.currency) || config.sandbox),
+      cardMode: activeCardGateway(config, invoice.currency)
+        ? 'live'
+        : config.sandbox
+          ? 'sandbox'
+          : null,
+      subject: request.subject,
+      propertyNameAr: lease?.propertyNameAr ?? null,
+      propertyNameEn: lease?.propertyNameEn ?? null,
+      unitCode: lease?.unitCode ?? null,
+      issuedAt: invoice.createdAt.toISOString(),
+      paidMinor: invoice.paidMinor.toString(),
+      paymentReceipt: paid ? await receiptDocument(tx, access, charge, invoice.id) : null,
       transferAvailable: config.transfer,
       canRecordPayments: access.canRecord,
       canCancel: access.canCancel,
@@ -601,6 +671,11 @@ function assertPayable(state: Awaited<ReturnType<typeof locked>>) {
 
 export type MaintenancePaymentAction =
   | { action: 'card'; locale: 'ar' | 'en' }
+  | {
+      action: 'card_sandbox';
+      testCard: 'visa' | 'demo' | 'declined';
+      cardholderName: string;
+    }
   | { action: 'transfer'; bytes: Buffer; fileName: string; reference: string }
   | { action: 'cash' }
   | { action: 'confirm_transfer'; transferId: string }
@@ -639,9 +714,13 @@ export async function actOnMaintenancePayment(
 ): Promise<{ ok: true; redirectUrl?: string }> {
   const access = await authorize(claims, requestId, side);
   if (side === 'tenant') {
-    if (!['card', 'transfer', 'verify'].includes(input.action)) failPayment('forbidden');
+    if (!['card', 'card_sandbox', 'transfer', 'verify'].includes(input.action)) {
+      failPayment('forbidden');
+    }
   } else {
-    if (input.action === 'card' || input.action === 'transfer') failPayment('forbidden');
+    if (input.action === 'card' || input.action === 'card_sandbox' || input.action === 'transfer') {
+      failPayment('forbidden');
+    }
     if (input.action === 'cancel') {
       if (!access.canCancel) failPayment('forbidden');
     } else if (input.action !== 'verify' && !access.canRecord) {
@@ -859,6 +938,39 @@ export async function actOnMaintenancePayment(
           ...content,
           cta: { label: 'فتح المحاسبة', url: appLink('/ar/owner/accounting') },
         }),
+      });
+      return { ok: true };
+    }
+
+    if (input.action === 'card_sandbox') {
+      if (activeCardGateway(config, invoice.currency) || !config.sandbox) {
+        failPayment('maintenance_card_unavailable');
+      }
+      if (input.cardholderName.trim().length < 2) failPayment('maintenance_card_invalid');
+      if (input.testCard === 'declined') failPayment('maintenance_card_declined');
+      const reference = `sandbox:${randomUUID()}`;
+      await recordMaintenancePaymentInTx(tx, {
+        orgId,
+        requestId,
+        actorUserId: claims.sub,
+        method: 'card',
+        provider: 'bhd_pay_sandbox',
+        providerReference: reference,
+        cardLast4: input.testCard === 'visa' ? '4242' : '1989',
+        cardBrand: 'visa',
+      });
+      await tx.insert(paymentSessions).values({
+        organizationId: orgId,
+        invoiceId: invoice.id,
+        provider: 'bhd_pay_sandbox',
+        sessionReference: reference,
+        idempotencyKey: reference,
+        status: 'completed',
+        amountMinor: remaining,
+        currency: invoice.currency,
+        providerSessionId: reference,
+        expiresAt: new Date(now.getTime() + 30 * 60_000),
+        metadata: { maintenanceRequestId: request.id, pilot: true },
       });
       return { ok: true };
     }
