@@ -637,7 +637,7 @@ async function loadUtilityBoardForScope(
     if (query.contract && !contract) {
       return emptyBoard(write, [...services.values()], catalog);
     }
-    const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery, true);
+    const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery);
     if (scopedQuery.unitId) {
       let propertyId = scopedQuery.propertyId || accountRows[0]?.account.propertyId;
       if (!propertyId) {
@@ -649,7 +649,7 @@ async function loadUtilityBoardForScope(
         propertyId = unit?.propertyId;
       }
       if (propertyId) {
-        const buildingRows = await loadAccounts(tx, orgId, ownerPartyId, { propertyId }, true);
+        const buildingRows = await loadAccounts(tx, orgId, ownerPartyId, { propertyId });
         for (const row of buildingRows) {
           if (!row.account.unitId) accountRows.push(row);
         }

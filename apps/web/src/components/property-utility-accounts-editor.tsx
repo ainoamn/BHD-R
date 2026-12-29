@@ -568,8 +568,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الصفحتان تعرضان الحسابات نفسها وأرقامها وحالتها. الحالة توضّح إن كان الحساب مفعّلاً ومكتملاً أو فيه نواقص أو غير مفعّل.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. Both pages show the same accounts, numbers, and status. Status shows whether the account is active and complete, has gaps, or is inactive.'}
+              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الحسابات غير المفعّلة تظهر هنا فقط. الحساب المفعّل يظهر في صفحة الحسابات بنفس الرقم والعداد والحالة.'
+              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. Inactive accounts appear only here. An active account shows on the accounts page with the same number, meter, and status.'}
           </p>
         </div>
         <div className="pu-actions">
