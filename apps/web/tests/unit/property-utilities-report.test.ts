@@ -43,6 +43,7 @@ function board(): UtilityBoard {
         paidMinor: '0',
         arrearsMinor: '0',
         lastPaidOn: null,
+        lastReading: null,
       },
     ],
     bills: [],

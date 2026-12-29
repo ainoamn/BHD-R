@@ -41,6 +41,7 @@ export type UtilityAccountRow = {
   paidMinor: string;
   arrearsMinor: string;
   lastPaidOn: string | null;
+  lastReading: string | null;
 };
 
 export type UtilityBillRow = {

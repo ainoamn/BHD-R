@@ -612,6 +612,15 @@ async function loadUtilityBoardForScope(
     let paid = 0n;
     let arrears = 0n;
     const accountTotals = new Map<string, { billed: bigint; paid: bigint; arrears: bigint; lastPaidOn: string | null }>();
+    const lastReading = new Map<string, { period: number; reading: string }>();
+    for (const bill of bills) {
+      if (!bill.currentReading) continue;
+      const period = bill.periodYear * 12 + bill.periodMonth;
+      const previous = lastReading.get(bill.accountId);
+      if (!previous || period >= previous.period) {
+        lastReading.set(bill.accountId, { period, reading: bill.currentReading });
+      }
+    }
 
     for (const bill of bills) {
       const joined = accountById.get(bill.accountId);
@@ -758,6 +767,7 @@ async function loadUtilityBoardForScope(
         paidMinor: totals.paid.toString(),
         arrearsMinor: mode === 'prepaid' ? '0' : totals.arrears.toString(),
         lastPaidOn: totals.lastPaidOn,
+        lastReading: lastReading.get(row.account.id)?.reading ?? null,
       };
     });
 

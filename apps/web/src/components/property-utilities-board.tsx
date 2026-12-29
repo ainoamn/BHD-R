@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { downloadUtilityExport, utilityTabQuery } from '@/lib/property-utilities-download';
+import { PropertyUtilitiesBillDialog } from '@/components/property-utilities-bill-dialog';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
@@ -50,6 +51,14 @@ function paramsOf(query: UtilityQuery): string {
   return params.toString();
 }
 
+function scopeOf(query: UtilityQuery): UtilityQuery {
+  const scope = { ...query };
+  delete scope.service;
+  return scope;
+}
+
+const boardCache = new Map<string, UtilityBoard>();
+
 function printHref(locale: string, portal: string, query: UtilityQuery, au: string): string {
   const params = new URLSearchParams(paramsOf(query));
   if (au) params.set('au', au);
@@ -74,32 +83,42 @@ export function PropertyUtilitiesBoard({
   const tabAu = search.get('au')?.trim() || '';
   const initial = useMemo(() => queryFrom(search), [search]);
   const [query, setQuery] = useState<UtilityQuery>(initial);
-  const [board, setBoard] = useState<UtilityBoard | null>(null);
+  const cacheKey = `${tabAu}|${paramsOf(scopeOf(initial))}`;
+  const [board, setBoard] = useState<UtilityBoard | null>(() => boardCache.get(cacheKey) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [billAccount, setBillAccount] = useState('');
+  const [billAccount, setBillAccount] = useState<string | null>(null);
   const [payBill, setPayBill] = useState('');
+  const loadSeq = useRef(0);
+  const claimed = useRef(false);
+  const scopeKey = paramsOf(scopeOf(query));
 
   const load = useCallback(async (next: UtilityQuery) => {
+    const seq = ++loadSeq.current;
     setError(null);
-    const { claimProductSessionForActiveAu } = await import('@/lib/identity/client');
+    if (!claimed.current) {
+      const { claimProductSessionForActiveAu } = await import('@/lib/identity/client');
+      await claimProductSessionForActiveAu();
+      claimed.current = true;
+    }
     const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
-    await claimProductSessionForActiveAu();
-    const response = await fetch(`/api/owner/property-utilities?${paramsOf(next)}`, {
+    const response = await fetch(`/api/owner/property-utilities?${paramsOf(scopeOf(next))}`, {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: tabBoundAuthHeaders({ accept: 'application/json' }),
     });
     const data = (await response.json()) as UtilityBoard & { error?: { code?: string } };
+    if (seq !== loadSeq.current) return;
     if (!response.ok) throw new Error(data.error?.code || 'update_failed');
+    boardCache.set(`${tabAu}|${paramsOf(scopeOf(next))}`, data);
     setBoard(data);
-  }, []);
+  }, [tabAu]);
 
   useEffect(() => {
     void load(query).catch((caught: unknown) => {
       setError(utilityError(caught instanceof Error ? caught.message : '', ar));
     });
-  }, [ar, load, query]);
+  }, [ar, load, scopeKey]);
 
   const money = (amount: string, currency = board?.summary.currency || 'OMR') =>
     formatMoney(amount, currency, locale);
@@ -112,7 +131,7 @@ export function PropertyUtilitiesBoard({
         method: 'POST',
         body: JSON.stringify(body),
       });
-      setBillAccount('');
+      setBillAccount(null);
       setPayBill('');
       await load(query);
     } catch (caught) {
@@ -124,16 +143,41 @@ export function PropertyUtilitiesBoard({
   }
 
   const tabs = board?.services.filter((service) => service.active) ?? [];
+  const visibleAccounts = useMemo(() => {
+    const rows = board?.accounts ?? [];
+    return query.service ? rows.filter((row) => row.serviceCode === query.service) : rows;
+  }, [board, query.service]);
+  const visibleBills = useMemo(() => {
+    const rows = board?.bills ?? [];
+    return query.service ? rows.filter((row) => row.serviceCode === query.service) : rows;
+  }, [board, query.service]);
+  const visiblePayments = useMemo(() => {
+    const rows = board?.payments ?? [];
+    if (!query.service) return rows;
+    const accountIds = new Set(visibleAccounts.map((row) => row.id));
+    return rows.filter((row) => accountIds.has(row.accountId));
+  }, [board, query.service, visibleAccounts]);
   const groups = useMemo(() => {
     const map = new Map<string, UtilityAccountRow[]>();
-    for (const account of board?.accounts ?? []) {
+    for (const account of visibleAccounts) {
       map.set(account.propertyId, [...(map.get(account.propertyId) ?? []), account]);
     }
     return [...map.entries()];
-  }, [board]);
-  const billTarget = board?.accounts.find((row) => row.id === billAccount) ?? null;
+  }, [visibleAccounts]);
+  const billAccounts = query.service
+    ? (board?.accounts ?? []).filter((row) => row.serviceCode === query.service)
+    : (board?.accounts ?? []);
   const payTarget = board?.bills.find((row) => row.id === payBill) ?? null;
   const showService = !query.service;
+  const visibleSummary = useMemo(() => {
+    const arrears = visibleAccounts.reduce((sum, row) => sum + BigInt(row.billingMode === 'prepaid' ? '0' : row.arrearsMinor || '0'), 0n);
+    const paid = visibleAccounts.reduce((sum, row) => sum + BigInt(row.paidMinor || '0'), 0n);
+    return {
+      accounts: visibleAccounts.length,
+      arrearsMinor: arrears.toString(),
+      paidMinor: paid.toString(),
+    };
+  }, [visibleAccounts]);
 
   function chooseService(code: string) {
     const next = { ...query };
@@ -154,6 +198,11 @@ export function PropertyUtilitiesBoard({
           </p>
         </div>
         <div className="pu-actions">
+          {board?.canWrite ? (
+            <button type="button" className="pu-btn pu-btn--primary" onClick={() => setBillAccount('')}>
+              {ar ? 'إدخال فاتورة شهرية' : 'Enter monthly bill'}
+            </button>
+          ) : null}
           <a className="pu-btn" href={printHref(locale, portal, query, tabAu)} target="_blank" rel="noreferrer">
             {ar ? 'طباعة التقرير' : 'Print report'}
           </a>
@@ -208,15 +257,15 @@ export function PropertyUtilitiesBoard({
         <div className="pu-stats">
           <div className="pu-stat">
             <span>{ar ? 'الحسابات' : 'Accounts'}</span>
-            <strong>{board.summary.accounts}</strong>
+            <strong>{visibleSummary.accounts}</strong>
           </div>
-          <div className={`pu-stat${BigInt(board.summary.arrearsMinor) > 0n ? ' pu-stat--late' : ''}`}>
+          <div className={`pu-stat${BigInt(visibleSummary.arrearsMinor) > 0n ? ' pu-stat--late' : ''}`}>
             <span>{ar ? 'المتأخرات' : 'Arrears'}</span>
-            <strong>{money(board.summary.arrearsMinor)}</strong>
+            <strong>{money(visibleSummary.arrearsMinor)}</strong>
           </div>
           <div className="pu-stat">
             <span>{ar ? 'المدفوع' : 'Paid'}</span>
-            <strong>{money(board.summary.paidMinor)}</strong>
+            <strong>{money(visibleSummary.paidMinor)}</strong>
           </div>
         </div>
       ) : null}
@@ -387,7 +436,7 @@ export function PropertyUtilitiesBoard({
         <p className="pu-muted">{ar ? 'لا حسابات خدمة مطابقة.' : 'No matching service accounts.'}</p>
       ) : null}
 
-      {board && query.view !== 'payments' && board.bills.length ? (
+      {board && query.view !== 'payments' && visibleBills.length ? (
         <section className="pu-block">
           <header className="pu-block__head">
             <strong>{ar ? 'الفواتير' : 'Bills'}</strong>
@@ -408,7 +457,7 @@ export function PropertyUtilitiesBoard({
                 </tr>
               </thead>
               <tbody>
-                {board.bills.map((bill) => (
+                {visibleBills.map((bill) => (
                   <tr key={bill.id}>
                     <td data-label={ar ? 'الشهر' : 'Month'}>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
                     <td data-label={ar ? 'العقار' : 'Property'}>{bill.buildingNumber}</td>
@@ -446,7 +495,7 @@ export function PropertyUtilitiesBoard({
         </section>
       ) : null}
 
-      {board && board.payments.length ? (
+      {board && visiblePayments.length ? (
         <section className="pu-block">
           <header className="pu-block__head">
             <strong>{ar ? 'المدفوعات' : 'Payments'}</strong>
@@ -465,7 +514,7 @@ export function PropertyUtilitiesBoard({
                 </tr>
               </thead>
               <tbody>
-                {board.payments.map((payment) => (
+                {visiblePayments.map((payment) => (
                   <tr key={payment.id}>
                     <td data-label={ar ? 'تاريخ الدفع' : 'Paid on'}>{payment.paidOn}</td>
                     <td data-label={ar ? 'العقار' : 'Property'}>{payment.buildingNumber}</td>
@@ -486,81 +535,18 @@ export function PropertyUtilitiesBoard({
         </section>
       ) : null}
 
-      {board?.canWrite && billTarget ? (
-        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-bill-title">
-          <form
-            className="pu-dialog__card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              const currency = (billTarget.currency || 'OMR') as CurrencyCode;
-              let amountMinor = '';
-              try {
-                amountMinor = toMinorUnits(String(data.get('amount') || ''), currency);
-              } catch {
-                setError(utilityError('utility_invalid', ar));
-                return;
-              }
-              void act({
-                action: 'save_bill',
-                accountId: billTarget.id,
-                periodYear: Number(data.get('periodYear')),
-                periodMonth: Number(data.get('periodMonth')),
-                dueOn: String(data.get('dueOn') || ''),
-                amountMinor,
-                previousReading: String(data.get('previousReading') || ''),
-                currentReading: String(data.get('currentReading') || ''),
-                consumption: String(data.get('consumption') || ''),
-                notes: String(data.get('notes') || ''),
-              });
-            }}
-          >
-            <header>
-              <h2 id="pu-bill-title">{ar ? 'إدخال فاتورة شهرية' : 'Enter a monthly bill'}</h2>
-              <button type="button" className="pu-btn" onClick={() => setBillAccount('')}>
-                {ar ? 'إغلاق' : 'Close'}
-              </button>
-            </header>
-            <p className="pu-muted">
-              {(ar ? billTarget.propertyNameAr : billTarget.propertyNameEn) +
-                ' · ' +
-                (ar ? billTarget.serviceAr : billTarget.serviceEn)}
-            </p>
-            <div className="pu-dialog__grid">
-              <label>
-                {ar ? 'السنة' : 'Year'}
-                <input name="periodYear" required defaultValue={String(new Date().getFullYear())} />
-              </label>
-              <label>
-                {ar ? 'الشهر' : 'Month'}
-                <input name="periodMonth" required defaultValue={String(new Date().getMonth() + 1)} />
-              </label>
-              <label>
-                {ar ? 'المبلغ' : 'Amount'}
-                <input name="amount" required inputMode="decimal" />
-              </label>
-              <label>
-                {ar ? 'الاستحقاق' : 'Due date'}
-                <input type="date" name="dueOn" />
-              </label>
-              <label>
-                {ar ? 'القراءة السابقة' : 'Previous reading'}
-                <input name="previousReading" />
-              </label>
-              <label>
-                {ar ? 'القراءة الحالية' : 'Current reading'}
-                <input name="currentReading" />
-              </label>
-              <label>
-                {ar ? 'الاستهلاك' : 'Consumption'}
-                <input name="consumption" />
-              </label>
-            </div>
-            <button type="submit" className="pu-btn pu-btn--primary" disabled={busy}>
-              {ar ? 'حفظ الفاتورة' : 'Save bill'}
-            </button>
-          </form>
-        </div>
+      {board?.canWrite && billAccount !== null ? (
+        <PropertyUtilitiesBillDialog
+          locale={locale}
+          accounts={billAccount ? billAccounts.filter((row) => row.id === billAccount) : billAccounts}
+          bills={board.bills}
+          initialAccountId={billAccount}
+          busy={busy}
+          onClose={() => setBillAccount(null)}
+          onSave={async (body) => {
+            await act(body);
+          }}
+        />
       ) : null}
 
       {board?.canWrite && payTarget ? (

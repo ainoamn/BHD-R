@@ -172,7 +172,8 @@
 }
 .pu input:not([type='checkbox']):not([type='radio']),
 .pu select,
-.pu-dialog input {
+.pu-dialog input,
+.pu-dialog select {
   width: 100%;
   min-width: 0;
   min-height: 1.9rem;
@@ -283,6 +284,16 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.45rem;
+}
+.pu-bill {
+  width: min(34rem, 100%);
+}
+.pu-bill__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.74rem;
 }
 .pu-alert {
   display: flex;
