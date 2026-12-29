@@ -270,18 +270,38 @@
 .pu-table select {
   min-height: 1.7rem;
 }
-.pu-pick {
+.pu-combo {
+  position: relative;
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.pu-combo__btn {
+  width: 100%;
+  justify-content: space-between;
+}
+.pu-combo__panel {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0;
+  top: calc(100% + 0.2rem);
   display: grid;
-  gap: 0.25rem;
-  padding: 0.4rem 0.5rem;
+  gap: 0.35rem;
+  padding: 0.45rem;
   border: 1px solid var(--pd-line, #d9dee3);
   border-radius: var(--pd-radius-sm, 0.25rem);
-  background: var(--pd-card, #fff);
+  background: #fff;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 0.08);
 }
-.pu-pick__units {
+.pu-combo__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.7rem;
+  gap: 0.3rem;
+}
+.pu-combo__list {
+  display: grid;
+  gap: 0.2rem;
+  max-height: 14rem;
+  overflow: auto;
 }
 .pu-meter-photo {
   display: block;

@@ -84,6 +84,9 @@ export function PropertyUtilityAccountsEditor({
   const [missingOnly, setMissingOnly] = useState(missingOnlyDefault);
   const [serviceFilter, setServiceFilter] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickQuery, setPickQuery] = useState('');
+  const pickRef = useRef<HTMLDivElement>(null);
   const selectionReady = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [extra, setExtra] = useState<{
@@ -92,6 +95,9 @@ export function PropertyUtilityAccountsEditor({
     serviceCode: string;
     accountNumber: string;
     meterNumber: string;
+    newService: boolean;
+    nameAr: string;
+    nameEn: string;
   } | null>(null);
 
   const load = useCallback(async () => {
@@ -144,6 +150,15 @@ export function PropertyUtilityAccountsEditor({
     });
   }, [ar, load, tabAu]);
 
+  useEffect(() => {
+    if (!pickOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!pickRef.current?.contains(event.target as Node)) setPickOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [pickOpen]);
+
   const properties = registry?.properties ?? [];
   const missingCount = useMemo(() => {
     let count = 0;
@@ -193,21 +208,36 @@ export function PropertyUtilityAccountsEditor({
   }
 
   async function addExtra() {
-    if (!extra?.serviceCode) return;
+    if (!extra) return;
     setBusyId('extra');
     setError(null);
     try {
-      await browserNextMutation('/api/owner/property-utilities', {
-        method: 'POST',
-        body: JSON.stringify({
-          action: 'save_account',
-          propertyId: extra.propertyId,
-          unitId: extra.unitId || undefined,
-          serviceCode: extra.serviceCode,
-          accountNumber: extra.accountNumber,
-          meterNumber: extra.meterNumber,
-        }),
-      });
+      let serviceCode = extra.serviceCode;
+      if (extra.newService) {
+        const created = await browserNextMutation<{ code: string }>('/api/owner/property-utilities', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'add_service',
+            nameAr: extra.nameAr,
+            nameEn: extra.nameEn || extra.nameAr,
+          }),
+        });
+        serviceCode = created.code;
+      }
+      if (!serviceCode) throw new Error('utility_invalid');
+      if (extra.propertyId && (extra.accountNumber || extra.meterNumber || !extra.newService)) {
+        await browserNextMutation('/api/owner/property-utilities', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'save_account',
+            propertyId: extra.propertyId,
+            unitId: extra.unitId || undefined,
+            serviceCode,
+            accountNumber: extra.accountNumber,
+            meterNumber: extra.meterNumber,
+          }),
+        });
+      }
       setExtra(null);
       await load();
     } catch (caught) {
@@ -236,23 +266,27 @@ export function PropertyUtilityAccountsEditor({
     return keys;
   }, [ar, properties]);
 
+  const pickOptions = useMemo(() => {
+    const query = pickQuery.trim().toLowerCase();
+    const rows: Array<{ key: string; propertyId: string; label: string; group: string }> = [];
+    for (const property of properties) {
+      const group = ar ? property.nameAr : property.nameEn;
+      for (const scope of scopesOf(property, ar)) {
+        const label = `${group} — ${scope.label}`;
+        if (query && !label.toLowerCase().includes(query) && !property.buildingNumber.toLowerCase().includes(query)) {
+          continue;
+        }
+        rows.push({ key: scopeKey(property.id, scope.unitId), propertyId: property.id, label, group });
+      }
+    }
+    return rows;
+  }, [ar, pickQuery, properties]);
+
   function toggleScope(key: string, on: boolean) {
     setSelected((current) => {
       const next = new Set(current);
       if (on) next.add(key);
       else next.delete(key);
-      return next;
-    });
-  }
-
-  function toggleProperty(property: UtilityRegistryProperty, on: boolean) {
-    setSelected((current) => {
-      const next = new Set(current);
-      for (const scope of scopesOf(property, ar)) {
-        const key = scopeKey(property.id, scope.unitId);
-        if (on) next.add(key);
-        else next.delete(key);
-      }
       return next;
     });
   }
@@ -294,44 +328,77 @@ export function PropertyUtilityAccountsEditor({
               ))}
             </select>
           </label>
-          <button type="button" className="pu-btn" onClick={() => setSelected(new Set(allScopeKeys))}>
-            {ar ? 'تحديد الكل' : 'Select all'}
-          </button>
-          <button type="button" className="pu-btn" onClick={() => setSelected(new Set())}>
-            {ar ? 'إلغاء التحديد' : 'Clear selection'}
-          </button>
-        </div>
-      ) : null}
-
-      {registry
-        ? properties.map((property) => (
-            <div key={`pick-${property.id}`} className="pu-pick">
-              <label className="pu-check">
+          <div className="pu-combo" ref={pickRef}>
+            <button
+              type="button"
+              className="pu-btn pu-combo__btn"
+              aria-expanded={pickOpen}
+              onClick={() => setPickOpen((open) => !open)}
+            >
+              {selected.size === allScopeKeys.length
+                ? ar
+                  ? 'كل المباني والوحدات'
+                  : 'All buildings and units'
+                : ar
+                  ? `${selected.size} محدد`
+                  : `${selected.size} selected`}
+            </button>
+            {pickOpen ? (
+              <div className="pu-combo__panel" role="listbox" aria-multiselectable="true">
                 <input
-                  type="checkbox"
-                  checked={scopesOf(property, ar).every((scope) => selected.has(scopeKey(property.id, scope.unitId)))}
-                  onChange={(event) => toggleProperty(property, event.target.checked)}
+                  value={pickQuery}
+                  onChange={(event) => setPickQuery(event.target.value)}
+                  placeholder={ar ? 'ابحث عن مبنى أو وحدة' : 'Search building or unit'}
+                  autoFocus
                 />
-                <strong>{ar ? property.nameAr : property.nameEn}</strong>
-              </label>
-              <div className="pu-pick__units">
-                {scopesOf(property, ar).map((scope) => {
-                  const key = scopeKey(property.id, scope.unitId);
-                  return (
-                    <label key={key} className="pu-check">
+                <div className="pu-combo__actions">
+                  <button type="button" className="pu-btn" onClick={() => setSelected(new Set(allScopeKeys))}>
+                    {ar ? 'تحديد الكل' : 'Select all'}
+                  </button>
+                  <button type="button" className="pu-btn" onClick={() => setSelected(new Set())}>
+                    {ar ? 'إلغاء التحديد' : 'Clear selection'}
+                  </button>
+                </div>
+                <div className="pu-combo__list">
+                  {pickOptions.map((option) => (
+                    <label key={option.key} className="pu-check">
                       <input
                         type="checkbox"
-                        checked={selected.has(key)}
-                        onChange={(event) => toggleScope(key, event.target.checked)}
+                        checked={selected.has(option.key)}
+                        onChange={(event) => toggleScope(option.key, event.target.checked)}
                       />
-                      {scope.label}
+                      {option.label}
                     </label>
-                  );
-                })}
+                  ))}
+                  {pickOptions.length === 0 ? (
+                    <p className="pu-muted">{ar ? 'لا نتائج مطابقة.' : 'No matching results.'}</p>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ))
-        : null}
+            ) : null}
+          </div>
+          {registry.canWrite ? (
+            <button
+              type="button"
+              className="pu-btn"
+              onClick={() =>
+                setExtra({
+                  propertyId: properties[0]?.id || propertyId || '',
+                  unitId: '',
+                  serviceCode: '',
+                  accountNumber: '',
+                  meterNumber: '',
+                  newService: true,
+                  nameAr: '',
+                  nameEn: '',
+                })
+              }
+            >
+              {ar ? 'خدمة جديدة' : 'New service'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {registry && selected.size === 0 ? (
         <p className="pu-muted">{ar ? 'حدّد مبنى أو وحدة لعرض حساباتها.' : 'Select a building or unit to show its accounts.'}</p>
@@ -381,6 +448,9 @@ export function PropertyUtilityAccountsEditor({
                             serviceCode: registry.services[0]?.code || 'electricity',
                             accountNumber: '',
                             meterNumber: '',
+                            newService: false,
+                            nameAr: '',
+                            nameEn: '',
                           })
                         }
                       >
@@ -549,7 +619,9 @@ export function PropertyUtilityAccountsEditor({
             }}
           >
             <header>
-              <h2 id="pu-extra-title">{ar ? 'حساب خدمة إضافي' : 'Extra service account'}</h2>
+              <h2 id="pu-extra-title">
+                {extra.newService ? (ar ? 'خدمة جديدة' : 'New service') : ar ? 'حساب خدمة إضافي' : 'Extra service account'}
+              </h2>
               <button type="button" className="pu-btn" onClick={() => setExtra(null)}>
                 {ar ? 'إغلاق' : 'Close'}
               </button>
@@ -558,16 +630,42 @@ export function PropertyUtilityAccountsEditor({
               <label>
                 {ar ? 'الخدمة' : 'Service'}
                 <select
-                  value={extra.serviceCode}
-                  onChange={(event) => setExtra({ ...extra, serviceCode: event.target.value })}
+                  value={extra.newService ? '__new__' : extra.serviceCode}
+                  onChange={(event) =>
+                    setExtra({
+                      ...extra,
+                      newService: event.target.value === '__new__',
+                      serviceCode: event.target.value === '__new__' ? '' : event.target.value,
+                    })
+                  }
                 >
                   {registry.services.map((service) => (
                     <option key={service.code} value={service.code}>
                       {serviceName(service, ar)}
                     </option>
                   ))}
+                  <option value="__new__">{ar ? 'خدمة جديدة' : 'New service'}</option>
                 </select>
               </label>
+              {extra.newService ? (
+                <>
+                  <label>
+                    {ar ? 'اسم الخدمة' : 'Service name'}
+                    <input
+                      value={extra.nameAr}
+                      required
+                      onChange={(event) => setExtra({ ...extra, nameAr: event.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {ar ? 'الاسم بالإنجليزية' : 'English name'}
+                    <input
+                      value={extra.nameEn}
+                      onChange={(event) => setExtra({ ...extra, nameEn: event.target.value })}
+                    />
+                  </label>
+                </>
+              ) : null}
               <label>
                 {ar ? 'رقم الحساب' : 'Account number'}
                 <input

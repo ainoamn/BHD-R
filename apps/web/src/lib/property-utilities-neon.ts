@@ -175,7 +175,9 @@ async function ensureServices(tx: ElevatedTx, orgId: string) {
       })),
     );
   }
+  const knownCodes = new Set(DEFAULT_SERVICES.map((row) => row.code));
   for (const row of existing) {
+    if (!knownCodes.has(row.code)) continue;
     const active = serviceActive(row.code, catalog);
     if (row.active !== active) {
       await tx
@@ -1484,9 +1486,45 @@ export async function setWaterSewageMode(claims: SessionClaims, split: boolean) 
 }
 
 export async function addUtilityService(claims: SessionClaims, input: Record<string, unknown>) {
-  void input;
-  if (!(await siteAdminAccess(claims))) fail('forbidden');
-  fail('forbidden');
+  if (!canWrite(claims)) fail('forbidden');
+  const orgId = orgOf(claims);
+  const nameAr = text(input.nameAr, 120);
+  const nameEn = text(input.nameEn, 120) || nameAr;
+  if (!nameAr) fail('utility_invalid');
+  return elevatedTx(async (tx) => {
+    await ensureServices(tx, orgId);
+    const existing = await tx
+      .select({ code: utilityServiceTypes.code, nameAr: utilityServiceTypes.nameAr, nameEn: utilityServiceTypes.nameEn })
+      .from(utilityServiceTypes)
+      .where(eq(utilityServiceTypes.organizationId, orgId));
+    const duplicate = existing.find(
+      (row) => row.nameAr === nameAr || row.nameEn.toLowerCase() === nameEn.toLowerCase(),
+    );
+    if (duplicate) {
+      await tx
+        .update(utilityServiceTypes)
+        .set({ active: true, updatedAt: new Date() })
+        .where(and(eq(utilityServiceTypes.organizationId, orgId), eq(utilityServiceTypes.code, duplicate.code)));
+      return { code: duplicate.code, nameAr: duplicate.nameAr, nameEn: duplicate.nameEn };
+    }
+    const base = nameEn
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 24);
+    let code = base && !existing.some((row) => row.code === base) ? base : `custom_${Date.now().toString(36)}`;
+    if (existing.some((row) => row.code === code)) code = `custom_${Date.now().toString(36)}`;
+    await tx.insert(utilityServiceTypes).values({
+      organizationId: orgId,
+      code,
+      nameAr,
+      nameEn,
+      covers: ['other'],
+      active: true,
+      sortOrder: 200,
+    });
+    return { code, nameAr, nameEn };
+  });
 }
 
 export async function activateUtilityService(claims: SessionClaims, code: string) {
