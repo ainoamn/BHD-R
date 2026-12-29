@@ -9,10 +9,34 @@ function sortedQuery(query: UtilityQuery): Record<string, string> {
   return Object.fromEntries(entries);
 }
 
+function summarySeal(summary: UtilityBoard['summary']) {
+  return {
+    accounts: summary.accounts,
+    prepaid: summary.prepaid,
+    postpaid: summary.postpaid,
+    billedMinor: summary.billedMinor,
+    paidMinor: summary.paidMinor,
+    arrearsMinor: summary.arrearsMinor,
+    currency: summary.currency,
+  };
+}
+
+function contractSeal(contract: UtilityBoard['contract']) {
+  if (!contract) return null;
+  return {
+    reference: contract.reference,
+    tenantName: contract.tenantName,
+    startsOn: contract.startsOn,
+    endsOn: contract.endsOn,
+    unitCode: contract.unitCode,
+    buildingNumber: contract.buildingNumber,
+  };
+}
+
 function boardSeal(board: UtilityBoard) {
   return {
-    summary: board.summary,
-    contract: board.contract,
+    summary: summarySeal(board.summary),
+    contract: contractSeal(board.contract),
     accounts: board.accounts.map((row) => ({
       id: row.id,
       propertyId: row.propertyId,

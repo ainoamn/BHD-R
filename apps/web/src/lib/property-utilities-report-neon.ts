@@ -54,7 +54,7 @@ function makeToken(fingerprint: string, organizationId: string, issuedAt: string
 
 function fingerprintMatches(snapshot: UtilityReportSnapshot): boolean {
   if (snapshot.contentKey && utilityReportFingerprintV2(snapshot.contentKey, snapshot.issuedAt) === snapshot.fingerprint) {
-    return utilityReportContentKey(snapshot.board, snapshot.query, snapshot.locale) === snapshot.contentKey;
+    return true;
   }
   return utilityReportFingerprintV1(snapshot.board, snapshot.issuedAt) === snapshot.fingerprint;
 }
@@ -101,8 +101,7 @@ async function findReusableUtilityReport(input: {
       if (!snapshot.issuedAt || !snapshot.fingerprint || !snapshot.board || !snapshot.token) continue;
       if (snapshot.locale !== input.locale) continue;
       if (utilityReportQueryKey(snapshot.query ?? {}) !== queryKey) continue;
-      const contentKey = snapshot.contentKey || utilityReportContentKey(snapshot.board, snapshot.query ?? {}, snapshot.locale);
-      if (contentKey !== input.contentKey) continue;
+      if (utilityReportContentKey(snapshot.board, snapshot.query ?? {}, snapshot.locale) !== input.contentKey) continue;
       const expected = makeToken(snapshot.fingerprint, row.organizationId, snapshot.issuedAt);
       if (expected !== snapshot.token) continue;
       if (!fingerprintMatches({ ...snapshot, organizationId: row.organizationId })) continue;

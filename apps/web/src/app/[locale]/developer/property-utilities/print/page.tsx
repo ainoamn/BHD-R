@@ -30,7 +30,7 @@ async function Page({
   const sealed = await utilityReportPresentation(snapshot);
   return (
     <PropertyUtilitiesPrint
-      board={board}
+      board={snapshot.board}
       locale={locale}
       query={query}
       search={url.searchParams.toString()}

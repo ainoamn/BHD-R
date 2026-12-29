@@ -105,6 +105,25 @@ describe('property utilities report', () => {
     expect(utilityReportContentKey(board(), { service: 'water' }, 'ar')).not.toBe(first);
   });
 
+  it('keeps the content key stable after stored summary keys change order', () => {
+    const original = board();
+    const reordered = {
+      ...original,
+      summary: {
+        currency: original.summary.currency,
+        arrearsMinor: original.summary.arrearsMinor,
+        paidMinor: original.summary.paidMinor,
+        billedMinor: original.summary.billedMinor,
+        postpaid: original.summary.postpaid,
+        accounts: original.summary.accounts,
+        prepaid: original.summary.prepaid,
+      },
+    };
+    expect(utilityReportContentKey(reordered, { service: 'electricity' }, 'ar')).toBe(
+      utilityReportContentKey(original, { service: 'electricity' }, 'ar'),
+    );
+  });
+
   it('still recognizes fingerprints issued before content reuse', () => {
     const issuedAt = '2026-12-29T08:00:00.000Z';
     expect(utilityReportFingerprintV1(board(), issuedAt)).toHaveLength(64);
