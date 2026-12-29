@@ -30,7 +30,11 @@ import {
 } from '@/components/maintenance-payment';
 import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
-import { OwnerTenantBackground } from '@/components/owner-tenant-background';
+import {
+  fetchTenantBackground,
+  OwnerTenantBackground,
+  peekTenantBackground,
+} from '@/components/owner-tenant-background';
 import { OwnerRequestFilters } from '@/components/owner-request-toolbar';
 import { OwnerRequestContact } from '@/components/owner-request-contact';
 import { OwnerManualRequestActions } from '@/components/owner-manual-request-actions';
@@ -119,7 +123,8 @@ function OwnerRequestItem({
   const [, startRefresh] = useTransition();
   const refresh = onChanged ?? (() => startRefresh(() => router.refresh()));
   const proofMissing = request.type === 'maintenance' ? closureProofMissing(request.media) : [];
-  const [expanded, setExpanded] = useState(focused);
+  const [expanded, setExpanded] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [note, setNote] = useState('');
   const [date, setDate] = useState(request.proposedDate ?? '');
   const [charged, setCharged] = useState(false);
@@ -132,8 +137,44 @@ function OwnerRequestItem({
   const bodyId = `owner-request-body-${request.id}`;
 
   useEffect(() => {
-    if (focused) setExpanded(true);
-  }, [focused]);
+    if (!focused) return;
+    if (request.manual || peekTenantBackground(request.id)) {
+      setExpanded(true);
+      return;
+    }
+    let cancelled = false;
+    setOpening(true);
+    void fetchTenantBackground(request.id)
+      .catch(() => undefined)
+      .finally(() => {
+        if (cancelled) return;
+        setOpening(false);
+        setExpanded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [focused, request.id, request.manual]);
+
+  async function toggleExpanded() {
+    if (expanded) {
+      setExpanded(false);
+      return;
+    }
+    if (request.manual || peekTenantBackground(request.id)) {
+      setExpanded(true);
+      return;
+    }
+    setOpening(true);
+    try {
+      await fetchTenantBackground(request.id);
+    } catch {
+      /* The opened panel shows the retry state. */
+    } finally {
+      setOpening(false);
+      setExpanded(true);
+    }
+  }
 
   async function act(action: Action) {
     if (
@@ -308,9 +349,13 @@ function OwnerRequestItem({
             className="button button--quiet"
             aria-expanded={expanded}
             aria-controls={bodyId}
-            onClick={() => setExpanded((value) => !value)}
+            disabled={opening}
+            onPointerEnter={() => {
+              if (!request.manual) void fetchTenantBackground(request.id).catch(() => undefined);
+            }}
+            onClick={() => void toggleExpanded()}
           >
-            {expanded ? (ar ? 'إخفاء' : 'Hide') : ar ? 'استعراض' : 'Review'}
+            {opening ? (ar ? 'جارٍ الفتح…' : 'Opening…') : expanded ? (ar ? 'إخفاء' : 'Hide') : ar ? 'استعراض' : 'Review'}
           </button>
         </div>
       </div>

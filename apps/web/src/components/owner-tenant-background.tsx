@@ -21,6 +21,38 @@ import {
 
 type Locale = 'ar' | 'en';
 
+const backgroundCache = new Map<string, TenantBackground>();
+const backgroundInflight = new Map<string, Promise<TenantBackground>>();
+
+export function peekTenantBackground(requestId: string): TenantBackground | null {
+  return backgroundCache.get(requestId) ?? null;
+}
+
+export async function fetchTenantBackground(requestId: string, fresh = false): Promise<TenantBackground> {
+  const cached = backgroundCache.get(requestId);
+  if (!fresh && cached) return cached;
+  const pending = backgroundInflight.get(requestId);
+  if (pending && (!fresh || !cached)) return pending;
+  const task = (async () => {
+    const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
+    const response = await fetch(`/api/owner/tenant-requests/${encodeURIComponent(requestId)}/background`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: tabBoundAuthHeaders({ accept: 'application/json' }),
+    });
+    if (!response.ok) throw new Error('load_failed');
+    const result = (await response.json()) as TenantBackground;
+    backgroundCache.set(requestId, result);
+    return result;
+  })();
+  backgroundInflight.set(requestId, task);
+  try {
+    return await task;
+  } finally {
+    backgroundInflight.delete(requestId);
+  }
+}
+
 function totals(items: Array<{ amount: string; currency: string }>, locale: Locale): string {
   const sums = new Map<string, bigint>();
   for (const item of items) {
@@ -107,7 +139,7 @@ export function OwnerTenantBackground({
   const ar = locale === 'ar';
   const t = (arabic: string, english: string) => (ar ? arabic : english);
   const detailsId = useId();
-  const [data, setData] = useState<TenantBackground | null>(null);
+  const [data, setData] = useState<TenantBackground | null>(() => peekTenantBackground(requestId));
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [full, setFull] = useState(false);
@@ -115,31 +147,21 @@ export function OwnerTenantBackground({
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
     setFailed(false);
-    void (async () => {
-      try {
-        const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
-        const response = await fetch(
-          `/api/owner/tenant-requests/${encodeURIComponent(requestId)}/background`,
-          {
-            credentials: 'same-origin',
-            cache: 'no-store',
-            headers: tabBoundAuthHeaders({ accept: 'application/json' }),
-            signal: controller.signal,
-          },
-        );
-        if (!response.ok) throw new Error('load_failed');
-        const result = (await response.json()) as TenantBackground;
-        if (!controller.signal.aborted) setData(result);
-      } catch {
-        if (!controller.signal.aborted) {
+    void fetchTenantBackground(requestId, true)
+      .then((result) => {
+        if (!cancelled) setData(result);
+      })
+      .catch(() => {
+        if (!cancelled && !peekTenantBackground(requestId)) {
           setData(null);
           setFailed(true);
         }
-      }
-    })();
-    return () => controller.abort();
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [requestId, revision, reload]);
 
   useEffect(() => {
