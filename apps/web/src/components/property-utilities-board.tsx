@@ -152,6 +152,8 @@ export function PropertyUtilitiesBoard({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [billAccount, setBillAccount] = useState<string | null>(null);
+  const [billStep, setBillStep] = useState<'choose' | 'bill'>('choose');
+  const [payAccount, setPayAccount] = useState<string | null>(null);
   const [statementAccount, setStatementAccount] = useState<string | null>(null);
   const [payBill, setPayBill] = useState('');
   const [accountFilter, setAccountFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('unit'));
@@ -219,6 +221,8 @@ export function PropertyUtilitiesBoard({
         body: JSON.stringify(body),
       });
       setBillAccount(null);
+      setBillStep('choose');
+      setPayAccount(null);
       setPayBill('');
       await load(query);
     } catch (caught) {
@@ -384,6 +388,12 @@ export function PropertyUtilitiesBoard({
     (row) => !row.absent && (!query.service || row.serviceCode === query.service),
   );
   const payTarget = board?.bills.find((row) => row.id === payBill) ?? null;
+  const payableBills = (board?.bills ?? []).filter(
+    (bill) =>
+      BigInt(bill.amountMinor) > BigInt(bill.paidMinor) &&
+      (payAccount ? bill.accountId === payAccount : true) &&
+      (!query.service || bill.serviceCode === query.service),
+  );
   const showService = !query.service;
   const accountFilterOn = opsColumnFilterActive(accountFilter);
   const visibleSummary = useMemo(() => {
@@ -424,7 +434,15 @@ export function PropertyUtilitiesBoard({
             </a>
           ) : null}
           {board?.canWrite ? (
-            <button type="button" className="pu-btn pu-btn--primary" onClick={() => setBillAccount('')}>
+            <button
+              type="button"
+              className="pu-btn pu-btn--primary"
+              onClick={() => {
+                setPayAccount(null);
+                setBillAccount('');
+                setBillStep('choose');
+              }}
+            >
               {ar ? 'إدخال فاتورة شهرية' : 'Enter monthly bill'}
             </button>
           ) : null}
@@ -716,7 +734,15 @@ export function PropertyUtilitiesBoard({
                           <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
                           {board.canWrite ? (
                             <td data-label={ar ? 'فاتورة' : 'Bill'}>
-                              <button type="button" className="pu-btn" onClick={() => setBillAccount(account.id)}>
+                              <button
+                                type="button"
+                                className="pu-btn"
+                                onClick={() => {
+                                  setPayAccount(null);
+                                  setBillAccount(account.id);
+                                  setBillStep('choose');
+                                }}
+                              >
                                 {ar ? 'إدخال فاتورة' : 'Enter bill'}
                               </button>
                             </td>
@@ -912,7 +938,35 @@ export function PropertyUtilitiesBoard({
         </section>
       ) : null}
 
-      {board?.canWrite && billAccount !== null ? (
+      {board?.canWrite && billAccount !== null && billStep === 'choose' ? (
+        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-bill-choice-title">
+          <div className="pu-dialog__card">
+            <header>
+              <h2 id="pu-bill-choice-title">{ar ? 'إدخال فاتورة' : 'Enter bill'}</h2>
+              <button type="button" className="pu-btn" onClick={() => setBillAccount(null)}>
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </header>
+            <div className="pu-actions">
+              <button type="button" className="pu-btn pu-btn--primary" onClick={() => setBillStep('bill')}>
+                {ar ? 'إدخال فاتورة جديدة' : 'Enter a new bill'}
+              </button>
+              <button
+                type="button"
+                className="pu-btn"
+                onClick={() => {
+                  setPayAccount(billAccount);
+                  setBillAccount(null);
+                }}
+              >
+                {ar ? 'دفع فاتورة' : 'Pay a bill'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {board?.canWrite && billAccount !== null && billStep === 'bill' ? (
         <PropertyUtilitiesBillDialog
           locale={locale}
           accounts={billAccount ? billAccounts.filter((row) => row.id === billAccount) : billAccounts}
@@ -922,6 +976,7 @@ export function PropertyUtilitiesBoard({
           onClose={() => setBillAccount(null)}
           onSaved={async () => {
             setBillAccount(null);
+            setBillStep('choose');
             await load(query);
           }}
         />
@@ -935,6 +990,45 @@ export function PropertyUtilitiesBoard({
           au={tabAu}
           onClose={() => setStatementAccount(null)}
         />
+      ) : null}
+
+      {board?.canWrite && payAccount !== null && !payTarget ? (
+        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-pay-pick-title">
+          <div className="pu-dialog__card">
+            <header>
+              <h2 id="pu-pay-pick-title">{ar ? 'دفع فاتورة' : 'Pay a bill'}</h2>
+              <button type="button" className="pu-btn" onClick={() => setPayAccount(null)}>
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </header>
+            {payableBills.length ? (
+              <label>
+                {ar ? 'الفاتورة' : 'Bill'}
+                <select
+                  defaultValue=""
+                  onChange={(event) => {
+                    if (event.target.value) setPayBill(event.target.value);
+                  }}
+                >
+                  <option value="">{ar ? 'اختر الفاتورة' : 'Choose the bill'}</option>
+                  {payableBills.map((bill) => (
+                    <option key={bill.id} value={bill.id}>
+                      {periodLabel(bill.periodYear, bill.periodMonth, ar)}
+                      {' · '}
+                      {bill.unitCode || (ar ? 'المبنى' : 'Building')}
+                      {' · '}
+                      {serviceLabel(bill.serviceCode, bill.serviceAr, bill.serviceEn, ar)}
+                      {' · '}
+                      {money((BigInt(bill.amountMinor) - BigInt(bill.paidMinor)).toString(), bill.currency)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="pu-muted">{ar ? 'لا توجد فاتورة غير مسددة لهذا الحساب.' : 'This account has no unpaid bill.'}</p>
+            )}
+          </div>
+        </div>
       ) : null}
 
       {board?.canWrite && payTarget ? (
@@ -965,11 +1059,24 @@ export function PropertyUtilitiesBoard({
             }}
           >
             <header>
-              <h2 id="pu-pay-title">{ar ? 'تسجيل دفعة' : 'Record a payment'}</h2>
-              <button type="button" className="pu-btn" onClick={() => setPayBill('')}>
+              <h2 id="pu-pay-title">{ar ? 'دفع فاتورة' : 'Pay a bill'}</h2>
+              <button
+                type="button"
+                className="pu-btn"
+                onClick={() => {
+                  setPayBill('');
+                  setPayAccount(null);
+                }}
+              >
                 {ar ? 'إغلاق' : 'Close'}
               </button>
             </header>
+            <p className="pu-muted">
+              {periodLabel(payTarget.periodYear, payTarget.periodMonth, ar)}
+              {' · '}
+              {ar ? 'المتبقي' : 'Remaining'}{' '}
+              {money((BigInt(payTarget.amountMinor) - BigInt(payTarget.paidMinor)).toString(), payTarget.currency)}
+            </p>
             <div className="pu-dialog__grid">
               <label>
                 {ar ? 'المبلغ' : 'Amount'}

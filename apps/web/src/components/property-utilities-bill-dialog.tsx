@@ -92,7 +92,9 @@ export function PropertyUtilitiesBillDialog({
   const [saving, setSaving] = useState(false);
   const [statement, setStatement] = useState<UtilityStatement | null>(null);
   const account = accounts.find((row) => row.id === accountId) ?? null;
-  const years = [start.year - 2, start.year - 1, start.year, start.year + 1];
+  const firstYear = start.year - 2;
+  const lastYear = Math.max(2040, start.year);
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
   const existing = useMemo(
     () => bills.find((bill) => bill.accountId === accountId && bill.periodYear === year && bill.periodMonth === month) ?? null,
     [accountId, bills, month, year],

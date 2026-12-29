@@ -37,10 +37,12 @@ function scopeKey(propertyId: string, unitId: string | null) {
 function scopesOf(property: UtilityRegistryProperty, ar: boolean) {
   return [
     { unitId: null as string | null, label: ar ? 'المبنى' : 'Building' },
-    ...property.units.map((unit) => ({
-      unitId: unit.id,
-      label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
-    })),
+    ...(property.kind === 'single_unit'
+      ? []
+      : property.units.map((unit) => ({
+          unitId: unit.id,
+          label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
+        }))),
   ];
 }
 

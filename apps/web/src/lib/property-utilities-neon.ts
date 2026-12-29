@@ -328,6 +328,9 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     if (created) current.set(key, created);
   };
 
+  const singleUnitProperties = new Set(
+    propertyRows.filter((property) => property.kind === 'single_unit').map((property) => property.id),
+  );
   const waterUnits = new Set(
     meters.filter((meter) => meter.utilityType === 'water').map((meter) => `${meter.propertyId}:${meter.unitId ?? ''}`),
   );
@@ -348,8 +351,10 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     const resolved = meter.utilityType === 'sewage' && services.get('sewage')?.active ? 'sewage' : serviceCode;
     if (!services.get(resolved)?.active) continue;
     const profile = profileOf.get(meter.propertyId);
+    const accountUnitId =
+      meter.unitId && singleUnitProperties.has(meter.propertyId) ? null : meter.unitId;
     const fallback =
-      meter.unitId
+      accountUnitId
         ? null
         : resolved === 'electricity'
           ? profile?.electricityAccountNumber || null
@@ -358,7 +363,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
             : null;
     await upsert({
       propertyId: meter.propertyId,
-      unitId: meter.unitId,
+      unitId: accountUnitId,
       serviceCode: resolved,
       accountNumber: meter.accountNumber || fallback,
       meterNumber: meter.meterNumber,
@@ -433,6 +438,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     unitsByProperty.set(unit.propertyId, [...(unitsByProperty.get(unit.propertyId) ?? []), unit]);
   }
   for (const property of propertyRows) {
+    if (property.kind === 'single_unit') continue;
     for (const unit of unitsByProperty.get(property.id) ?? []) {
       for (const service of activeServices) {
         const key = keyOf(property.id, unit.id, service.code);
@@ -511,6 +517,74 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
       .set({ active: false, updatedAt: new Date() })
       .where(eq(utilityAccounts.id, row.id));
     row.active = false;
+  }
+
+  for (const property of propertyRows) {
+    if (property.kind !== 'single_unit') continue;
+    for (const service of activeServices) {
+      const building = current.get(keyOf(property.id, null, service.code));
+      if (!building?.active) continue;
+      const unitAccounts = [...current.values()].filter(
+        (row) =>
+          row.propertyId === property.id &&
+          Boolean(row.unitId) &&
+          row.serviceCode === service.code &&
+          row.active,
+      );
+      for (const unitAccount of unitAccounts) {
+        const patch: Partial<typeof utilityAccounts.$inferInsert> = {};
+        if (!unitAccount.absent) {
+          if (building.absent) patch.absent = false;
+          if (!building.accountNumber && unitAccount.accountNumber) patch.accountNumber = unitAccount.accountNumber;
+          if (!building.meterNumber && unitAccount.meterNumber) patch.meterNumber = unitAccount.meterNumber;
+          if (!building.meterPhotoAssetId && unitAccount.meterPhotoAssetId) {
+            patch.meterPhotoAssetId = unitAccount.meterPhotoAssetId;
+          }
+        }
+        if (Object.keys(patch).length) {
+          await tx
+            .update(utilityAccounts)
+            .set({ ...patch, source: 'manual', updatedAt: new Date() })
+            .where(eq(utilityAccounts.id, building.id));
+          Object.assign(building, patch);
+        }
+        const bills = await tx
+          .select({ id: utilityBills.id, periodYear: utilityBills.periodYear, periodMonth: utilityBills.periodMonth })
+          .from(utilityBills)
+          .where(eq(utilityBills.accountId, unitAccount.id));
+        for (const bill of bills) {
+          const [clash] = await tx
+            .select({ id: utilityBills.id })
+            .from(utilityBills)
+            .where(
+              and(
+                eq(utilityBills.accountId, building.id),
+                eq(utilityBills.periodYear, bill.periodYear),
+                eq(utilityBills.periodMonth, bill.periodMonth),
+              ),
+            )
+            .limit(1);
+          if (clash) continue;
+          await tx.update(utilityBills).set({ accountId: building.id }).where(eq(utilityBills.id, bill.id));
+          await tx.update(utilityPayments).set({ accountId: building.id }).where(eq(utilityPayments.billId, bill.id));
+          await tx
+            .update(utilityBillRevisions)
+            .set({ accountId: building.id, updatedAt: new Date() })
+            .where(eq(utilityBillRevisions.billId, bill.id));
+        }
+        const [heldBill] = await tx
+          .select({ id: utilityBills.id })
+          .from(utilityBills)
+          .where(eq(utilityBills.accountId, unitAccount.id))
+          .limit(1);
+        if (heldBill) continue;
+        await tx
+          .update(utilityAccounts)
+          .set({ active: false, updatedAt: new Date() })
+          .where(eq(utilityAccounts.id, unitAccount.id));
+        unitAccount.active = false;
+      }
+    }
   }
 }
 
@@ -1494,7 +1568,15 @@ export async function saveUtilityBill(claims: SessionClaims, input: Record<strin
   const year = Number(input.periodYear);
   const month = Number(input.periodMonth);
   const amount = text(input.amountMinor, 20);
-  if (!accountId || !Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+  if (
+    !accountId ||
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    month < 1 ||
+    month > 12 ||
+    year < 2000 ||
+    year > 2040
+  ) {
     fail('utility_invalid');
   }
   if (!/^\d+$/.test(amount)) fail('utility_invalid');
