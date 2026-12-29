@@ -37,12 +37,10 @@ function scopeKey(propertyId: string, unitId: string | null) {
 function scopesOf(property: UtilityRegistryProperty, ar: boolean) {
   return [
     { unitId: null as string | null, label: ar ? 'المبنى' : 'Building' },
-    ...(property.kind === 'multi_unit' || property.units.length > 1
-      ? property.units.map((unit) => ({
-          unitId: unit.id,
-          label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
-        }))
-      : []),
+    ...property.units.map((unit) => ({
+      unitId: unit.id,
+      label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
+    })),
   ];
 }
 
@@ -568,8 +566,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الحسابات غير المفعّلة تظهر هنا فقط. الحساب المفعّل يظهر في صفحة الحسابات بنفس الرقم والعداد والحالة.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. Inactive accounts appear only here. An active account shows on the accounts page with the same number, meter, and status.'}
+              ? 'التعديل يشمل كل المباني والوحدات دفعة واحدة. الحسابات غير المفعّلة تظهر هنا فقط. الحساب المفعّل يظهر في صفحة الحسابات بنفس الرقم والعداد والحالة.'
+              : 'Editing covers every building and unit together. Inactive accounts appear only here. An active account shows on the accounts page with the same number, meter, and status.'}
           </p>
         </div>
         <div className="pu-actions">

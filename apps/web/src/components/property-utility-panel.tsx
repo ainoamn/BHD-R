@@ -64,9 +64,10 @@ export function PropertyUtilityPanel({
     ...(unitId ? { unitId } : {}),
     ...(contract ? { contract } : {}),
   })}`;
-  const editHref = propertyId ? `/${portal}/properties/${propertyId}/accounts` : href;
+  const editHref = `/${portal}/property-utilities/units`;
   const groups = new Map<string, typeof board.accounts>();
   for (const account of board.accounts) {
+    if (account.absent) continue;
     const key = account.unitCode || (ar ? 'المبنى' : 'Building');
     groups.set(key, [...(groups.get(key) ?? []), account]);
   }

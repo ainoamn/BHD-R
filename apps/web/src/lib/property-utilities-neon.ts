@@ -429,7 +429,6 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     unitsByProperty.set(unit.propertyId, [...(unitsByProperty.get(unit.propertyId) ?? []), unit]);
   }
   for (const property of propertyRows) {
-    if (property.kind !== 'multi_unit') continue;
     for (const unit of unitsByProperty.get(property.id) ?? []) {
       for (const service of activeServices) {
         const key = keyOf(property.id, unit.id, service.code);
@@ -443,6 +442,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
           found.active = true;
           continue;
         }
+        const building = current.get(keyOf(property.id, null, service.code));
         const [created] = await tx
           .insert(utilityAccounts)
           .values({
@@ -459,6 +459,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
             currency: currencyOf.get(property.id) || 'OMR',
             minorUnit: 3,
             active: true,
+            absent: building?.absent === true,
           })
           .returning();
         if (created) current.set(key, created);
@@ -807,7 +808,7 @@ async function loadUtilityBoardForScope(
     }
 
     const accounts: UtilityAccountRow[] = accountRows
-      .filter((row) => services.get(row.account.serviceCode)?.active)
+      .filter((row) => services.get(row.account.serviceCode)?.active && !row.account.absent)
       .map((row) => {
       const totals = accountTotals.get(row.account.id) ?? { billed: 0n, paid: 0n, arrears: 0n, lastPaidOn: null };
       const service = services.get(row.account.serviceCode);

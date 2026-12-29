@@ -12,7 +12,7 @@ async function Page({ params }: { params: Promise<{ locale: string }> }) {
       locale={locale}
       portal="owner"
       allowExtra
-      title={locale === 'ar' ? 'كل المباني والوحدات' : 'All buildings and units'}
+      title={locale === 'ar' ? 'تعديل الحسابات' : 'Edit accounts'}
     />
   );
 }

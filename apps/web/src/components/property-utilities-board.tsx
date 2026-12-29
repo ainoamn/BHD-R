@@ -408,19 +408,19 @@ export function PropertyUtilitiesBoard({
           <h1>{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</h1>
           <p>
             {ar
-              ? 'هذه الصفحة تعرض الحسابات المفعّلة فقط. الحسابات غير المفعّلة وتعديل الأرقام والعدادات تتم من زر تعديل الحسابات لكل مبنى.'
-              : 'This page lists active accounts only. Inactive accounts, numbers, and meters are edited from each building’s Edit accounts button.'}
+              ? 'هذه الصفحة تعرض الحسابات المفعّلة لكل المباني والوحدات. زر تعديل الحسابات يفتح التعديل لكل المباني دفعة واحدة.'
+              : 'This page lists active accounts for every building and unit. Edit accounts opens one editor for all buildings.'}
           </p>
         </div>
         <div className="pu-actions">
-          <a
-            className="pu-btn pu-btn--primary"
-            href={`/${locale}/${portal}/property-utilities/units${tabAu ? `?au=${encodeURIComponent(tabAu)}` : ''}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {ar ? 'كل المباني والوحدات' : 'All buildings and units'}
-          </a>
+          {board?.canWrite ? (
+            <a
+              className="pu-btn pu-btn--primary"
+              href={`/${locale}/${portal}/property-utilities/units${tabAu ? `?au=${encodeURIComponent(tabAu)}` : ''}`}
+            >
+              {ar ? 'تعديل الحسابات' : 'Edit accounts'}
+            </a>
+          ) : null}
           {board?.canWrite ? (
             <button type="button" className="pu-btn pu-btn--primary" onClick={() => setBillAccount('')}>
               {ar ? 'إدخال فاتورة شهرية' : 'Enter monthly bill'}
@@ -635,11 +635,6 @@ export function PropertyUtilitiesBoard({
                     <Link className="pu-btn" href={`/${portal}/properties/${propertyId}`}>
                       {ar ? 'صفحة العقار' : 'Property page'}
                     </Link>
-                    {board.canWrite ? (
-                      <Link className="pu-btn pu-btn--primary" href={`/${portal}/properties/${propertyId}/accounts`}>
-                        {ar ? 'تعديل الحسابات' : 'Edit accounts'}
-                      </Link>
-                    ) : null}
                   </div>
                 </header>
                 {folded ? null : (
