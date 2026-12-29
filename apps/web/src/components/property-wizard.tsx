@@ -27,6 +27,7 @@ import { NestReconnectButton } from '@/components/nest-reconnect-button';
 import { PropertyStaySettingsPanel } from '@/components/property-stay-settings-panel';
 import type { PropertyStaySettingsUnit } from '@/lib/property-stay-settings';
 import type { ManagedProperty } from '@/components/property-detail-manager';
+import type { UtilityCatalog } from '@/lib/property-utilities-shared';
 import type { OwnerPartyOption } from '@/lib/owner-parties';
 import { formatPropertyListingLabel } from '@/lib/property-listing-label';
 import {
@@ -34,6 +35,19 @@ import {
   offeringModesFromListingPurpose,
   type OfferingMode,
 } from '@/lib/unit-offering-modes';
+
+const DEFAULT_UTILITY_CATALOG: UtilityCatalog = {
+  waterSewageCombined: true,
+  enabled: ['internet', 'phone', 'gas'],
+};
+
+function buildingMeter(
+  meters: ManagedProperty['meters'] | undefined,
+  utilityType: string,
+): ManagedProperty['meters'][number] | undefined {
+  const rows = meters ?? [];
+  return rows.find((meter) => meter.utilityType === utilityType && !meter.unitId) ?? rows.find((meter) => meter.utilityType === utilityType);
+}
 
 function majorFromMinor(minor: string | null | undefined, currency: CurrencyCode): string {
   if (!minor) return '';
@@ -271,6 +285,7 @@ export function PropertyWizard({
   const t = useTranslations();
   const locale = useLocale() as 'ar' | 'en';
   const ar = locale === 'ar';
+  const [utilityCatalog, setUtilityCatalog] = useState<UtilityCatalog>(DEFAULT_UTILITY_CATALOG);
   const [selectedOwnerPartyId, setSelectedOwnerPartyId] = useState(ownerPartyId);
   const [step, setStep] = useState(0);
   const [slideDir, setSlideDir] = useState<'forward' | 'back'>('forward');
@@ -395,9 +410,15 @@ export function PropertyWizard({
   );
   const [profile, setProfile] = useState(() => {
     const p = initialProperty?.profile;
-    const electricity =
-      initialProperty?.meters.find((m) => m.utilityType === 'electricity')?.meterNumber ?? '';
-    const water = initialProperty?.meters.find((m) => m.utilityType === 'water')?.meterNumber ?? '';
+    const electricityMeter = buildingMeter(initialProperty?.meters, 'electricity');
+    const waterMeter = buildingMeter(initialProperty?.meters, 'water');
+    const sewageMeter = buildingMeter(initialProperty?.meters, 'sewage');
+    const gasMeter = buildingMeter(initialProperty?.meters, 'gas');
+    const internetMeter = buildingMeter(initialProperty?.meters, 'internet');
+    const phoneMeter = buildingMeter(initialProperty?.meters, 'phone');
+    const coolingMeter = buildingMeter(initialProperty?.meters, 'cooling');
+    const electricity = electricityMeter?.meterNumber ?? '';
+    const water = waterMeter?.meterNumber ?? '';
     const insurance = initialProperty?.documents.find((d) => d.documentType === 'insurance');
     return {
       deedNumber: p?.deedNumber ?? '',
@@ -415,8 +436,18 @@ export function PropertyWizard({
       ),
       electricityMeter: electricity,
       waterMeter: water,
-      electricityAccount: p?.electricityAccountNumber ?? '',
-      waterAccount: p?.waterAccountNumber ?? '',
+      electricityAccount: electricityMeter?.accountNumber || p?.electricityAccountNumber || '',
+      waterAccount: waterMeter?.accountNumber || p?.waterAccountNumber || '',
+      sewageMeter: sewageMeter?.meterNumber ?? '',
+      sewageAccount: sewageMeter?.accountNumber ?? '',
+      gasMeter: gasMeter?.meterNumber ?? '',
+      gasAccount: gasMeter?.accountNumber ?? '',
+      internetMeter: internetMeter?.meterNumber ?? '',
+      internetAccount: internetMeter?.accountNumber ?? '',
+      phoneMeter: phoneMeter?.meterNumber ?? '',
+      phoneAccount: phoneMeter?.accountNumber ?? '',
+      coolingMeter: coolingMeter?.meterNumber ?? '',
+      coolingAccount: coolingMeter?.accountNumber ?? '',
       insuranceNumber: insurance?.documentNumber ?? '',
       insuranceExpiresOn: insurance?.expiresOn ?? '',
       notes: stripMapsFromNotes(p?.notes),
@@ -509,6 +540,18 @@ export function PropertyWizard({
     // Warm Nest process only — do NOT mint Nest CSRF here (overwrites bhd_r_csrf
     // and races with Next CSRF used by translate / owner media / reviews).
     void fetch('/api/warm', { cache: 'no-store' }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    void fetch('/api/owner/property-utilities?catalog=1', {
+      credentials: 'same-origin',
+      headers: { accept: 'application/json' },
+    })
+      .then(async (response) => (response.ok ? ((await response.json()) as UtilityCatalog) : null))
+      .then((catalog) => {
+        if (catalog && Array.isArray(catalog.enabled)) setUtilityCatalog(catalog);
+      })
+      .catch(() => undefined);
   }, []);
 
   // Keep previously filled unit fields visible when revisiting the units step.
@@ -1026,6 +1069,16 @@ export function PropertyWizard({
       waterMeter: read('water-meter', profile.waterMeter),
       electricityAccount: read('electricity-account', profile.electricityAccount),
       waterAccount: read('water-account', profile.waterAccount),
+      sewageMeter: read('sewage-meter', profile.sewageMeter),
+      sewageAccount: read('sewage-account', profile.sewageAccount),
+      gasMeter: read('gas-meter', profile.gasMeter),
+      gasAccount: read('gas-account', profile.gasAccount),
+      internetMeter: read('internet-meter', profile.internetMeter),
+      internetAccount: read('internet-account', profile.internetAccount),
+      phoneMeter: read('phone-meter', profile.phoneMeter),
+      phoneAccount: read('phone-account', profile.phoneAccount),
+      coolingMeter: read('cooling-meter', profile.coolingMeter),
+      coolingAccount: read('cooling-account', profile.coolingAccount),
       notes: read('property-notes', profile.notes),
     };
   }
@@ -1726,25 +1779,81 @@ export function PropertyWizard({
           amenities: amenityPayload,
           meters: (() => {
             const liveProfile = profileWithLiveInputs();
+            const row = (
+              utilityType: 'electricity' | 'water' | 'sewage' | 'gas' | 'internet' | 'phone' | 'cooling',
+              meter: string,
+              account: string,
+            ) => {
+              const meterNumber = meter.trim() || account.trim();
+              if (!meterNumber) return [];
+              return [
+                {
+                  utilityType,
+                  meterNumber,
+                  ...(account.trim() ? { accountNumber: account.trim() } : {}),
+                },
+              ];
+            };
+            const shown = new Set<string>([
+              'electricity',
+              'water',
+              ...(utilityCatalog.waterSewageCombined ? [] : ['sewage']),
+              ...utilityCatalog.enabled,
+            ]);
+            const unitCodeById = new Map((initialProperty?.units ?? []).map((unit) => [unit.id, unit.code]));
+            const preserved = (initialProperty?.meters ?? [])
+              .filter((meter) => meter.unitId || !shown.has(meter.utilityType))
+              .flatMap((meter) => {
+                const utilityType = meter.utilityType as
+                  | 'electricity'
+                  | 'water'
+                  | 'sewage'
+                  | 'gas'
+                  | 'internet'
+                  | 'phone'
+                  | 'cooling'
+                  | 'other';
+                if (
+                  utilityType !== 'electricity' &&
+                  utilityType !== 'water' &&
+                  utilityType !== 'sewage' &&
+                  utilityType !== 'gas' &&
+                  utilityType !== 'internet' &&
+                  utilityType !== 'phone' &&
+                  utilityType !== 'cooling' &&
+                  utilityType !== 'other'
+                ) {
+                  return [];
+                }
+                const unitCode = meter.unitId ? unitCodeById.get(meter.unitId) : undefined;
+                return [
+                  {
+                    utilityType,
+                    meterNumber: meter.meterNumber,
+                    ...(meter.accountNumber ? { accountNumber: meter.accountNumber } : {}),
+                    ...(unitCode ? { unitCode } : {}),
+                  },
+                ];
+              });
             return [
-              ...(liveProfile.electricityMeter
-                ? [
-                    {
-                      utilityType: 'electricity' as const,
-                      meterNumber: liveProfile.electricityMeter,
-                      accountNumber: liveProfile.electricityAccount || undefined,
-                    },
-                  ]
+              ...row('electricity', liveProfile.electricityMeter, liveProfile.electricityAccount),
+              ...row('water', liveProfile.waterMeter, liveProfile.waterAccount),
+              ...(!utilityCatalog.waterSewageCombined
+                ? row('sewage', liveProfile.sewageMeter, liveProfile.sewageAccount)
                 : []),
-              ...(liveProfile.waterMeter
-                ? [
-                    {
-                      utilityType: 'water' as const,
-                      meterNumber: liveProfile.waterMeter,
-                      accountNumber: liveProfile.waterAccount || undefined,
-                    },
-                  ]
+              ...(utilityCatalog.enabled.includes('gas')
+                ? row('gas', liveProfile.gasMeter, liveProfile.gasAccount)
                 : []),
+              ...(utilityCatalog.enabled.includes('internet')
+                ? row('internet', liveProfile.internetMeter, liveProfile.internetAccount)
+                : []),
+              ...(utilityCatalog.enabled.includes('phone')
+                ? row('phone', liveProfile.phoneMeter, liveProfile.phoneAccount)
+                : []),
+              ...(utilityCatalog.enabled.includes('cooling')
+                ? row('cooling', liveProfile.coolingMeter, liveProfile.coolingAccount)
+                : []),
+              ...preserved,
             ];
           })(),
           documents: (() => {
@@ -3765,7 +3874,15 @@ export function PropertyWizard({
                         id="water-account"
                         type="text"
                         autoComplete="off"
-                        label={ar ? 'رقم حساب الماء' : 'Water account number'}
+                        label={
+                          ar
+                            ? utilityCatalog.waterSewageCombined
+                              ? 'رقم حساب الماء والصرف الصحي'
+                              : 'رقم حساب الماء'
+                            : utilityCatalog.waterSewageCombined
+                              ? 'Water and sewage account number'
+                              : 'Water account number'
+                        }
                         defaultValue={profile.waterAccount}
                         onChange={() => {
                           guardTextTyping();
@@ -3778,7 +3895,15 @@ export function PropertyWizard({
                         id="water-meter"
                         type="text"
                         autoComplete="off"
-                        label={ar ? 'عداد المياه' : 'Water meter'}
+                        label={
+                          ar
+                            ? utilityCatalog.waterSewageCombined
+                              ? 'عداد الماء والصرف الصحي'
+                              : 'عداد المياه'
+                            : utilityCatalog.waterSewageCombined
+                              ? 'Water and sewage meter'
+                              : 'Water meter'
+                        }
                         defaultValue={profile.waterMeter}
                         onChange={() => {
                           guardTextTyping();
@@ -3794,6 +3919,75 @@ export function PropertyWizard({
                           advanceGuided(3, 10, event.currentTarget, true);
                         }}
                       />
+                      {!utilityCatalog.waterSewageCombined ? (
+                        <>
+                          <Field
+                            id="sewage-account"
+                            type="text"
+                            autoComplete="off"
+                            label={ar ? 'رقم حساب الصرف الصحي' : 'Sewage account number'}
+                            defaultValue={profile.sewageAccount}
+                            onChange={() => {
+                              guardTextTyping();
+                            }}
+                            onBlur={(event) => {
+                              commitProfileField('sewageAccount', event.currentTarget.value);
+                            }}
+                          />
+                          <Field
+                            id="sewage-meter"
+                            type="text"
+                            autoComplete="off"
+                            label={ar ? 'عداد الصرف الصحي' : 'Sewage meter'}
+                            defaultValue={profile.sewageMeter}
+                            onChange={() => {
+                              guardTextTyping();
+                            }}
+                            onBlur={(event) => {
+                              commitProfileField('sewageMeter', event.currentTarget.value);
+                            }}
+                          />
+                        </>
+                      ) : null}
+                      {(
+                        [
+                          ['gas', 'الغاز', 'Gas', 'gasAccount', 'gasMeter'],
+                          ['internet', 'الإنترنت', 'Internet', 'internetAccount', 'internetMeter'],
+                          ['phone', 'الهاتف', 'Phone', 'phoneAccount', 'phoneMeter'],
+                          ['cooling', 'التبريد', 'Cooling', 'coolingAccount', 'coolingMeter'],
+                        ] as const
+                      )
+                        .filter(([code]) => utilityCatalog.enabled.includes(code))
+                        .map(([code, labelAr, labelEn, accountField, meterField]) => (
+                          <div key={code}>
+                            <Field
+                              id={`${code}-account`}
+                              type="text"
+                              autoComplete="off"
+                              label={ar ? `رقم حساب ${labelAr}` : `${labelEn} account number`}
+                              defaultValue={profile[accountField]}
+                              onChange={() => {
+                                guardTextTyping();
+                              }}
+                              onBlur={(event) => {
+                                commitProfileField(accountField, event.currentTarget.value);
+                              }}
+                            />
+                            <Field
+                              id={`${code}-meter`}
+                              type="text"
+                              autoComplete="off"
+                              label={ar ? `رقم ${labelAr}` : `${labelEn} number`}
+                              defaultValue={profile[meterField]}
+                              onChange={() => {
+                                guardTextTyping();
+                              }}
+                              onBlur={(event) => {
+                                commitProfileField(meterField, event.currentTarget.value);
+                              }}
+                            />
+                          </div>
+                        ))}
                     </GuidedReveal>
                     <GuidedReveal step={3} order={10}>
                       <TextAreaField

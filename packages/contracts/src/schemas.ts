@@ -55,7 +55,7 @@ export const propertyAmenitySchema = z.object({
 
 export const utilityMeterSchema = z.object({
   unitCode: z.string().trim().max(50).optional(),
-  utilityType: z.enum(['electricity', 'water', 'gas', 'internet', 'cooling', 'other']),
+  utilityType: z.enum(['electricity', 'water', 'sewage', 'gas', 'internet', 'phone', 'cooling', 'other']),
   meterNumber: z.string().trim().min(1).max(120),
   provider: z.string().trim().max(160).optional(),
   accountNumber: z.string().trim().max(120).optional(),

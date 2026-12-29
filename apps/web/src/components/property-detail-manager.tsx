@@ -158,6 +158,7 @@ export interface ManagedProperty {
     id: string;
     utilityType: string;
     meterNumber: string;
+    accountNumber?: string | null;
     unitId?: string | null;
   }>;
   ownership: Array<{
@@ -1373,7 +1374,7 @@ export function PropertyDetailManager({
 
           {!isPublic && (property.documents.length > 0 || property.meters.length > 0) ? (
             <section className="property-360__section">
-              <h2>{ar ? 'المستندات والعدادات' : 'Documents & meters'}</h2>
+              <h2>{ar ? 'المستندات وحسابات الخدمة' : 'Documents & service accounts'}</h2>
               {property.documents.length ? (
                 <ul className="property-360__docs">
                   {property.documents.map((doc) => (
@@ -1389,7 +1390,38 @@ export function PropertyDetailManager({
                 <ul className="property-360__meters">
                   {property.meters.map((meter) => (
                     <li key={meter.id}>
-                      <strong>{meter.utilityType}</strong>
+                      <strong>
+                        {meter.utilityType === 'electricity'
+                          ? ar
+                            ? 'الكهرباء'
+                            : 'Electricity'
+                          : meter.utilityType === 'water'
+                            ? ar
+                              ? 'الماء'
+                              : 'Water'
+                            : meter.utilityType === 'sewage'
+                              ? ar
+                                ? 'الصرف الصحي'
+                                : 'Sewage'
+                              : meter.utilityType === 'gas'
+                                ? ar
+                                  ? 'الغاز'
+                                  : 'Gas'
+                                : meter.utilityType === 'internet'
+                                  ? ar
+                                    ? 'الإنترنت'
+                                    : 'Internet'
+                                  : meter.utilityType === 'phone'
+                                    ? ar
+                                      ? 'الهاتف'
+                                      : 'Phone'
+                                    : meter.utilityType === 'cooling'
+                                      ? ar
+                                        ? 'التبريد'
+                                        : 'Cooling'
+                                      : meter.utilityType}
+                      </strong>
+                      <span dir="ltr">{meter.accountNumber || '—'}</span>
                       <span dir="ltr">{meter.meterNumber}</span>
                     </li>
                   ))}

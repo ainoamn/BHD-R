@@ -96,8 +96,14 @@ export type UtilityMonthUsage = {
   consumption: string | null;
 };
 
+export type UtilityCatalog = {
+  waterSewageCombined: boolean;
+  enabled: string[];
+};
+
 export type UtilityBoard = {
   canWrite: boolean;
+  catalog: UtilityCatalog;
   services: UtilityService[];
   accounts: UtilityAccountRow[];
   bills: UtilityBillRow[];

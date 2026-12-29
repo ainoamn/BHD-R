@@ -77,13 +77,7 @@ export function PropertyUtilityPanel({
                   <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
                 </td>
                 <td>
-                  {account.billingMode === 'prepaid'
-                    ? ar
-                      ? 'مسبق الدفع'
-                      : 'Prepaid'
-                    : ar
-                      ? 'آجل الدفع'
-                      : 'Postpaid'}
+                  <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
                 </td>
                 <td className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}>
                   {formatMoney(account.arrearsMinor, account.currency, locale)}

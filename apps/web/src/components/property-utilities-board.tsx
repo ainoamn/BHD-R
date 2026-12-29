@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
   periodLabel,
   utilityError,
+  type UtilityAccountRow,
   type UtilityBoard,
   type UtilityQuery,
 } from '@/lib/property-utilities-shared';
@@ -101,18 +103,61 @@ export function PropertyUtilitiesBoard({
     }
   }
 
-  const waterCombined = board?.services.find((service) => service.code === 'water_sewage')?.active ?? true;
-  const inactive = board?.services.filter((service) => !service.active) ?? [];
+  const tabs = board?.services.filter((service) => service.active) ?? [];
+  const groups = useMemo(() => {
+    const map = new Map<string, UtilityAccountRow[]>();
+    for (const account of board?.accounts ?? []) {
+      map.set(account.propertyId, [...(map.get(account.propertyId) ?? []), account]);
+    }
+    return [...map.entries()];
+  }, [board]);
+
+  function chooseService(code: string) {
+    const next = { ...query };
+    if (code) next.service = code;
+    else delete next.service;
+    setQuery(next);
+  }
 
   return (
     <div className="pu">
       <div>
-        <h1>{ar ? 'فواتير خدمات العقارات' : 'Property service bills'}</h1>
+        <h1>{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</h1>
         <p className="pu-lead">
           {ar
-            ? 'حسابات الكهرباء والماء والصرف والإنترنت وأي خدمة أخرى. تُجلب أرقام الحسابات من بيانات العقار، وتُدخل الفواتير يدوياً كل شهر.'
-            : 'Electricity, water, sewage, internet and any other service. Account numbers come from the property record, and bills are entered manually each month.'}
+            ? 'تظهر هنا بيانات كل عقار وحسابات خدماته كما هي محفوظة في صفحة العقار. التعديل يتم من صفحة تعديل العقار.'
+            : 'Each property and its service accounts appear here as saved on the property page. Edit them from the property edit page.'}
         </p>
+      </div>
+
+      <div className="pu-tabs" role="tablist" aria-label={ar ? 'الخدمات' : 'Services'}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={!query.service}
+          className={!query.service ? 'is-active' : undefined}
+          onClick={() => chooseService('')}
+        >
+          {ar ? 'كل الخدمات' : 'All services'}
+        </button>
+        {tabs.map((service) => (
+          <button
+            key={service.code}
+            type="button"
+            role="tab"
+            aria-selected={query.service === service.code}
+            className={query.service === service.code ? 'is-active' : undefined}
+            onClick={() => chooseService(service.code)}
+          >
+            {service.code === 'water_sewage'
+              ? ar
+                ? 'الماء'
+                : 'Water'
+              : ar
+                ? service.nameAr
+                : service.nameEn}
+          </button>
+        ))}
       </div>
 
       <form
@@ -121,7 +166,8 @@ export function PropertyUtilitiesBoard({
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           const next: UtilityQuery = {};
-          for (const key of ['service', 'year', 'month', 'from', 'to', 'contract', 'view'] as const) {
+          if (query.service) next.service = query.service;
+          for (const key of ['year', 'month', 'from', 'to', 'contract', 'view'] as const) {
             const value = String(data.get(key) || '').trim();
             if (value) next[key] = value;
           }
@@ -130,19 +176,6 @@ export function PropertyUtilitiesBoard({
           setQuery(next);
         }}
       >
-        <label>
-          {ar ? 'الخدمة' : 'Service'}
-          <select name="service" defaultValue={query.service || ''}>
-            <option value="">{ar ? 'كل الخدمات' : 'All services'}</option>
-            {board?.services
-              .filter((service) => service.active)
-              .map((service) => (
-                <option key={service.code} value={service.code}>
-                  {ar ? service.nameAr : service.nameEn}
-                </option>
-              ))}
-          </select>
-        </label>
         <label>
           {ar ? 'السنة' : 'Year'}
           <input name="year" inputMode="numeric" defaultValue={query.year || ''} placeholder="2026" />
@@ -193,26 +226,14 @@ export function PropertyUtilitiesBoard({
               <b>{board.summary.accounts}</b>
             </span>
             <span>
-              {ar ? 'مسبق الدفع' : 'Prepaid'}
-              <b>{board.summary.prepaid}</b>
-            </span>
-            <span>
-              {ar ? 'آجل الدفع' : 'Postpaid'}
-              <b>{board.summary.postpaid}</b>
-            </span>
-            <span>
-              {ar ? 'الفواتير' : 'Billed'}
-              <b>{money(board.summary.billedMinor)}</b>
-            </span>
-            <span>
-              {ar ? 'المدفوع' : 'Paid'}
-              <b>{money(board.summary.paidMinor)}</b>
-            </span>
-            <span>
               {ar ? 'المتأخرات' : 'Arrears'}
               <b className={BigInt(board.summary.arrearsMinor) > 0n ? 'pu-late' : undefined}>
                 {money(board.summary.arrearsMinor)}
               </b>
+            </span>
+            <span>
+              {ar ? 'المدفوع' : 'Paid'}
+              <b>{money(board.summary.paidMinor)}</b>
             </span>
           </div>
 
@@ -223,9 +244,6 @@ export function PropertyUtilitiesBoard({
               {board.contract.tenantName || '—'}
               {' · '}
               {board.contract.startsOn} → {board.contract.endsOn}
-              {' · '}
-              {ar ? 'المبنى' : 'Building'} {board.contract.buildingNumber}
-              {board.contract.unitCode ? ` · ${board.contract.unitCode}` : ''}
             </p>
           ) : null}
 
@@ -244,152 +262,89 @@ export function PropertyUtilitiesBoard({
             >
               {ar ? 'تنزيل البيانات' : 'Download data'}
             </a>
-            {board.canWrite ? (
-              <>
-                <button
-                  type="button"
-                  className="button button--quiet button--tiny"
-                  disabled={busy}
-                  onClick={() => void act({ action: waterCombined ? 'split_water' : 'merge_water' })}
-                >
-                  {waterCombined
-                    ? ar
-                      ? 'فصل الماء والصرف الصحي'
-                      : 'Split water and sewage'
-                    : ar
-                      ? 'دمج الماء والصرف الصحي'
-                      : 'Combine water and sewage'}
-                </button>
-                {inactive.map((service) => (
-                  <button
-                    key={service.code}
-                    type="button"
-                    className="button button--quiet button--tiny"
-                    disabled={busy}
-                    onClick={() => void act({ action: 'activate_service', code: service.code })}
-                  >
-                    {ar ? `إضافة ${service.nameAr}` : `Add ${service.nameEn}`}
-                  </button>
-                ))}
-              </>
-            ) : null}
           </div>
 
-          {board.canWrite ? (
-            <form
-              className="pu-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = new FormData(event.currentTarget);
-                void act({
-                  action: 'add_service',
-                  code: String(data.get('code') || ''),
-                  nameAr: String(data.get('nameAr') || ''),
-                  nameEn: String(data.get('nameEn') || ''),
-                });
-                event.currentTarget.reset();
-              }}
-            >
-              <label>
-                {ar ? 'خدمة جديدة' : 'New service'}
-                <input name="nameAr" required placeholder={ar ? 'الاسم بالعربية' : 'Arabic name'} />
-              </label>
-              <label>
-                {ar ? 'الاسم بالإنجليزية' : 'English name'}
-                <input name="nameEn" />
-              </label>
-              <label>
-                {ar ? 'الرمز' : 'Code'}
-                <input name="code" dir="ltr" placeholder="gas" />
-              </label>
-              <button type="submit" className="button button--primary button--tiny" disabled={busy}>
-                {ar ? 'إضافة الخدمة' : 'Add service'}
-              </button>
-            </form>
-          ) : null}
-
-          <div className="pu-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>{ar ? 'المبنى' : 'Building'}</th>
-                  <th>{ar ? 'الوحدة' : 'Unit'}</th>
-                  <th>{ar ? 'الخدمة' : 'Service'}</th>
-                  <th>{ar ? 'رقم الحساب' : 'Account'}</th>
-                  <th>{ar ? 'العداد' : 'Meter'}</th>
-                  <th>{ar ? 'نوع العداد' : 'Meter type'}</th>
-                  <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
-                  <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
-                  {board.canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {board.accounts.map((account) => (
-                  <tr key={account.id}>
-                    <td>
-                      <bdi>{account.buildingNumber}</bdi>
-                      <div className="pu-muted">{ar ? account.propertyNameAr : account.propertyNameEn}</div>
-                    </td>
-                    <td>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
-                    <td>{ar ? account.serviceAr : account.serviceEn}</td>
-                    <td>
-                      <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
-                    </td>
-                    <td>
-                      <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
-                    </td>
-                    <td>
-                      {account.billingMode === 'prepaid'
-                        ? ar
-                          ? 'مسبق الدفع'
-                          : 'Prepaid'
-                        : ar
-                          ? 'آجل الدفع'
-                          : 'Postpaid'}
-                    </td>
-                    <td className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}>
-                      {account.billingMode === 'prepaid' ? money('0', account.currency) : money(account.arrearsMinor, account.currency)}
-                    </td>
-                    <td>{account.lastPaidOn || '—'}</td>
-                    {board.canWrite ? (
-                      <td>
-                        <button
-                          type="button"
-                          className="button button--quiet button--tiny"
-                          onClick={() => setBillAccount(account.id)}
-                        >
-                          {ar ? 'فاتورة' : 'Bill'}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--quiet button--tiny"
-                          disabled={busy}
-                          onClick={() =>
-                            void act({
-                              action: 'save_account',
-                              id: account.id,
-                              accountNumber: account.accountNumber || '',
-                              meterNumber: account.meterNumber || '',
-                              provider: account.provider || '',
-                              billingMode: account.billingMode === 'prepaid' ? 'postpaid' : 'prepaid',
-                            })
-                          }
-                        >
-                          {account.billingMode === 'prepaid'
-                            ? ar
-                              ? 'تحويل لآجل'
-                              : 'Make postpaid'
-                            : ar
-                              ? 'تحويل لمسبق'
-                              : 'Make prepaid'}
-                        </button>
-                      </td>
+          {groups.map(([propertyId, accounts]) => {
+            const first = accounts[0]!;
+            return (
+              <section key={propertyId} className="pu-property">
+                <header className="pu-property__head">
+                  <div>
+                    <strong>{ar ? first.propertyNameAr : first.propertyNameEn}</strong>
+                    <small>
+                      {ar ? 'رقم المبنى' : 'Building'} <bdi>{first.buildingNumber}</bdi>
+                    </small>
+                  </div>
+                  <div className="pu-actions">
+                    <Link href={`/${portal}/properties/${propertyId}`}>
+                      {ar ? 'صفحة العقار' : 'Property page'}
+                    </Link>
+                    {board.canWrite && portal === 'owner' ? (
+                      <Link href={`/${portal}/properties/${propertyId}/edit`}>
+                        {ar ? 'تعديل الحسابات' : 'Edit accounts'}
+                      </Link>
                     ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  </div>
+                </header>
+                <div className="pu-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{ar ? 'الوحدة' : 'Unit'}</th>
+                        <th>{ar ? 'الخدمة' : 'Service'}</th>
+                        <th>{ar ? 'رقم الحساب' : 'Account'}</th>
+                        <th>{ar ? 'العداد' : 'Meter'}</th>
+                        <th>{ar ? 'نوع العداد' : 'Meter type'}</th>
+                        <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
+                        <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
+                        {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {accounts.map((account) => (
+                        <tr key={account.id}>
+                          <td>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
+                          <td>{ar ? account.serviceAr : account.serviceEn}</td>
+                          <td>
+                            <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
+                          </td>
+                          <td>
+                            <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
+                          </td>
+                          <td>
+                            {account.billingMode === 'prepaid'
+                              ? ar
+                                ? 'مسبق الدفع'
+                                : 'Prepaid'
+                              : ar
+                                ? 'آجل الدفع'
+                                : 'Postpaid'}
+                          </td>
+                          <td className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}>
+                            {account.billingMode === 'prepaid'
+                              ? money('0', account.currency)
+                              : money(account.arrearsMinor, account.currency)}
+                          </td>
+                          <td>{account.lastPaidOn || '—'}</td>
+                          {board.canWrite ? (
+                            <td>
+                              <button
+                                type="button"
+                                className="button button--quiet button--tiny"
+                                onClick={() => setBillAccount(account.id)}
+                              >
+                                {ar ? 'إدخال فاتورة' : 'Enter bill'}
+                              </button>
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })}
 
           {board.canWrite && billAccount ? (
             <form
@@ -449,30 +404,29 @@ export function PropertyUtilitiesBoard({
                 {ar ? 'الاستهلاك' : 'Consumption'}
                 <input name="consumption" />
               </label>
-              <label>
-                {ar ? 'ملاحظة' : 'Note'}
-                <input name="notes" />
-              </label>
               <button type="submit" className="button button--primary button--tiny" disabled={busy}>
                 {ar ? 'حفظ الفاتورة' : 'Save bill'}
               </button>
             </form>
           ) : null}
 
-          {query.view !== 'payments' ? (
+          {groups.length === 0 ? (
+            <p className="pu-muted">{ar ? 'لا حسابات خدمة مطابقة.' : 'No matching service accounts.'}</p>
+          ) : null}
+
+          {query.view !== 'payments' && board.bills.length ? (
             <div className="pu-table-wrap">
               <table>
                 <thead>
                   <tr>
                     <th>{ar ? 'الشهر' : 'Month'}</th>
-                    <th>{ar ? 'المبنى' : 'Building'}</th>
+                    <th>{ar ? 'العقار' : 'Property'}</th>
                     <th>{ar ? 'الوحدة' : 'Unit'}</th>
                     <th>{ar ? 'الخدمة' : 'Service'}</th>
                     <th>{ar ? 'الحساب' : 'Account'}</th>
                     <th>{ar ? 'المبلغ' : 'Amount'}</th>
                     <th>{ar ? 'المدفوع' : 'Paid'}</th>
                     <th>{ar ? 'المتأخر' : 'Arrears'}</th>
-                    <th>{ar ? 'الاستهلاك' : 'Use'}</th>
                     {board.canWrite ? <th>{ar ? 'دفع' : 'Pay'}</th> : null}
                   </tr>
                 </thead>
@@ -491,7 +445,6 @@ export function PropertyUtilitiesBoard({
                       <td className={BigInt(bill.arrearsMinor) > 0n ? 'pu-late' : undefined}>
                         {money(bill.arrearsMinor, bill.currency)}
                       </td>
-                      <td>{bill.consumption || '—'}</td>
                       {board.canWrite ? (
                         <td>
                           {BigInt(bill.amountMinor) > BigInt(bill.paidMinor) ? (
@@ -502,8 +455,10 @@ export function PropertyUtilitiesBoard({
                             >
                               {ar ? 'تسجيل دفعة' : 'Record payment'}
                             </button>
+                          ) : ar ? (
+                            'مسددة'
                           ) : (
-                            ar ? 'مسددة' : 'Paid'
+                            'Paid'
                           )}
                         </td>
                       ) : null}
@@ -523,7 +478,10 @@ export function PropertyUtilitiesBoard({
                 const bill = board.bills.find((row) => row.id === payBill);
                 let amountMinor = '';
                 try {
-                  amountMinor = toMinorUnits(String(data.get('amount') || ''), (bill?.currency || 'OMR') as CurrencyCode);
+                  amountMinor = toMinorUnits(
+                    String(data.get('amount') || ''),
+                    (bill?.currency || 'OMR') as CurrencyCode,
+                  );
                 } catch {
                   setError(utilityError('utility_invalid', ar));
                   return;
@@ -548,10 +506,6 @@ export function PropertyUtilitiesBoard({
                 <input type="date" name="paidOn" required defaultValue={new Date().toISOString().slice(0, 10)} />
               </label>
               <label>
-                {ar ? 'طريقة الدفع' : 'Method'}
-                <input name="method" />
-              </label>
-              <label>
                 {ar ? 'المرجع' : 'Reference'}
                 <input name="reference" dir="ltr" />
               </label>
@@ -561,18 +515,18 @@ export function PropertyUtilitiesBoard({
             </form>
           ) : null}
 
+          {board.payments.length ? (
           <div className="pu-table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>{ar ? 'تاريخ الدفع' : 'Paid on'}</th>
-                  <th>{ar ? 'المبنى' : 'Building'}</th>
+                  <th>{ar ? 'العقار' : 'Property'}</th>
                   <th>{ar ? 'الوحدة' : 'Unit'}</th>
                   <th>{ar ? 'الخدمة' : 'Service'}</th>
                   <th>{ar ? 'الحساب' : 'Account'}</th>
                   <th>{ar ? 'الشهر' : 'Month'}</th>
                   <th>{ar ? 'المبلغ' : 'Amount'}</th>
-                  <th>{ar ? 'المرجع' : 'Reference'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -587,38 +541,11 @@ export function PropertyUtilitiesBoard({
                     </td>
                     <td>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
                     <td>{money(payment.amountMinor, payment.currency)}</td>
-                    <td>
-                      <bdi dir="ltr">{payment.reference || payment.method || '—'}</bdi>
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-
-          {board.usage.length ? (
-            <div className="pu-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{ar ? 'شهر الاستخدام' : 'Usage month'}</th>
-                    <th>{ar ? 'الفواتير' : 'Billed'}</th>
-                    <th>{ar ? 'المدفوع' : 'Paid'}</th>
-                    <th>{ar ? 'الاستهلاك' : 'Consumption'}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {board.usage.map((row) => (
-                    <tr key={`${row.periodYear}-${row.periodMonth}`}>
-                      <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
-                      <td>{money(row.billedMinor)}</td>
-                      <td>{money(row.paidMinor)}</td>
-                      <td>{row.consumption || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           ) : null}
         </>
       ) : (

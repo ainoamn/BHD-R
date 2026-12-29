@@ -106,6 +106,44 @@
 .pu-alert a {
   margin-inline-start: auto;
 }
+.pu-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.pu-tabs button {
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fff;
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.pu-tabs button.is-active {
+  background: var(--pd-accent, #0d7a6d);
+  border-color: var(--pd-accent, #0d7a6d);
+  color: #fff;
+}
+.pu-property {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.55rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: #fff;
+}
+.pu-property__head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  align-items: center;
+}
+.pu-property__head small {
+  display: block;
+  color: var(--pd-muted, #6b7280);
+}
 .pu-print {
   padding: 1rem;
   color: #1f2933;

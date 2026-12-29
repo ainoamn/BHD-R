@@ -287,6 +287,7 @@ export async function loadManagedPropertyFromNeon(
         id: row.id,
         utilityType: row.utilityType,
         meterNumber: row.meterNumber,
+        accountNumber: row.accountNumber,
         unitId: row.unitId,
       })),
       ownership: ownership.map((row) => ({

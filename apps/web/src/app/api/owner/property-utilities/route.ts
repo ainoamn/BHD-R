@@ -6,6 +6,7 @@ import {
   addUtilityService,
   loadUtilityAlert,
   loadUtilityBoard,
+  loadUtilityCatalog,
   readUtilityQuery,
   recordUtilityPayment,
   saveUtilityAccount,
@@ -36,6 +37,11 @@ export async function GET(request: Request) {
     const claims = await requireLiveSession(request);
     const url = new URL(request.url);
     const query = readUtilityQuery(url);
+    if (url.searchParams.get('catalog') === '1') {
+      return NextResponse.json(await loadUtilityCatalog(claims), {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
     if (url.searchParams.get('alert') === '1') {
       const alertInput: { propertyId?: string; unitId?: string; leaseId?: string } = {};
       if (query.propertyId) alertInput.propertyId = query.propertyId;

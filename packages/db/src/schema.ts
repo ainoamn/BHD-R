@@ -828,7 +828,7 @@ export const utilityMeters = pgTable(
     index('utility_meters_org_idx').on(table.organizationId),
     check(
       'utility_meters_type_check',
-      sql`${table.utilityType} IN ('electricity', 'water', 'sewage', 'gas', 'internet', 'cooling', 'other')`,
+      sql`${table.utilityType} IN ('electricity', 'water', 'sewage', 'gas', 'internet', 'phone', 'cooling', 'other')`,
     ),
   ],
 );

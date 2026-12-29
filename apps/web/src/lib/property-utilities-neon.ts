@@ -5,6 +5,7 @@ import {
   contracts,
   leases,
   parties,
+  platformSettings,
   properties,
   propertyProfiles,
   units,
@@ -16,6 +17,7 @@ import {
 } from '@bhd-r/db';
 import { elevatedTx, type ElevatedTx } from '@/lib/elevated-db';
 import { ownerPartyScope } from '@/lib/portal-ops-data';
+import { siteAdminAccess } from '@/lib/site-admin-neon';
 import {
   monthEnd,
   monthStart,
@@ -24,6 +26,7 @@ import {
   type UtilityBillRow,
   type UtilityBillingMode,
   type UtilityBoard,
+  type UtilityCatalog,
   type UtilityMonthUsage,
   type UtilityPaymentRow,
   type UtilityQuery,
@@ -49,10 +52,35 @@ const DEFAULT_SERVICES: Array<{
   },
   { code: 'water', nameAr: 'الماء', nameEn: 'Water', covers: ['water'], active: false, sortOrder: 21 },
   { code: 'sewage', nameAr: 'الصرف الصحي', nameEn: 'Sewage', covers: ['sewage'], active: false, sortOrder: 22 },
-  { code: 'internet', nameAr: 'الإنترنت', nameEn: 'Internet', covers: ['internet'], active: true, sortOrder: 30 },
+  { code: 'internet', nameAr: 'الإنترنت', nameEn: 'Internet', covers: ['internet'], active: false, sortOrder: 30 },
+  { code: 'phone', nameAr: 'الهاتف', nameEn: 'Phone', covers: ['phone'], active: false, sortOrder: 35 },
   { code: 'gas', nameAr: 'الغاز', nameEn: 'Gas', covers: ['gas'], active: false, sortOrder: 40 },
   { code: 'cooling', nameAr: 'التبريد', nameEn: 'Cooling', covers: ['cooling'], active: false, sortOrder: 50 },
 ];
+
+const CATALOG_KEY = 'property_utility_services';
+const OPTIONAL_SERVICES = ['internet', 'phone', 'gas', 'cooling'] as const;
+
+function defaultCatalog(): UtilityCatalog {
+  return { waterSewageCombined: true, enabled: ['internet', 'phone', 'gas'] };
+}
+
+async function readCatalog(tx: ElevatedTx): Promise<UtilityCatalog> {
+  const [row] = await tx
+    .select({ value: platformSettings.value })
+    .from(platformSettings)
+    .where(eq(platformSettings.key, CATALOG_KEY))
+    .limit(1);
+  if (!row) return defaultCatalog();
+  const value = row.value && typeof row.value === 'object' ? (row.value as Record<string, unknown>) : null;
+  const enabled = Array.isArray(value?.enabled)
+    ? value.enabled.filter((item): item is string => typeof item === 'string' && OPTIONAL_SERVICES.includes(item as (typeof OPTIONAL_SERVICES)[number]))
+    : [];
+  return {
+    waterSewageCombined: value?.waterSewageCombined !== false,
+    enabled,
+  };
+}
 
 function fail(code: string): never {
   throw new Error(code);
@@ -116,25 +144,43 @@ function billArrears(
   return due < today ? unpaid : 0n;
 }
 
+function serviceActive(code: string, catalog: UtilityCatalog): boolean {
+  if (code === 'electricity') return true;
+  if (code === 'water_sewage') return catalog.waterSewageCombined;
+  if (code === 'water' || code === 'sewage') return !catalog.waterSewageCombined;
+  return catalog.enabled.includes(code);
+}
+
 async function ensureServices(tx: ElevatedTx, orgId: string) {
+  const catalog = await readCatalog(tx);
   const existing = await tx
-    .select({ code: utilityServiceTypes.code })
+    .select({ id: utilityServiceTypes.id, code: utilityServiceTypes.code, active: utilityServiceTypes.active })
     .from(utilityServiceTypes)
     .where(eq(utilityServiceTypes.organizationId, orgId));
   const have = new Set(existing.map((row) => row.code));
   const missing = DEFAULT_SERVICES.filter((row) => !have.has(row.code));
-  if (!missing.length) return;
-  await tx.insert(utilityServiceTypes).values(
-    missing.map((row) => ({
-      organizationId: orgId,
-      code: row.code,
-      nameAr: row.nameAr,
-      nameEn: row.nameEn,
-      covers: row.covers,
-      active: row.active,
-      sortOrder: row.sortOrder,
-    })),
-  );
+  if (missing.length) {
+    await tx.insert(utilityServiceTypes).values(
+      missing.map((row) => ({
+        organizationId: orgId,
+        code: row.code,
+        nameAr: row.nameAr,
+        nameEn: row.nameEn,
+        covers: row.covers,
+        active: serviceActive(row.code, catalog),
+        sortOrder: row.sortOrder,
+      })),
+    );
+  }
+  for (const row of existing) {
+    const active = serviceActive(row.code, catalog);
+    if (row.active !== active) {
+      await tx
+        .update(utilityServiceTypes)
+        .set({ active, updatedAt: new Date() })
+        .where(eq(utilityServiceTypes.id, row.id));
+    }
+  }
 }
 
 async function serviceMap(tx: ElevatedTx, orgId: string): Promise<Map<string, UtilityService>> {
@@ -201,18 +247,18 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     tx
       .select()
       .from(utilityAccounts)
-      .where(
-        and(
-          eq(utilityAccounts.organizationId, orgId),
-          inArray(utilityAccounts.propertyId, propertyIds),
-          eq(utilityAccounts.active, true),
-        ),
-      ),
+      .where(and(eq(utilityAccounts.organizationId, orgId), inArray(utilityAccounts.propertyId, propertyIds))),
   ]);
 
   const keyOf = (propertyId: string, unitId: string | null, service: string) =>
     `${propertyId}:${unitId ?? ''}:${service}`;
-  const current = new Map(accounts.map((row) => [keyOf(row.propertyId, row.unitId, row.serviceCode), row]));
+  const current = new Map<string, (typeof accounts)[number]>();
+  for (const row of accounts) {
+    const key = keyOf(row.propertyId, row.unitId, row.serviceCode);
+    const prev = current.get(key);
+    if (!prev || (!prev.active && row.active)) current.set(key, row);
+  }
+  const profileOf = new Map(profiles.map((row) => [row.propertyId, row]));
 
   const upsert = async (input: {
     propertyId: string;
@@ -228,15 +274,17 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     const found = current.get(key);
     if (found) {
       const patch: Partial<typeof utilityAccounts.$inferInsert> = {};
-      if (!found.accountNumber && input.accountNumber) patch.accountNumber = input.accountNumber;
-      if (!found.meterNumber && input.meterNumber) patch.meterNumber = input.meterNumber;
-      if (!found.provider && input.provider) patch.provider = input.provider;
-      if (!found.meterId && input.meterId) patch.meterId = input.meterId;
+      if ((found.accountNumber || null) !== (input.accountNumber || null)) patch.accountNumber = input.accountNumber;
+      if ((found.meterNumber || null) !== (input.meterNumber || null)) patch.meterNumber = input.meterNumber;
+      if (input.provider && found.provider !== input.provider) patch.provider = input.provider;
+      if (input.meterId && found.meterId !== input.meterId) patch.meterId = input.meterId;
+      if (!found.active) patch.active = true;
       if (Object.keys(patch).length) {
         await tx
           .update(utilityAccounts)
-          .set({ ...patch, updatedAt: new Date() })
+          .set({ ...patch, source: input.source, updatedAt: new Date() })
           .where(eq(utilityAccounts.id, found.id));
+        Object.assign(found, patch);
       }
       return;
     }
@@ -261,14 +309,39 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     if (created) current.set(key, created);
   };
 
-  for (const meter of meters) {
-    const serviceCode = mappedService(meter.utilityType, services);
-    if (!services.get(serviceCode)?.active) continue;
+  const waterUnits = new Set(
+    meters.filter((meter) => meter.utilityType === 'water').map((meter) => `${meter.propertyId}:${meter.unitId ?? ''}`),
+  );
+  const orderedMeters = [...meters].sort((a, b) => {
+    if (a.utilityType === 'water' && b.utilityType !== 'water') return -1;
+    if (b.utilityType === 'water' && a.utilityType !== 'water') return 1;
+    return 0;
+  });
+  for (const meter of orderedMeters) {
+    if (
+      meter.utilityType === 'sewage' &&
+      services.get('water_sewage')?.active &&
+      waterUnits.has(`${meter.propertyId}:${meter.unitId ?? ''}`)
+    ) {
+      continue;
+    }
+    const serviceCode = mappedService(meter.utilityType === 'sewage' ? 'water' : meter.utilityType, services);
+    const resolved = meter.utilityType === 'sewage' && services.get('sewage')?.active ? 'sewage' : serviceCode;
+    if (!services.get(resolved)?.active) continue;
+    const profile = profileOf.get(meter.propertyId);
+    const fallback =
+      meter.unitId
+        ? null
+        : resolved === 'electricity'
+          ? profile?.electricityAccountNumber || null
+          : resolved === 'water' || resolved === 'water_sewage'
+            ? profile?.waterAccountNumber || null
+            : null;
     await upsert({
       propertyId: meter.propertyId,
       unitId: meter.unitId,
-      serviceCode,
-      accountNumber: meter.accountNumber,
+      serviceCode: resolved,
+      accountNumber: meter.accountNumber || fallback,
       meterNumber: meter.meterNumber,
       provider: meter.provider,
       source: 'meter',
@@ -277,43 +350,98 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
   }
 
   for (const profile of profiles) {
-    if (profile.electricityAccountNumber) {
-      const exists = [...current.values()].some(
-        (row) => row.propertyId === profile.propertyId && row.serviceCode === 'electricity',
-      );
-      if (!exists) {
+    const fills: Array<{ serviceCode: string; accountNumber: string | null }> = [
+      { serviceCode: 'electricity', accountNumber: profile.electricityAccountNumber },
+      { serviceCode: mappedService('water', services), accountNumber: profile.waterAccountNumber },
+    ];
+    for (const fill of fills) {
+      if (!fill.accountNumber || !services.get(fill.serviceCode)?.active) continue;
+      const building = current.get(keyOf(profile.propertyId, null, fill.serviceCode));
+      if (!building) {
         await upsert({
           propertyId: profile.propertyId,
           unitId: null,
-          serviceCode: 'electricity',
-          accountNumber: profile.electricityAccountNumber,
+          serviceCode: fill.serviceCode,
+          accountNumber: fill.accountNumber,
           meterNumber: null,
           provider: null,
           source: 'profile',
           meterId: null,
         });
+      } else if (!building.accountNumber) {
+        await tx
+          .update(utilityAccounts)
+          .set({ accountNumber: fill.accountNumber, updatedAt: new Date() })
+          .where(eq(utilityAccounts.id, building.id));
+        building.accountNumber = fill.accountNumber;
       }
     }
-    if (profile.waterAccountNumber) {
-      const waterCode = mappedService('water', services);
-      const exists = [...current.values()].some(
-        (row) =>
-          row.propertyId === profile.propertyId &&
-          (row.serviceCode === 'water' || row.serviceCode === 'water_sewage'),
+  }
+
+  const activeServices = [...services.values()].filter((service) => service.active);
+  for (const property of propertyRows) {
+    for (const service of activeServices) {
+      const hasAccount = [...current.values()].some(
+        (row) => row.propertyId === property.id && row.serviceCode === service.code && row.active,
       );
-      if (!exists && services.get(waterCode)?.active) {
-        await upsert({
-          propertyId: profile.propertyId,
-          unitId: null,
-          serviceCode: waterCode,
-          accountNumber: profile.waterAccountNumber,
-          meterNumber: null,
-          provider: null,
-          source: 'profile',
-          meterId: null,
-        });
+      if (hasAccount) continue;
+      const profile = profileOf.get(property.id);
+      await upsert({
+        propertyId: property.id,
+        unitId: null,
+        serviceCode: service.code,
+        accountNumber:
+          service.code === 'electricity'
+            ? profile?.electricityAccountNumber || null
+            : service.code === 'water' || service.code === 'water_sewage'
+              ? profile?.waterAccountNumber || null
+              : null,
+        meterNumber: null,
+        provider: null,
+        source: 'profile',
+        meterId: null,
+      });
+    }
+  }
+
+  const activeCodes = new Set(activeServices.map((service) => service.code));
+  const combined = Boolean(services.get('water_sewage')?.active);
+  for (const row of [...current.values()]) {
+    if (activeCodes.has(row.serviceCode) || !row.active) continue;
+    const targetCode =
+      combined && (row.serviceCode === 'water' || row.serviceCode === 'sewage')
+        ? 'water_sewage'
+        : !combined && row.serviceCode === 'water_sewage'
+          ? 'water'
+          : null;
+    const target = targetCode ? current.get(keyOf(row.propertyId, row.unitId, targetCode)) : null;
+    if (target?.active) {
+      const bills = await tx
+        .select({ id: utilityBills.id, periodYear: utilityBills.periodYear, periodMonth: utilityBills.periodMonth })
+        .from(utilityBills)
+        .where(eq(utilityBills.accountId, row.id));
+      for (const bill of bills) {
+        const [clash] = await tx
+          .select({ id: utilityBills.id })
+          .from(utilityBills)
+          .where(
+            and(
+              eq(utilityBills.accountId, target.id),
+              eq(utilityBills.periodYear, bill.periodYear),
+              eq(utilityBills.periodMonth, bill.periodMonth),
+            ),
+          )
+          .limit(1);
+        if (clash) continue;
+        await tx.update(utilityBills).set({ accountId: target.id }).where(eq(utilityBills.id, bill.id));
+        await tx.update(utilityPayments).set({ accountId: target.id }).where(eq(utilityPayments.billId, bill.id));
       }
     }
+    await tx
+      .update(utilityAccounts)
+      .set({ active: false, updatedAt: new Date() })
+      .where(eq(utilityAccounts.id, row.id));
+    row.active = false;
   }
 }
 
@@ -422,13 +550,14 @@ export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuer
   const ownerPartyId = ownerPartyScope(claims);
   return elevatedTx(async (tx) => {
     await syncAccounts(tx, orgId, ownerPartyId);
+    const catalog = await readCatalog(tx);
     const services = await serviceMap(tx, orgId);
     const contract = query.contract ? await resolveContract(tx, orgId, query.contract) : null;
     const scopedQuery = contract
       ? { ...query, propertyId: query.propertyId || contract.propertyId, unitId: query.unitId || contract.unitId }
       : query;
     if (query.contract && !contract) {
-      return emptyBoard(canWrite(claims), [...services.values()]);
+      return emptyBoard(canWrite(claims), [...services.values()], catalog);
     }
     const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery);
     if (scopedQuery.unitId) {
@@ -625,6 +754,7 @@ export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuer
 
     return {
       canWrite: canWrite(claims),
+      catalog,
       services: [...services.values()],
       accounts: visibleAccounts,
       bills: billRows.sort((a, b) => b.periodYear - a.periodYear || b.periodMonth - a.periodMonth),
@@ -653,9 +783,10 @@ export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuer
   }, 20_000);
 }
 
-function emptyBoard(write: boolean, services: UtilityService[]): UtilityBoard {
+function emptyBoard(write: boolean, services: UtilityService[], catalog: UtilityCatalog): UtilityBoard {
   return {
     canWrite: write,
+    catalog,
     services,
     accounts: [],
     bills: [],
@@ -785,63 +916,16 @@ async function accountForWrite(tx: ElevatedTx, claims: SessionClaims, accountId:
 
 export async function saveUtilityAccount(claims: SessionClaims, input: Record<string, unknown>) {
   if (!canWrite(claims)) fail('forbidden');
-  const orgId = orgOf(claims);
   const id = text(input.id, 40);
   const mode = text(input.billingMode, 16) === 'prepaid' ? 'prepaid' : 'postpaid';
+  if (!id) fail('utility_invalid');
   return elevatedTx(async (tx) => {
-    if (id) {
-      const account = await accountForWrite(tx, claims, id);
-      await tx
-        .update(utilityAccounts)
-        .set({
-          accountNumber: optional(input.accountNumber, 120),
-          meterNumber: optional(input.meterNumber, 120),
-          provider: optional(input.provider, 160),
-          billingMode: mode,
-          notes: optional(input.notes, 500),
-          updatedAt: new Date(),
-        })
-        .where(eq(utilityAccounts.id, account.id));
-      return { id: account.id };
-    }
-    const propertyId = text(input.propertyId, 40);
-    const serviceCode = text(input.serviceCode, 40);
-    if (!propertyId || !serviceCode) fail('utility_invalid');
-    const [property] = await tx
-      .select({ id: properties.id, currency: properties.defaultCurrency, ownerPartyId: properties.ownerPartyId })
-      .from(properties)
-      .where(and(eq(properties.id, propertyId), eq(properties.organizationId, orgId)))
-      .limit(1);
-    if (!property) fail('utility_not_found');
-    const ownerPartyId = ownerPartyScope(claims);
-    if (ownerPartyId && property.ownerPartyId !== ownerPartyId) fail('forbidden');
-    const unitId = optional(input.unitId, 40);
-    if (unitId) {
-      const [unit] = await tx
-        .select({ id: units.id })
-        .from(units)
-        .where(and(eq(units.id, unitId), eq(units.propertyId, propertyId), eq(units.organizationId, orgId)))
-        .limit(1);
-      if (!unit) fail('utility_invalid');
-    }
-    const [created] = await tx
-      .insert(utilityAccounts)
-      .values({
-        organizationId: orgId,
-        propertyId,
-        unitId,
-        serviceCode,
-        accountNumber: optional(input.accountNumber, 120),
-        meterNumber: optional(input.meterNumber, 120),
-        provider: optional(input.provider, 160),
-        billingMode: mode,
-        source: 'manual',
-        currency: property.currency || 'OMR',
-        minorUnit: 3,
-        notes: optional(input.notes, 500),
-      })
-      .returning({ id: utilityAccounts.id });
-    return { id: created?.id };
+    const account = await accountForWrite(tx, claims, id);
+    await tx
+      .update(utilityAccounts)
+      .set({ billingMode: mode, updatedAt: new Date() })
+      .where(eq(utilityAccounts.id, account.id));
+    return { id: account.id };
   });
 }
 
@@ -943,164 +1027,21 @@ export async function recordUtilityPayment(claims: SessionClaims, input: Record<
 }
 
 export async function setWaterSewageMode(claims: SessionClaims, split: boolean) {
-  if (!canWrite(claims)) fail('forbidden');
-  const orgId = orgOf(claims);
-  return elevatedTx(async (tx) => {
-    await ensureServices(tx, orgId);
-    await tx
-      .update(utilityServiceTypes)
-      .set({ active: !split, updatedAt: new Date() })
-      .where(and(eq(utilityServiceTypes.organizationId, orgId), eq(utilityServiceTypes.code, 'water_sewage')));
-    await tx
-      .update(utilityServiceTypes)
-      .set({ active: split, updatedAt: new Date() })
-      .where(
-        and(
-          eq(utilityServiceTypes.organizationId, orgId),
-          inArray(utilityServiceTypes.code, ['water', 'sewage']),
-        ),
-      );
-    const accounts = await tx
-      .select()
-      .from(utilityAccounts)
-      .where(and(eq(utilityAccounts.organizationId, orgId), eq(utilityAccounts.active, true)));
-    if (split) {
-      for (const account of accounts.filter((row) => row.serviceCode === 'water_sewage')) {
-        await tx
-          .update(utilityAccounts)
-          .set({ active: false, updatedAt: new Date() })
-          .where(eq(utilityAccounts.id, account.id));
-        const sameScope = (serviceCode: string) =>
-          accounts.some(
-            (row) =>
-              row.active &&
-              row.propertyId === account.propertyId &&
-              row.unitId === account.unitId &&
-              row.serviceCode === serviceCode,
-          );
-        if (!sameScope('water')) {
-          await tx.insert(utilityAccounts).values({
-            organizationId: orgId,
-            propertyId: account.propertyId,
-            unitId: account.unitId,
-            serviceCode: 'water',
-            accountNumber: account.accountNumber,
-            meterNumber: account.meterNumber,
-            provider: account.provider,
-            billingMode: account.billingMode,
-            source: account.source,
-            meterId: account.meterId,
-            currency: account.currency,
-            minorUnit: account.minorUnit,
-            active: true,
-          });
-        }
-        if (!sameScope('sewage')) {
-          await tx.insert(utilityAccounts).values({
-            organizationId: orgId,
-            propertyId: account.propertyId,
-            unitId: account.unitId,
-            serviceCode: 'sewage',
-            billingMode: account.billingMode,
-            source: 'manual',
-            currency: account.currency,
-            minorUnit: account.minorUnit,
-            active: true,
-          });
-        }
-      }
-    } else {
-      const groups = new Map<string, typeof accounts>();
-      for (const account of accounts.filter((row) => row.serviceCode === 'water' || row.serviceCode === 'sewage')) {
-        const key = `${account.propertyId}:${account.unitId ?? ''}`;
-        groups.set(key, [...(groups.get(key) ?? []), account]);
-      }
-      for (const group of groups.values()) {
-        const water = group.find((row) => row.serviceCode === 'water') ?? group[0]!;
-        for (const account of group) {
-          await tx
-            .update(utilityAccounts)
-            .set({ active: false, updatedAt: new Date() })
-            .where(eq(utilityAccounts.id, account.id));
-        }
-        const combinedExists = accounts.some(
-          (row) =>
-            row.active &&
-            row.propertyId === water.propertyId &&
-            row.unitId === water.unitId &&
-            row.serviceCode === 'water_sewage',
-        );
-        if (!combinedExists) {
-          await tx.insert(utilityAccounts).values({
-            organizationId: orgId,
-            propertyId: water.propertyId,
-            unitId: water.unitId,
-            serviceCode: 'water_sewage',
-            accountNumber: water.accountNumber,
-            meterNumber: water.meterNumber,
-            provider: water.provider,
-            billingMode: water.billingMode,
-            source: water.source,
-            meterId: water.meterId,
-            currency: water.currency,
-            minorUnit: water.minorUnit,
-            active: true,
-          });
-        }
-      }
-    }
-    return { split };
-  }, 20_000);
+  void split;
+  if (!(await siteAdminAccess(claims))) fail('forbidden');
+  fail('forbidden');
 }
 
 export async function addUtilityService(claims: SessionClaims, input: Record<string, unknown>) {
-  if (!canWrite(claims)) fail('forbidden');
-  const orgId = orgOf(claims);
-  const code = text(input.code, 40)
-    .toLowerCase()
-    .replace(/[^a-z0-9_]+/g, '_')
-    .replace(/^_|_$/g, '');
-  const nameAr = text(input.nameAr, 120);
-  const nameEn = text(input.nameEn, 120) || nameAr;
-  if (!code || !nameAr) fail('utility_invalid');
-  return elevatedTx(async (tx) => {
-    await ensureServices(tx, orgId);
-    const [existing] = await tx
-      .select({ id: utilityServiceTypes.id })
-      .from(utilityServiceTypes)
-      .where(and(eq(utilityServiceTypes.organizationId, orgId), eq(utilityServiceTypes.code, code)))
-      .limit(1);
-    if (existing) {
-      await tx
-        .update(utilityServiceTypes)
-        .set({ active: true, nameAr, nameEn, updatedAt: new Date() })
-        .where(eq(utilityServiceTypes.id, existing.id));
-      return { code };
-    }
-    await tx.insert(utilityServiceTypes).values({
-      organizationId: orgId,
-      code,
-      nameAr,
-      nameEn,
-      covers: [code],
-      active: true,
-      sortOrder: 80,
-    });
-    return { code };
-  });
+  void input;
+  if (!(await siteAdminAccess(claims))) fail('forbidden');
+  fail('forbidden');
 }
 
 export async function activateUtilityService(claims: SessionClaims, code: string) {
-  if (!canWrite(claims)) fail('forbidden');
-  const orgId = orgOf(claims);
-  return elevatedTx(async (tx) => {
-    await ensureServices(tx, orgId);
-    await tx
-      .update(utilityServiceTypes)
-      .set({ active: true, updatedAt: new Date() })
-      .where(and(eq(utilityServiceTypes.organizationId, orgId), eq(utilityServiceTypes.code, code)));
-    return { code };
-  });
+  void code;
+  if (!(await siteAdminAccess(claims))) fail('forbidden');
+  fail('forbidden');
 }
 
 export function utilityCsv(board: UtilityBoard, ar: boolean): string {
@@ -1127,6 +1068,37 @@ export function utilityCsv(board: UtilityBoard, ar: boolean): string {
     );
   }
   return `\uFEFF${lines.join('\n')}`;
+}
+
+export async function loadUtilityCatalog(claims: SessionClaims): Promise<UtilityCatalog> {
+  if (!canRead(claims)) fail('forbidden');
+  return elevatedTx((tx) => readCatalog(tx));
+}
+
+export async function saveUtilityCatalog(
+  claims: SessionClaims,
+  input: { waterSewageCombined: boolean; enabled: string[] },
+): Promise<UtilityCatalog> {
+  if (!(await siteAdminAccess(claims))) fail('forbidden');
+  const enabled = input.enabled.filter((code) =>
+    OPTIONAL_SERVICES.includes(code as (typeof OPTIONAL_SERVICES)[number]),
+  );
+  const catalog = { waterSewageCombined: input.waterSewageCombined, enabled };
+  await elevatedTx(async (tx) => {
+    await tx
+      .insert(platformSettings)
+      .values({
+        key: CATALOG_KEY,
+        value: catalog,
+        updatedAt: new Date(),
+        updatedByUserId: claims.sub,
+      })
+      .onConflictDoUpdate({
+        target: platformSettings.key,
+        set: { value: catalog, updatedAt: new Date(), updatedByUserId: claims.sub },
+      });
+  });
+  return catalog;
 }
 
 export function readUtilityQuery(url: URL): UtilityQuery {

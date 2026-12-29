@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { MaintenanceDeadlinesAdmin } from '@/components/site-admin/maintenance-deadlines-admin';
+import { UtilityServicesAdmin } from '@/components/site-admin/utility-services-admin';
 import { Link } from '@/i18n/navigation';
 import { pushSoftPortalUrl } from '@/lib/soft-portal-nav';
 import type { PlatformDiagnostics } from '@/lib/platform-admin-neon';
@@ -136,6 +137,7 @@ export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en
           </section>
         ))}
       </div>
+      <UtilityServicesAdmin locale={locale} />
     </div>
   );
 }
