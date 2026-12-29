@@ -10,6 +10,7 @@ import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
   periodLabel,
+  utilityAccountIncomplete,
   utilityError,
   type UtilityAccountRow,
   type UtilityBoard,
@@ -89,6 +90,7 @@ export function PropertyUtilitiesBoard({
   const [busy, setBusy] = useState(false);
   const [billAccount, setBillAccount] = useState<string | null>(null);
   const [payBill, setPayBill] = useState('');
+  const [editAccount, setEditAccount] = useState<UtilityAccountRow | null>(null);
   const loadSeq = useRef(0);
   const claimed = useRef(false);
   const scopeKey = paramsOf(scopeOf(query));
@@ -133,6 +135,7 @@ export function PropertyUtilitiesBoard({
       });
       setBillAccount(null);
       setPayBill('');
+      setEditAccount(null);
       await load(query);
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : '';
@@ -193,11 +196,19 @@ export function PropertyUtilitiesBoard({
           <h1>{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</h1>
           <p>
             {ar
-              ? 'بيانات كل عقار وحسابات خدماته كما هي محفوظة في صفحة العقار. التعديل من صفحة تعديل العقار.'
-              : 'Each property and its service accounts as saved on the property page. Edit them from the property edit page.'}
+              ? 'كل مبنى وكل وحدة تظهر هنا. الحساب الناقص يمكن تعبئته من هذه الصفحة، والحسابات الإضافية من نافذة كل المباني والوحدات.'
+              : 'Every building and unit is listed here. Incomplete accounts can be filled on this page, and extra accounts are added from All buildings and units.'}
           </p>
         </div>
         <div className="pu-actions">
+          <a
+            className="pu-btn pu-btn--primary"
+            href={`/${locale}/${portal}/property-utilities/units${tabAu ? `?au=${encodeURIComponent(tabAu)}` : ''}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {ar ? 'كل المباني والوحدات' : 'All buildings and units'}
+          </a>
           {board?.canWrite ? (
             <button type="button" className="pu-btn pu-btn--primary" onClick={() => setBillAccount('')}>
               {ar ? 'إدخال فاتورة شهرية' : 'Enter monthly bill'}
@@ -377,14 +388,18 @@ export function PropertyUtilitiesBoard({
                         <th>{ar ? 'رقم الحساب' : 'Account'}</th>
                         <th>{ar ? 'العداد' : 'Meter'}</th>
                         <th>{ar ? 'نوع الدفع' : 'Billing'}</th>
+                        <th>{ar ? 'الحالة' : 'Status'}</th>
                         <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
                         <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
+                        {board.canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                         {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
                       </tr>
                     </thead>
                     <tbody>
-                      {accounts.map((account) => (
-                        <tr key={account.id}>
+                      {accounts.map((account) => {
+                        const incomplete = utilityAccountIncomplete(account);
+                        return (
+                        <tr key={account.id} className={incomplete ? 'pu-row--missing' : undefined}>
                           <td data-label={ar ? 'الوحدة' : 'Unit'}>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
                           {showService ? (
                             <td data-label={ar ? 'الخدمة' : 'Service'}>{ar ? account.serviceAr : account.serviceEn}</td>
@@ -406,6 +421,11 @@ export function PropertyUtilitiesBoard({
                                   : 'Postpaid'}
                             </span>
                           </td>
+                          <td data-label={ar ? 'الحالة' : 'Status'}>
+                            <span className={`pu-badge${incomplete ? '' : ' pu-badge--ok'}`}>
+                              {incomplete ? (ar ? 'ناقص' : 'Incomplete') : ar ? 'مكتمل' : 'Complete'}
+                            </span>
+                          </td>
                           <td
                             data-label={ar ? 'المتأخرات' : 'Arrears'}
                             className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}
@@ -416,6 +436,13 @@ export function PropertyUtilitiesBoard({
                           </td>
                           <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
                           {board.canWrite ? (
+                            <td data-label={ar ? 'تعديل' : 'Edit'}>
+                              <button type="button" className="pu-btn" onClick={() => setEditAccount(account)}>
+                                {ar ? 'تعبئة' : 'Fill'}
+                              </button>
+                            </td>
+                          ) : null}
+                          {board.canWrite ? (
                             <td data-label={ar ? 'فاتورة' : 'Bill'}>
                               <button type="button" className="pu-btn" onClick={() => setBillAccount(account.id)}>
                                 {ar ? 'إدخال فاتورة' : 'Enter bill'}
@@ -423,7 +450,8 @@ export function PropertyUtilitiesBoard({
                             </td>
                           ) : null}
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -533,6 +561,56 @@ export function PropertyUtilitiesBoard({
             </table>
           </div>
         </section>
+      ) : null}
+
+      {board?.canWrite && editAccount ? (
+        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-edit-title">
+          <form
+            className="pu-dialog__card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              void act({
+                action: 'save_account',
+                id: editAccount.id,
+                accountNumber: String(data.get('accountNumber') || ''),
+                meterNumber: String(data.get('meterNumber') || ''),
+                billingMode: String(data.get('billingMode') || 'postpaid'),
+              });
+            }}
+          >
+            <header>
+              <h2 id="pu-edit-title">
+                {ar ? 'تعبئة حساب الخدمة' : 'Fill service account'}
+                {' · '}
+                {editAccount.unitCode || (ar ? 'المبنى' : 'Building')}
+              </h2>
+              <button type="button" className="pu-btn" onClick={() => setEditAccount(null)}>
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </header>
+            <div className="pu-dialog__grid">
+              <label>
+                {ar ? 'رقم الحساب' : 'Account number'}
+                <input name="accountNumber" dir="ltr" defaultValue={editAccount.accountNumber || ''} />
+              </label>
+              <label>
+                {ar ? 'العداد' : 'Meter'}
+                <input name="meterNumber" dir="ltr" defaultValue={editAccount.meterNumber || ''} />
+              </label>
+              <label>
+                {ar ? 'نوع الدفع' : 'Billing'}
+                <select name="billingMode" defaultValue={editAccount.billingMode}>
+                  <option value="postpaid">{ar ? 'آجل الدفع' : 'Postpaid'}</option>
+                  <option value="prepaid">{ar ? 'مسبق الدفع' : 'Prepaid'}</option>
+                </select>
+              </label>
+            </div>
+            <button type="submit" className="pu-btn pu-btn--primary" disabled={busy}>
+              {ar ? 'حفظ الحساب' : 'Save account'}
+            </button>
+          </form>
+        </div>
       ) : null}
 
       {board?.canWrite && billAccount !== null ? (

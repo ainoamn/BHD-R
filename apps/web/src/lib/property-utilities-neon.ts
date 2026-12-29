@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
   contracts,
@@ -30,6 +30,7 @@ import {
   type UtilityMonthUsage,
   type UtilityPaymentRow,
   type UtilityQuery,
+  type UtilityRegistry,
   type UtilityService,
 } from '@/lib/property-utilities-shared';
 
@@ -216,6 +217,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
   const propertyRows = await tx
     .select({
       id: properties.id,
+      kind: properties.kind,
       currency: properties.defaultCurrency,
       ownerPartyId: properties.ownerPartyId,
     })
@@ -223,6 +225,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     .where(
       and(
         eq(properties.organizationId, orgId),
+        ne(properties.status, 'archived'),
         ownerPartyId ? eq(properties.ownerPartyId, ownerPartyId) : undefined,
       ),
     );
@@ -274,15 +277,22 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     const found = current.get(key);
     if (found) {
       const patch: Partial<typeof utilityAccounts.$inferInsert> = {};
-      if ((found.accountNumber || null) !== (input.accountNumber || null)) patch.accountNumber = input.accountNumber;
-      if ((found.meterNumber || null) !== (input.meterNumber || null)) patch.meterNumber = input.meterNumber;
+      const manual = found.source === 'manual';
+      if (!manual && (found.accountNumber || null) !== (input.accountNumber || null)) {
+        patch.accountNumber = input.accountNumber;
+      }
+      if (manual && !found.accountNumber && input.accountNumber) patch.accountNumber = input.accountNumber;
+      if (!manual && (found.meterNumber || null) !== (input.meterNumber || null)) {
+        patch.meterNumber = input.meterNumber;
+      }
+      if (manual && !found.meterNumber && input.meterNumber) patch.meterNumber = input.meterNumber;
       if (input.provider && found.provider !== input.provider) patch.provider = input.provider;
       if (input.meterId && found.meterId !== input.meterId) patch.meterId = input.meterId;
       if (!found.active) patch.active = true;
       if (Object.keys(patch).length) {
         await tx
           .update(utilityAccounts)
-          .set({ ...patch, source: input.source, updatedAt: new Date() })
+          .set({ ...patch, source: manual ? 'manual' : input.source, updatedAt: new Date() })
           .where(eq(utilityAccounts.id, found.id));
         Object.assign(found, patch);
       }
@@ -404,9 +414,58 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     }
   }
 
+  const unitRows = await tx
+    .select({ id: units.id, propertyId: units.propertyId, status: units.status })
+    .from(units)
+    .where(and(eq(units.organizationId, orgId), inArray(units.propertyId, propertyIds)));
+  const unitsByProperty = new Map<string, typeof unitRows>();
+  for (const unit of unitRows) {
+    if (unit.status === 'archived') continue;
+    unitsByProperty.set(unit.propertyId, [...(unitsByProperty.get(unit.propertyId) ?? []), unit]);
+  }
+  for (const property of propertyRows) {
+    if (property.kind !== 'multi_unit') continue;
+    for (const unit of unitsByProperty.get(property.id) ?? []) {
+      for (const service of activeServices) {
+        const key = keyOf(property.id, unit.id, service.code);
+        const found = current.get(key);
+        if (found?.active) continue;
+        if (found) {
+          await tx
+            .update(utilityAccounts)
+            .set({ active: true, updatedAt: new Date() })
+            .where(eq(utilityAccounts.id, found.id));
+          found.active = true;
+          continue;
+        }
+        const [created] = await tx
+          .insert(utilityAccounts)
+          .values({
+            organizationId: orgId,
+            propertyId: property.id,
+            unitId: unit.id,
+            serviceCode: service.code,
+            accountNumber: null,
+            meterNumber: null,
+            provider: null,
+            billingMode: 'postpaid',
+            source: 'manual',
+            meterId: null,
+            currency: currencyOf.get(property.id) || 'OMR',
+            minorUnit: 3,
+            active: true,
+          })
+          .returning();
+        if (created) current.set(key, created);
+      }
+    }
+  }
+
   const activeCodes = new Set(activeServices.map((service) => service.code));
   const combined = Boolean(services.get('water_sewage')?.active);
-  for (const row of [...current.values()]) {
+  const known = new Map(accounts.map((row) => [row.id, row]));
+  for (const row of current.values()) known.set(row.id, row);
+  for (const row of known.values()) {
     if (activeCodes.has(row.serviceCode) || !row.active) continue;
     const targetCode =
       combined && (row.serviceCode === 'water' || row.serviceCode === 'sewage')
@@ -936,19 +995,285 @@ async function accountForWrite(tx: ElevatedTx, claims: SessionClaims, accountId:
   return row.account;
 }
 
+function uuid(value: unknown): string {
+  const id = text(value, 40);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) fail('utility_invalid');
+  return id;
+}
+
+function meterTypeOf(serviceCode: string): 'electricity' | 'water' | 'sewage' | 'gas' | 'internet' | 'phone' | 'cooling' | 'other' {
+  if (serviceCode === 'water_sewage' || serviceCode === 'water') return 'water';
+  if (
+    serviceCode === 'electricity' ||
+    serviceCode === 'sewage' ||
+    serviceCode === 'gas' ||
+    serviceCode === 'internet' ||
+    serviceCode === 'phone' ||
+    serviceCode === 'cooling'
+  ) {
+    return serviceCode;
+  }
+  return 'other';
+}
+
+async function propertyForWrite(tx: ElevatedTx, claims: SessionClaims, propertyId: string) {
+  const orgId = orgOf(claims);
+  const ownerPartyId = ownerPartyScope(claims);
+  const [row] = await tx
+    .select({
+      id: properties.id,
+      ownerPartyId: properties.ownerPartyId,
+      currency: properties.defaultCurrency,
+    })
+    .from(properties)
+    .where(and(eq(properties.id, propertyId), eq(properties.organizationId, orgId)))
+    .limit(1);
+  if (!row) fail('utility_not_found');
+  if (ownerPartyId && row.ownerPartyId !== ownerPartyId) fail('forbidden');
+  return row;
+}
+
+async function syncSavedMeter(
+  tx: ElevatedTx,
+  account: {
+    id: string;
+    organizationId: string;
+    propertyId: string;
+    unitId: string | null;
+    serviceCode: string;
+    meterId: string | null;
+  },
+  meterNumber: string | null,
+  accountNumber: string | null,
+  provider: string | null,
+) {
+  if (!meterNumber) return account.meterId;
+  const utilityType = meterTypeOf(account.serviceCode);
+  if (account.meterId) {
+    await tx
+      .update(utilityMeters)
+      .set({ meterNumber, accountNumber, provider, updatedAt: new Date() })
+      .where(and(eq(utilityMeters.id, account.meterId), eq(utilityMeters.organizationId, account.organizationId)));
+    return account.meterId;
+  }
+  const [existing] = await tx
+    .select({ id: utilityMeters.id })
+    .from(utilityMeters)
+    .where(
+      and(
+        eq(utilityMeters.propertyId, account.propertyId),
+        eq(utilityMeters.utilityType, utilityType),
+        eq(utilityMeters.meterNumber, meterNumber),
+      ),
+    )
+    .limit(1);
+  if (existing) {
+    await tx
+      .update(utilityMeters)
+      .set({ accountNumber, provider, unitId: account.unitId, updatedAt: new Date() })
+      .where(eq(utilityMeters.id, existing.id));
+    return existing.id;
+  }
+  const [created] = await tx
+    .insert(utilityMeters)
+    .values({
+      organizationId: account.organizationId,
+      propertyId: account.propertyId,
+      unitId: account.unitId,
+      utilityType,
+      meterNumber,
+      accountNumber,
+      provider,
+    })
+    .returning({ id: utilityMeters.id });
+  return created?.id ?? null;
+}
+
+async function syncBuildingProfile(
+  tx: ElevatedTx,
+  orgId: string,
+  propertyId: string,
+  unitId: string | null,
+  serviceCode: string,
+  accountNumber: string | null,
+) {
+  if (unitId || !accountNumber) return;
+  if (serviceCode !== 'electricity' && serviceCode !== 'water' && serviceCode !== 'water_sewage') return;
+  const patch =
+    serviceCode === 'electricity'
+      ? { electricityAccountNumber: accountNumber, updatedAt: new Date() }
+      : { waterAccountNumber: accountNumber, updatedAt: new Date() };
+  await tx
+    .update(propertyProfiles)
+    .set(patch)
+    .where(and(eq(propertyProfiles.propertyId, propertyId), eq(propertyProfiles.organizationId, orgId)));
+}
+
 export async function saveUtilityAccount(claims: SessionClaims, input: Record<string, unknown>) {
   if (!canWrite(claims)) fail('forbidden');
+  const orgId = orgOf(claims);
   const id = text(input.id, 40);
+  const hasMode = typeof input.billingMode === 'string';
   const mode = text(input.billingMode, 16) === 'prepaid' ? 'prepaid' : 'postpaid';
-  if (!id) fail('utility_invalid');
+  const accountNumber = input.accountNumber === undefined ? undefined : optional(input.accountNumber, 120);
+  const meterNumber = input.meterNumber === undefined ? undefined : optional(input.meterNumber, 120);
+  const provider = input.provider === undefined ? undefined : optional(input.provider, 160);
   return elevatedTx(async (tx) => {
-    const account = await accountForWrite(tx, claims, id);
-    await tx
-      .update(utilityAccounts)
-      .set({ billingMode: mode, updatedAt: new Date() })
-      .where(eq(utilityAccounts.id, account.id));
-    return { id: account.id };
+    if (id) {
+      const account = await accountForWrite(tx, claims, id);
+      const nextAccount = accountNumber === undefined ? account.accountNumber : accountNumber;
+      const nextMeter = meterNumber === undefined ? account.meterNumber : meterNumber;
+      const nextProvider = provider === undefined ? account.provider : provider;
+      const meterId =
+        meterNumber === undefined && accountNumber === undefined && provider === undefined
+          ? account.meterId
+          : await syncSavedMeter(tx, account, nextMeter, nextAccount, nextProvider);
+      await tx
+        .update(utilityAccounts)
+        .set({
+          ...(hasMode ? { billingMode: mode } : {}),
+          ...(accountNumber === undefined ? {} : { accountNumber }),
+          ...(meterNumber === undefined ? {} : { meterNumber }),
+          ...(provider === undefined ? {} : { provider }),
+          ...(meterId ? { meterId } : {}),
+          source: 'manual',
+          updatedAt: new Date(),
+        })
+        .where(eq(utilityAccounts.id, account.id));
+      await syncBuildingProfile(tx, orgId, account.propertyId, account.unitId, account.serviceCode, nextAccount);
+      return { id: account.id };
+    }
+
+    const propertyId = uuid(input.propertyId);
+    const property = await propertyForWrite(tx, claims, propertyId);
+    const unitId = text(input.unitId, 40) ? uuid(input.unitId) : null;
+    if (unitId) {
+      const [unit] = await tx
+        .select({ id: units.id })
+        .from(units)
+        .where(and(eq(units.id, unitId), eq(units.propertyId, property.id), eq(units.organizationId, orgId)))
+        .limit(1);
+      if (!unit) fail('utility_invalid');
+    }
+    await ensureServices(tx, orgId);
+    const services = await serviceMap(tx, orgId);
+    const serviceCode = text(input.serviceCode, 40);
+    if (!services.get(serviceCode)?.active) fail('utility_invalid');
+    const [created] = await tx
+      .insert(utilityAccounts)
+      .values({
+        organizationId: orgId,
+        propertyId: property.id,
+        unitId,
+        serviceCode,
+        accountNumber: accountNumber ?? null,
+        meterNumber: meterNumber ?? null,
+        provider: provider ?? null,
+        billingMode: hasMode ? mode : 'postpaid',
+        source: 'manual',
+        currency: property.currency || 'OMR',
+        minorUnit: 3,
+        active: true,
+      })
+      .returning();
+    if (!created) fail('utility_conflict');
+    const meterId = await syncSavedMeter(tx, created, created.meterNumber, created.accountNumber, created.provider);
+    if (meterId) {
+      await tx.update(utilityAccounts).set({ meterId, updatedAt: new Date() }).where(eq(utilityAccounts.id, created.id));
+    }
+    await syncBuildingProfile(tx, orgId, property.id, unitId, serviceCode, created.accountNumber);
+    return { id: created.id };
   });
+}
+
+export async function loadUtilityRegistry(
+  claims: SessionClaims,
+  propertyId?: string,
+): Promise<UtilityRegistry> {
+  if (!canRead(claims) || !hasPermission(claims, 'property.read')) fail('forbidden');
+  const orgId = orgOf(claims);
+  const ownerPartyId = ownerPartyScope(claims);
+  return elevatedTx(async (tx) => {
+    await syncAccounts(tx, orgId, ownerPartyId);
+    const services = [...(await serviceMap(tx, orgId)).values()].filter((service) => service.active);
+    const propertyRows = await tx
+      .select({
+        id: properties.id,
+        kind: properties.kind,
+        nameAr: properties.nameAr,
+        nameEn: properties.nameEn,
+        displayNumber: properties.displayNumber,
+        serialNumber: properties.serialNumber,
+      })
+      .from(properties)
+      .where(
+        and(
+          eq(properties.organizationId, orgId),
+          ne(properties.status, 'archived'),
+          ownerPartyId ? eq(properties.ownerPartyId, ownerPartyId) : undefined,
+          propertyId ? eq(properties.id, propertyId) : undefined,
+        ),
+      )
+      .orderBy(asc(properties.nameAr));
+    if (!propertyRows.length) return { canWrite: canWrite(claims), services, properties: [] };
+    const propertyIds = propertyRows.map((row) => row.id);
+    const [unitRows, accountRows] = await Promise.all([
+      tx
+        .select({
+          id: units.id,
+          propertyId: units.propertyId,
+          code: units.code,
+          nameAr: units.nameAr,
+          nameEn: units.nameEn,
+          status: units.status,
+        })
+        .from(units)
+        .where(and(eq(units.organizationId, orgId), inArray(units.propertyId, propertyIds)))
+        .orderBy(asc(units.code)),
+      tx
+        .select()
+        .from(utilityAccounts)
+        .where(
+          and(
+            eq(utilityAccounts.organizationId, orgId),
+            eq(utilityAccounts.active, true),
+            inArray(utilityAccounts.propertyId, propertyIds),
+          ),
+        )
+        .orderBy(asc(utilityAccounts.serviceCode)),
+    ]);
+    const serviceOf = new Map(services.map((service) => [service.code, service]));
+    return {
+      canWrite: canWrite(claims),
+      services,
+      properties: propertyRows.map((property) => ({
+        id: property.id,
+        kind: property.kind,
+        buildingNumber: buildingNumber(property),
+        nameAr: property.nameAr,
+        nameEn: property.nameEn,
+        units: unitRows
+          .filter((unit) => unit.propertyId === property.id && unit.status !== 'archived')
+          .map((unit) => ({ id: unit.id, code: unit.code, nameAr: unit.nameAr, nameEn: unit.nameEn })),
+        accounts: accountRows
+          .filter((account) => account.propertyId === property.id)
+          .map((account) => {
+            const service = serviceOf.get(account.serviceCode);
+            return {
+              id: account.id,
+              unitId: account.unitId,
+              serviceCode: account.serviceCode,
+              serviceAr: service?.nameAr || account.serviceCode,
+              serviceEn: service?.nameEn || account.serviceCode,
+              accountNumber: account.accountNumber,
+              meterNumber: account.meterNumber,
+              provider: account.provider,
+              billingMode: account.billingMode === 'prepaid' ? 'prepaid' : 'postpaid',
+            };
+          }),
+      })),
+    };
+  }, 20_000);
 }
 
 export async function saveUtilityBill(claims: SessionClaims, input: Record<string, unknown>) {

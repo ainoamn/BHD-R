@@ -156,6 +156,52 @@ export type UtilityQuery = {
   leaseId?: string | undefined;
 };
 
+export type UtilityRegistryAccount = {
+  id: string;
+  unitId: string | null;
+  serviceCode: string;
+  serviceAr: string;
+  serviceEn: string;
+  accountNumber: string | null;
+  meterNumber: string | null;
+  provider: string | null;
+  billingMode: UtilityBillingMode;
+};
+
+export type UtilityRegistryUnit = {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn: string;
+};
+
+export type UtilityRegistryProperty = {
+  id: string;
+  kind: string;
+  buildingNumber: string;
+  nameAr: string;
+  nameEn: string;
+  units: UtilityRegistryUnit[];
+  accounts: UtilityRegistryAccount[];
+};
+
+export type UtilityRegistry = {
+  canWrite: boolean;
+  services: UtilityService[];
+  properties: UtilityRegistryProperty[];
+};
+
+const METERED_SERVICES = new Set(['electricity', 'water', 'water_sewage', 'sewage', 'gas', 'cooling']);
+
+export function utilityAccountIncomplete(account: {
+  serviceCode: string;
+  accountNumber: string | null;
+  meterNumber: string | null;
+}): boolean {
+  if (!account.accountNumber?.trim()) return true;
+  return METERED_SERVICES.has(account.serviceCode) && !account.meterNumber?.trim();
+}
+
 export function utilityError(code: string, ar: boolean): string {
   const pair = UTILITY_ERRORS[code];
   if (!pair) return ar ? 'تعذّر إكمال العملية.' : 'The action could not be completed.';

@@ -246,6 +246,30 @@
   background: #ecfdf3;
   color: #166534;
 }
+.pu-row--missing td {
+  background: #fff7ed;
+}
+.pu-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.76rem;
+}
+.pu-scope {
+  display: grid;
+  gap: 0.25rem;
+}
+.pu-scope__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.pu-table input,
+.pu-table select {
+  min-height: 1.7rem;
+}
 .pu-late,
 .pu-error {
   color: #9f1239;

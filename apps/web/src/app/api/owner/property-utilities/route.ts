@@ -7,6 +7,7 @@ import {
   loadUtilityAlert,
   loadUtilityBoard,
   loadUtilityCatalog,
+  loadUtilityRegistry,
   readUtilityQuery,
   recordUtilityPayment,
   saveUtilityAccount,
@@ -40,6 +41,12 @@ export async function GET(request: Request) {
     const query = readUtilityQuery(url);
     if (url.searchParams.get('catalog') === '1') {
       return NextResponse.json(await loadUtilityCatalog(claims), {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+    if (url.searchParams.get('registry') === '1') {
+      const propertyId = url.searchParams.get('propertyId')?.trim() || undefined;
+      return NextResponse.json(await loadUtilityRegistry(claims, propertyId), {
         headers: { 'cache-control': 'private, no-store' },
       });
     }
