@@ -161,6 +161,7 @@ export function PropertyUtilitiesBoard({
   const [billOpen, setBillOpen] = useState<string | null>(null);
   const [paymentFilter, setPaymentFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('paidOn'));
   const [paymentOpen, setPaymentOpen] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const loadSeq = useRef(0);
   const claimed = useRef(false);
   const scopeKey = paramsOf(scopeOf(query));
@@ -599,9 +600,25 @@ export function PropertyUtilitiesBoard({
         </div>
       ) : null}
 
+      {board && groups.length ? (
+        <div className="pu-filter-bar">
+          <button type="button" className="pu-btn" onClick={() => setCollapsed(new Set())}>
+            {ar ? 'فتح الكل' : 'Open all'}
+          </button>
+          <button
+            type="button"
+            className="pu-btn"
+            onClick={() => setCollapsed(new Set(groups.map(([propertyId]) => propertyId)))}
+          >
+            {ar ? 'طي الكل' : 'Collapse all'}
+          </button>
+        </div>
+      ) : null}
+
       {board
         ? groups.map(([propertyId, accounts]) => {
             const first = accounts[0]!;
+            const folded = collapsed.has(propertyId);
             return (
               <section key={propertyId} className="pu-block">
                 <header className="pu-block__head">
@@ -609,9 +626,26 @@ export function PropertyUtilitiesBoard({
                     <strong>{ar ? first.propertyNameAr : first.propertyNameEn}</strong>
                     <span>
                       {ar ? 'رقم المبنى' : 'Building'} <bdi>{first.buildingNumber}</bdi>
+                      {' · '}
+                      {accounts.length} {ar ? 'حساب' : 'accounts'}
                     </span>
                   </div>
                   <div className="pu-actions">
+                    <button
+                      type="button"
+                      className="pu-btn"
+                      aria-expanded={!folded}
+                      onClick={() =>
+                        setCollapsed((current) => {
+                          const next = new Set(current);
+                          if (next.has(propertyId)) next.delete(propertyId);
+                          else next.add(propertyId);
+                          return next;
+                        })
+                      }
+                    >
+                      {folded ? (ar ? 'فتح' : 'Open') : ar ? 'طي' : 'Collapse'}
+                    </button>
                     <Link className="pu-btn" href={`/${portal}/properties/${propertyId}`}>
                       {ar ? 'صفحة العقار' : 'Property page'}
                     </Link>
@@ -622,6 +656,7 @@ export function PropertyUtilitiesBoard({
                     ) : null}
                   </div>
                 </header>
+                {folded ? null : (
                 <div className="pu-table-wrap">
                   <table className="pu-table pu-table--filters">
                     <thead>
@@ -708,6 +743,7 @@ export function PropertyUtilitiesBoard({
                     </tbody>
                   </table>
                 </div>
+                )}
               </section>
             );
           })
