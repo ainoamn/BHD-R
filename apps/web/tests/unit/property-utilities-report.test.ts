@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  maskUtilityAccount,
+  maskUtilityBoard,
   utilityAccountSheet,
   utilityPdfRows,
   utilityWorkbookSheets,
@@ -76,6 +78,11 @@ describe('property utilities report', () => {
     expect(xml).toContain('E-1001');
     expect(xml).toContain('الحسابات');
     expect(xml).toContain('sheet1.xml');
+  });
+
+  it('masks account numbers on the public verification copy', () => {
+    expect(maskUtilityAccount('E-1001')).toBe('••1001');
+    expect(maskUtilityBoard(board()).accounts[0]?.accountNumber).toBe('••1001');
   });
 
   it('keeps a printable pdf row when the filtered list is empty', () => {

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
+import { serverBrandedQrSvg } from '@/lib/qr-branded';
 import sharp from 'sharp';
 import {
   propertyReportDataColor,
@@ -32,6 +33,7 @@ export type PropertyPdfDocument = {
   toneColumns?: number[];
   kpiItems?: Array<[string, string, string?]>;
   filenamePrefix?: string;
+  verifyUrl?: string;
 };
 
 const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -388,6 +390,7 @@ function buildPageSvg(input: {
   heightPx: number;
   fontCss: string;
   logoUri: string | null;
+  qrDataUri: string | null;
   colX: number[];
   colW: number[];
   tableTop: number;
@@ -408,6 +411,7 @@ function buildPageSvg(input: {
     heightPx,
     fontCss,
     logoUri,
+    qrDataUri,
     colX,
     colW,
     tableTop,
@@ -422,6 +426,9 @@ function buildPageSvg(input: {
   const rowH = headerH;
   const firstPage = pageIndex === 0;
   const printedBy = doc.printedBy.trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
+  const qrSize = 64;
+  const qrX = ar ? margin : widthPx - margin - qrSize;
+  const metaShift = qrDataUri ? qrSize + 10 : 0;
 
   const clipDefs = doc.columns
     .map((_, i) => `<clipPath id="h${pageIndex}-${i}"><rect x="${colX[i]}" y="${tableTop}" width="${colW[i]}" height="${rowH}"/></clipPath>`)
@@ -504,10 +511,11 @@ function buildPageSvg(input: {
   <text x="${titleX}" y="${margin + 22}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="12" font-weight="700" fill="#0b7a74">BHD R · ${ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</text>
   <text x="${titleX}" y="${margin + 48}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="${orientation === 'landscape' ? 22 : 18}" font-weight="700" fill="#12201a">${escapeXml(truncate(doc.title, orientation === 'landscape' ? 48 : 32))}</text>
   <text x="${titleX}" y="${margin + 70}" text-anchor="${titleAnchor}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="12" font-weight="400" fill="#4b5d55">${escapeXml(truncate(doc.subtitle, orientation === 'landscape' ? 70 : 42))}</text>
-  <rect x="${ar ? margin : widthPx - margin - 250}" y="${margin + 4}" width="250" height="70" rx="8" fill="#f4faf6" stroke="#d5e0da"/>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 24}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'تاريخ الإصدار' : 'Issued'}: ${escapeXml(stamp(doc.issuedAt, ar))}</text>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 44}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'طُبع بواسطة' : 'Printed by'}: ${escapeXml(truncate(printedBy, 28))}</text>
-  <text x="${ar ? margin + 12 : widthPx - margin - 12}" y="${margin + 64}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${doc.rows.length} ${ar ? 'سجل' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</text>
+  ${qrDataUri ? `<image href="${qrDataUri}" x="${qrX}" y="${margin + 6}" width="${qrSize}" height="${qrSize}" preserveAspectRatio="xMidYMid meet"/>` : ''}
+  <rect x="${ar ? margin + metaShift : widthPx - margin - 250 - metaShift}" y="${margin + 4}" width="250" height="70" rx="8" fill="#f4faf6" stroke="#d5e0da"/>
+  <text x="${ar ? margin + 12 + metaShift : widthPx - margin - 12 - metaShift}" y="${margin + 24}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'تاريخ الإصدار' : 'Issued'}: ${escapeXml(stamp(doc.issuedAt, ar))}</text>
+  <text x="${ar ? margin + 12 + metaShift : widthPx - margin - 12 - metaShift}" y="${margin + 44}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${ar ? 'طُبع بواسطة' : 'Printed by'}: ${escapeXml(truncate(printedBy, 28))}</text>
+  <text x="${ar ? margin + 12 + metaShift : widthPx - margin - 12 - metaShift}" y="${margin + 64}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="13" fill="#33443c">${doc.rows.length} ${ar ? 'سجل' : 'rows'} · ${ar ? 'مسقط' : 'Muscat'}</text>
   <rect x="${margin}" y="${margin + 86}" width="${contentW}" height="40" rx="8" fill="#f7fbf9" stroke="#dce8e2"/>
   ${kpiText(doc.kpis, ar, margin, contentW, margin + 86, dir, doc.kpiItems)}`
     : `${logo}
@@ -531,7 +539,7 @@ function buildPageSvg(input: {
   ${bodyRows}
   ${gridLines}
   <line x1="${margin}" y1="${heightPx - margin - 28}" x2="${margin + contentW}" y2="${heightPx - margin - 28}" stroke="#d5e0da" stroke-width="1"/>
-  <text x="${ar ? widthPx - margin : margin}" y="${heightPx - margin - 10}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${ar ? 'صدر إلكترونياً من منصة BHD R — بن حمود للتطوير.' : 'Issued electronically by BHD R — Bin Hamood Development.'}</text>
+  <text x="${ar ? widthPx - margin : margin}" y="${heightPx - margin - 10}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${doc.verifyUrl ? `${ar ? 'التحقق والتحميل' : 'Verify and download'}: ${escapeXml(doc.verifyUrl)}` : ar ? 'صدر إلكترونياً من منصة BHD R — بن حمود للتطوير.' : 'Issued electronically by BHD R — Bin Hamood Development.'}</text>
   <text x="${ar ? margin : widthPx - margin}" y="${heightPx - margin - 10}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#6a7771">${ar ? 'صفحة' : 'Page'} ${pageIndex + 1} / ${pageCount}</text>
 </svg>`;
 }
@@ -578,8 +586,11 @@ export async function renderPropertyPortfolioPdf(
     throw new Error('report_fonts_missing');
   }
   const logoUri = await logoPngDataUri();
+  const qrDataUri = doc.verifyUrl
+    ? `data:image/svg+xml;base64,${Buffer.from(await serverBrandedQrSvg(doc.verifyUrl, { dark: '#0b3d2a', light: '#ffffff' }), 'utf8').toString('base64')}`
+    : null;
   const margin = orientation === 'landscape' ? 28 : 32;
-  const firstHeaderH = orientation === 'landscape' ? 150 : 162;
+  const firstHeaderH = (orientation === 'landscape' ? 150 : 162) + (qrDataUri ? 12 : 0);
   const nextHeaderH = 56;
   const footerH = 44;
   const lineH = orientation === 'landscape' ? 22 : 20;
@@ -652,6 +663,7 @@ export async function renderPropertyPortfolioPdf(
       heightPx,
       fontCss,
       logoUri,
+      qrDataUri,
       colX,
       colW,
       tableTop,

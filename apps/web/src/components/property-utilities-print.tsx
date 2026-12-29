@@ -12,16 +12,32 @@ function groupAccounts(accounts: UtilityAccountRow[]): Array<[string, UtilityAcc
   return [...map.entries()];
 }
 
+function stamp(iso: string, ar: boolean): string {
+  return new Date(iso).toLocaleString(ar ? 'ar-OM' : 'en-GB', {
+    timeZone: 'Asia/Muscat',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
 export function PropertyUtilitiesPrint({
   board,
   locale,
   query,
   search,
+  issuedAt,
+  printedBy,
+  verifyUrl,
+  qrSvg,
 }: {
   board: UtilityBoard;
   locale: 'ar' | 'en';
   query: UtilityQuery;
   search: string;
+  issuedAt: string;
+  printedBy: string;
+  verifyUrl: string;
+  qrSvg: string;
 }) {
   const ar = locale === 'ar';
   const money = (amount: string, currency = board.summary.currency) => formatMoney(amount, currency, locale);
@@ -32,8 +48,26 @@ export function PropertyUtilitiesPrint({
   return (
     <article className="pu pu-print">
       <PropertyUtilitiesPrintActions locale={locale} query={search} />
-      <h1>{ar ? 'تقرير حسابات خدمات العقارات' : 'Property service account report'}</h1>
-      <p className="pu-lead">{utilityReportSubtitle(board, locale, query)}</p>
+      <header className="pu-print-letterhead">
+        <img src="/brand/bhd-official-symbol.svg" alt="BHD" width={118} height={38} />
+        <div>
+          <p className="pu-print-kicker">BHD R · {ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p>
+          <h1>{ar ? 'تقرير حسابات خدمات العقارات' : 'Property service account report'}</h1>
+          <p className="pu-lead">{utilityReportSubtitle(board, locale, query)}</p>
+          <p>
+            {ar ? 'تاريخ ووقت الإصدار' : 'Issued'}: {stamp(issuedAt, ar)}
+            {' · '}
+            {ar ? 'طُبع بواسطة' : 'Printed by'}: {printedBy}
+          </p>
+        </div>
+        <div className="pu-print-qr">
+          <div dangerouslySetInnerHTML={{ __html: qrSvg }} />
+          <span>{ar ? 'امسح للتحقق والتحميل' : 'Scan to verify and download'}</span>
+        </div>
+      </header>
+      <p className="pu-muted">
+        {ar ? 'رابط التحقق والتحميل' : 'Verification and download'}: <bdi dir="ltr">{verifyUrl}</bdi>
+      </p>
       <p className="pu-print-summary">
         {ar ? 'الحسابات' : 'Accounts'}: {board.summary.accounts}
         {' · '}

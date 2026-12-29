@@ -50,6 +50,12 @@ jobs:
           curl --fail-with-body --silent --show-error --max-time 90 \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$SITE_ORIGIN/api/cron/send-emails"
+      - name: Utility account reports
+        if: ${{ !cancelled() && env.CRON_SECRET != '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_ORIGIN/api/cron/utility-reports"
       - name: Deposit claim escalate
         if: ${{ !cancelled() && env.CRON_SECRET != '' }}
         run: |

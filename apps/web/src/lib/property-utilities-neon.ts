@@ -546,8 +546,20 @@ async function resolveContract(tx: ElevatedTx, orgId: string, reference: string)
 
 export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuery): Promise<UtilityBoard> {
   if (!canRead(claims) || !hasPermission(claims, 'property.read')) fail('forbidden');
-  const orgId = orgOf(claims);
-  const ownerPartyId = ownerPartyScope(claims);
+  return loadUtilityBoardForScope(orgOf(claims), ownerPartyScope(claims), canWrite(claims), query);
+}
+
+/** Full organization board for scheduled delivery. Account numbers stay inside the sealed copy. */
+export async function loadUtilityBoardForOrganization(organizationId: string): Promise<UtilityBoard> {
+  return loadUtilityBoardForScope(organizationId, null, false, {});
+}
+
+async function loadUtilityBoardForScope(
+  orgId: string,
+  ownerPartyId: string | null,
+  write: boolean,
+  query: UtilityQuery,
+): Promise<UtilityBoard> {
   return elevatedTx(async (tx) => {
     await syncAccounts(tx, orgId, ownerPartyId);
     const catalog = await readCatalog(tx);
@@ -557,7 +569,7 @@ export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuer
       ? { ...query, propertyId: query.propertyId || contract.propertyId, unitId: query.unitId || contract.unitId }
       : query;
     if (query.contract && !contract) {
-      return emptyBoard(canWrite(claims), [...services.values()], catalog);
+      return emptyBoard(write, [...services.values()], catalog);
     }
     const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery);
     if (scopedQuery.unitId) {
@@ -753,7 +765,7 @@ export async function loadUtilityBoard(claims: SessionClaims, query: UtilityQuer
       query.view === 'arrears' ? accounts.filter((row) => minor(row.arrearsMinor) > 0n) : accounts;
 
     return {
-      canWrite: canWrite(claims),
+      canWrite: write,
       catalog,
       services: [...services.values()],
       accounts: visibleAccounts,

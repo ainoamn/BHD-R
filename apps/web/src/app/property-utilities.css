@@ -322,6 +322,30 @@
 .pu-print-summary {
   margin: 0.2rem 0 0.55rem;
 }
+.pu-print-letterhead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.7rem;
+  align-items: start;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid #d9dee3;
+}
+.pu-print-kicker {
+  margin: 0;
+  color: #0b7a74;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.pu-print-qr {
+  width: 5.4rem;
+  text-align: center;
+  font-size: 0.62rem;
+  color: #5b6b64;
+}
+.pu-print-qr svg {
+  width: 5.2rem;
+  height: 5.2rem;
+}
 .pu-print-block {
   margin: 0 0 0.7rem;
   overflow-x: auto;
@@ -434,5 +458,8 @@
     color: #fff !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  .pu-print-letterhead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 }

@@ -126,3 +126,30 @@ export function utilityPdfRows(sheet: UtilityReportSheet, locale: 'ar' | 'en'): 
   const empty = locale === 'ar' ? 'لا توجد بيانات مطابقة.' : 'No matching data.';
   return [[empty, ...sheet.columns.slice(1).map(() => '')]];
 }
+
+export function maskUtilityAccount(value: string | null | undefined): string {
+  const text = value?.trim() ?? '';
+  if (!text) return '—';
+  if (text.length <= 4) return '••••';
+  return `${'•'.repeat(Math.min(6, text.length - 4))}${text.slice(-4)}`;
+}
+
+/** Public verification copies hide account and meter numbers. */
+export function maskUtilityBoard(board: UtilityBoard): UtilityBoard {
+  return {
+    ...board,
+    accounts: board.accounts.map((row) => ({
+      ...row,
+      accountNumber: row.accountNumber ? maskUtilityAccount(row.accountNumber) : null,
+      meterNumber: row.meterNumber ? maskUtilityAccount(row.meterNumber) : null,
+    })),
+    bills: board.bills.map((row) => ({
+      ...row,
+      accountNumber: row.accountNumber ? maskUtilityAccount(row.accountNumber) : null,
+    })),
+    payments: board.payments.map((row) => ({
+      ...row,
+      accountNumber: row.accountNumber ? maskUtilityAccount(row.accountNumber) : null,
+    })),
+  };
+}

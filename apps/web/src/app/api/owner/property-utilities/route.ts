@@ -1,12 +1,6 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
-import { users } from '@bhd-r/db';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
-import { elevatedTx } from '@/lib/elevated-db';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
-import { formatMoney } from '@/lib/format';
-import { renderPropertyPortfolioPdf } from '@/lib/property-portfolio-report-pdf';
-import { renderPropertyPortfolioWorkbook } from '@/lib/property-portfolio-report-xlsx';
 import {
   activateUtilityService,
   addUtilityService,
@@ -19,33 +13,13 @@ import {
   saveUtilityBill,
   setWaterSewageMode,
 } from '@/lib/property-utilities-neon';
-import {
-  utilityPdfRows,
-  utilityPdfSheet,
-  utilityReportSubtitle,
-  utilityWorkbookSheets,
-} from '@/lib/property-utilities-report';
+import { issueUtilityReportForClaims, renderUtilityReportFile } from '@/lib/property-utilities-report-neon';
 import { UTILITY_ERRORS } from '@/lib/property-utilities-shared';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
-
-async function printerName(userId: string): Promise<string> {
-  try {
-    return await elevatedTx(async (tx) => {
-      const [user] = await tx
-        .select({ name: users.displayName })
-        .from(users)
-        .where(eq(users.id, userId))
-        .limit(1);
-      return user?.name?.trim() || '';
-    });
-  } catch {
-    return '';
-  }
-}
 
 function fail(error: unknown) {
   const code = error instanceof Error ? error.message : '';
@@ -81,62 +55,12 @@ export async function GET(request: Request) {
     const exportFormat = url.searchParams.get('export');
     if (exportFormat === 'xlsx' || exportFormat === 'pdf' || exportFormat === 'csv') {
       const locale = url.searchParams.get('lang') === 'en' ? 'en' : 'ar';
-      const ar = locale === 'ar';
-      const issuedAt = new Date().toISOString();
-      const stamp = issuedAt.slice(0, 10);
-      const printedBy = (await printerName(claims.sub)) || (ar ? 'مستخدم المنصة' : 'Platform user');
-      const subtitle = utilityReportSubtitle(board, locale, query);
-      if (exportFormat === 'pdf') {
-        const sheet = utilityPdfSheet(board, locale, query.view);
-        const rows = utilityPdfRows(sheet, locale);
-        const file = await renderPropertyPortfolioPdf(
-          {
-            title: sheet.title,
-            subtitle,
-            columns: sheet.columns,
-            rows,
-            rowKinds: rows.map(() => 'building'),
-            issuedAt,
-            printedBy,
-            kpis: {
-              buildings: board.summary.accounts,
-              units: board.summary.accounts,
-              rented: 0,
-              vacant: 0,
-              reserved: 0,
-            },
-            toneColumns: [],
-            kpiItems: [
-              [ar ? 'الحسابات' : 'Accounts', String(board.summary.accounts)],
-              [ar ? 'المتأخرات' : 'Arrears', formatMoney(board.summary.arrearsMinor, board.summary.currency, locale), '#dc2626'],
-              [ar ? 'المدفوع' : 'Paid', formatMoney(board.summary.paidMinor, board.summary.currency, locale), '#15803d'],
-              [ar ? 'مسبق الدفع' : 'Prepaid', String(board.summary.prepaid)],
-            ],
-            filenamePrefix: 'property-utilities',
-          },
-          locale,
-          'landscape',
-        );
-        return new NextResponse(Buffer.from(file.bytes), {
-          headers: {
-            'content-type': file.mime,
-            'content-disposition': `attachment; filename="property-utilities-${stamp}.pdf"`,
-            'cache-control': 'private, no-store',
-          },
-        });
-      }
-      const bytes = renderPropertyPortfolioWorkbook({
-        sheets: utilityWorkbookSheets(board, locale),
-        locale,
-        issuedAt,
-        printedBy,
-        subtitle,
-        plainRows: true,
-      });
-      return new NextResponse(Buffer.from(bytes), {
+      const snapshot = await issueUtilityReportForClaims(claims, locale, query, board);
+      const file = await renderUtilityReportFile(snapshot, exportFormat === 'pdf' ? 'pdf' : 'xlsx', 'full');
+      return new NextResponse(Buffer.from(file.bytes), {
         headers: {
-          'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'content-disposition': `attachment; filename="property-utilities-${stamp}.xlsx"`,
+          'content-type': file.mime,
+          'content-disposition': `attachment; filename="${file.filename}"`,
           'cache-control': 'private, no-store',
         },
       });
