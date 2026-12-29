@@ -1200,6 +1200,48 @@ export async function saveUtilityAccount(claims: SessionClaims, input: Record<st
   });
 }
 
+export async function setUtilityAccountsAbsent(claims: SessionClaims, input: Record<string, unknown>) {
+  if (!canWrite(claims)) fail('forbidden');
+  const orgId = orgOf(claims);
+  const ownerPartyId = ownerPartyScope(claims);
+  const absent = input.absent === true || input.absent === 'true';
+  const ids = Array.isArray(input.ids)
+    ? [...new Set(input.ids.map((value) => uuid(value)))]
+    : [];
+  if (!ids.length || ids.length > 4000) fail('utility_invalid');
+  return elevatedTx(async (tx) => {
+    const rows = await tx
+      .select({ account: utilityAccounts, ownerPartyId: properties.ownerPartyId })
+      .from(utilityAccounts)
+      .innerJoin(properties, eq(properties.id, utilityAccounts.propertyId))
+      .where(and(eq(utilityAccounts.organizationId, orgId), inArray(utilityAccounts.id, ids)));
+    if (rows.length !== ids.length) fail('utility_not_found');
+    if (ownerPartyId && rows.some((row) => row.ownerPartyId !== ownerPartyId)) fail('forbidden');
+    await tx
+      .update(utilityAccounts)
+      .set({
+        absent,
+        ...(absent ? { accountNumber: null, meterNumber: null } : {}),
+        source: 'manual',
+        updatedAt: new Date(),
+      })
+      .where(and(eq(utilityAccounts.organizationId, orgId), inArray(utilityAccounts.id, ids)));
+    if (!absent) {
+      for (const row of rows) {
+        await syncBuildingProfile(
+          tx,
+          orgId,
+          row.account.propertyId,
+          row.account.unitId,
+          row.account.serviceCode,
+          row.account.accountNumber,
+        );
+      }
+    }
+    return { updated: ids.length };
+  });
+}
+
 function imageMime(bytes: Buffer): string | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {

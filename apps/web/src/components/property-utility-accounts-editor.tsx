@@ -232,21 +232,49 @@ export function PropertyUtilityAccountsEditor({
     if (!targets.length || !registry?.canWrite) return;
     setBusyId('absent-bulk');
     setError(null);
-    try {
+    const ids = new Set(targets.map((account) => account.id));
+    setDrafts((current) => {
+      const next = { ...current };
       for (const account of targets) {
         const draft = draftOf(account);
-        await browserNextMutation('/api/owner/property-utilities', {
-          method: 'POST',
-          body: JSON.stringify({
-            action: 'save_account',
-            id: account.id,
-            accountNumber: absent ? '' : draft.accountNumber,
-            meterNumber: absent ? '' : draft.meterNumber,
-            billingMode: draft.billingMode,
-            absent,
-          }),
-        });
+        next[account.id] = {
+          ...draft,
+          absent,
+          accountNumber: absent ? '' : draft.accountNumber,
+          meterNumber: absent ? '' : draft.meterNumber,
+        };
       }
+      return next;
+    });
+    setRegistry((current) =>
+      current
+        ? {
+            ...current,
+            properties: current.properties.map((property) => ({
+              ...property,
+              accounts: property.accounts.map((account) =>
+                ids.has(account.id)
+                  ? {
+                      ...account,
+                      absent,
+                      accountNumber: absent ? null : account.accountNumber,
+                      meterNumber: absent ? null : account.meterNumber,
+                    }
+                  : account,
+              ),
+            })),
+          }
+        : current,
+    );
+    try {
+      await browserNextMutation('/api/owner/property-utilities', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'set_accounts_absent',
+          ids: [...ids],
+          absent,
+        }),
+      });
       await load();
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : '';

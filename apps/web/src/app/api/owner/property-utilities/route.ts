@@ -12,6 +12,7 @@ import {
   readUtilityQuery,
   recordUtilityPayment,
   saveUtilityAccount,
+  setUtilityAccountsAbsent,
   saveUtilityMeterPhoto,
   saveUtilityBill,
   setWaterSewageMode,
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';
     if (action === 'save_account') return NextResponse.json(await saveUtilityAccount(claims, body));
+    if (action === 'set_accounts_absent') return NextResponse.json(await setUtilityAccountsAbsent(claims, body));
     if (action === 'save_meter_photo') return NextResponse.json(await saveUtilityMeterPhoto(claims, body));
     if (action === 'save_bill') return NextResponse.json(await saveUtilityBill(claims, body));
     if (action === 'record_payment') return NextResponse.json(await recordUtilityPayment(claims, body));
