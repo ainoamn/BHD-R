@@ -1,9 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { OpsColumnFilterKind, OpsColumnTableFilter } from '@/lib/ops-column-table';
 import {
   opsColumnHasFilter,
+  opsSelectValues,
   withOpsDateFilter,
   withOpsSelectFilter,
   withOpsTextFilter,
@@ -46,6 +47,14 @@ export function OpsThFilterHeader({
   const hasFilter = opsColumnHasFilter(filter, columnKey, kind);
   const sortedHere = filter.sortKey === columnKey;
   const dateRange = filter.dates[columnKey] ?? { from: '', to: '' };
+  const selected = opsSelectValues(filter.select[columnKey]);
+  const [optionQuery, setOptionQuery] = useState('');
+  const optionNeedle = optionQuery.trim().toLocaleLowerCase();
+  const visibleOptions = (selectOptions ?? []).filter((option) => {
+    if (!optionNeedle) return true;
+    const label = `${option.ar} ${option.en} ${option.value}`.toLocaleLowerCase();
+    return label.includes(optionNeedle);
+  });
 
   return (
     <th className={`ops-th-filter${hasFilter ? ' ops-th-filter--active' : ''}`}>
@@ -154,22 +163,48 @@ export function OpsThFilterHeader({
               </label>
             </div>
           ) : kind === 'select' && selectOptions?.length ? (
-            <select
-              className="ops-th-select"
-              aria-label={ar ? 'تصفية العمود' : 'Filter column'}
-              autoFocus
-              value={filter.select[columnKey] ?? ''}
-              onChange={(event) =>
-                onFilterChange(withOpsSelectFilter(filter, columnKey, event.target.value))
-              }
-            >
-              <option value="">{ar ? 'الكل' : 'All'}</option>
-              {selectOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {ar ? option.ar : option.en}
-                </option>
-              ))}
-            </select>
+            <div className="ops-th-multi" role="group" aria-label={ar ? 'تصفية العمود' : 'Filter column'}>
+              <label className="ops-th-search">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  autoFocus
+                  value={optionQuery}
+                  onChange={(event) => setOptionQuery(event.target.value)}
+                  placeholder={ar ? 'بحث…' : 'Search…'}
+                />
+              </label>
+              <button
+                type="button"
+                className={selected.length === 0 ? 'is-on' : undefined}
+                onClick={() => onFilterChange(withOpsSelectFilter(filter, columnKey, []))}
+              >
+                {ar ? 'الكل' : 'All'}
+              </button>
+              {visibleOptions.map((option) => {
+                const checked = selected.includes(option.value);
+                return (
+                  <label key={option.value}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        onFilterChange(
+                          withOpsSelectFilter(
+                            filter,
+                            columnKey,
+                            checked
+                              ? selected.filter((value) => value !== option.value)
+                              : [...selected, option.value],
+                          ),
+                        )
+                      }
+                    />
+                    {ar ? option.ar : option.en}
+                  </label>
+                );
+              })}
+              {visibleOptions.length === 0 ? <span>{ar ? 'لا نتائج' : 'No matches'}</span> : null}
+            </div>
           ) : (
             <label className="ops-th-search">
               <span aria-hidden="true">⌕</span>

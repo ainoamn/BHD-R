@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.440 — 2026-12-29
+
+- **فلترة متعددة:** قوائم البحث والتصفية تقبل اختيار أكثر من عنصر، مع بحث داخل القائمة.
+
 ## 0.8.136.439 — 2026-12-29
 
 - **حالة الحساب:** اسم الحقل أصبح حالة الحساب، مع زر تحديد الكل وزر إلغاء التحديد لخانات لا يوجد حساب.

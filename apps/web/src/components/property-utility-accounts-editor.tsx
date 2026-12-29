@@ -88,7 +88,10 @@ export function PropertyUtilityAccountsEditor({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [missingOnly, setMissingOnly] = useState(missingOnlyDefault);
-  const [serviceFilter, setServiceFilter] = useState('');
+  const [serviceFilter, setServiceFilter] = useState<string[]>([]);
+  const [servicePickOpen, setServicePickOpen] = useState(false);
+  const [servicePickQuery, setServicePickQuery] = useState('');
+  const servicePickRef = useRef<HTMLDivElement>(null);
   const [columnFilter, setColumnFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('service'));
   const [columnOpen, setColumnOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -166,6 +169,15 @@ export function PropertyUtilityAccountsEditor({
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [pickOpen]);
+
+  useEffect(() => {
+    if (!servicePickOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!servicePickRef.current?.contains(event.target as Node)) setServicePickOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [servicePickOpen]);
 
   const properties = registry?.properties ?? [];
   const missingCount = useMemo(() => {
@@ -306,7 +318,9 @@ export function PropertyUtilityAccountsEditor({
   }
 
   function visible(accounts: UtilityRegistryAccount[]) {
-    const rows = serviceFilter ? accounts.filter((account) => account.serviceCode === serviceFilter) : accounts;
+    const rows = serviceFilter.length
+      ? accounts.filter((account) => serviceFilter.includes(account.serviceCode))
+      : accounts;
     if (!missingOnly) return rows;
     return rows.filter((account) => !account.absent && utilityAccountIncomplete(account));
   }
@@ -438,17 +452,61 @@ export function PropertyUtilityAccountsEditor({
 
       {registry ? (
         <div className="pu-filters">
-          <label>
-            {ar ? 'نوع الخدمة' : 'Service type'}
-            <select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}>
-              <option value="">{ar ? 'كل الخدمات' : 'All services'}</option>
-              {registry.services.map((service) => (
-                <option key={service.code} value={service.code}>
-                  {serviceName(service, ar)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="pu-combo" ref={servicePickRef}>
+            <button
+              type="button"
+              className="pu-btn pu-combo__btn"
+              aria-expanded={servicePickOpen}
+              onClick={() => setServicePickOpen((open) => !open)}
+            >
+              {serviceFilter.length === 0
+                ? ar
+                  ? 'كل الخدمات'
+                  : 'All services'
+                : ar
+                  ? `${serviceFilter.length} خدمات`
+                  : `${serviceFilter.length} services`}
+            </button>
+            {servicePickOpen ? (
+              <div className="pu-combo__panel" role="listbox" aria-multiselectable="true">
+                <input
+                  value={servicePickQuery}
+                  onChange={(event) => setServicePickQuery(event.target.value)}
+                  placeholder={ar ? 'ابحث عن خدمة' : 'Search service'}
+                  autoFocus
+                />
+                <div className="pu-combo__actions">
+                  <button type="button" className="pu-btn" onClick={() => setServiceFilter([])}>
+                    {ar ? 'كل الخدمات' : 'All services'}
+                  </button>
+                </div>
+                <div className="pu-combo__list">
+                  {registry.services
+                    .filter((service) => {
+                      const query = servicePickQuery.trim().toLowerCase();
+                      if (!query) return true;
+                      return `${serviceName(service, ar)} ${service.code}`.toLowerCase().includes(query);
+                    })
+                    .map((service) => (
+                      <label key={service.code} className="pu-check">
+                        <input
+                          type="checkbox"
+                          checked={serviceFilter.includes(service.code)}
+                          onChange={(event) =>
+                            setServiceFilter((current) =>
+                              event.target.checked
+                                ? [...current, service.code]
+                                : current.filter((code) => code !== service.code),
+                            )
+                          }
+                        />
+                        {serviceName(service, ar)}
+                      </label>
+                    ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
           <div className="pu-combo" ref={pickRef}>
             <button
               type="button"
@@ -562,7 +620,7 @@ export function PropertyUtilityAccountsEditor({
             {scopes.map((scope) => {
               const source = visible(rowsOf(property, scope.unitId));
               const accounts = shownAccounts(source);
-              if ((missingOnly || serviceFilter) && source.length === 0) return null;
+              if ((missingOnly || serviceFilter.length > 0) && source.length === 0) return null;
               if (accounts.length === 0 && !(opsColumnFilterActive(columnFilter) && source.length > 0)) return null;
               return (
                 <div key={scope.unitId || 'building'} className="pu-scope">

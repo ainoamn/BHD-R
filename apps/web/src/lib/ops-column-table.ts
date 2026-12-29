@@ -5,7 +5,7 @@ export type OpsColumnFilterKind = 'text' | 'date' | 'select' | 'none';
 export type OpsColumnTableFilter = {
   text: Record<string, string>;
   dates: Record<string, { from: string; to: string }>;
-  select: Record<string, string>;
+  select: Record<string, string[]>;
   sortKey: string;
   sortDir: 'asc' | 'desc';
 };
@@ -68,10 +68,16 @@ function inDateRange(value: unknown, from: string, to: string): boolean {
   return true;
 }
 
+export function opsSelectValues(value: string | string[] | undefined): string[] {
+  if (!value) return [];
+  const values = Array.isArray(value) ? value : [value];
+  return values.map((item) => item.trim()).filter(Boolean);
+}
+
 export function opsColumnFilterActive(filter: OpsColumnTableFilter): boolean {
   return (
     Object.values(filter.text).some((value) => Boolean(value?.trim())) ||
-    Object.values(filter.select).some((value) => Boolean(value)) ||
+    Object.values(filter.select).some((value) => opsSelectValues(value).length > 0) ||
     Object.values(filter.dates).some((range) => Boolean(range?.from || range?.to))
   );
 }
@@ -86,7 +92,7 @@ export function opsColumnHasFilter(
     const range = filter.dates[key];
     return Boolean(range?.from || range?.to);
   }
-  if (kind === 'select') return Boolean(filter.select[key]);
+  if (kind === 'select') return opsSelectValues(filter.select[key]).length > 0;
   return Boolean(filter.text[key]?.trim());
 }
 
@@ -106,9 +112,9 @@ export function matchesOpsColumnFilter(
       continue;
     }
     if (kind === 'select') {
-      const wanted = filter.select[column.key] ?? '';
-      if (wanted) {
-        if (textOf(raw) !== wanted) return false;
+      const wanted = opsSelectValues(filter.select[column.key]);
+      if (wanted.length) {
+        if (!wanted.includes(textOf(raw))) return false;
         continue;
       }
       // No select options / empty select → allow text search on the same key.
@@ -162,9 +168,9 @@ export function withOpsTextFilter(
 export function withOpsSelectFilter(
   filter: OpsColumnTableFilter,
   key: string,
-  value: string,
+  value: string | string[],
 ): OpsColumnTableFilter {
-  return { ...filter, select: { ...filter.select, [key]: value } };
+  return { ...filter, select: { ...filter.select, [key]: opsSelectValues(value) } };
 }
 
 export function withOpsDateFilter(

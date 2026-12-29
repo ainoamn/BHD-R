@@ -246,10 +246,17 @@
   border-color: rgb(255 255 255 / 0.55);
 }
 .pu-table .ops-th-panel,
-.pu-table .ops-th-sort__menu {
+.pu-table .ops-th-sort__menu,
+.pu-table .ops-th-multi,
+.pu-table .ops-th-multi label,
+.pu-table .ops-th-multi button {
   color: var(--pd-ink, #1f2933);
   font-weight: 600;
   white-space: normal;
+}
+.pu-table .ops-th-multi input[type='checkbox'] {
+  width: auto;
+  min-height: 0;
 }
 .pu-table-wrap:has(.ops-th-panel),
 .pu-table-wrap:has(.ops-th-sort[open]) {

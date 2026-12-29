@@ -118,6 +118,7 @@ import {
   matchesOpsColumnFilter,
   opsColumnFilterActive,
   opsColumnFilterKind,
+  opsSelectValues,
   sortOpsColumnRows,
   withOpsSelectFilter,
   type OpsColumnTableFilter,
@@ -3503,7 +3504,7 @@ export function OperationsConsole({
           if (
             column &&
             ar &&
-            !columnFilter.select[key] &&
+            !opsSelectValues(columnFilter.select[key]).length &&
             columnFilter.text[key]?.trim() &&
             typeof raw === 'string'
           ) {
@@ -5358,7 +5359,14 @@ export function OperationsConsole({
                 <span className="sr-only">{ar ? 'تصفية الحالة' : 'Filter status'}</span>
                 <select
                   value={
-                    statusFilter || columnFilter.select.state || columnFilter.select.status || ''
+                    statusFilter ||
+                    (opsSelectValues(columnFilter.select.state).length === 1
+                      ? opsSelectValues(columnFilter.select.state)[0]
+                      : '') ||
+                    (opsSelectValues(columnFilter.select.status).length === 1
+                      ? opsSelectValues(columnFilter.select.status)[0]
+                      : '') ||
+                    ''
                   }
                   onChange={(event) => {
                     const value = event.target.value;
@@ -5618,7 +5626,8 @@ export function OperationsConsole({
                             onFilterChange={(next) => {
                               setColumnFilter(next);
                               if (column.key === 'status' || column.key === 'state') {
-                                setStatusFilter(next.select[column.key] ?? '');
+                                const picked = opsSelectValues(next.select[column.key]);
+                                setStatusFilter(picked.length === 1 ? picked[0]! : '');
                               }
                             }}
                           />
