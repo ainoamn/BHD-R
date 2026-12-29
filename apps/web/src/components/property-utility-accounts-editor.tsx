@@ -114,7 +114,7 @@ export function PropertyUtilityAccountsEditor({
     nameEn: string;
   } | null>(null);
 
-  const load = useCallback(async (keepId?: string) => {
+  const load = useCallback(async (keepId?: string, keepDirty = false) => {
     const { claimProductSessionForActiveAu } = await import('@/lib/identity/client');
     await claimProductSessionForActiveAu();
     const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
@@ -144,10 +144,20 @@ export function PropertyUtilityAccountsEditor({
       }
     }
     setDrafts((current) => {
-      if (!keepId) return next;
+      if (!keepId && !keepDirty) return next;
       const merged = { ...next };
       for (const [id, draft] of Object.entries(current)) {
-        if (id === keepId || !next[id]) continue;
+        const saved = next[id];
+        if (!saved || id === keepId) continue;
+        if (keepDirty) {
+          const dirty =
+            draft.accountNumber !== saved.accountNumber ||
+            draft.meterNumber !== saved.meterNumber ||
+            draft.billingMode !== saved.billingMode ||
+            draft.absent !== saved.absent ||
+            Boolean(draft.photoBase64);
+          if (!dirty) continue;
+        }
         merged[id] = draft;
       }
       return merged;
@@ -172,6 +182,19 @@ export function PropertyUtilityAccountsEditor({
       setError(utilityError(caught instanceof Error ? caught.message : '', ar));
     });
   }, [ar, load, tabAu]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      void load(undefined, true).catch(() => undefined);
+    };
+    window.addEventListener('bhd-r-ops-refresh', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('bhd-r-ops-refresh', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [load]);
 
   useEffect(() => {
     if (!pickOpen) return;
@@ -545,8 +568,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الحساب المفعّل يظهر في صفحة الحسابات، وغير المفعّل يُخفى. الحالة توضّح إن كان الحساب مكتملاً أو فيه نواقص.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. An active account appears on the accounts page, and an inactive account is hidden. Status shows whether the account is complete or has gaps.'}
+              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الصفحتان تعرضان الحسابات نفسها وأرقامها وحالتها. الحالة توضّح إن كان الحساب مفعّلاً ومكتملاً أو فيه نواقص أو غير مفعّل.'
+              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. Both pages show the same accounts, numbers, and status. Status shows whether the account is active and complete, has gaps, or is inactive.'}
           </p>
         </div>
         <div className="pu-actions">

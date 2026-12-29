@@ -526,6 +526,7 @@ async function loadAccounts(
   orgId: string,
   ownerPartyId: string | null,
   query: UtilityQuery,
+  includeAbsent = false,
 ): Promise<AccountJoin[]> {
   const rows = await tx
     .select({
@@ -550,7 +551,7 @@ async function loadAccounts(
         query.propertyId ? eq(utilityAccounts.propertyId, query.propertyId) : undefined,
         query.unitId ? eq(utilityAccounts.unitId, query.unitId) : undefined,
         query.service ? eq(utilityAccounts.serviceCode, query.service) : undefined,
-        eq(utilityAccounts.absent, false),
+        includeAbsent ? undefined : eq(utilityAccounts.absent, false),
       ),
     )
     .orderBy(asc(properties.nameAr), asc(units.code), asc(utilityAccounts.serviceCode));
@@ -636,7 +637,7 @@ async function loadUtilityBoardForScope(
     if (query.contract && !contract) {
       return emptyBoard(write, [...services.values()], catalog);
     }
-    const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery);
+    const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery, true);
     if (scopedQuery.unitId) {
       let propertyId = scopedQuery.propertyId || accountRows[0]?.account.propertyId;
       if (!propertyId) {
@@ -648,7 +649,7 @@ async function loadUtilityBoardForScope(
         propertyId = unit?.propertyId;
       }
       if (propertyId) {
-        const buildingRows = await loadAccounts(tx, orgId, ownerPartyId, { propertyId });
+        const buildingRows = await loadAccounts(tx, orgId, ownerPartyId, { propertyId }, true);
         for (const row of buildingRows) {
           if (!row.account.unitId) accountRows.push(row);
         }
@@ -805,7 +806,9 @@ async function loadUtilityBoardForScope(
       billRows.length = 0;
     }
 
-    const accounts: UtilityAccountRow[] = accountRows.map((row) => {
+    const accounts: UtilityAccountRow[] = accountRows
+      .filter((row) => services.get(row.account.serviceCode)?.active)
+      .map((row) => {
       const totals = accountTotals.get(row.account.id) ?? { billed: 0n, paid: 0n, arrears: 0n, lastPaidOn: null };
       const service = services.get(row.account.serviceCode);
       const mode: UtilityBillingMode = row.account.billingMode === 'prepaid' ? 'prepaid' : 'postpaid';
@@ -1402,7 +1405,7 @@ export async function loadUtilityRegistry(
           .filter((unit) => unit.propertyId === property.id && unit.status !== 'archived')
           .map((unit) => ({ id: unit.id, code: unit.code, nameAr: unit.nameAr, nameEn: unit.nameEn })),
         accounts: accountRows
-          .filter((account) => account.propertyId === property.id)
+          .filter((account) => account.propertyId === property.id && serviceOf.has(account.serviceCode))
           .map((account) => {
             const service = serviceOf.get(account.serviceCode);
             return {

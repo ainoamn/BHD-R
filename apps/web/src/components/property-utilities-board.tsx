@@ -199,9 +199,11 @@ export function PropertyUtilitiesBoard({
       void load(query).catch(() => undefined);
     };
     window.addEventListener('focus', refresh);
+    window.addEventListener('bhd-r-ops-refresh', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('bhd-r-ops-refresh', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [load, query]);
@@ -277,8 +279,9 @@ export function PropertyUtilitiesBoard({
         label: ar ? 'الحالة' : 'Status',
         kind: 'select',
         selectOptions: [
-          { value: 'complete', ar: 'مكتمل', en: 'Complete' },
-          { value: 'incomplete', ar: 'ناقص', en: 'Incomplete' },
+          { value: 'complete', ar: 'مفعل ومكتمل', en: 'Active and complete' },
+          { value: 'incomplete', ar: 'نواقص', en: 'Has gaps' },
+          { value: 'inactive', ar: 'غير مفعل', en: 'Inactive' },
         ],
       },
       { key: 'arrears', label: ar ? 'المتأخرات' : 'Arrears', kind: 'text' },
@@ -299,7 +302,7 @@ export function PropertyUtilitiesBoard({
           account: account.accountNumber || '',
           meter: account.meterNumber || '',
           billing: account.billingMode,
-          status: utilityAccountIncomplete(account) ? 'incomplete' : 'complete',
+          status: account.absent ? 'inactive' : utilityAccountIncomplete(account) ? 'incomplete' : 'complete',
           arrears: account.billingMode === 'prepaid' ? '0' : account.arrearsMinor || '0',
           lastPaid: account.lastPaidOn || '',
         }),
@@ -380,9 +383,9 @@ export function PropertyUtilitiesBoard({
       ),
     [ar, locale, paymentColumns, paymentFilter, visiblePayments],
   );
-  const billAccounts = query.service
-    ? (board?.accounts ?? []).filter((row) => row.serviceCode === query.service)
-    : (board?.accounts ?? []);
+  const billAccounts = (board?.accounts ?? []).filter(
+    (row) => !row.absent && (!query.service || row.serviceCode === query.service),
+  );
   const payTarget = board?.bills.find((row) => row.id === payBill) ?? null;
   const showService = !query.service;
   const accountFilterOn = opsColumnFilterActive(accountFilter);
@@ -682,12 +685,14 @@ export function PropertyUtilitiesBoard({
                     </thead>
                     <tbody>
                       {accounts.map((account) => {
-                        const incomplete = utilityAccountIncomplete(account);
+                        const incomplete = !account.absent && utilityAccountIncomplete(account);
                         return (
                         <tr key={account.id} className={incomplete ? 'pu-row--missing' : undefined}>
                           <td data-label={ar ? 'الوحدة' : 'Unit'}>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
                           {showService ? (
-                            <td data-label={ar ? 'الخدمة' : 'Service'}>{ar ? account.serviceAr : account.serviceEn}</td>
+                            <td data-label={ar ? 'الخدمة' : 'Service'}>
+                              {serviceLabel(account.serviceCode, account.serviceAr, account.serviceEn, ar)}
+                            </td>
                           ) : null}
                           <td data-label={ar ? 'رقم الحساب' : 'Account'}>
                             <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
@@ -710,8 +715,18 @@ export function PropertyUtilitiesBoard({
                             </span>
                           </td>
                           <td data-label={ar ? 'الحالة' : 'Status'}>
-                            <span className={`pu-badge${incomplete ? '' : ' pu-badge--ok'}`}>
-                              {incomplete ? (ar ? 'ناقص' : 'Incomplete') : ar ? 'مكتمل' : 'Complete'}
+                            <span className={`pu-badge${account.absent || incomplete ? '' : ' pu-badge--ok'}`}>
+                              {account.absent
+                                ? ar
+                                  ? 'غير مفعل'
+                                  : 'Inactive'
+                                : incomplete
+                                  ? ar
+                                    ? 'نواقص'
+                                    : 'Has gaps'
+                                  : ar
+                                    ? 'مفعل ومكتمل'
+                                    : 'Active and complete'}
                             </span>
                           </td>
                           <td
@@ -732,9 +747,13 @@ export function PropertyUtilitiesBoard({
                           ) : null}
                           {board.canWrite ? (
                             <td data-label={ar ? 'فاتورة' : 'Bill'}>
-                              <button type="button" className="pu-btn" onClick={() => setBillAccount(account.id)}>
-                                {ar ? 'إدخال فاتورة' : 'Enter bill'}
-                              </button>
+                              {account.absent ? (
+                                <span className="pu-muted">—</span>
+                              ) : (
+                                <button type="button" className="pu-btn" onClick={() => setBillAccount(account.id)}>
+                                  {ar ? 'إدخال فاتورة' : 'Enter bill'}
+                                </button>
+                              )}
                             </td>
                           ) : null}
                         </tr>
@@ -810,7 +829,9 @@ export function PropertyUtilitiesBoard({
                     <td data-label={ar ? 'الشهر' : 'Month'}>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
                     <td data-label={ar ? 'العقار' : 'Property'}>{bill.buildingNumber}</td>
                     <td data-label={ar ? 'الوحدة' : 'Unit'}>{bill.unitCode || '—'}</td>
-                    <td data-label={ar ? 'الخدمة' : 'Service'}>{ar ? bill.serviceAr : bill.serviceEn}</td>
+                    <td data-label={ar ? 'الخدمة' : 'Service'}>
+                      {serviceLabel(bill.serviceCode, bill.serviceAr, bill.serviceEn, ar)}
+                    </td>
                     <td data-label={ar ? 'الحساب' : 'Account'}>
                       <bdi dir="ltr">{bill.accountNumber || '—'}</bdi>
                     </td>

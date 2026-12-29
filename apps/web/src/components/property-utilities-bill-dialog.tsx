@@ -161,7 +161,7 @@ export function PropertyUtilitiesBillDialog({
                     ' · ' +
                     (row.unitCode || (ar ? 'المبنى' : 'Building')) +
                     ' · ' +
-                    (ar ? row.serviceAr : row.serviceEn)}
+                    (row.serviceCode === 'water_sewage' ? (ar ? 'الماء' : 'Water') : ar ? row.serviceAr : row.serviceEn)}
                 </option>
               ))}
             </select>
