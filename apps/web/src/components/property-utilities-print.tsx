@@ -19,7 +19,7 @@ export function PropertyUtilitiesPrint({ board, locale }: { board: UtilityBoard;
         {ar ? 'المتأخرات' : 'Arrears'}: {money(board.summary.arrearsMinor)} · {ar ? 'المدفوع' : 'Paid'}:{' '}
         {money(board.summary.paidMinor)}
       </p>
-      <table>
+      <table className="pu-table">
         <thead>
           <tr>
             <th>{ar ? 'المبنى' : 'Building'}</th>

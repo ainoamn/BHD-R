@@ -57,7 +57,7 @@ export function PropertyUtilityPanel({
         <Link href={href}>{ar ? 'فتح الحسابات' : 'Open accounts'}</Link>
       </div>
       <div className="pu-table-wrap">
-        <table>
+        <table className="pu-table">
           <thead>
             <tr>
               <th>{ar ? 'الوحدة' : 'Unit'}</th>
@@ -71,18 +71,21 @@ export function PropertyUtilityPanel({
           <tbody>
             {board.accounts.map((account) => (
               <tr key={account.id}>
-                <td>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
-                <td>{ar ? account.serviceAr : account.serviceEn}</td>
-                <td>
+                <td data-label={ar ? 'الوحدة' : 'Unit'}>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
+                <td data-label={ar ? 'الخدمة' : 'Service'}>{ar ? account.serviceAr : account.serviceEn}</td>
+                <td data-label={ar ? 'الحساب' : 'Account'}>
                   <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
                 </td>
-                <td>
+                <td data-label={ar ? 'العداد' : 'Meter'}>
                   <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
                 </td>
-                <td className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}>
+                <td
+                  data-label={ar ? 'المتأخر' : 'Arrears'}
+                  className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}
+                >
                   {formatMoney(account.arrearsMinor, account.currency, locale)}
                 </td>
-                <td>{account.lastPaidOn || '—'}</td>
+                <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -90,7 +93,7 @@ export function PropertyUtilityPanel({
       </div>
       {board.payments.length ? (
         <div className="pu-table-wrap">
-          <table>
+          <table className="pu-table">
             <thead>
               <tr>
                 <th>{ar ? 'الدفع' : 'Payment'}</th>
@@ -102,10 +105,10 @@ export function PropertyUtilityPanel({
             <tbody>
               {board.payments.slice(0, 8).map((payment) => (
                 <tr key={payment.id}>
-                  <td>{payment.paidOn}</td>
-                  <td>{ar ? payment.serviceAr : payment.serviceEn}</td>
-                  <td>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
-                  <td>{formatMoney(payment.amountMinor, payment.currency, locale)}</td>
+                  <td data-label={ar ? 'الدفع' : 'Payment'}>{payment.paidOn}</td>
+                  <td data-label={ar ? 'الخدمة' : 'Service'}>{ar ? payment.serviceAr : payment.serviceEn}</td>
+                  <td data-label={ar ? 'الشهر' : 'Month'}>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
+                  <td data-label={ar ? 'المبلغ' : 'Amount'}>{formatMoney(payment.amountMinor, payment.currency, locale)}</td>
                 </tr>
               ))}
             </tbody>
