@@ -1,3 +1,5 @@
+import type { UtilityProviderPublic } from '@/lib/property-utilities-providers';
+
 export const UTILITY_ERRORS: Record<string, [string, string]> = {
   forbidden: ['ليست لديك صلاحية حسابات الخدمة.', 'You cannot open service accounts.'],
   utility_invalid: ['تحقق من بيانات الحساب أو الفاتورة.', 'Check the account or bill details.'],
@@ -10,6 +12,7 @@ export const UTILITY_ERRORS: Record<string, [string, string]> = {
   csrf_rejected: ['رمز الحماية مرفوض. حدّث الصفحة ثم احفظ.', 'The security token was rejected. Refresh the page, then save.'],
   api_unreachable: ['انتهت مهلة الحفظ. حاول مرة أخرى.', 'Saving timed out. Try again.'],
   network_error: ['تعذر الاتصال أثناء الحفظ. تحقق من الشبكة ثم أعد المحاولة.', 'The connection failed while saving. Check the network and try again.'],
+  utility_live_failed: ['تعذّر جلب الفاتورة من شركة الخدمة. يمكن فتح صفحة الاستعلام.', 'The provider bill could not be fetched. The inquiry page can still be opened.'],
 };
 
 export type UtilityBillingMode = 'prepaid' | 'postpaid';
@@ -134,9 +137,13 @@ export type UtilityCatalog = {
   enabled: string[];
 };
 
+export type { UtilityProviderPublic, UtilityProvidersPublic } from '@/lib/property-utilities-providers';
+
 export type UtilityBoard = {
   canWrite: boolean;
   catalog: UtilityCatalog;
+  inquiryEnabled?: boolean;
+  providers?: UtilityProviderPublic[];
   services: UtilityService[];
   accounts: UtilityAccountRow[];
   bills: UtilityBillRow[];

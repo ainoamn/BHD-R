@@ -39,6 +39,8 @@ import {
   type UtilityService,
   type UtilityStatement,
 } from '@/lib/property-utilities-shared';
+import { readPublicUtilityProviders } from '@/lib/property-utilities-providers-neon';
+import { DEFAULT_UTILITY_PROVIDERS } from '@/lib/property-utilities-providers';
 
 const DEFAULT_SERVICES: Array<{
   code: string;
@@ -709,13 +711,14 @@ async function loadUtilityBoardForScope(
   return elevatedTx(async (tx) => {
     await syncAccounts(tx, orgId, ownerPartyId);
     const catalog = await readCatalog(tx);
+    const providerSettings = await readPublicUtilityProviders(tx);
     const services = await serviceMap(tx, orgId);
     const contract = query.contract ? await resolveContract(tx, orgId, query.contract) : null;
     const scopedQuery = contract
       ? { ...query, propertyId: query.propertyId || contract.propertyId, unitId: query.unitId || contract.unitId }
       : query;
     if (query.contract && !contract) {
-      return emptyBoard(write, [...services.values()], catalog);
+      return emptyBoard(write, [...services.values()], catalog, providerSettings);
     }
     const accountRows = await loadAccounts(tx, orgId, ownerPartyId, scopedQuery);
     if (scopedQuery.unitId) {
@@ -930,6 +933,8 @@ async function loadUtilityBoardForScope(
     return {
       canWrite: write,
       catalog,
+      inquiryEnabled: providerSettings.inquiryEnabled,
+      providers: providerSettings.providers,
       services: [...services.values()],
       accounts: visibleAccounts,
       bills: billRows.sort((a, b) => b.periodYear - a.periodYear || b.periodMonth - a.periodMonth),
@@ -958,10 +963,17 @@ async function loadUtilityBoardForScope(
   }, 20_000);
 }
 
-function emptyBoard(write: boolean, services: UtilityService[], catalog: UtilityCatalog): UtilityBoard {
+function emptyBoard(
+  write: boolean,
+  services: UtilityService[],
+  catalog: UtilityCatalog,
+  providerSettings = DEFAULT_UTILITY_PROVIDERS,
+): UtilityBoard {
   return {
     canWrite: write,
     catalog,
+    inquiryEnabled: providerSettings.inquiryEnabled,
+    providers: providerSettings.providers,
     services,
     accounts: [],
     bills: [],

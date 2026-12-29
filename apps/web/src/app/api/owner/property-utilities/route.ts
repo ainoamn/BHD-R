@@ -21,6 +21,7 @@ import {
   setWaterSewageMode,
 } from '@/lib/property-utilities-neon';
 import { issueUtilityReportForClaims, renderUtilityReportFile } from '@/lib/property-utilities-report-neon';
+import { inquireUtilityAccount } from '@/lib/property-utilities-providers-neon';
 import { UTILITY_ERRORS } from '@/lib/property-utilities-shared';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 
@@ -74,6 +75,18 @@ export async function GET(request: Request) {
     if (url.searchParams.get('statement') === '1') {
       const accountId = url.searchParams.get('accountId')?.trim() || '';
       return NextResponse.json(await loadUtilityStatement(claims, accountId), {
+        headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+    if (url.searchParams.get('live') === '1') {
+      const limited = assertRouteRateLimit({
+        key: hashRateKey(['property-utilities-live', claims.sub, clientIp(request)]),
+        limit: 30,
+        windowMs: 60_000,
+      });
+      if (!limited.ok) return NextResponse.json({ error: { code: 'rate_limited' } }, { status: 429 });
+      const accountId = url.searchParams.get('accountId')?.trim() || '';
+      return NextResponse.json(await inquireUtilityAccount(claims, accountId), {
         headers: { 'cache-control': 'private, no-store' },
       });
     }

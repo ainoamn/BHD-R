@@ -25,6 +25,12 @@ import {
   type UtilityBoard,
   type UtilityQuery,
 } from '@/lib/property-utilities-shared';
+import {
+  DEFAULT_UTILITY_PROVIDERS,
+  inquiryUrlForLocale,
+  utilityProviderForService,
+  type UtilityInquiryResult,
+} from '@/lib/property-utilities-providers';
 import '@/app/property-utilities.css';
 
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -155,6 +161,9 @@ export function PropertyUtilitiesBoard({
   const [billStep, setBillStep] = useState<'choose' | 'bill'>('choose');
   const [payAccount, setPayAccount] = useState<string | null>(null);
   const [statementAccount, setStatementAccount] = useState<string | null>(null);
+  const [inquiry, setInquiry] = useState<UtilityInquiryResult | null>(null);
+  const [inquiryBusy, setInquiryBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [payBill, setPayBill] = useState('');
   const [accountFilter, setAccountFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('unit'));
   const [accountOpen, setAccountOpen] = useState<string | null>(null);
@@ -413,6 +422,34 @@ export function PropertyUtilitiesBoard({
     setQuery(next);
   }
 
+  const inquiryEnabled = board?.inquiryEnabled !== false;
+  const providers = board?.providers ?? DEFAULT_UTILITY_PROVIDERS.providers;
+
+  async function openInquiry(account: UtilityAccountRow) {
+    if (!account.accountNumber || !utilityProviderForService(account.serviceCode, providers)) return;
+    setInquiryBusy(true);
+    setCopied(false);
+    setError(null);
+    try {
+      const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
+      const response = await fetch(
+        `/api/owner/property-utilities?live=1&accountId=${encodeURIComponent(account.id)}`,
+        {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: tabBoundAuthHeaders({ accept: 'application/json' }),
+        },
+      );
+      const data = (await response.json()) as UtilityInquiryResult & { error?: { code?: string } };
+      if (!response.ok) throw new Error(data.error?.code || 'utility_live_failed');
+      setInquiry(data);
+    } catch (caught: unknown) {
+      setError(utilityError(caught instanceof Error ? caught.message : '', ar));
+    } finally {
+      setInquiryBusy(false);
+    }
+  }
+
   return (
     <section className="pu" aria-label={ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}>
       <header className="pu-head">
@@ -420,8 +457,8 @@ export function PropertyUtilitiesBoard({
           <h1>{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</h1>
           <p>
             {ar
-              ? 'هذه الصفحة تعرض الحسابات المفعّلة لكل المباني والوحدات. زر تعديل الحسابات يفتح التعديل لكل المباني دفعة واحدة.'
-              : 'This page lists active accounts for every building and unit. Edit accounts opens one editor for all buildings.'}
+              ? 'هذه الصفحة تعرض الحسابات المفعّلة لكل المباني والوحدات. زر الاستعلام يفتح صفحة المزوّد الآن، والربط المباشر يُفعّل من الإدارة بعد التصاريح.'
+              : 'This page lists active accounts for every building and unit. Inquiry opens the provider page for now, and the live link is enabled from admin after approval.'}
           </p>
         </div>
         <div className="pu-actions">
@@ -677,6 +714,8 @@ export function PropertyUtilitiesBoard({
                             onFilterChange={setAccountFilter}
                           />
                         ))}
+                        {inquiryEnabled ? <th>{ar ? 'استعلام' : 'Inquiry'}</th> : null}
+                        {inquiryEnabled ? <th>{ar ? 'استعلام' : 'Inquiry'}</th> : null}
                         {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
                         <th>{ar ? 'كشف الحساب' : 'Statement'}</th>
                       </tr>
@@ -732,6 +771,22 @@ export function PropertyUtilitiesBoard({
                               : money(account.arrearsMinor, account.currency)}
                           </td>
                           <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
+                          {inquiryEnabled ? (
+                            <td data-label={ar ? 'استعلام' : 'Inquiry'}>
+                              {account.accountNumber && utilityProviderForService(account.serviceCode, providers) ? (
+                                <button
+                                  type="button"
+                                  className="pu-btn"
+                                  disabled={inquiryBusy}
+                                  onClick={() => void openInquiry(account)}
+                                >
+                                  {ar ? 'استعلام' : 'Inquire'}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          ) : null}
                           {board.canWrite ? (
                             <td data-label={ar ? 'فاتورة' : 'Bill'}>
                               <button
@@ -980,6 +1035,74 @@ export function PropertyUtilitiesBoard({
             await load(query);
           }}
         />
+      ) : null}
+
+      {inquiry ? (
+        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-inquiry-title">
+          <div className="pu-dialog__card">
+            <header>
+              <h2 id="pu-inquiry-title">{ar ? 'استعلام الفاتورة' : 'Bill inquiry'}</h2>
+              <button type="button" className="pu-btn" onClick={() => setInquiry(null)}>
+                {ar ? 'إغلاق' : 'Close'}
+              </button>
+            </header>
+            <p className="pu-muted">
+              {ar ? inquiry.providerNameAr : inquiry.providerNameEn}
+              {' · '}
+              <bdi dir="ltr">{inquiry.accountNumber}</bdi>
+            </p>
+            {inquiry.live ? (
+              <div className="pu-dialog__grid">
+                <p>
+                  {ar ? 'المستحق الحالي' : 'Current outstanding'}
+                  {': '}
+                  {inquiry.outstandingMinor ? money(inquiry.outstandingMinor, inquiry.currency) : '—'}
+                </p>
+                <p>
+                  {ar ? 'أحدث فاتورة' : 'Latest bill'}
+                  {': '}
+                  {inquiry.latestAmountMinor ? money(inquiry.latestAmountMinor, inquiry.currency) : '—'}
+                </p>
+                {inquiry.dueOn ? (
+                  <p>
+                    {ar ? 'الاستحقاق' : 'Due'}
+                    {': '}
+                    {inquiry.dueOn}
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="pu-muted">
+                {inquiry.needsMobile
+                  ? ar
+                    ? 'انسخ رقم الحساب وافتح صفحة نماء، ثم أدخل رقم الهاتف المسجّل لدى المزوّد.'
+                    : 'Copy the account number, open the Nama page, then enter the mobile number registered with the provider.'
+                  : ar
+                    ? 'انسخ رقم الحساب وافتح صفحة نماء للمياه للاستعلام عن الفاتورة.'
+                    : 'Copy the account number and open the Nama Water page to inquire about the bill.'}
+              </p>
+            )}
+            <div className="pu-actions">
+              <button
+                type="button"
+                className="pu-btn"
+                onClick={() => {
+                  void navigator.clipboard.writeText(inquiry.accountNumber).then(() => setCopied(true));
+                }}
+              >
+                {copied ? (ar ? 'تم النسخ' : 'Copied') : ar ? 'نسخ رقم الحساب' : 'Copy account number'}
+              </button>
+              <a
+                className="pu-btn pu-btn--primary"
+                href={inquiryUrlForLocale(inquiry.inquiryUrl, locale)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {ar ? 'فتح صفحة المزوّد' : 'Open provider page'}
+              </a>
+            </div>
+          </div>
+        </div>
       ) : null}
 
       {statementAccount ? (
