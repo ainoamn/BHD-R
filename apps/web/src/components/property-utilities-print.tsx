@@ -1,52 +1,175 @@
 import { formatMoney } from '@/lib/format';
-import { periodLabel, type UtilityBoard } from '@/lib/property-utilities-shared';
+import { PropertyUtilitiesPrintActions } from '@/components/property-utilities-print-actions';
+import { utilityReportSubtitle } from '@/lib/property-utilities-report';
+import { periodLabel, type UtilityAccountRow, type UtilityBoard, type UtilityQuery } from '@/lib/property-utilities-shared';
 import '@/app/property-utilities.css';
 
-export function PropertyUtilitiesPrint({ board, locale }: { board: UtilityBoard; locale: 'ar' | 'en' }) {
+function groupAccounts(accounts: UtilityAccountRow[]): Array<[string, UtilityAccountRow[]]> {
+  const map = new Map<string, UtilityAccountRow[]>();
+  for (const account of accounts) {
+    map.set(account.propertyId, [...(map.get(account.propertyId) ?? []), account]);
+  }
+  return [...map.entries()];
+}
+
+export function PropertyUtilitiesPrint({
+  board,
+  locale,
+  query,
+  search,
+}: {
+  board: UtilityBoard;
+  locale: 'ar' | 'en';
+  query: UtilityQuery;
+  search: string;
+}) {
   const ar = locale === 'ar';
-  const money = (amount: string) => formatMoney(amount, board.summary.currency, locale);
+  const money = (amount: string, currency = board.summary.currency) => formatMoney(amount, currency, locale);
+  const groups = groupAccounts(board.accounts);
+  const showBills = query.view !== 'payments' && board.bills.length > 0;
+  const showPayments = board.payments.length > 0;
+
   return (
     <article className="pu pu-print">
-      <h1>{ar ? 'تقرير فواتير خدمات العقارات' : 'Property service bill report'}</h1>
-      <p className="pu-lead">
-        {board.contract
-          ? `${ar ? 'العقد' : 'Contract'} ${board.contract.reference} · ${board.contract.startsOn} → ${board.contract.endsOn}`
-          : ar
-            ? 'حسابات الخدمة والمتأخرات والمدفوعات'
-            : 'Service accounts, arrears and payments'}
+      <PropertyUtilitiesPrintActions locale={locale} query={search} />
+      <h1>{ar ? 'تقرير حسابات خدمات العقارات' : 'Property service account report'}</h1>
+      <p className="pu-lead">{utilityReportSubtitle(board, locale, query)}</p>
+      <p className="pu-print-summary">
+        {ar ? 'الحسابات' : 'Accounts'}: {board.summary.accounts}
+        {' · '}
+        {ar ? 'المتأخرات' : 'Arrears'}: {money(board.summary.arrearsMinor)}
+        {' · '}
+        {ar ? 'المدفوع' : 'Paid'}: {money(board.summary.paidMinor)}
       </p>
-      <p>
-        {ar ? 'المتأخرات' : 'Arrears'}: {money(board.summary.arrearsMinor)} · {ar ? 'المدفوع' : 'Paid'}:{' '}
-        {money(board.summary.paidMinor)}
-      </p>
-      <table className="pu-table">
-        <thead>
-          <tr>
-            <th>{ar ? 'المبنى' : 'Building'}</th>
-            <th>{ar ? 'الوحدة' : 'Unit'}</th>
-            <th>{ar ? 'الخدمة' : 'Service'}</th>
-            <th>{ar ? 'الحساب' : 'Account'}</th>
-            <th>{ar ? 'الشهر' : 'Month'}</th>
-            <th>{ar ? 'المبلغ' : 'Amount'}</th>
-            <th>{ar ? 'المدفوع' : 'Paid'}</th>
-            <th>{ar ? 'المتأخر' : 'Arrears'}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {board.bills.map((bill) => (
-            <tr key={bill.id}>
-              <td>{bill.buildingNumber}</td>
-              <td>{bill.unitCode || '—'}</td>
-              <td>{ar ? bill.serviceAr : bill.serviceEn}</td>
-              <td>{bill.accountNumber || '—'}</td>
-              <td>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
-              <td>{money(bill.amountMinor)}</td>
-              <td>{money(bill.paidMinor)}</td>
-              <td>{money(bill.arrearsMinor)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+
+      {groups.length === 0 ? (
+        <p className="pu-muted">{ar ? 'لا حسابات خدمة مطابقة للطباعة.' : 'No matching service accounts to print.'}</p>
+      ) : (
+        groups.map(([propertyId, accounts]) => {
+          const first = accounts[0]!;
+          return (
+            <section key={propertyId} className="pu-print-block">
+              <h2>
+                {ar ? first.propertyNameAr : first.propertyNameEn}
+                {' · '}
+                {ar ? 'رقم المبنى' : 'Building'} {first.buildingNumber}
+              </h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>{ar ? 'الوحدة' : 'Unit'}</th>
+                    <th>{ar ? 'الخدمة' : 'Service'}</th>
+                    <th>{ar ? 'رقم الحساب' : 'Account'}</th>
+                    <th>{ar ? 'العداد' : 'Meter'}</th>
+                    <th>{ar ? 'نوع الدفع' : 'Billing'}</th>
+                    <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
+                    <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {accounts.map((account) => (
+                    <tr key={account.id}>
+                      <td>{account.unitCode || (ar ? 'المبنى' : 'Building')}</td>
+                      <td>{ar ? account.serviceAr : account.serviceEn}</td>
+                      <td>
+                        <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
+                      </td>
+                      <td>
+                        <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
+                      </td>
+                      <td>
+                        {account.billingMode === 'prepaid'
+                          ? ar
+                            ? 'مسبق الدفع'
+                            : 'Prepaid'
+                          : ar
+                            ? 'آجل الدفع'
+                            : 'Postpaid'}
+                      </td>
+                      <td>
+                        {account.billingMode === 'prepaid'
+                          ? money('0', account.currency)
+                          : money(account.arrearsMinor, account.currency)}
+                      </td>
+                      <td>{account.lastPaidOn || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          );
+        })
+      )}
+
+      {showBills ? (
+        <section className="pu-print-block">
+          <h2>{ar ? 'الفواتير' : 'Bills'}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>{ar ? 'الشهر' : 'Month'}</th>
+                <th>{ar ? 'المبنى' : 'Building'}</th>
+                <th>{ar ? 'الوحدة' : 'Unit'}</th>
+                <th>{ar ? 'الخدمة' : 'Service'}</th>
+                <th>{ar ? 'الحساب' : 'Account'}</th>
+                <th>{ar ? 'المبلغ' : 'Amount'}</th>
+                <th>{ar ? 'المدفوع' : 'Paid'}</th>
+                <th>{ar ? 'المتأخر' : 'Arrears'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.bills.map((bill) => (
+                <tr key={bill.id}>
+                  <td>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
+                  <td>{bill.buildingNumber}</td>
+                  <td>{bill.unitCode || '—'}</td>
+                  <td>{ar ? bill.serviceAr : bill.serviceEn}</td>
+                  <td>
+                    <bdi dir="ltr">{bill.accountNumber || '—'}</bdi>
+                  </td>
+                  <td>{money(bill.amountMinor, bill.currency)}</td>
+                  <td>{money(bill.paidMinor, bill.currency)}</td>
+                  <td>{money(bill.arrearsMinor, bill.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      {showPayments ? (
+        <section className="pu-print-block">
+          <h2>{ar ? 'المدفوعات' : 'Payments'}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>{ar ? 'تاريخ الدفع' : 'Paid on'}</th>
+                <th>{ar ? 'المبنى' : 'Building'}</th>
+                <th>{ar ? 'الوحدة' : 'Unit'}</th>
+                <th>{ar ? 'الخدمة' : 'Service'}</th>
+                <th>{ar ? 'الحساب' : 'Account'}</th>
+                <th>{ar ? 'الشهر' : 'Month'}</th>
+                <th>{ar ? 'المبلغ' : 'Amount'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.payments.map((payment) => (
+                <tr key={payment.id}>
+                  <td>{payment.paidOn}</td>
+                  <td>{payment.buildingNumber}</td>
+                  <td>{payment.unitCode || '—'}</td>
+                  <td>{ar ? payment.serviceAr : payment.serviceEn}</td>
+                  <td>
+                    <bdi dir="ltr">{payment.accountNumber || '—'}</bdi>
+                  </td>
+                  <td>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
+                  <td>{money(payment.amountMinor, payment.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
     </article>
   );
 }

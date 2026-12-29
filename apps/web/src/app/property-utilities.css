@@ -304,21 +304,39 @@
   margin-inline-start: auto;
 }
 .pu-print {
-  padding: 1rem;
+  padding: 0.2rem 0 1rem;
   color: #1f2933;
+  overflow-x: auto;
 }
 .pu-print h1 {
-  font-size: 1.2rem;
+  margin: 0.35rem 0 0.15rem;
+  font-size: 1.15rem;
+}
+.pu-print h2 {
+  margin: 0 0 0.3rem;
+  font-size: 0.92rem;
+}
+.pu-print-actions {
+  margin-bottom: 0.45rem;
+}
+.pu-print-summary {
+  margin: 0.2rem 0 0.55rem;
+}
+.pu-print-block {
+  margin: 0 0 0.7rem;
+  overflow-x: auto;
 }
 .pu-print table {
   width: 100%;
   border-collapse: collapse;
+  background: #fff;
 }
 .pu-print th,
 .pu-print td {
   padding: 0.35rem 0.45rem;
   border-bottom: 1px solid #d9dee3;
   text-align: start;
+  white-space: nowrap;
 }
 .pu-print th {
   background: #0d7a6d;
@@ -383,8 +401,38 @@
   .pu-filters,
   .pu-actions,
   .pu-tabs,
+  .pu-print-actions,
+  .site-header,
+  .site-footer,
   .portal-sidebar,
-  .portal-header {
+  .portal-header,
+  .portal-topbar {
     display: none !important;
+  }
+  .portal-layout,
+  .portal-main {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .pu-print,
+  .pu-print table,
+  .pu-print thead,
+  .pu-print tbody,
+  .pu-print tr,
+  .pu-print th,
+  .pu-print td {
+    display: revert;
+  }
+  .pu-print th,
+  .pu-print td {
+    white-space: normal;
+  }
+  .pu-print th {
+    background: #0d7a6d !important;
+    color: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

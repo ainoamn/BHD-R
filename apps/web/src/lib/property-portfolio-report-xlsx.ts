@@ -111,14 +111,25 @@ function cell(row: number, column: number, value: LeasingReportCell, style?: num
   return `<c r="${colLetter(column)}${row}" t="inlineStr"${styleAttr}><is><t>${xml(value)}</t></is></c>`;
 }
 
-export function renderPropertyPortfolioXlsx(input: {
-  sheet: LeasingReportSheet;
-  locale: 'ar' | 'en';
-  issuedAt: string;
-  printedBy: string;
-  subtitle?: string;
-  plainRows?: boolean;
-}): Uint8Array {
+const STYLES_XML = `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="13"><font/><font><b/><color rgb="FFFFFFFF"/></font><font><b/><sz val="14"/><color rgb="FF07543E"/></font><font><b/></font><font><b/><color rgb="FF1D4ED8"/></font><font><b/><color rgb="FF15803D"/></font><font><b/><color rgb="FFC2410C"/></font><font><b/><color rgb="FFDC2626"/></font><font><b/><color rgb="FF6D28D9"/></font><font><b/><color rgb="FF07543E"/></font><font><b/><color rgb="FF5B6B64"/></font><font><b/><color rgb="FF9A3412"/></font><font><b/><color rgb="FF6A7771"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF07543E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3FAF6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD5EADC"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="27"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="2" applyFont="1"/><xf fontId="0" applyFont="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="4" fillId="4" applyFont="1" applyFill="1"/><xf fontId="5" fillId="4" applyFont="1" applyFill="1"/><xf fontId="6" fillId="4" applyFont="1" applyFill="1"/><xf fontId="7" fillId="4" applyFont="1" applyFill="1"/><xf fontId="8" fillId="4" applyFont="1" applyFill="1"/><xf fontId="9" fillId="4" applyFont="1" applyFill="1"/><xf fontId="10" fillId="4" applyFont="1" applyFill="1"/><xf fontId="11" fillId="4" applyFont="1" applyFill="1"/><xf fontId="12" fillId="4" applyFont="1" applyFill="1"/><xf fontId="4" fillId="5" applyFont="1" applyFill="1"/><xf fontId="5" fillId="5" applyFont="1" applyFill="1"/><xf fontId="6" fillId="5" applyFont="1" applyFill="1"/><xf fontId="7" fillId="5" applyFont="1" applyFill="1"/><xf fontId="8" fillId="5" applyFont="1" applyFill="1"/><xf fontId="9" fillId="5" applyFont="1" applyFill="1"/><xf fontId="10" fillId="5" applyFont="1" applyFill="1"/><xf fontId="11" fillId="5" applyFont="1" applyFill="1"/><xf fontId="12" fillId="5" applyFont="1" applyFill="1"/><xf fontId="3" fillId="4" applyFont="1" applyFill="1"/><xf fontId="3" fillId="5" applyFont="1" applyFill="1"/><xf fontId="0" fillId="4" applyFill="1"/><xf fontId="0" fillId="5" applyFill="1"/></cellXfs></styleSheet>`;
+
+function sheetTabName(name: string, used: Set<string>): string {
+  const cleaned = name.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || 'Sheet';
+  let candidate = cleaned;
+  let n = 2;
+  while (used.has(candidate)) {
+    const suffix = ` ${n}`;
+    candidate = `${cleaned.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    n += 1;
+  }
+  used.add(candidate);
+  return candidate;
+}
+
+function worksheetXml(
+  sheet: LeasingReportSheet,
+  input: { locale: 'ar' | 'en'; issuedAt: string; printedBy: string; subtitle?: string; plainRows?: boolean },
+): string {
   const ar = input.locale === 'ar';
   const issued = new Date(input.issuedAt).toLocaleString(ar ? 'ar-OM' : 'en-GB', {
     timeZone: 'Asia/Muscat',
@@ -128,7 +139,7 @@ export function renderPropertyPortfolioXlsx(input: {
   const printedBy = input.printedBy.trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
   const preamble: Array<{ values: string[]; style?: number }> = [
     { values: [ar ? 'BHD R · بن حمود للتطوير' : 'BHD R · Bin Hamood Development'], style: 2 },
-    { values: [input.sheet.title], style: 2 },
+    { values: [sheet.title], style: 2 },
     { values: [input.subtitle?.trim() || ''] },
     {
       values: [
@@ -148,11 +159,9 @@ export function renderPropertyPortfolioXlsx(input: {
     );
   });
   rowsXml.push(
-    `<row r="${headerRow}">${input.sheet.columns
-      .map((value, column) => cell(headerRow, column, value, 1))
-      .join('')}</row>`,
+    `<row r="${headerRow}">${sheet.columns.map((value, column) => cell(headerRow, column, value, 1)).join('')}</row>`,
   );
-  input.sheet.rows.forEach((row, index) => {
+  sheet.rows.forEach((row, index) => {
     const r = headerRow + 1 + index;
     const isBuilding =
       !input.plainRows &&
@@ -161,7 +170,7 @@ export function renderPropertyPortfolioXlsx(input: {
     rowsXml.push(
       `<row r="${r}">${row
         .map((value, column) => {
-          const header = String(input.sheet.columns[column] ?? '');
+          const header = String(sheet.columns[column] ?? '');
           const tone = isListReportStatusHeader(header) ? listReportTone(String(value ?? '')) : null;
           const style = excelBodyStyle({ stripe, building: isBuilding, tone });
           return cell(r, column, value, style);
@@ -169,23 +178,76 @@ export function renderPropertyPortfolioXlsx(input: {
         .join('')}</row>`,
     );
   });
-
   const rtl = ar ? ' rightToLeft="1"' : '';
-  const colWeights = listReportColumnWeights(input.sheet.columns);
+  const colWeights = listReportColumnWeights(sheet.columns);
   const colsXml = `<cols>${colWeights
     .map((weight, index) => {
       const width = Math.max(10, Math.min(42, Math.round(weight * 140)));
       return `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`;
     })
     .join('')}</cols>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${rtl}/></sheetViews>${colsXml}<sheetData>${rowsXml.join('')}</sheetData></worksheet>`;
+}
+
+export function renderPropertyPortfolioWorkbook(input: {
+  sheets: Array<LeasingReportSheet & { name?: string }>;
+  locale: 'ar' | 'en';
+  issuedAt: string;
+  printedBy: string;
+  subtitle?: string;
+  plainRows?: boolean;
+}): Uint8Array {
+  const used = new Set<string>();
+  const sheets = input.sheets.length ? input.sheets : [{ title: '', columns: [''], rows: [], name: 'BHD R' }];
+  const named = sheets.map((sheet, index) => ({
+    sheet,
+    name: sheetTabName(sheet.name || (index === 0 ? 'BHD R' : sheet.title || `Sheet ${index + 1}`), used),
+    file: `sheet${index + 1}.xml`,
+  }));
+  const overrides = named
+    .map(
+      (item) =>
+        `<Override PartName="/xl/worksheets/${item.file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+    )
+    .join('');
+  const workbookSheets = named
+    .map((item, index) => `<sheet name="${xml(item.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`)
+    .join('');
+  const workbookRels = [
+    ...named.map(
+      (item, index) =>
+        `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${item.file}"/>`,
+    ),
+    `<Relationship Id="rId${named.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`,
+  ].join('');
   const files: Record<string, string> = {
-    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
+    '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
-    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="BHD R" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
-    'xl/styles.xml': `<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="13"><font/><font><b/><color rgb="FFFFFFFF"/></font><font><b/><sz val="14"/><color rgb="FF07543E"/></font><font><b/></font><font><b/><color rgb="FF1D4ED8"/></font><font><b/><color rgb="FF15803D"/></font><font><b/><color rgb="FFC2410C"/></font><font><b/><color rgb="FFDC2626"/></font><font><b/><color rgb="FF6D28D9"/></font><font><b/><color rgb="FF07543E"/></font><font><b/><color rgb="FF5B6B64"/></font><font><b/><color rgb="FF9A3412"/></font><font><b/><color rgb="FF6A7771"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF07543E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF6F1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3FAF6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD5EADC"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="27"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf fontId="2" applyFont="1"/><xf fontId="0" applyFont="1"/><xf fontId="3" fillId="3" applyFont="1" applyFill="1"/><xf fontId="4" fillId="4" applyFont="1" applyFill="1"/><xf fontId="5" fillId="4" applyFont="1" applyFill="1"/><xf fontId="6" fillId="4" applyFont="1" applyFill="1"/><xf fontId="7" fillId="4" applyFont="1" applyFill="1"/><xf fontId="8" fillId="4" applyFont="1" applyFill="1"/><xf fontId="9" fillId="4" applyFont="1" applyFill="1"/><xf fontId="10" fillId="4" applyFont="1" applyFill="1"/><xf fontId="11" fillId="4" applyFont="1" applyFill="1"/><xf fontId="12" fillId="4" applyFont="1" applyFill="1"/><xf fontId="4" fillId="5" applyFont="1" applyFill="1"/><xf fontId="5" fillId="5" applyFont="1" applyFill="1"/><xf fontId="6" fillId="5" applyFont="1" applyFill="1"/><xf fontId="7" fillId="5" applyFont="1" applyFill="1"/><xf fontId="8" fillId="5" applyFont="1" applyFill="1"/><xf fontId="9" fillId="5" applyFont="1" applyFill="1"/><xf fontId="10" fillId="5" applyFont="1" applyFill="1"/><xf fontId="11" fillId="5" applyFont="1" applyFill="1"/><xf fontId="12" fillId="5" applyFont="1" applyFill="1"/><xf fontId="3" fillId="4" applyFont="1" applyFill="1"/><xf fontId="3" fillId="5" applyFont="1" applyFill="1"/><xf fontId="0" fillId="4" applyFill="1"/><xf fontId="0" fillId="5" applyFill="1"/></cellXfs></styleSheet>`,
-    'xl/worksheets/sheet1.xml': `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"${rtl}/></sheetViews>${colsXml}<sheetData>${rowsXml.join('')}</sheetData></worksheet>`,
+    'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${workbookSheets}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${workbookRels}</Relationships>`,
+    'xl/styles.xml': STYLES_XML,
   };
+  for (const item of named) {
+    files[`xl/worksheets/${item.file}`] = worksheetXml(item.sheet, input);
+  }
   const enc = new TextEncoder();
   return zip(Object.entries(files).map(([name, body]) => ({ name, body: enc.encode(body) })));
+}
+
+export function renderPropertyPortfolioXlsx(input: {
+  sheet: LeasingReportSheet;
+  locale: 'ar' | 'en';
+  issuedAt: string;
+  printedBy: string;
+  subtitle?: string;
+  plainRows?: boolean;
+}): Uint8Array {
+  return renderPropertyPortfolioWorkbook({
+    sheets: [{ ...input.sheet, name: 'BHD R' }],
+    locale: input.locale,
+    issuedAt: input.issuedAt,
+    printedBy: input.printedBy,
+    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
+    ...(input.plainRows ? { plainRows: true } : {}),
+  });
 }

@@ -149,8 +149,11 @@ export function PropertyUtilitiesBoard({
           >
             {ar ? 'طباعة التقرير' : 'Print report'}
           </a>
-          <a className="pu-btn" href={`/api/owner/property-utilities?${paramsOf(query)}&export=csv&lang=${locale}`}>
-            {ar ? 'تنزيل البيانات' : 'Download data'}
+          <a className="pu-btn" href={`/api/owner/property-utilities?${paramsOf(query)}&export=xlsx&lang=${locale}`}>
+            {ar ? 'تنزيل Excel' : 'Download Excel'}
+          </a>
+          <a className="pu-btn" href={`/api/owner/property-utilities?${paramsOf(query)}&export=pdf&lang=${locale}`}>
+            {ar ? 'تنزيل PDF' : 'Download PDF'}
           </a>
         </div>
       </header>

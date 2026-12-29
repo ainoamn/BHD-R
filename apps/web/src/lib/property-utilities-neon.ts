@@ -1044,32 +1044,6 @@ export async function activateUtilityService(claims: SessionClaims, code: string
   fail('forbidden');
 }
 
-export function utilityCsv(board: UtilityBoard, ar: boolean): string {
-  const header = ar
-    ? ['المبنى', 'الوحدة', 'الخدمة', 'رقم الحساب', 'نوع العداد', 'الشهر', 'المبلغ', 'المدفوع', 'المتأخر', 'الاستهلاك']
-    : ['Building', 'Unit', 'Service', 'Account', 'Meter type', 'Month', 'Amount', 'Paid', 'Arrears', 'Consumption'];
-  const lines = [header.join(',')];
-  for (const bill of board.bills) {
-    lines.push(
-      [
-        bill.buildingNumber,
-        bill.unitCode || '',
-        ar ? bill.serviceAr : bill.serviceEn,
-        bill.accountNumber || '',
-        bill.billingMode === 'prepaid' ? (ar ? 'مسبق الدفع' : 'Prepaid') : ar ? 'آجل الدفع' : 'Postpaid',
-        `${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')}`,
-        bill.amountMinor,
-        bill.paidMinor,
-        bill.arrearsMinor,
-        bill.consumption || '',
-      ]
-        .map((value) => `"${String(value).replace(/"/g, '""')}"`)
-        .join(','),
-    );
-  }
-  return `\uFEFF${lines.join('\n')}`;
-}
-
 export async function loadUtilityCatalog(claims: SessionClaims): Promise<UtilityCatalog> {
   if (!canRead(claims)) fail('forbidden');
   return elevatedTx((tx) => readCatalog(tx));

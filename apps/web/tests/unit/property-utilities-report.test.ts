@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import {
+  utilityAccountSheet,
+  utilityPdfRows,
+  utilityWorkbookSheets,
+} from '@/lib/property-utilities-report';
+import { renderPropertyPortfolioWorkbook } from '@/lib/property-portfolio-report-xlsx';
+import type { UtilityBoard } from '@/lib/property-utilities-shared';
+
+function board(): UtilityBoard {
+  return {
+    canWrite: true,
+    catalog: { waterSewageCombined: true, enabled: ['internet'] },
+    services: [],
+    accounts: [
+      {
+        id: 'acc-1',
+        propertyId: 'prop-1',
+        unitId: null,
+        buildingNumber: '42',
+        propertyNameAr: 'مبنى الاختبار',
+        propertyNameEn: 'Test building',
+        unitCode: null,
+        unitNameAr: null,
+        unitNameEn: null,
+        serviceCode: 'electricity',
+        serviceAr: 'الكهرباء',
+        serviceEn: 'Electricity',
+        accountNumber: 'E-1001',
+        meterNumber: 'M-9',
+        provider: null,
+        billingMode: 'postpaid',
+        source: 'property',
+        currency: 'OMR',
+        billedMinor: '0',
+        paidMinor: '0',
+        arrearsMinor: '0',
+        lastPaidOn: null,
+      },
+    ],
+    bills: [],
+    payments: [],
+    usage: [],
+    summary: {
+      accounts: 1,
+      prepaid: 0,
+      postpaid: 1,
+      billedMinor: '0',
+      paidMinor: '0',
+      arrearsMinor: '0',
+      currency: 'OMR',
+    },
+    contract: null,
+  };
+}
+
+describe('property utilities report', () => {
+  it('exports account rows when no bills have been entered', () => {
+    const sheet = utilityAccountSheet(board(), 'ar');
+    expect(sheet.rows).toHaveLength(1);
+    expect(sheet.rows[0]).toContain('E-1001');
+    expect(sheet.rows[0]).toContain('مبنى الاختبار');
+    expect(utilityWorkbookSheets(board(), 'ar')).toHaveLength(1);
+  });
+
+  it('writes an excel workbook that contains the account number', () => {
+    const xml = new TextDecoder().decode(
+      renderPropertyPortfolioWorkbook({
+        sheets: utilityWorkbookSheets(board(), 'ar'),
+        locale: 'ar',
+        issuedAt: '2026-12-29T08:00:00.000Z',
+        printedBy: 'مالك',
+        plainRows: true,
+      }),
+    );
+    expect(xml).toContain('E-1001');
+    expect(xml).toContain('الحسابات');
+    expect(xml).toContain('sheet1.xml');
+  });
+
+  it('keeps a printable pdf row when the filtered list is empty', () => {
+    const empty = utilityAccountSheet({ ...board(), accounts: [] }, 'ar');
+    expect(utilityPdfRows(empty, 'ar')[0]?.[0]).toBe('لا توجد بيانات مطابقة.');
+  });
+});

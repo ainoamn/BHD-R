@@ -23,8 +23,9 @@ async function Page({
   for (const [key, value] of Object.entries(rawQuery)) {
     if (typeof value === 'string') url.searchParams.set(key, value);
   }
-  const board = await loadUtilityBoard(claims, readUtilityQuery(url));
-  return <PropertyUtilitiesPrint board={board} locale={locale} />;
+  const query = readUtilityQuery(url);
+  const board = await loadUtilityBoard(claims, query);
+  return <PropertyUtilitiesPrint board={board} locale={locale} query={query} search={url.searchParams.toString()} />;
 }
 
 export default persistentPortalPage('/owner/property-utilities/print', Page);
