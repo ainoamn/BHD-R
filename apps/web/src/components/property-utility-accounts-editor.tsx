@@ -3,6 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
+import {
+  emptyOpsColumnFilter,
+  matchesOpsColumnFilter,
+  opsColumnFilterActive,
+  type OpsColumnTableFilter,
+} from '@/lib/ops-column-table';
 import {
   utilityAccountIncomplete,
   utilityError,
@@ -62,7 +69,6 @@ function fileBase64(file: File): Promise<string> {
 
 export function PropertyUtilityAccountsEditor({
   locale,
-  portal,
   propertyId,
   allowExtra = false,
   missingOnlyDefault = false,
@@ -83,6 +89,8 @@ export function PropertyUtilityAccountsEditor({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [missingOnly, setMissingOnly] = useState(missingOnlyDefault);
   const [serviceFilter, setServiceFilter] = useState('');
+  const [columnFilter, setColumnFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('service'));
+  const [columnOpen, setColumnOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [pickOpen, setPickOpen] = useState(false);
   const [pickQuery, setPickQuery] = useState('');
@@ -258,6 +266,63 @@ export function PropertyUtilityAccountsEditor({
     return rows.filter((account) => !account.absent && utilityAccountIncomplete(account));
   }
 
+  function draftOf(account: UtilityRegistryAccount): Draft {
+    return (
+      drafts[account.id] || {
+        accountNumber: '',
+        meterNumber: '',
+        billingMode: account.billingMode,
+        absent: account.absent,
+        photoName: '',
+        photoBase64: '',
+      }
+    );
+  }
+
+  function columnValues(account: UtilityRegistryAccount) {
+    const draft = draftOf(account);
+    const incomplete =
+      !draft.absent &&
+      utilityAccountIncomplete({
+        serviceCode: account.serviceCode,
+        accountNumber: draft.accountNumber,
+        meterNumber: draft.meterNumber,
+      });
+    return {
+      service: account.serviceCode,
+      account: draft.absent ? '' : draft.accountNumber,
+      meter: draft.absent ? '' : draft.meterNumber,
+      billing: draft.billingMode,
+      photo: account.meterPhotoAssetId || draft.photoBase64 ? 'yes' : 'no',
+      absent: draft.absent ? 'yes' : 'no',
+      status: draft.absent ? 'absent' : incomplete ? 'incomplete' : 'complete',
+    };
+  }
+
+  function shownAccounts(accounts: UtilityRegistryAccount[]) {
+    const columns = [
+      { key: 'service', format: 'status' },
+      { key: 'account' },
+      { key: 'meter' },
+      { key: 'billing', format: 'status' },
+      { key: 'photo', format: 'status' },
+      { key: 'absent', format: 'status' },
+      { key: 'status', format: 'status' },
+    ];
+    const matched = accounts.filter((account) =>
+      matchesOpsColumnFilter(columnValues(account), columnFilter, columns, (item, key) => item[key]),
+    );
+    if (!columnFilter.sortKey) return matched;
+    const dir = columnFilter.sortDir === 'asc' ? 1 : -1;
+    return [...matched].sort((left, right) => {
+      const leftValue = columnValues(left)[columnFilter.sortKey as keyof ReturnType<typeof columnValues>] ?? '';
+      const rightValue = columnValues(right)[columnFilter.sortKey as keyof ReturnType<typeof columnValues>] ?? '';
+      return (
+        leftValue.localeCompare(rightValue, ar ? 'ar' : 'en', { numeric: true, sensitivity: 'base' }) * dir
+      );
+    });
+  }
+
   const allScopeKeys = useMemo(() => {
     const keys: string[] = [];
     for (const property of properties) {
@@ -377,6 +442,18 @@ export function PropertyUtilityAccountsEditor({
               </div>
             ) : null}
           </div>
+          {opsColumnFilterActive(columnFilter) ? (
+            <button
+              type="button"
+              className="pu-btn"
+              onClick={() => {
+                setColumnFilter(emptyOpsColumnFilter('service'));
+                setColumnOpen(null);
+              }}
+            >
+              {ar ? 'مسح التصفية' : 'Clear filters'}
+            </button>
+          ) : null}
           {registry.canWrite ? (
             <button
               type="button"
@@ -424,15 +501,12 @@ export function PropertyUtilityAccountsEditor({
                   {property.units.length ? ` · ${property.units.length} ${ar ? 'وحدات' : 'units'}` : ''}
                 </span>
               </div>
-              {portal === 'owner' ? (
-                <a className="pu-btn" href={`/${locale}/${portal}/properties/${property.id}${tabAu ? `?au=${encodeURIComponent(tabAu)}` : ''}`}>
-                  {ar ? 'صفحة العقار' : 'Property page'}
-                </a>
-              ) : null}
             </header>
             {scopes.map((scope) => {
-              const accounts = visible(rowsOf(property, scope.unitId));
-              if ((missingOnly || serviceFilter) && accounts.length === 0) return null;
+              const source = visible(rowsOf(property, scope.unitId));
+              const accounts = shownAccounts(source);
+              if ((missingOnly || serviceFilter) && source.length === 0) return null;
+              if (accounts.length === 0 && !(opsColumnFilterActive(columnFilter) && source.length > 0)) return null;
               return (
                 <div key={scope.unitId || 'building'} className="pu-scope">
                   <div className="pu-scope__head">
@@ -459,29 +533,114 @@ export function PropertyUtilityAccountsEditor({
                     ) : null}
                   </div>
                   <div className="pu-table-wrap">
-                    <table className="pu-table">
+                    <table className="pu-table pu-table--filters">
                       <thead>
                         <tr>
-                          <th>{ar ? 'الخدمة' : 'Service'}</th>
-                          <th>{ar ? 'رقم الحساب' : 'Account'}</th>
-                          <th>{ar ? 'العداد' : 'Meter'}</th>
-                          <th>{ar ? 'الدفع' : 'Billing'}</th>
-                          <th>{ar ? 'صورة العداد' : 'Meter photo'}</th>
-                          <th>{ar ? 'لا يوجد حساب' : 'No account'}</th>
-                          <th>{ar ? 'الحالة' : 'Status'}</th>
+                          <OpsThFilterHeader
+                            label={ar ? 'الخدمة' : 'Service'}
+                            columnKey="service"
+                            kind="select"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:service`}
+                            selectOptions={(registry?.services ?? []).map((service) => ({
+                              value: service.code,
+                              ar: serviceName(service, true),
+                              en: serviceName(service, false),
+                            }))}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'رقم الحساب' : 'Account'}
+                            columnKey="account"
+                            kind="text"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:account`}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'العداد' : 'Meter'}
+                            columnKey="meter"
+                            kind="text"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:meter`}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'الدفع' : 'Billing'}
+                            columnKey="billing"
+                            kind="select"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:billing`}
+                            selectOptions={[
+                              { value: 'postpaid', ar: 'آجل', en: 'Postpaid' },
+                              { value: 'prepaid', ar: 'مسبق', en: 'Prepaid' },
+                            ]}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'صورة العداد' : 'Meter photo'}
+                            columnKey="photo"
+                            kind="select"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:photo`}
+                            selectOptions={[
+                              { value: 'yes', ar: 'مرفقة', en: 'Attached' },
+                              { value: 'no', ar: 'بدون صورة', en: 'No photo' },
+                            ]}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'لا يوجد حساب' : 'No account'}
+                            columnKey="absent"
+                            kind="select"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:absent`}
+                            selectOptions={[
+                              { value: 'yes', ar: 'نعم', en: 'Yes' },
+                              { value: 'no', ar: 'لا', en: 'No' },
+                            ]}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
+                          <OpsThFilterHeader
+                            label={ar ? 'الحالة' : 'Status'}
+                            columnKey="status"
+                            kind="select"
+                            ar={ar}
+                            filter={columnFilter}
+                            openKey={columnOpen}
+                            openId={`${property.id}:${scope.unitId || 'building'}:status`}
+                            selectOptions={[
+                              { value: 'complete', ar: 'مكتمل', en: 'Complete' },
+                              { value: 'incomplete', ar: 'ناقص', en: 'Incomplete' },
+                              { value: 'absent', ar: 'لا يوجد حساب', en: 'No account' },
+                            ]}
+                            onOpenKey={setColumnOpen}
+                            onFilterChange={setColumnFilter}
+                          />
                           {registry?.canWrite ? <th>{ar ? 'حفظ' : 'Save'}</th> : null}
                         </tr>
                       </thead>
                       <tbody>
-                        {accounts.map((account) => {
-                          const draft = drafts[account.id] || {
-                            accountNumber: '',
-                            meterNumber: '',
-                            billingMode: account.billingMode,
-                            absent: account.absent,
-                            photoName: '',
-                            photoBase64: '',
-                          };
+                        {accounts.length ? accounts.map((account) => {
+                          const draft = draftOf(account);
                           const incomplete =
                             !draft.absent &&
                             utilityAccountIncomplete({
@@ -598,7 +757,13 @@ export function PropertyUtilityAccountsEditor({
                               ) : null}
                             </tr>
                           );
-                        })}
+                        }) : (
+                          <tr>
+                            <td colSpan={registry?.canWrite ? 8 : 7}>
+                              {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>

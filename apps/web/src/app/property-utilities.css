@@ -223,6 +223,44 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.pu-table th.ops-th-filter {
+  vertical-align: top;
+}
+.pu-table .ops-th-label,
+.pu-table .ops-th-filter--active .ops-th-label {
+  color: #fff;
+}
+.pu-table .ops-th-arrow,
+.pu-table .ops-th-tool {
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.35);
+  background: rgb(255 255 255 / 0.12);
+}
+.pu-table .ops-th-arrow:hover,
+.pu-table .ops-th-tool:hover,
+.pu-table .ops-th-arrow.is-on,
+.pu-table .ops-th-tool.is-on,
+.pu-table .ops-th-sort[open] > .ops-th-arrow {
+  color: #fff;
+  background: rgb(255 255 255 / 0.28);
+  border-color: rgb(255 255 255 / 0.55);
+}
+.pu-table .ops-th-panel,
+.pu-table .ops-th-sort__menu {
+  color: var(--pd-ink, #1f2933);
+  font-weight: 600;
+  white-space: normal;
+}
+.pu-table-wrap:has(.ops-th-panel),
+.pu-table-wrap:has(.ops-th-sort[open]) {
+  overflow: visible;
+}
+.pu-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
 .pu-table tbody tr:nth-child(even) {
   background: #f7f9fb;
 }
@@ -449,31 +487,35 @@
   color: #fff;
 }
 @container (max-width: 850px) {
-  .pu-table,
-  .pu-table tbody {
+  .pu-table:not(.pu-table--filters),
+  .pu-table:not(.pu-table--filters) tbody {
     display: block;
   }
-  .pu-table thead {
+  .pu-table:not(.pu-table--filters) thead {
     display: none;
   }
-  .pu-table tbody tr {
+  .pu-table:not(.pu-table--filters) tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     border-bottom: 1px solid var(--pd-line, #d9dee3);
     padding: 0.2rem 0;
   }
-  .pu-table tbody tr:last-child {
+  .pu-table:not(.pu-table--filters) tbody tr:last-child {
     border-bottom: 0;
   }
-  .pu-table td {
+  .pu-table:not(.pu-table--filters) td {
     border: 0;
     padding: 0.3rem 0.5rem;
   }
-  .pu-table td::before {
+  .pu-table:not(.pu-table--filters) td::before {
     content: attr(data-label);
     display: block;
     color: var(--pd-muted, #6b7280);
     font-size: 0.68rem;
+  }
+  .pu-table--filters th,
+  .pu-table--filters td {
+    white-space: nowrap;
   }
 }
 @media (max-width: 760px) {

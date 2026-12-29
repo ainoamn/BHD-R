@@ -20,6 +20,7 @@ export function OpsThFilterHeader({
   ar,
   filter,
   openKey,
+  openId,
   selectOptions,
   onOpenKey,
   onFilterChange,
@@ -30,13 +31,15 @@ export function OpsThFilterHeader({
   ar: boolean;
   filter: OpsColumnTableFilter;
   openKey: string | null;
+  openId?: string;
   selectOptions?: SelectOption[];
   onOpenKey: (key: string | null) => void;
   onFilterChange: (next: OpsColumnTableFilter) => void;
 }) {
   const filterable = kind !== 'none';
   const isDate = kind === 'date';
-  const filterOpen = openKey === columnKey;
+  const panelId = openId ?? columnKey;
+  const filterOpen = openKey === panelId;
   const hasFilter = opsColumnHasFilter(filter, columnKey, kind);
   const sortedHere = filter.sortKey === columnKey;
   const dateRange = filter.dates[columnKey] ?? { from: '', to: '' };
@@ -111,7 +114,7 @@ export function OpsThFilterHeader({
                     ? 'عدسة البحث'
                     : 'Search'
               }
-              onClick={() => onOpenKey(filterOpen ? null : columnKey)}
+              onClick={() => onOpenKey(filterOpen ? null : panelId)}
             >
               {isDate ? '◷' : '⌕'}
             </button>

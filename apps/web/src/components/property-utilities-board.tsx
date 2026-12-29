@@ -7,6 +7,14 @@ import { ApiError, browserNextMutation } from '@/lib/api';
 import { downloadUtilityExport, utilityTabQuery } from '@/lib/property-utilities-download';
 import { PropertyUtilitiesBillDialog } from '@/components/property-utilities-bill-dialog';
 import { PropertyUtilitiesAccountDialog } from '@/components/property-utilities-account-dialog';
+import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
+import {
+  emptyOpsColumnFilter,
+  matchesOpsColumnFilter,
+  opsColumnFilterActive,
+  type OpsColumnFilterKind,
+  type OpsColumnTableFilter,
+} from '@/lib/ops-column-table';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
@@ -73,6 +81,60 @@ function serviceLabel(code: string, nameAr: string, nameEn: string, ar: boolean)
   return ar ? nameAr : nameEn;
 }
 
+type FilterColumn = {
+  key: string;
+  label: string;
+  kind: OpsColumnFilterKind;
+  selectOptions?: Array<{ value: string; ar: string; en: string }>;
+};
+
+function filterDefs(columns: FilterColumn[]) {
+  return columns.map((column) => ({
+    key: column.key,
+    format:
+      column.kind === 'date'
+        ? 'date'
+        : column.kind === 'select'
+          ? 'status'
+          : column.kind === 'none'
+            ? 'thumb'
+            : undefined,
+  }));
+}
+
+function applyColumnFilter<T>(
+  rows: T[],
+  filter: OpsColumnTableFilter,
+  columns: FilterColumn[],
+  locale: 'ar' | 'en',
+  valuesOf: (row: T) => Record<string, string>,
+  formatOf?: (key: string) => string | undefined,
+) {
+  const defs = filterDefs(columns);
+  const matched = rows.filter((row) =>
+    matchesOpsColumnFilter(valuesOf(row), filter, defs, (item, key) => item[key]),
+  );
+  if (!filter.sortKey) return matched;
+  const dir = filter.sortDir === 'asc' ? 1 : -1;
+  const format = formatOf?.(filter.sortKey);
+  return [...matched].sort((left, right) => {
+    const leftValue = valuesOf(left)[filter.sortKey] ?? '';
+    const rightValue = valuesOf(right)[filter.sortKey] ?? '';
+    if (format === 'count' || format === 'money') {
+      const leftNumber = Number(leftValue);
+      const rightNumber = Number(rightValue);
+      return ((Number.isFinite(leftNumber) ? leftNumber : 0) - (Number.isFinite(rightNumber) ? rightNumber : 0)) * dir;
+    }
+    if (format === 'date') return leftValue.slice(0, 10).localeCompare(rightValue.slice(0, 10)) * dir;
+    return (
+      leftValue.localeCompare(rightValue, locale === 'ar' ? 'ar' : 'en', {
+        numeric: true,
+        sensitivity: 'base',
+      }) * dir
+    );
+  });
+}
+
 export function PropertyUtilitiesBoard({
   locale,
   portal,
@@ -93,6 +155,12 @@ export function PropertyUtilitiesBoard({
   const [payBill, setPayBill] = useState('');
   const [editAccount, setEditAccount] = useState<UtilityAccountRow | null>(null);
   const [editing, setEditing] = useState(false);
+  const [accountFilter, setAccountFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('unit'));
+  const [accountOpen, setAccountOpen] = useState<string | null>(null);
+  const [billFilter, setBillFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter(''));
+  const [billOpen, setBillOpen] = useState<string | null>(null);
+  const [paymentFilter, setPaymentFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('paidOn'));
+  const [paymentOpen, setPaymentOpen] = useState<string | null>(null);
   const loadSeq = useRef(0);
   const claimed = useRef(false);
   const scopeKey = paramsOf(scopeOf(query));
@@ -175,18 +243,148 @@ export function PropertyUtilitiesBoard({
     const accountIds = new Set(visibleAccounts.map((row) => row.id));
     return rows.filter((row) => accountIds.has(row.accountId));
   }, [board, query.service, visibleAccounts]);
+  const accountColumns = useMemo<FilterColumn[]>(() => {
+    const columns: FilterColumn[] = [
+      { key: 'unit', label: ar ? 'الوحدة' : 'Unit', kind: 'text' },
+    ];
+    if (!query.service) {
+      columns.push({
+        key: 'service',
+        label: ar ? 'الخدمة' : 'Service',
+        kind: 'select',
+        selectOptions: (board?.services ?? []).map((service) => ({
+          value: service.code,
+          ar: serviceLabel(service.code, service.nameAr, service.nameEn, true),
+          en: serviceLabel(service.code, service.nameAr, service.nameEn, false),
+        })),
+      });
+    }
+    columns.push(
+      { key: 'account', label: ar ? 'رقم الحساب' : 'Account', kind: 'text' },
+      { key: 'meter', label: ar ? 'العداد' : 'Meter', kind: 'text' },
+      {
+        key: 'billing',
+        label: ar ? 'نوع الدفع' : 'Billing',
+        kind: 'select',
+        selectOptions: [
+          { value: 'prepaid', ar: 'مسبق الدفع', en: 'Prepaid' },
+          { value: 'postpaid', ar: 'آجل الدفع', en: 'Postpaid' },
+        ],
+      },
+      {
+        key: 'status',
+        label: ar ? 'الحالة' : 'Status',
+        kind: 'select',
+        selectOptions: [
+          { value: 'complete', ar: 'مكتمل', en: 'Complete' },
+          { value: 'incomplete', ar: 'ناقص', en: 'Incomplete' },
+        ],
+      },
+      { key: 'arrears', label: ar ? 'المتأخرات' : 'Arrears', kind: 'text' },
+      { key: 'lastPaid', label: ar ? 'آخر دفعة' : 'Last payment', kind: 'date' },
+    );
+    return columns;
+  }, [ar, board?.services, query.service]);
+  const filteredAccounts = useMemo(
+    () =>
+      applyColumnFilter(
+        visibleAccounts,
+        accountFilter,
+        accountColumns,
+        locale,
+        (account) => ({
+          unit: account.unitCode || (ar ? 'المبنى' : 'Building'),
+          service: account.serviceCode,
+          account: account.accountNumber || '',
+          meter: account.meterNumber || '',
+          billing: account.billingMode,
+          status: utilityAccountIncomplete(account) ? 'incomplete' : 'complete',
+          arrears: account.billingMode === 'prepaid' ? '0' : account.arrearsMinor || '0',
+          lastPaid: account.lastPaidOn || '',
+        }),
+        (key) => (key === 'arrears' ? 'count' : key === 'lastPaid' ? 'date' : undefined),
+      ),
+    [accountColumns, accountFilter, ar, locale, visibleAccounts],
+  );
   const groups = useMemo(() => {
     const map = new Map<string, UtilityAccountRow[]>();
-    for (const account of visibleAccounts) {
+    for (const account of filteredAccounts) {
       map.set(account.propertyId, [...(map.get(account.propertyId) ?? []), account]);
     }
     return [...map.entries()];
-  }, [visibleAccounts]);
+  }, [filteredAccounts]);
+  const billColumns = useMemo<FilterColumn[]>(
+    () => [
+      { key: 'month', label: ar ? 'الشهر' : 'Month', kind: 'text' },
+      { key: 'property', label: ar ? 'العقار' : 'Property', kind: 'text' },
+      { key: 'unit', label: ar ? 'الوحدة' : 'Unit', kind: 'text' },
+      { key: 'service', label: ar ? 'الخدمة' : 'Service', kind: 'text' },
+      { key: 'account', label: ar ? 'الحساب' : 'Account', kind: 'text' },
+      { key: 'amount', label: ar ? 'المبلغ' : 'Amount', kind: 'text' },
+      { key: 'paid', label: ar ? 'المدفوع' : 'Paid', kind: 'text' },
+      { key: 'arrears', label: ar ? 'المتأخر' : 'Arrears', kind: 'text' },
+    ],
+    [ar],
+  );
+  const filteredBills = useMemo(
+    () =>
+      applyColumnFilter(
+        visibleBills,
+        billFilter,
+        billColumns,
+        locale,
+        (bill) => ({
+          month: `${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')} ${periodLabel(bill.periodYear, bill.periodMonth, ar)}`,
+          property: bill.buildingNumber,
+          unit: bill.unitCode || '',
+          service: ar ? bill.serviceAr : bill.serviceEn,
+          account: bill.accountNumber || '',
+          amount: bill.amountMinor,
+          paid: bill.paidMinor,
+          arrears: bill.arrearsMinor,
+        }),
+        (key) => (key === 'amount' || key === 'paid' || key === 'arrears' ? 'count' : undefined),
+      ),
+    [ar, billColumns, billFilter, locale, visibleBills],
+  );
+  const paymentColumns = useMemo<FilterColumn[]>(
+    () => [
+      { key: 'paidOn', label: ar ? 'تاريخ الدفع' : 'Paid on', kind: 'date' },
+      { key: 'property', label: ar ? 'العقار' : 'Property', kind: 'text' },
+      { key: 'unit', label: ar ? 'الوحدة' : 'Unit', kind: 'text' },
+      { key: 'service', label: ar ? 'الخدمة' : 'Service', kind: 'text' },
+      { key: 'account', label: ar ? 'الحساب' : 'Account', kind: 'text' },
+      { key: 'month', label: ar ? 'الشهر' : 'Month', kind: 'text' },
+      { key: 'amount', label: ar ? 'المبلغ' : 'Amount', kind: 'text' },
+    ],
+    [ar],
+  );
+  const filteredPayments = useMemo(
+    () =>
+      applyColumnFilter(
+        visiblePayments,
+        paymentFilter,
+        paymentColumns,
+        locale,
+        (payment) => ({
+          paidOn: payment.paidOn,
+          property: payment.buildingNumber,
+          unit: payment.unitCode || '',
+          service: ar ? payment.serviceAr : payment.serviceEn,
+          account: payment.accountNumber || '',
+          month: `${payment.periodYear}-${String(payment.periodMonth).padStart(2, '0')}`,
+          amount: payment.amountMinor,
+        }),
+        (key) => (key === 'paidOn' ? 'date' : key === 'amount' ? 'count' : undefined),
+      ),
+    [ar, locale, paymentColumns, paymentFilter, visiblePayments],
+  );
   const billAccounts = query.service
     ? (board?.accounts ?? []).filter((row) => row.serviceCode === query.service)
     : (board?.accounts ?? []);
   const payTarget = board?.bills.find((row) => row.id === payBill) ?? null;
   const showService = !query.service;
+  const accountFilterOn = opsColumnFilterActive(accountFilter);
   const visibleSummary = useMemo(() => {
     const arrears = visibleAccounts.reduce((sum, row) => sum + BigInt(row.billingMode === 'prepaid' ? '0' : row.arrearsMinor || '0'), 0n);
     const paid = visibleAccounts.reduce((sum, row) => sum + BigInt(row.paidMinor || '0'), 0n);
@@ -383,6 +581,24 @@ export function PropertyUtilitiesBoard({
 
       {!board && !error ? <p className="pu-muted">{ar ? 'جارٍ تحميل حسابات الخدمة…' : 'Loading service accounts…'}</p> : null}
 
+      {accountFilterOn ? (
+        <div className="pu-filter-bar">
+          <button
+            type="button"
+            className="pu-btn"
+            onClick={() => {
+              setAccountFilter(emptyOpsColumnFilter('unit'));
+              setAccountOpen(null);
+            }}
+          >
+            {ar ? 'مسح التصفية' : 'Clear filters'}
+          </button>
+          <span className="pu-muted">
+            {filteredAccounts.length} {ar ? 'نتيجة' : 'results'}
+          </span>
+        </div>
+      ) : null}
+
       {board
         ? groups.map(([propertyId, accounts]) => {
             const first = accounts[0]!;
@@ -407,17 +623,24 @@ export function PropertyUtilitiesBoard({
                   </div>
                 </header>
                 <div className="pu-table-wrap">
-                  <table className="pu-table">
+                  <table className="pu-table pu-table--filters">
                     <thead>
                       <tr>
-                        <th>{ar ? 'الوحدة' : 'Unit'}</th>
-                        {showService ? <th>{ar ? 'الخدمة' : 'Service'}</th> : null}
-                        <th>{ar ? 'رقم الحساب' : 'Account'}</th>
-                        <th>{ar ? 'العداد' : 'Meter'}</th>
-                        <th>{ar ? 'نوع الدفع' : 'Billing'}</th>
-                        <th>{ar ? 'الحالة' : 'Status'}</th>
-                        <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
-                        <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
+                        {accountColumns.map((column) => (
+                          <OpsThFilterHeader
+                            key={column.key}
+                            label={column.label}
+                            columnKey={column.key}
+                            kind={column.kind}
+                            ar={ar}
+                            filter={accountFilter}
+                            openKey={accountOpen}
+                            openId={`${propertyId}:${column.key}`}
+                            {...(column.selectOptions ? { selectOptions: column.selectOptions } : {})}
+                            onOpenKey={setAccountOpen}
+                            onFilterChange={setAccountFilter}
+                          />
+                        ))}
                         {board.canWrite && editing ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                         {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
                       </tr>
@@ -491,7 +714,15 @@ export function PropertyUtilitiesBoard({
         : null}
 
       {board && groups.length === 0 ? (
-        <p className="pu-muted">{ar ? 'لا حسابات خدمة مطابقة.' : 'No matching service accounts.'}</p>
+        <p className="pu-muted">
+          {accountFilterOn
+            ? ar
+              ? 'لا نتائج مطابقة للتصفية.'
+              : 'No rows match these filters.'
+            : ar
+              ? 'لا حسابات خدمة مطابقة.'
+              : 'No matching service accounts.'}
+        </p>
       ) : null}
 
       {board && query.view !== 'payments' && visibleBills.length ? (
@@ -500,22 +731,45 @@ export function PropertyUtilitiesBoard({
             <strong>{ar ? 'الفواتير' : 'Bills'}</strong>
           </header>
           <div className="pu-table-wrap">
-            <table className="pu-table">
+            {opsColumnFilterActive(billFilter) ? (
+              <div className="pu-filter-bar">
+                <button
+                  type="button"
+                  className="pu-btn"
+                  onClick={() => {
+                    setBillFilter(emptyOpsColumnFilter(''));
+                    setBillOpen(null);
+                  }}
+                >
+                  {ar ? 'مسح التصفية' : 'Clear filters'}
+                </button>
+                <span className="pu-muted">
+                  {filteredBills.length} {ar ? 'نتيجة' : 'results'}
+                </span>
+              </div>
+            ) : null}
+            <table className="pu-table pu-table--filters">
               <thead>
                 <tr>
-                  <th>{ar ? 'الشهر' : 'Month'}</th>
-                  <th>{ar ? 'العقار' : 'Property'}</th>
-                  <th>{ar ? 'الوحدة' : 'Unit'}</th>
-                  <th>{ar ? 'الخدمة' : 'Service'}</th>
-                  <th>{ar ? 'الحساب' : 'Account'}</th>
-                  <th>{ar ? 'المبلغ' : 'Amount'}</th>
-                  <th>{ar ? 'المدفوع' : 'Paid'}</th>
-                  <th>{ar ? 'المتأخر' : 'Arrears'}</th>
+                  {billColumns.map((column) => (
+                    <OpsThFilterHeader
+                      key={column.key}
+                      label={column.label}
+                      columnKey={column.key}
+                      kind={column.kind}
+                      ar={ar}
+                      filter={billFilter}
+                      openKey={billOpen}
+                      onOpenKey={setBillOpen}
+                      onFilterChange={setBillFilter}
+                    />
+                  ))}
                   {board.canWrite ? <th>{ar ? 'دفع' : 'Pay'}</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {visibleBills.map((bill) => (
+                {filteredBills.length ? (
+                  filteredBills.map((bill) => (
                   <tr key={bill.id}>
                     <td data-label={ar ? 'الشهر' : 'Month'}>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
                     <td data-label={ar ? 'العقار' : 'Property'}>{bill.buildingNumber}</td>
@@ -546,7 +800,14 @@ export function PropertyUtilitiesBoard({
                       </td>
                     ) : null}
                   </tr>
-                ))}
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={billColumns.length + (board.canWrite ? 1 : 0)}>
+                      {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -559,20 +820,44 @@ export function PropertyUtilitiesBoard({
             <strong>{ar ? 'المدفوعات' : 'Payments'}</strong>
           </header>
           <div className="pu-table-wrap">
-            <table className="pu-table">
+            {opsColumnFilterActive(paymentFilter) ? (
+              <div className="pu-filter-bar">
+                <button
+                  type="button"
+                  className="pu-btn"
+                  onClick={() => {
+                    setPaymentFilter(emptyOpsColumnFilter('paidOn'));
+                    setPaymentOpen(null);
+                  }}
+                >
+                  {ar ? 'مسح التصفية' : 'Clear filters'}
+                </button>
+                <span className="pu-muted">
+                  {filteredPayments.length} {ar ? 'نتيجة' : 'results'}
+                </span>
+              </div>
+            ) : null}
+            <table className="pu-table pu-table--filters">
               <thead>
                 <tr>
-                  <th>{ar ? 'تاريخ الدفع' : 'Paid on'}</th>
-                  <th>{ar ? 'العقار' : 'Property'}</th>
-                  <th>{ar ? 'الوحدة' : 'Unit'}</th>
-                  <th>{ar ? 'الخدمة' : 'Service'}</th>
-                  <th>{ar ? 'الحساب' : 'Account'}</th>
-                  <th>{ar ? 'الشهر' : 'Month'}</th>
-                  <th>{ar ? 'المبلغ' : 'Amount'}</th>
+                  {paymentColumns.map((column) => (
+                    <OpsThFilterHeader
+                      key={column.key}
+                      label={column.label}
+                      columnKey={column.key}
+                      kind={column.kind}
+                      ar={ar}
+                      filter={paymentFilter}
+                      openKey={paymentOpen}
+                      onOpenKey={setPaymentOpen}
+                      onFilterChange={setPaymentFilter}
+                    />
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {visiblePayments.map((payment) => (
+                {filteredPayments.length ? (
+                  filteredPayments.map((payment) => (
                   <tr key={payment.id}>
                     <td data-label={ar ? 'تاريخ الدفع' : 'Paid on'}>{payment.paidOn}</td>
                     <td data-label={ar ? 'العقار' : 'Property'}>{payment.buildingNumber}</td>
@@ -586,7 +871,14 @@ export function PropertyUtilitiesBoard({
                     </td>
                     <td data-label={ar ? 'المبلغ' : 'Amount'}>{money(payment.amountMinor, payment.currency)}</td>
                   </tr>
-                ))}
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={paymentColumns.length}>
+                      {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
