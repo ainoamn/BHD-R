@@ -620,7 +620,7 @@ export function PropertyUtilitiesBoard({
             const first = accounts[0]!;
             const folded = collapsed.has(propertyId);
             return (
-              <section key={propertyId} className="pu-block">
+              <section key={propertyId} className={`pu-block${folded ? ' pu-block--folded' : ''}`}>
                 <header className="pu-block__head">
                   <div>
                     <strong>{ar ? first.propertyNameAr : first.propertyNameEn}</strong>

@@ -2,6 +2,10 @@
 
 All notable changes are documented here. The project follows Semantic Versioning after the first production release.
 
+## 0.8.136.445 — 2026-12-29
+
+- **طي المباني:** كل مبنى مطوي يظهر داخل إطار واضح مع اسمه وأزراره.
+
 ## 0.8.136.444 — 2026-12-29
 
 - **تحديد حالة الحساب:** تحديد الكل وإلغاء التحديد يحدّثان كل الحسابات دفعة واحدة، فتظهر النتيجة فوراً بدل انتظار حفظ كل حساب.

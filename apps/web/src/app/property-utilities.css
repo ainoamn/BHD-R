@@ -196,6 +196,15 @@
   gap: 0.35rem;
   min-width: 0;
 }
+.pu-block--folded {
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
+  padding: 0.45rem 0.6rem;
+}
+.pu-block--folded .pu-block__head {
+  min-height: 2.1rem;
+}
 .pu-table-wrap {
   container-type: inline-size;
   overflow: auto;
