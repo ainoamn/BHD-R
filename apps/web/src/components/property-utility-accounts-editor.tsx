@@ -100,6 +100,9 @@ export function PropertyUtilityAccountsEditor({
   const pickRef = useRef<HTMLDivElement>(null);
   const selectionReady = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [extra, setExtra] = useState<{
     propertyId: string;
     unitId: string;
@@ -111,7 +114,7 @@ export function PropertyUtilityAccountsEditor({
     nameEn: string;
   } | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (keepId?: string) => {
     const { claimProductSessionForActiveAu } = await import('@/lib/identity/client');
     await claimProductSessionForActiveAu();
     const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
@@ -140,7 +143,15 @@ export function PropertyUtilityAccountsEditor({
         };
       }
     }
-    setDrafts(next);
+    setDrafts((current) => {
+      if (!keepId) return next;
+      const merged = { ...next };
+      for (const [id, draft] of Object.entries(current)) {
+        if (id === keepId || !next[id]) continue;
+        merged[id] = draft;
+      }
+      return merged;
+    });
     setSelected((current) => {
       if (!selectionReady.current) {
         selectionReady.current = true;
@@ -153,6 +164,7 @@ export function PropertyUtilityAccountsEditor({
       }
       return nextSelected;
     });
+    return data;
   }, [propertyId]);
 
   useEffect(() => {
@@ -190,19 +202,45 @@ export function PropertyUtilityAccountsEditor({
     return count;
   }, [properties]);
 
+  function draftOf(account: UtilityRegistryAccount): Draft {
+    return (
+      draftsRef.current[account.id] ||
+      drafts[account.id] || {
+        accountNumber: account.accountNumber || '',
+        meterNumber: account.meterNumber || '',
+        billingMode: account.billingMode,
+        absent: account.absent,
+        photoName: '',
+        photoBase64: '',
+      }
+    );
+  }
+
+  function patchDraft(account: UtilityRegistryAccount, patch: Partial<Draft>) {
+    setSavedId((current) => (current === account.id ? null : current));
+    setDrafts((current) => {
+      const base = current[account.id] ?? draftOf(account);
+      const next = { ...current, [account.id]: { ...base, ...patch } };
+      draftsRef.current = next;
+      return next;
+    });
+  }
+
   async function save(account: UtilityRegistryAccount) {
-    const draft = drafts[account.id];
-    if (!draft) return;
+    const draft = draftOf(account);
     setBusyId(account.id);
+    setSavedId(null);
     setError(null);
+    const accountNumber = draft.absent ? '' : draft.accountNumber.trim();
+    const meterNumber = draft.absent ? '' : draft.meterNumber.trim();
     try {
       await browserNextMutation('/api/owner/property-utilities', {
         method: 'POST',
         body: JSON.stringify({
           action: 'save_account',
           id: account.id,
-          accountNumber: draft.absent ? '' : draft.accountNumber,
-          meterNumber: draft.absent ? '' : draft.meterNumber,
+          accountNumber,
+          meterNumber,
           billingMode: draft.billingMode,
           absent: draft.absent,
         }),
@@ -218,9 +256,55 @@ export function PropertyUtilityAccountsEditor({
           }),
         });
       }
-      await load();
+      setRegistry((current) =>
+        current
+          ? {
+              ...current,
+              properties: current.properties.map((property) => ({
+                ...property,
+                accounts: property.accounts.map((row) =>
+                  row.id === account.id
+                    ? {
+                        ...row,
+                        absent: draft.absent,
+                        accountNumber: accountNumber || null,
+                        meterNumber: meterNumber || null,
+                        billingMode: draft.billingMode,
+                      }
+                    : row,
+                ),
+              })),
+            }
+          : current,
+      );
+      patchDraft(account, {
+        absent: draft.absent,
+        accountNumber,
+        meterNumber,
+        photoName: '',
+        photoBase64: '',
+      });
+      setSavedId(account.id);
+      try {
+        const data = await load(account.id);
+        const fresh = data.properties.flatMap((property) => property.accounts).find((row) => row.id === account.id);
+        const persisted =
+          fresh &&
+          fresh.absent === draft.absent &&
+          (fresh.accountNumber || '') === accountNumber &&
+          (fresh.meterNumber || '') === meterNumber &&
+          fresh.billingMode === draft.billingMode;
+        if (!persisted) {
+          setSavedId(null);
+          setError(ar ? 'الحفظ لم يثبت على الحساب. أعد المحاولة.' : 'The account did not keep the saved values. Try again.');
+        } else {
+          setSavedId(account.id);
+        }
+      } catch {
+        /* الصف ظاهر من نتيجة الحفظ حتى لو تعذّر إعادة التحميل */
+      }
     } catch (caught) {
-      const code = caught instanceof ApiError ? caught.code : '';
+      const code = caught instanceof ApiError ? caught.code : caught instanceof Error ? caught.message : '';
       setError(utilityError(code, ar));
     } finally {
       setBusyId(null);
@@ -285,12 +369,12 @@ export function PropertyUtilityAccountsEditor({
     }
   }
 
-  function allBuildingAccounts() {
+  function filteredAccounts() {
     const rows: UtilityRegistryAccount[] = [];
     for (const property of properties) {
-      for (const account of property.accounts) {
-        if (serviceFilter.length && !serviceFilter.includes(account.serviceCode)) continue;
-        rows.push(account);
+      for (const scope of scopesOf(property, ar)) {
+        if (!selected.has(scopeKey(property.id, scope.unitId))) continue;
+        rows.push(...shownAccounts(visible(rowsOf(property, scope.unitId))));
       }
     }
     return rows;
@@ -298,11 +382,12 @@ export function PropertyUtilityAccountsEditor({
 
   function absentActions() {
     if (!registry?.canWrite) return null;
-    const accounts = allBuildingAccounts();
+    const accounts = filteredAccounts();
     const busy = busyId === 'absent-bulk';
+    const filtered = serviceFilter.length > 0 || missingOnly || opsColumnFilterActive(columnFilter);
     return (
-      <div className="pu-status-actions" role="group" aria-label={ar ? 'حالة الحساب لكل المباني' : 'Account status for all buildings'}>
-        <span>{ar ? 'كل المباني' : 'All buildings'}</span>
+      <div className="pu-status-actions" role="group" aria-label={ar ? 'حالة الحساب للحسابات الظاهرة' : 'Account status for the visible accounts'}>
+        <span>{filtered ? (ar ? 'الحسابات الظاهرة' : 'Visible accounts') : ar ? 'كل المباني' : 'All buildings'}</span>
         <button
           type="button"
           className="pu-btn pu-btn--primary"
@@ -374,19 +459,6 @@ export function PropertyUtilityAccountsEditor({
       : accounts;
     if (!missingOnly) return rows;
     return rows.filter((account) => !account.absent && utilityAccountIncomplete(account));
-  }
-
-  function draftOf(account: UtilityRegistryAccount): Draft {
-    return (
-      drafts[account.id] || {
-        accountNumber: '',
-        meterNumber: '',
-        billingMode: account.billingMode,
-        absent: account.absent,
-        photoName: '',
-        photoBase64: '',
-      }
-    );
   }
 
   function columnValues(account: UtilityRegistryAccount) {
@@ -811,12 +883,7 @@ export function PropertyUtilityAccountsEditor({
                                   dir="ltr"
                                   value={draft.accountNumber}
                                   disabled={!registry?.canWrite || draft.absent}
-                                  onChange={(event) =>
-                                    setDrafts((current) => ({
-                                      ...current,
-                                      [account.id]: { ...draft, accountNumber: event.target.value },
-                                    }))
-                                  }
+                                  onChange={(event) => patchDraft(account, { accountNumber: event.target.value })}
                                 />
                               </td>
                               <td data-label={ar ? 'العداد' : 'Meter'}>
@@ -824,12 +891,7 @@ export function PropertyUtilityAccountsEditor({
                                   dir="ltr"
                                   value={draft.meterNumber}
                                   disabled={!registry?.canWrite || draft.absent}
-                                  onChange={(event) =>
-                                    setDrafts((current) => ({
-                                      ...current,
-                                      [account.id]: { ...draft, meterNumber: event.target.value },
-                                    }))
-                                  }
+                                  onChange={(event) => patchDraft(account, { meterNumber: event.target.value })}
                                 />
                               </td>
                               <td data-label={ar ? 'الدفع' : 'Billing'}>
@@ -837,13 +899,9 @@ export function PropertyUtilityAccountsEditor({
                                   value={draft.billingMode}
                                   disabled={!registry?.canWrite}
                                   onChange={(event) =>
-                                    setDrafts((current) => ({
-                                      ...current,
-                                      [account.id]: {
-                                        ...draft,
-                                        billingMode: event.target.value === 'prepaid' ? 'prepaid' : 'postpaid',
-                                      },
-                                    }))
+                                    patchDraft(account, {
+                                      billingMode: event.target.value === 'prepaid' ? 'prepaid' : 'postpaid',
+                                    })
                                   }
                                 >
                                   <option value="postpaid">{ar ? 'آجل' : 'Postpaid'}</option>
@@ -859,10 +917,7 @@ export function PropertyUtilityAccountsEditor({
                                     const file = event.target.files?.[0];
                                     if (!file) return;
                                     void fileBase64(file).then((photoBase64) => {
-                                      setDrafts((current) => ({
-                                        ...current,
-                                        [account.id]: { ...draft, photoName: file.name, photoBase64 },
-                                      }));
+                                      patchDraft(account, { photoName: file.name, photoBase64 });
                                     });
                                   }}
                                 />
@@ -876,12 +931,7 @@ export function PropertyUtilityAccountsEditor({
                                     type="checkbox"
                                     checked={!draft.absent}
                                     disabled={!registry?.canWrite || busyId === 'absent-bulk'}
-                                    onChange={(event) =>
-                                      setDrafts((current) => ({
-                                        ...current,
-                                        [account.id]: { ...draft, absent: !event.target.checked },
-                                      }))
-                                    }
+                                    onChange={(event) => patchDraft(account, { absent: !event.target.checked })}
                                   />
                                   <span>{draft.absent ? (ar ? 'غير مفعل' : 'Inactive') : ar ? 'مفعل' : 'Active'}</span>
                                 </label>
@@ -909,7 +959,17 @@ export function PropertyUtilityAccountsEditor({
                                     disabled={busyId === account.id}
                                     onClick={() => void save(account)}
                                   >
-                                    {busyId === account.id ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ الحساب' : 'Save account'}
+                                    {busyId === account.id
+                                      ? ar
+                                        ? 'جارٍ الحفظ…'
+                                        : 'Saving…'
+                                      : savedId === account.id
+                                        ? ar
+                                          ? 'تم الحفظ'
+                                          : 'Saved'
+                                        : ar
+                                          ? 'حفظ الحساب'
+                                          : 'Save account'}
                                   </button>
                                 </td>
                               ) : null}

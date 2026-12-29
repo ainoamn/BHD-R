@@ -383,7 +383,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
           source: 'profile',
           meterId: null,
         });
-      } else if (!building.accountNumber) {
+      } else if (!building.absent && !building.accountNumber) {
         await tx
           .update(utilityAccounts)
           .set({ accountNumber: fill.accountNumber, updatedAt: new Date() })
@@ -1197,7 +1197,7 @@ export async function saveUtilityAccount(claims: SessionClaims, input: Record<st
     }
     await syncBuildingProfile(tx, orgId, property.id, unitId, serviceCode, created.accountNumber);
     return { id: created.id };
-  });
+  }, 20_000);
 }
 
 export async function setUtilityAccountsAbsent(claims: SessionClaims, input: Record<string, unknown>) {

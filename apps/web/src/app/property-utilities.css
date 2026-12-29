@@ -306,10 +306,15 @@
 .pu-save-col {
   position: sticky;
   inset-inline-end: 0;
-  z-index: 1;
+  z-index: 3;
   min-width: 6.5rem;
   background: var(--pd-card, #fff);
   border-inline-start: 1px solid var(--pd-line, #d9dee3);
+}
+.pu-save-col .pu-btn {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
 }
 .pu-table th.pu-save-col {
   background: var(--pd-table-head, #0d7a6d);

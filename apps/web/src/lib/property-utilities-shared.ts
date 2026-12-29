@@ -5,6 +5,11 @@ export const UTILITY_ERRORS: Record<string, [string, string]> = {
   utility_duplicate: ['توجد فاتورة لهذا الحساب في الشهر نفسه.', 'This account already has a bill for that month.'],
   utility_overpay: ['المبلغ أكبر من المتبقي على الفاتورة.', 'The amount is higher than the remaining bill.'],
   utility_conflict: ['تعذّر حفظ التغيير. حدّث الصفحة وحاول مرة أخرى.', 'The change could not be saved. Refresh and try again.'],
+  update_failed: ['تعذّر حفظ الحساب. حاول مرة أخرى.', 'The account could not be saved. Try again.'],
+  rate_limited: ['محاولات كثيرة خلال دقيقة. انتظر قليلاً ثم احفظ.', 'Too many attempts in one minute. Wait a moment, then save.'],
+  csrf_rejected: ['رمز الحماية مرفوض. حدّث الصفحة ثم احفظ.', 'The security token was rejected. Refresh the page, then save.'],
+  api_unreachable: ['انتهت مهلة الحفظ. حاول مرة أخرى.', 'Saving timed out. Try again.'],
+  network_error: ['تعذر الاتصال أثناء الحفظ. تحقق من الشبكة ثم أعد المحاولة.', 'The connection failed while saving. Check the network and try again.'],
 };
 
 export type UtilityBillingMode = 'prepaid' | 'postpaid';
