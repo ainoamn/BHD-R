@@ -6,6 +6,11 @@ import {
   utilityPdfRows,
   utilityWorkbookSheets,
 } from '@/lib/property-utilities-report';
+import {
+  utilityReportContentKey,
+  utilityReportFingerprintV1,
+  utilityReportQueryKey,
+} from '@/lib/property-utilities-report-seal';
 import { renderPropertyPortfolioWorkbook } from '@/lib/property-portfolio-report-xlsx';
 import type { UtilityBoard } from '@/lib/property-utilities-shared';
 
@@ -88,5 +93,24 @@ describe('property utilities report', () => {
   it('keeps a printable pdf row when the filtered list is empty', () => {
     const empty = utilityAccountSheet({ ...board(), accounts: [] }, 'ar');
     expect(utilityPdfRows(empty, 'ar')[0]?.[0]).toBe('لا توجد بيانات مطابقة.');
+  });
+
+  it('reuses the same content key while the filtered board is unchanged', () => {
+    const first = utilityReportContentKey(board(), { service: 'electricity' }, 'ar');
+    const second = utilityReportContentKey(board(), { service: 'electricity' }, 'ar');
+    expect(first).toBe(second);
+    expect(utilityReportQueryKey({ service: 'electricity', year: '2026' })).toBe(
+      utilityReportQueryKey({ year: '2026', service: 'electricity' }),
+    );
+    expect(utilityReportContentKey(board(), { service: 'water' }, 'ar')).not.toBe(first);
+  });
+
+  it('still recognizes fingerprints issued before content reuse', () => {
+    const issuedAt = '2026-12-29T08:00:00.000Z';
+    expect(utilityReportFingerprintV1(board(), issuedAt)).toHaveLength(64);
+    expect(utilityReportFingerprintV1(board(), issuedAt)).toBe(utilityReportFingerprintV1(board(), issuedAt));
+    expect(utilityReportFingerprintV1(board(), '2026-12-29T09:00:00.000Z')).not.toBe(
+      utilityReportFingerprintV1(board(), issuedAt),
+    );
   });
 });

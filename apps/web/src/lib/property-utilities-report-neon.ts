@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { SessionClaims } from '@bhd-r/authz';
 import { users, workflowEvents } from '@bhd-r/db';
 import { contractQrSvg } from '@/lib/contract-verify';
@@ -15,6 +15,12 @@ import {
   utilityReportSubtitle,
   utilityWorkbookSheets,
 } from '@/lib/property-utilities-report';
+import {
+  utilityReportContentKey,
+  utilityReportFingerprintV1,
+  utilityReportFingerprintV2,
+  utilityReportQueryKey,
+} from '@/lib/property-utilities-report-seal';
 import type { UtilityBoard, UtilityQuery } from '@/lib/property-utilities-shared';
 import { publicWebOrigin } from '@/lib/seo';
 
@@ -25,27 +31,15 @@ const EVENT = 'property_utility.report_issued';
 export type UtilityReportSnapshot = {
   token: string;
   fingerprint: string;
+  contentKey?: string;
   locale: 'ar' | 'en';
   issuedAt: string;
   byName: string | null;
+  actorUserId?: string | null;
   organizationId: string;
   query: UtilityQuery;
   board: UtilityBoard;
 };
-
-function fingerprintOf(board: UtilityBoard, issuedAt: string): string {
-  return createHash('sha256')
-    .update(
-      JSON.stringify({
-        v: 1,
-        issuedAt,
-        accounts: board.accounts.map((row) => row.id),
-        bills: board.bills.map((row) => row.id),
-        payments: board.payments.map((row) => row.id),
-      }),
-    )
-    .digest('hex');
-}
 
 function checkByte(fingerprint: string, organizationId: string, issuedAt: string): string {
   return createHash('sha256')
@@ -58,12 +52,64 @@ function makeToken(fingerprint: string, organizationId: string, issuedAt: string
   return `bur_${fingerprint.slice(0, 16)}_${checkByte(fingerprint, organizationId, issuedAt)}`;
 }
 
+function fingerprintMatches(snapshot: UtilityReportSnapshot): boolean {
+  if (snapshot.contentKey && utilityReportFingerprintV2(snapshot.contentKey, snapshot.issuedAt) === snapshot.fingerprint) {
+    return utilityReportContentKey(snapshot.board, snapshot.query, snapshot.locale) === snapshot.contentKey;
+  }
+  return utilityReportFingerprintV1(snapshot.board, snapshot.issuedAt) === snapshot.fingerprint;
+}
+
 export function utilityReportVerifyUrl(token: string, locale: 'ar' | 'en' = 'ar'): string {
   return `${publicWebOrigin()}/${locale}/verify/utilities/${encodeURIComponent(token)}`;
 }
 
 export function utilityReportDownloadUrl(token: string, format: 'pdf' | 'xlsx'): string {
   return `${publicWebOrigin()}/api/public/utility-report?token=${encodeURIComponent(token)}&format=${format}`;
+}
+
+async function findReusableUtilityReport(input: {
+  organizationId: string;
+  actorUserId: string | null;
+  locale: 'ar' | 'en';
+  query: UtilityQuery;
+  contentKey: string;
+}): Promise<UtilityReportSnapshot | null> {
+  return elevatedTx(async (tx) => {
+    const actorMatch = input.actorUserId
+      ? eq(workflowEvents.actorUserId, input.actorUserId)
+      : isNull(workflowEvents.actorUserId);
+    const rows = await tx
+      .select({
+        metadata: workflowEvents.metadata,
+        organizationId: workflowEvents.organizationId,
+      })
+      .from(workflowEvents)
+      .where(
+        and(
+          eq(workflowEvents.organizationId, input.organizationId),
+          eq(workflowEvents.resourceType, RESOURCE),
+          eq(workflowEvents.eventType, EVENT),
+          actorMatch,
+        ),
+      )
+      .orderBy(desc(workflowEvents.occurredAt))
+      .limit(40);
+    const queryKey = utilityReportQueryKey(input.query);
+    for (const row of rows) {
+      if (!row.metadata || typeof row.metadata !== 'object') continue;
+      const snapshot = row.metadata as UtilityReportSnapshot;
+      if (!snapshot.issuedAt || !snapshot.fingerprint || !snapshot.board || !snapshot.token) continue;
+      if (snapshot.locale !== input.locale) continue;
+      if (utilityReportQueryKey(snapshot.query ?? {}) !== queryKey) continue;
+      const contentKey = snapshot.contentKey || utilityReportContentKey(snapshot.board, snapshot.query ?? {}, snapshot.locale);
+      if (contentKey !== input.contentKey) continue;
+      const expected = makeToken(snapshot.fingerprint, row.organizationId, snapshot.issuedAt);
+      if (expected !== snapshot.token) continue;
+      if (!fingerprintMatches({ ...snapshot, organizationId: row.organizationId })) continue;
+      return { ...snapshot, organizationId: row.organizationId };
+    }
+    return null;
+  });
 }
 
 export async function issueUtilityReport(input: {
@@ -74,15 +120,27 @@ export async function issueUtilityReport(input: {
   query: UtilityQuery;
   board: UtilityBoard;
 }): Promise<UtilityReportSnapshot> {
+  const contentKey = utilityReportContentKey(input.board, input.query, input.locale);
+  const existing = await findReusableUtilityReport({
+    organizationId: input.organizationId,
+    actorUserId: input.actorUserId,
+    locale: input.locale,
+    query: input.query,
+    contentKey,
+  });
+  if (existing) return existing;
+
   const issuedAt = new Date().toISOString();
-  const fingerprint = fingerprintOf(input.board, issuedAt);
+  const fingerprint = utilityReportFingerprintV2(contentKey, issuedAt);
   const token = makeToken(fingerprint, input.organizationId, issuedAt);
   const snapshot: UtilityReportSnapshot = {
     token,
     fingerprint,
+    contentKey,
     locale: input.locale,
     issuedAt,
     byName: input.byName,
+    actorUserId: input.actorUserId,
     organizationId: input.organizationId,
     query: input.query,
     board: input.board,
@@ -148,7 +206,7 @@ export async function loadUtilityReport(token: string): Promise<UtilityReportSna
     if (!snapshot.issuedAt || !snapshot.fingerprint || !snapshot.board) return null;
     const expected = makeToken(snapshot.fingerprint, match.organizationId, snapshot.issuedAt);
     if (expected !== token) return null;
-    if (fingerprintOf(snapshot.board, snapshot.issuedAt) !== snapshot.fingerprint) return null;
+    if (!fingerprintMatches(snapshot)) return null;
     return { ...snapshot, organizationId: match.organizationId };
   });
 }
@@ -169,7 +227,7 @@ export async function renderUtilityReportFile(
   const ar = locale === 'ar';
   const printedBy = snapshot.byName?.trim() || (ar ? 'مستخدم المنصة' : 'Platform user');
   const verifyUrl = utilityReportVerifyUrl(snapshot.token, locale);
-  const subtitle = `${utilityReportSubtitle(board, locale, snapshot.query)} · ${ar ? 'التحقق' : 'Verify'}: ${verifyUrl}`;
+  const subtitle = utilityReportSubtitle(board, locale, snapshot.query);
   const stamp = snapshot.issuedAt.slice(0, 10);
   if (format === 'xlsx') {
     const bytes = renderPropertyPortfolioWorkbook({
@@ -177,7 +235,7 @@ export async function renderUtilityReportFile(
       locale,
       issuedAt: snapshot.issuedAt,
       printedBy,
-      subtitle,
+      subtitle: `${subtitle} · ${ar ? 'التحقق' : 'Verify'}: ${verifyUrl}`,
       plainRows: true,
     });
     return {

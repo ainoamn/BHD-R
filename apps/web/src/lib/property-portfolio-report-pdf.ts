@@ -379,6 +379,31 @@ function paginate(rows: LaidRow[], firstUsable: number, nextUsable: number): Lai
   return pages;
 }
 
+function footerVerify(
+  verifyUrl: string | undefined,
+  ar: boolean,
+  dir: string,
+  margin: number,
+  widthPx: number,
+  heightPx: number,
+): string {
+  const y = heightPx - margin - 10;
+  if (!verifyUrl) {
+    const note = ar
+      ? 'صدر إلكترونياً من منصة BHD R — بن حمود للتطوير.'
+      : 'Issued electronically by BHD R — Bin Hamood Development.';
+    return `<text x="${ar ? widthPx - margin : margin}" y="${y}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${note}</text>`;
+  }
+  const label = ar ? 'التحقق والتحميل' : 'Verify and download';
+  const url = escapeXml(verifyUrl);
+  if (ar) {
+    return `<text x="${widthPx - margin}" y="${y}" text-anchor="end" direction="rtl" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${label}:</text>
+  <text class="latin-url" x="${widthPx - margin - 108}" y="${y}" text-anchor="end" direction="ltr" font-family="'NotoSansReport', sans-serif" font-size="10" font-weight="400" fill="#6a7771">${url}</text>`;
+  }
+  return `<text x="${margin}" y="${y}" text-anchor="start" direction="ltr" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${label}:</text>
+  <text class="latin-url" x="${margin + 118}" y="${y}" text-anchor="start" direction="ltr" font-family="'NotoSansReport', sans-serif" font-size="10" font-weight="400" fill="#6a7771">${url}</text>`;
+}
+
 function buildPageSvg(input: {
   ar: boolean;
   orientation: PropertyPdfOrientation;
@@ -528,6 +553,7 @@ function buildPageSvg(input: {
     <style><![CDATA[
     ${fontCss}
     text { font-family: ${REPORT_FONT_STACK}; }
+    text.latin-url { font-family: 'NotoSansReport', sans-serif; direction: ltr; unicode-bidi: isolate; }
   ]]></style>
     ${clipDefs}
     ${bodyClip.join('')}
@@ -539,7 +565,7 @@ function buildPageSvg(input: {
   ${bodyRows}
   ${gridLines}
   <line x1="${margin}" y1="${heightPx - margin - 28}" x2="${margin + contentW}" y2="${heightPx - margin - 28}" stroke="#d5e0da" stroke-width="1"/>
-  <text x="${ar ? widthPx - margin : margin}" y="${heightPx - margin - 10}" text-anchor="${ar ? 'end' : 'start'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" font-weight="400" fill="#6a7771">${doc.verifyUrl ? `${ar ? 'التحقق والتحميل' : 'Verify and download'}: ${escapeXml(doc.verifyUrl)}` : ar ? 'صدر إلكترونياً من منصة BHD R — بن حمود للتطوير.' : 'Issued electronically by BHD R — Bin Hamood Development.'}</text>
+  ${footerVerify(doc.verifyUrl, ar, dir, margin, widthPx, heightPx)}
   <text x="${ar ? margin : widthPx - margin}" y="${heightPx - margin - 10}" text-anchor="${ar ? 'start' : 'end'}" direction="${dir}" font-family="${REPORT_FONT_STACK}" font-size="11" fill="#6a7771">${ar ? 'صفحة' : 'Page'} ${pageIndex + 1} / ${pageCount}</text>
 </svg>`;
 }

@@ -346,6 +346,12 @@
   width: 5.2rem;
   height: 5.2rem;
 }
+.pu-print bdi {
+  unicode-bidi: isolate;
+  direction: ltr;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  word-break: break-all;
+}
 .pu-print-block {
   margin: 0 0 0.7rem;
   overflow-x: auto;

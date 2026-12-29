@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
+import { downloadUtilityExport, utilityTabQuery } from '@/lib/property-utilities-download';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
@@ -49,6 +50,13 @@ function paramsOf(query: UtilityQuery): string {
   return params.toString();
 }
 
+function printHref(locale: string, portal: string, query: UtilityQuery, au: string): string {
+  const params = new URLSearchParams(paramsOf(query));
+  if (au) params.set('au', au);
+  const search = params.toString();
+  return `/${locale}/${portal}/property-utilities/print${search ? `?${search}` : ''}`;
+}
+
 function serviceLabel(code: string, nameAr: string, nameEn: string, ar: boolean) {
   if (code === 'water_sewage') return ar ? 'الماء' : 'Water';
   return ar ? nameAr : nameEn;
@@ -63,6 +71,7 @@ export function PropertyUtilitiesBoard({
 }) {
   const ar = locale === 'ar';
   const search = useSearchParams();
+  const tabAu = search.get('au')?.trim() || '';
   const initial = useMemo(() => queryFrom(search), [search]);
   const [query, setQuery] = useState<UtilityQuery>(initial);
   const [board, setBoard] = useState<UtilityBoard | null>(null);
@@ -73,9 +82,13 @@ export function PropertyUtilitiesBoard({
 
   const load = useCallback(async (next: UtilityQuery) => {
     setError(null);
+    const { claimProductSessionForActiveAu } = await import('@/lib/identity/client');
+    const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
+    await claimProductSessionForActiveAu();
     const response = await fetch(`/api/owner/property-utilities?${paramsOf(next)}`, {
       credentials: 'same-origin',
-      headers: { accept: 'application/json' },
+      cache: 'no-store',
+      headers: tabBoundAuthHeaders({ accept: 'application/json' }),
     });
     const data = (await response.json()) as UtilityBoard & { error?: { code?: string } };
     if (!response.ok) throw new Error(data.error?.code || 'update_failed');
@@ -141,20 +154,37 @@ export function PropertyUtilitiesBoard({
           </p>
         </div>
         <div className="pu-actions">
-          <a
-            className="pu-btn"
-            href={`/${locale}/${portal}/property-utilities/print?${paramsOf(query)}`}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a className="pu-btn" href={printHref(locale, portal, query, tabAu)} target="_blank" rel="noreferrer">
             {ar ? 'طباعة التقرير' : 'Print report'}
           </a>
-          <a className="pu-btn" href={`/api/owner/property-utilities?${paramsOf(query)}&export=xlsx&lang=${locale}`}>
+          <button
+            type="button"
+            className="pu-btn"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              void downloadUtilityExport(utilityTabQuery(paramsOf(query)), 'xlsx', locale)
+                .catch(() => setError(ar ? 'تعذّر تنزيل الملف.' : 'The file could not be downloaded.'))
+                .finally(() => setBusy(false));
+            }}
+          >
             {ar ? 'تنزيل Excel' : 'Download Excel'}
-          </a>
-          <a className="pu-btn" href={`/api/owner/property-utilities?${paramsOf(query)}&export=pdf&lang=${locale}`}>
+          </button>
+          <button
+            type="button"
+            className="pu-btn"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              setError(null);
+              void downloadUtilityExport(utilityTabQuery(paramsOf(query)), 'pdf', locale)
+                .catch(() => setError(ar ? 'تعذّر تنزيل الملف.' : 'The file could not be downloaded.'))
+                .finally(() => setBusy(false));
+            }}
+          >
             {ar ? 'تنزيل PDF' : 'Download PDF'}
-          </a>
+          </button>
         </div>
       </header>
 
