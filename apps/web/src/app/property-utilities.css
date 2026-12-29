@@ -261,6 +261,23 @@
   align-items: center;
   gap: 0.4rem;
 }
+.pu-th-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  margin-top: 0.3rem;
+}
+.pu-table .pu-th-bulk .pu-btn {
+  min-height: 1.45rem;
+  padding: 0.1rem 0.35rem;
+  border-color: rgb(255 255 255 / 0.45);
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 0.68rem;
+}
+.pu-table .pu-th-bulk .pu-btn:disabled {
+  opacity: 0.55;
+}
 .pu-table tbody tr:nth-child(even) {
   background: #f7f9fb;
 }

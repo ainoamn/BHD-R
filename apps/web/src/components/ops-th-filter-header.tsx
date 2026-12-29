@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type { OpsColumnFilterKind, OpsColumnTableFilter } from '@/lib/ops-column-table';
 import {
   opsColumnHasFilter,
@@ -21,6 +22,7 @@ export function OpsThFilterHeader({
   filter,
   openKey,
   openId,
+  extra,
   selectOptions,
   onOpenKey,
   onFilterChange,
@@ -32,6 +34,7 @@ export function OpsThFilterHeader({
   filter: OpsColumnTableFilter;
   openKey: string | null;
   openId?: string;
+  extra?: ReactNode;
   selectOptions?: SelectOption[];
   onOpenKey: (key: string | null) => void;
   onFilterChange: (next: OpsColumnTableFilter) => void;
@@ -121,6 +124,7 @@ export function OpsThFilterHeader({
           ) : null}
         </span>
       </div>
+      {extra}
       {filterable && filterOpen ? (
         <div className="ops-th-panel">
           {isDate ? (

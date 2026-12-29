@@ -117,7 +117,7 @@ export function PropertyUtilitiesAccountDialog({
         ) : null}
         <label className="pu-check">
           <input type="checkbox" checked={absent} onChange={(event) => setAbsent(event.target.checked)} />
-          {ar ? 'لا يوجد حساب' : 'No account'}
+          {ar ? 'حالة الحساب: لا يوجد حساب' : 'Account status: no account'}
         </label>
         {absent ? (
           <p className="pu-muted">

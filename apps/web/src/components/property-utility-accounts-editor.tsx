@@ -215,6 +215,51 @@ export function PropertyUtilityAccountsEditor({
     }
   }
 
+  async function markAbsent(accounts: UtilityRegistryAccount[], absent: boolean) {
+    const targets = accounts.filter((account) => draftOf(account).absent !== absent);
+    if (!targets.length || !registry?.canWrite) return;
+    setBusyId('absent-bulk');
+    setError(null);
+    try {
+      for (const account of targets) {
+        const draft = draftOf(account);
+        await browserNextMutation('/api/owner/property-utilities', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'save_account',
+            id: account.id,
+            accountNumber: absent ? '' : draft.accountNumber,
+            meterNumber: absent ? '' : draft.meterNumber,
+            billingMode: draft.billingMode,
+            absent,
+          }),
+        });
+      }
+      await load();
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : '';
+      setError(utilityError(code, ar));
+      await load().catch(() => undefined);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  function absentActions(accounts: UtilityRegistryAccount[]) {
+    if (!registry?.canWrite) return null;
+    const busy = busyId === 'absent-bulk';
+    return (
+      <div className="pu-th-bulk">
+        <button type="button" className="pu-btn" disabled={busy || accounts.length === 0} onClick={() => void markAbsent(accounts, true)}>
+          {ar ? 'تحديد الكل' : 'Select all'}
+        </button>
+        <button type="button" className="pu-btn" disabled={busy || accounts.length === 0} onClick={() => void markAbsent(accounts, false)}>
+          {ar ? 'إلغاء التحديد' : 'Clear selection'}
+        </button>
+      </div>
+    );
+  }
+
   async function addExtra() {
     if (!extra) return;
     setBusyId('extra');
@@ -323,6 +368,17 @@ export function PropertyUtilityAccountsEditor({
     });
   }
 
+  function shownVisibleAccounts() {
+    const rows: UtilityRegistryAccount[] = [];
+    for (const property of properties) {
+      for (const scope of scopesOf(property, ar)) {
+        if (!selected.has(scopeKey(property.id, scope.unitId))) continue;
+        rows.push(...shownAccounts(visible(rowsOf(property, scope.unitId))));
+      }
+    }
+    return rows;
+  }
+
   const allScopeKeys = useMemo(() => {
     const keys: string[] = [];
     for (const property of properties) {
@@ -363,8 +419,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. يمكن إرفاق صورة العداد، واختيار لا يوجد حساب حتى لا يظهر في صفحة الحسابات.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. A meter photo can be attached, and No account hides it from the accounts page.'}
+              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. يمكن إرفاق صورة العداد، وتحديد حالة الحساب كـ لا يوجد حساب حتى لا يظهر في صفحة الحسابات.'
+              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. A meter photo can be attached, and Account status can mark No account so it stays off the accounts page.'}
           </p>
         </div>
         <div className="pu-actions">
@@ -442,6 +498,7 @@ export function PropertyUtilityAccountsEditor({
               </div>
             ) : null}
           </div>
+          {registry.canWrite ? absentActions(shownVisibleAccounts()) : null}
           {opsColumnFilterActive(columnFilter) ? (
             <button
               type="button"
@@ -605,16 +662,17 @@ export function PropertyUtilityAccountsEditor({
                             onFilterChange={setColumnFilter}
                           />
                           <OpsThFilterHeader
-                            label={ar ? 'لا يوجد حساب' : 'No account'}
+                            label={ar ? 'حالة الحساب' : 'Account status'}
                             columnKey="absent"
                             kind="select"
                             ar={ar}
                             filter={columnFilter}
                             openKey={columnOpen}
                             openId={`${property.id}:${scope.unitId || 'building'}:absent`}
+                            extra={absentActions(accounts)}
                             selectOptions={[
-                              { value: 'yes', ar: 'نعم', en: 'Yes' },
-                              { value: 'no', ar: 'لا', en: 'No' },
+                              { value: 'yes', ar: 'لا يوجد حساب', en: 'No account' },
+                              { value: 'no', ar: 'يوجد حساب', en: 'Has account' },
                             ]}
                             onOpenKey={setColumnOpen}
                             onFilterChange={setColumnFilter}
@@ -715,11 +773,12 @@ export function PropertyUtilityAccountsEditor({
                                   <span className="pu-muted">{ar ? 'مرفقة' : 'Attached'}</span>
                                 ) : null}
                               </td>
-                              <td data-label={ar ? 'لا يوجد حساب' : 'No account'}>
+                              <td data-label={ar ? 'حالة الحساب' : 'Account status'}>
                                 <input
                                   type="checkbox"
                                   checked={draft.absent}
-                                  disabled={!registry?.canWrite}
+                                  disabled={!registry?.canWrite || busyId === 'absent-bulk'}
+                                  aria-label={ar ? 'لا يوجد حساب' : 'No account'}
                                   onChange={(event) =>
                                     setDrafts((current) => ({
                                       ...current,
