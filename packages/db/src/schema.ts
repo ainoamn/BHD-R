@@ -2630,6 +2630,8 @@ export const utilityAccounts = pgTable(
     currency: varchar('currency', { length: 3 }).notNull().default('OMR'),
     minorUnit: integer('minor_unit').notNull().default(3),
     active: boolean('active').notNull().default(true),
+    absent: boolean('absent').notNull().default(false),
+    meterPhotoAssetId: uuid('meter_photo_asset_id').references(() => mediaAssets.id),
     notes: text('notes'),
   },
   (table) => [

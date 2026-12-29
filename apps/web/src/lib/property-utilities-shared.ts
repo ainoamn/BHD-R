@@ -42,6 +42,8 @@ export type UtilityAccountRow = {
   arrearsMinor: string;
   lastPaidOn: string | null;
   lastReading: string | null;
+  meterPhotoAssetId: string | null;
+  absent: boolean;
 };
 
 export type UtilityBillRow = {
@@ -166,6 +168,8 @@ export type UtilityRegistryAccount = {
   meterNumber: string | null;
   provider: string | null;
   billingMode: UtilityBillingMode;
+  meterPhotoAssetId: string | null;
+  absent: boolean;
 };
 
 export type UtilityRegistryUnit = {

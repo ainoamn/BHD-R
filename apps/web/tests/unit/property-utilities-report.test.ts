@@ -44,6 +44,8 @@ function board(): UtilityBoard {
         arrearsMinor: '0',
         lastPaidOn: null,
         lastReading: null,
+        meterPhotoAssetId: null,
+        absent: false,
       },
     ],
     bills: [],

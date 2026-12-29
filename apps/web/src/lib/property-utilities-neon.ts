@@ -1,9 +1,11 @@
 import 'server-only';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { hasPermission, type SessionClaims } from '@bhd-r/authz';
 import {
   contracts,
   leases,
+  mediaAssets,
   parties,
   platformSettings,
   properties,
@@ -276,6 +278,7 @@ async function syncAccounts(tx: ElevatedTx, orgId: string, ownerPartyId: string 
     const key = keyOf(input.propertyId, input.unitId, input.serviceCode);
     const found = current.get(key);
     if (found) {
+      if (found.absent) return;
       const patch: Partial<typeof utilityAccounts.$inferInsert> = {};
       const manual = found.source === 'manual';
       if (!manual && (found.accountNumber || null) !== (input.accountNumber || null)) {
@@ -545,6 +548,7 @@ async function loadAccounts(
         query.propertyId ? eq(utilityAccounts.propertyId, query.propertyId) : undefined,
         query.unitId ? eq(utilityAccounts.unitId, query.unitId) : undefined,
         query.service ? eq(utilityAccounts.serviceCode, query.service) : undefined,
+        eq(utilityAccounts.absent, false),
       ),
     )
     .orderBy(asc(properties.nameAr), asc(units.code), asc(utilityAccounts.serviceCode));
@@ -827,6 +831,8 @@ async function loadUtilityBoardForScope(
         arrearsMinor: mode === 'prepaid' ? '0' : totals.arrears.toString(),
         lastPaidOn: totals.lastPaidOn,
         lastReading: lastReading.get(row.account.id)?.reading ?? null,
+        meterPhotoAssetId: row.account.meterPhotoAssetId,
+        absent: row.account.absent,
       };
     });
 
@@ -1118,29 +1124,35 @@ export async function saveUtilityAccount(claims: SessionClaims, input: Record<st
   const accountNumber = input.accountNumber === undefined ? undefined : optional(input.accountNumber, 120);
   const meterNumber = input.meterNumber === undefined ? undefined : optional(input.meterNumber, 120);
   const provider = input.provider === undefined ? undefined : optional(input.provider, 160);
+  const absent = input.absent === true || input.absent === 'true';
+  const hasAbsent = input.absent !== undefined;
   return elevatedTx(async (tx) => {
     if (id) {
       const account = await accountForWrite(tx, claims, id);
-      const nextAccount = accountNumber === undefined ? account.accountNumber : accountNumber;
-      const nextMeter = meterNumber === undefined ? account.meterNumber : meterNumber;
+      const nextAbsent = hasAbsent ? absent : account.absent;
+      const nextAccount = nextAbsent ? null : accountNumber === undefined ? account.accountNumber : accountNumber;
+      const nextMeter = nextAbsent ? null : meterNumber === undefined ? account.meterNumber : meterNumber;
       const nextProvider = provider === undefined ? account.provider : provider;
       const meterId =
-        meterNumber === undefined && accountNumber === undefined && provider === undefined
+        nextAbsent || (meterNumber === undefined && accountNumber === undefined && provider === undefined)
           ? account.meterId
           : await syncSavedMeter(tx, account, nextMeter, nextAccount, nextProvider);
       await tx
         .update(utilityAccounts)
         .set({
           ...(hasMode ? { billingMode: mode } : {}),
-          ...(accountNumber === undefined ? {} : { accountNumber }),
-          ...(meterNumber === undefined ? {} : { meterNumber }),
+          accountNumber: nextAccount,
+          meterNumber: nextMeter,
           ...(provider === undefined ? {} : { provider }),
           ...(meterId ? { meterId } : {}),
+          absent: nextAbsent,
           source: 'manual',
           updatedAt: new Date(),
         })
         .where(eq(utilityAccounts.id, account.id));
-      await syncBuildingProfile(tx, orgId, account.propertyId, account.unitId, account.serviceCode, nextAccount);
+      if (!nextAbsent) {
+        await syncBuildingProfile(tx, orgId, account.propertyId, account.unitId, account.serviceCode, nextAccount);
+      }
       return { id: account.id };
     }
 
@@ -1183,6 +1195,96 @@ export async function saveUtilityAccount(claims: SessionClaims, input: Record<st
     }
     await syncBuildingProfile(tx, orgId, property.id, unitId, serviceCode, created.accountNumber);
     return { id: created.id };
+  });
+}
+
+function imageMime(bytes: Buffer): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'image/png';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    bytes.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+export async function saveUtilityMeterPhoto(claims: SessionClaims, input: Record<string, unknown>) {
+  if (!canWrite(claims)) fail('forbidden');
+  const orgId = orgOf(claims);
+  const accountId = text(input.accountId, 40);
+  const raw = typeof input.dataBase64 === 'string' ? input.dataBase64.replace(/^data:[^;]+;base64,/, '') : '';
+  if (!accountId || !raw) fail('utility_invalid');
+  const bytes = Buffer.from(raw, 'base64');
+  if (bytes.byteLength < 1 || bytes.byteLength > 4 * 1024 * 1024) fail('utility_invalid');
+  const mimeType = imageMime(bytes);
+  if (!mimeType) fail('utility_invalid');
+  const fileName = text(input.fileName, 180) || 'meter';
+  return elevatedTx(async (tx) => {
+    const account = await accountForWrite(tx, claims, accountId);
+    const objectKey = `org/${orgId}/utility-meters/${randomUUID()}`;
+    let storage: 's3' | 'inline' = 'inline';
+    const { putPrivateObject, s3BucketsReady } = await import('@/lib/upload-property-media-neon');
+    if (s3BucketsReady()) {
+      try {
+        await putPrivateObject(objectKey, bytes, mimeType);
+        storage = 's3';
+      } catch (error) {
+        console.error('utility meter photo upload failed', error);
+      }
+    }
+    const [asset] = await tx
+      .insert(mediaAssets)
+      .values({
+        organizationId: orgId,
+        uploadedByUserId: claims.sub,
+        privateObjectKey: storage === 's3' ? objectKey : `inline/${objectKey}`,
+        mimeType,
+        byteSize: BigInt(bytes.byteLength),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        processingStatus: 'ready',
+        scanStatus: 'clean',
+        metadata: {
+          purpose: 'utility_meter',
+          accountId: account.id,
+          fileName,
+          storage,
+          ...(storage === 'inline' ? { dataBase64: bytes.toString('base64') } : {}),
+        },
+      })
+      .returning({ id: mediaAssets.id });
+    if (!asset) fail('utility_conflict');
+    await tx
+      .update(utilityAccounts)
+      .set({ meterPhotoAssetId: asset.id, source: 'manual', updatedAt: new Date() })
+      .where(eq(utilityAccounts.id, account.id));
+    return { id: account.id, meterPhotoAssetId: asset.id };
+  });
+}
+
+export async function loadUtilityMeterPhoto(claims: SessionClaims, accountId: string) {
+  if (!canRead(claims) || !hasPermission(claims, 'property.read')) fail('forbidden');
+  return elevatedTx(async (tx) => {
+    const account = await accountForWrite(tx, claims, accountId);
+    if (!account.meterPhotoAssetId) fail('utility_not_found');
+    const [asset] = await tx
+      .select()
+      .from(mediaAssets)
+      .where(and(eq(mediaAssets.id, account.meterPhotoAssetId), eq(mediaAssets.organizationId, orgOf(claims))))
+      .limit(1);
+    if (!asset) fail('utility_not_found');
+    const meta = asset.metadata && typeof asset.metadata === 'object' ? (asset.metadata as Record<string, unknown>) : {};
+    if (meta.storage === 'inline' && typeof meta.dataBase64 === 'string') {
+      return { bytes: Buffer.from(meta.dataBase64, 'base64'), mimeType: asset.mimeType };
+    }
+    const { readPrivateObject } = await import('@/lib/upload-property-media-neon');
+    const bytes = await readPrivateObject(asset.privateObjectKey);
+    if (!bytes) fail('utility_not_found');
+    return { bytes, mimeType: asset.mimeType };
   });
 }
 
@@ -1269,6 +1371,8 @@ export async function loadUtilityRegistry(
               meterNumber: account.meterNumber,
               provider: account.provider,
               billingMode: account.billingMode === 'prepaid' ? 'prepaid' : 'postpaid',
+              meterPhotoAssetId: account.meterPhotoAssetId,
+              absent: account.absent,
             };
           }),
       })),

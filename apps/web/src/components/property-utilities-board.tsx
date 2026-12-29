@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { downloadUtilityExport, utilityTabQuery } from '@/lib/property-utilities-download';
 import { PropertyUtilitiesBillDialog } from '@/components/property-utilities-bill-dialog';
+import { PropertyUtilitiesAccountDialog } from '@/components/property-utilities-account-dialog';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import {
@@ -91,6 +92,7 @@ export function PropertyUtilitiesBoard({
   const [billAccount, setBillAccount] = useState<string | null>(null);
   const [payBill, setPayBill] = useState('');
   const [editAccount, setEditAccount] = useState<UtilityAccountRow | null>(null);
+  const [editing, setEditing] = useState(false);
   const loadSeq = useRef(0);
   const claimed = useRef(false);
   const scopeKey = paramsOf(scopeOf(query));
@@ -121,6 +123,19 @@ export function PropertyUtilitiesBoard({
       setError(utilityError(caught instanceof Error ? caught.message : '', ar));
     });
   }, [ar, load, scopeKey]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      void load(query).catch(() => undefined);
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load, query]);
 
   const money = (amount: string, currency = board?.summary.currency || 'OMR') =>
     formatMoney(amount, currency, locale);
@@ -196,11 +211,23 @@ export function PropertyUtilitiesBoard({
           <h1>{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</h1>
           <p>
             {ar
-              ? 'كل مبنى وكل وحدة تظهر هنا. الحساب الناقص يمكن تعبئته من هذه الصفحة، والحسابات الإضافية من نافذة كل المباني والوحدات.'
-              : 'Every building and unit is listed here. Incomplete accounts can be filled on this page, and extra accounts are added from All buildings and units.'}
+              ? 'كل مبنى وكل وحدة تظهر هنا. اضغط تعديل الحسابات ثم اختر الحساب لتعبئته أو تعديله.'
+              : 'Every building and unit is listed here. Press Edit accounts, then choose the account to fill or update.'}
           </p>
         </div>
         <div className="pu-actions">
+          {board?.canWrite ? (
+            <button
+              type="button"
+              className={`pu-btn${editing ? '' : ' pu-btn--primary'}`}
+              onClick={() => {
+                setEditing((current) => !current);
+                setEditAccount(null);
+              }}
+            >
+              {editing ? (ar ? 'إنهاء التعديل' : 'Done editing') : ar ? 'تعديل الحسابات' : 'Edit accounts'}
+            </button>
+          ) : null}
           <a
             className="pu-btn pu-btn--primary"
             href={`/${locale}/${portal}/property-utilities/units${tabAu ? `?au=${encodeURIComponent(tabAu)}` : ''}`}
@@ -374,7 +401,7 @@ export function PropertyUtilitiesBoard({
                     </Link>
                     {board.canWrite && portal === 'owner' ? (
                       <Link className="pu-btn" href={`/${portal}/properties/${propertyId}/edit`}>
-                        {ar ? 'تعديل الحسابات' : 'Edit accounts'}
+                        {ar ? 'صفحة التعديل' : 'Edit page'}
                       </Link>
                     ) : null}
                   </div>
@@ -391,7 +418,7 @@ export function PropertyUtilitiesBoard({
                         <th>{ar ? 'الحالة' : 'Status'}</th>
                         <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
                         <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
-                        {board.canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
+                        {board.canWrite && editing ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                         {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
                       </tr>
                     </thead>
@@ -409,6 +436,9 @@ export function PropertyUtilitiesBoard({
                           </td>
                           <td data-label={ar ? 'العداد' : 'Meter'}>
                             <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
+                            {account.meterPhotoAssetId ? (
+                              <span className="pu-muted"> · {ar ? 'صورة' : 'Photo'}</span>
+                            ) : null}
                           </td>
                           <td data-label={ar ? 'نوع الدفع' : 'Billing'}>
                             <span className={`pu-badge${account.billingMode === 'prepaid' ? ' pu-badge--ok' : ''}`}>
@@ -435,9 +465,9 @@ export function PropertyUtilitiesBoard({
                               : money(account.arrearsMinor, account.currency)}
                           </td>
                           <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
-                          {board.canWrite ? (
+                          {board.canWrite && editing ? (
                             <td data-label={ar ? 'تعديل' : 'Edit'}>
-                              <button type="button" className="pu-btn" onClick={() => setEditAccount(account)}>
+                              <button type="button" className="pu-btn pu-btn--primary" onClick={() => setEditAccount(account)}>
                                 {ar ? 'تعبئة' : 'Fill'}
                               </button>
                             </td>
@@ -563,54 +593,17 @@ export function PropertyUtilitiesBoard({
         </section>
       ) : null}
 
-      {board?.canWrite && editAccount ? (
-        <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-edit-title">
-          <form
-            className="pu-dialog__card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              void act({
-                action: 'save_account',
-                id: editAccount.id,
-                accountNumber: String(data.get('accountNumber') || ''),
-                meterNumber: String(data.get('meterNumber') || ''),
-                billingMode: String(data.get('billingMode') || 'postpaid'),
-              });
-            }}
-          >
-            <header>
-              <h2 id="pu-edit-title">
-                {ar ? 'تعبئة حساب الخدمة' : 'Fill service account'}
-                {' · '}
-                {editAccount.unitCode || (ar ? 'المبنى' : 'Building')}
-              </h2>
-              <button type="button" className="pu-btn" onClick={() => setEditAccount(null)}>
-                {ar ? 'إغلاق' : 'Close'}
-              </button>
-            </header>
-            <div className="pu-dialog__grid">
-              <label>
-                {ar ? 'رقم الحساب' : 'Account number'}
-                <input name="accountNumber" dir="ltr" defaultValue={editAccount.accountNumber || ''} />
-              </label>
-              <label>
-                {ar ? 'العداد' : 'Meter'}
-                <input name="meterNumber" dir="ltr" defaultValue={editAccount.meterNumber || ''} />
-              </label>
-              <label>
-                {ar ? 'نوع الدفع' : 'Billing'}
-                <select name="billingMode" defaultValue={editAccount.billingMode}>
-                  <option value="postpaid">{ar ? 'آجل الدفع' : 'Postpaid'}</option>
-                  <option value="prepaid">{ar ? 'مسبق الدفع' : 'Prepaid'}</option>
-                </select>
-              </label>
-            </div>
-            <button type="submit" className="pu-btn pu-btn--primary" disabled={busy}>
-              {ar ? 'حفظ الحساب' : 'Save account'}
-            </button>
-          </form>
-        </div>
+      {board?.canWrite && editing && editAccount ? (
+        <PropertyUtilitiesAccountDialog
+          locale={locale}
+          account={editAccount}
+          busy={busy}
+          onClose={() => setEditAccount(null)}
+          onSaved={async () => {
+            setEditAccount(null);
+            await load(query);
+          }}
+        />
       ) : null}
 
       {board?.canWrite && billAccount !== null ? (

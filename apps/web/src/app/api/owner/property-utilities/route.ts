@@ -7,10 +7,12 @@ import {
   loadUtilityAlert,
   loadUtilityBoard,
   loadUtilityCatalog,
+  loadUtilityMeterPhoto,
   loadUtilityRegistry,
   readUtilityQuery,
   recordUtilityPayment,
   saveUtilityAccount,
+  saveUtilityMeterPhoto,
   saveUtilityBill,
   setWaterSewageMode,
 } from '@/lib/property-utilities-neon';
@@ -42,6 +44,16 @@ export async function GET(request: Request) {
     if (url.searchParams.get('catalog') === '1') {
       return NextResponse.json(await loadUtilityCatalog(claims), {
         headers: { 'cache-control': 'private, no-store' },
+      });
+    }
+    const photoAccountId = url.searchParams.get('photo')?.trim();
+    if (photoAccountId) {
+      const photo = await loadUtilityMeterPhoto(claims, photoAccountId);
+      return new NextResponse(new Uint8Array(photo.bytes), {
+        headers: {
+          'content-type': photo.mimeType,
+          'cache-control': 'private, no-store',
+        },
       });
     }
     if (url.searchParams.get('registry') === '1') {
@@ -95,6 +107,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : '';
     if (action === 'save_account') return NextResponse.json(await saveUtilityAccount(claims, body));
+    if (action === 'save_meter_photo') return NextResponse.json(await saveUtilityMeterPhoto(claims, body));
     if (action === 'save_bill') return NextResponse.json(await saveUtilityBill(claims, body));
     if (action === 'record_payment') return NextResponse.json(await recordUtilityPayment(claims, body));
     if (action === 'split_water') return NextResponse.json(await setWaterSewageMode(claims, true));

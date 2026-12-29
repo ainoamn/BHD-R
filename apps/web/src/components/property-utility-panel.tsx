@@ -107,6 +107,16 @@ export function PropertyUtilityPanel({
                     </td>
                     <td data-label={ar ? 'العداد' : 'Meter'}>
                       <bdi dir="ltr">{account.meterNumber || '—'}</bdi>
+                      {account.meterPhotoAssetId ? (
+                        <a
+                          href={`/api/owner/property-utilities?photo=${encodeURIComponent(account.id)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {' · '}
+                          {ar ? 'صورة العداد' : 'Meter photo'}
+                        </a>
+                      ) : null}
                     </td>
                     <td data-label={ar ? 'الحالة' : 'Status'}>
                       {incomplete ? (ar ? 'ناقص' : 'Incomplete') : ar ? 'مكتمل' : 'Complete'}

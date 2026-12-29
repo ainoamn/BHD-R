@@ -27,7 +27,22 @@ type Draft = {
   accountNumber: string;
   meterNumber: string;
   billingMode: 'prepaid' | 'postpaid';
+  absent: boolean;
+  photoName: string;
+  photoBase64: string;
 };
+
+function fileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = typeof reader.result === 'string' ? reader.result : '';
+      resolve(value.replace(/^data:[^;]+;base64,/, ''));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 
 export function PropertyUtilityAccountsEditor({
   locale,
@@ -81,6 +96,9 @@ export function PropertyUtilityAccountsEditor({
           accountNumber: account.accountNumber || '',
           meterNumber: account.meterNumber || '',
           billingMode: account.billingMode,
+          absent: account.absent,
+          photoName: '',
+          photoBase64: '',
         };
       }
     }
@@ -98,7 +116,7 @@ export function PropertyUtilityAccountsEditor({
     let count = 0;
     for (const property of properties) {
       for (const account of property.accounts) {
-        if (utilityAccountIncomplete(account)) count += 1;
+        if (!account.absent && utilityAccountIncomplete(account)) count += 1;
       }
     }
     return count;
@@ -115,11 +133,23 @@ export function PropertyUtilityAccountsEditor({
         body: JSON.stringify({
           action: 'save_account',
           id: account.id,
-          accountNumber: draft.accountNumber,
-          meterNumber: draft.meterNumber,
+          accountNumber: draft.absent ? '' : draft.accountNumber,
+          meterNumber: draft.absent ? '' : draft.meterNumber,
           billingMode: draft.billingMode,
+          absent: draft.absent,
         }),
       });
+      if (draft.photoBase64 && !draft.absent) {
+        await browserNextMutation('/api/owner/property-utilities', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'save_meter_photo',
+            accountId: account.id,
+            fileName: draft.photoName,
+            dataBase64: draft.photoBase64,
+          }),
+        });
+      }
       await load();
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : '';
@@ -161,7 +191,7 @@ export function PropertyUtilityAccountsEditor({
 
   function visible(accounts: UtilityRegistryAccount[]) {
     if (!missingOnly) return accounts;
-    return accounts.filter((account) => utilityAccountIncomplete(account));
+    return accounts.filter((account) => !account.absent && utilityAccountIncomplete(account));
   }
 
   return (
@@ -171,8 +201,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الحساب بلا رقم أو بلا عداد يظهر ناقصاً ويمكن تعبئته هنا.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. An account missing a number or meter can be filled here.'}
+              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. يمكن إرفاق صورة العداد، واختيار لا يوجد حساب حتى لا يظهر في صفحة الحسابات.'
+              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. A meter photo can be attached, and No account hides it from the accounts page.'}
           </p>
         </div>
         <div className="pu-actions">
@@ -254,6 +284,8 @@ export function PropertyUtilityAccountsEditor({
                           <th>{ar ? 'رقم الحساب' : 'Account'}</th>
                           <th>{ar ? 'العداد' : 'Meter'}</th>
                           <th>{ar ? 'الدفع' : 'Billing'}</th>
+                          <th>{ar ? 'صورة العداد' : 'Meter photo'}</th>
+                          <th>{ar ? 'لا يوجد حساب' : 'No account'}</th>
                           <th>{ar ? 'الحالة' : 'Status'}</th>
                           {registry?.canWrite ? <th>{ar ? 'حفظ' : 'Save'}</th> : null}
                         </tr>
@@ -264,12 +296,17 @@ export function PropertyUtilityAccountsEditor({
                             accountNumber: '',
                             meterNumber: '',
                             billingMode: account.billingMode,
+                            absent: account.absent,
+                            photoName: '',
+                            photoBase64: '',
                           };
-                          const incomplete = utilityAccountIncomplete({
-                            serviceCode: account.serviceCode,
-                            accountNumber: draft.accountNumber,
-                            meterNumber: draft.meterNumber,
-                          });
+                          const incomplete =
+                            !draft.absent &&
+                            utilityAccountIncomplete({
+                              serviceCode: account.serviceCode,
+                              accountNumber: draft.accountNumber,
+                              meterNumber: draft.meterNumber,
+                            });
                           return (
                             <tr key={account.id} className={incomplete ? 'pu-row--missing' : undefined}>
                               <td data-label={ar ? 'الخدمة' : 'Service'}>{accountName(account, ar)}</td>
@@ -277,7 +314,7 @@ export function PropertyUtilityAccountsEditor({
                                 <input
                                   dir="ltr"
                                   value={draft.accountNumber}
-                                  disabled={!registry?.canWrite}
+                                  disabled={!registry?.canWrite || draft.absent}
                                   onChange={(event) =>
                                     setDrafts((current) => ({
                                       ...current,
@@ -290,7 +327,7 @@ export function PropertyUtilityAccountsEditor({
                                 <input
                                   dir="ltr"
                                   value={draft.meterNumber}
-                                  disabled={!registry?.canWrite}
+                                  disabled={!registry?.canWrite || draft.absent}
                                   onChange={(event) =>
                                     setDrafts((current) => ({
                                       ...current,
@@ -317,9 +354,52 @@ export function PropertyUtilityAccountsEditor({
                                   <option value="prepaid">{ar ? 'مسبق' : 'Prepaid'}</option>
                                 </select>
                               </td>
+                              <td data-label={ar ? 'صورة العداد' : 'Meter photo'}>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  disabled={!registry?.canWrite || draft.absent}
+                                  onChange={(event) => {
+                                    const file = event.target.files?.[0];
+                                    if (!file) return;
+                                    void fileBase64(file).then((photoBase64) => {
+                                      setDrafts((current) => ({
+                                        ...current,
+                                        [account.id]: { ...draft, photoName: file.name, photoBase64 },
+                                      }));
+                                    });
+                                  }}
+                                />
+                                {account.meterPhotoAssetId ? (
+                                  <span className="pu-muted">{ar ? 'مرفقة' : 'Attached'}</span>
+                                ) : null}
+                              </td>
+                              <td data-label={ar ? 'لا يوجد حساب' : 'No account'}>
+                                <input
+                                  type="checkbox"
+                                  checked={draft.absent}
+                                  disabled={!registry?.canWrite}
+                                  onChange={(event) =>
+                                    setDrafts((current) => ({
+                                      ...current,
+                                      [account.id]: { ...draft, absent: event.target.checked },
+                                    }))
+                                  }
+                                />
+                              </td>
                               <td data-label={ar ? 'الحالة' : 'Status'}>
                                 <span className={`pu-badge${incomplete ? '' : ' pu-badge--ok'}`}>
-                                  {incomplete ? (ar ? 'ناقص' : 'Incomplete') : ar ? 'مكتمل' : 'Complete'}
+                                  {draft.absent
+                                    ? ar
+                                      ? 'لا يوجد حساب'
+                                      : 'No account'
+                                    : incomplete
+                                      ? ar
+                                        ? 'ناقص'
+                                        : 'Incomplete'
+                                      : ar
+                                        ? 'مكتمل'
+                                        : 'Complete'}
                                 </span>
                               </td>
                               {registry?.canWrite ? (
