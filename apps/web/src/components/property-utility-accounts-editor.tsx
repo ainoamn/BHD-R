@@ -257,15 +257,38 @@ export function PropertyUtilityAccountsEditor({
     }
   }
 
-  function absentActions(accounts: UtilityRegistryAccount[]) {
+  function allBuildingAccounts() {
+    const rows: UtilityRegistryAccount[] = [];
+    for (const property of properties) {
+      for (const account of property.accounts) {
+        if (serviceFilter.length && !serviceFilter.includes(account.serviceCode)) continue;
+        rows.push(account);
+      }
+    }
+    return rows;
+  }
+
+  function absentActions() {
     if (!registry?.canWrite) return null;
+    const accounts = allBuildingAccounts();
     const busy = busyId === 'absent-bulk';
     return (
-      <div className="pu-th-bulk">
-        <button type="button" className="pu-btn" disabled={busy || accounts.length === 0} onClick={() => void markAbsent(accounts, true)}>
+      <div className="pu-status-actions" role="group" aria-label={ar ? 'حالة الحساب لكل المباني' : 'Account status for all buildings'}>
+        <span>{ar ? 'كل المباني' : 'All buildings'}</span>
+        <button
+          type="button"
+          className="pu-btn pu-btn--primary"
+          disabled={busy || accounts.length === 0}
+          onClick={() => void markAbsent(accounts, false)}
+        >
           {ar ? 'تحديد الكل' : 'Select all'}
         </button>
-        <button type="button" className="pu-btn" disabled={busy || accounts.length === 0} onClick={() => void markAbsent(accounts, false)}>
+        <button
+          type="button"
+          className="pu-btn"
+          disabled={busy || accounts.length === 0}
+          onClick={() => void markAbsent(accounts, true)}
+        >
           {ar ? 'إلغاء التحديد' : 'Clear selection'}
         </button>
       </div>
@@ -353,8 +376,8 @@ export function PropertyUtilityAccountsEditor({
       meter: draft.absent ? '' : draft.meterNumber,
       billing: draft.billingMode,
       photo: account.meterPhotoAssetId || draft.photoBase64 ? 'yes' : 'no',
-      absent: draft.absent ? 'yes' : 'no',
-      status: draft.absent ? 'absent' : incomplete ? 'incomplete' : 'complete',
+      absent: draft.absent ? 'inactive' : 'active',
+      status: draft.absent ? 'inactive' : incomplete ? 'incomplete' : 'complete',
     };
   }
 
@@ -380,17 +403,6 @@ export function PropertyUtilityAccountsEditor({
         leftValue.localeCompare(rightValue, ar ? 'ar' : 'en', { numeric: true, sensitivity: 'base' }) * dir
       );
     });
-  }
-
-  function shownVisibleAccounts() {
-    const rows: UtilityRegistryAccount[] = [];
-    for (const property of properties) {
-      for (const scope of scopesOf(property, ar)) {
-        if (!selected.has(scopeKey(property.id, scope.unitId))) continue;
-        rows.push(...shownAccounts(visible(rowsOf(property, scope.unitId))));
-      }
-    }
-    return rows;
   }
 
   const allScopeKeys = useMemo(() => {
@@ -433,8 +445,8 @@ export function PropertyUtilityAccountsEditor({
           <h1>{title}</h1>
           <p>
             {ar
-              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. يمكن إرفاق صورة العداد، وتحديد حالة الحساب كـ لا يوجد حساب حتى لا يظهر في صفحة الحسابات.'
-              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. A meter photo can be attached, and Account status can mark No account so it stays off the accounts page.'}
+              ? 'كل وحدة لها حسابات كهرباء وماء وإنترنت وغاز وبقية الخدمات. الحساب المفعّل يظهر في صفحة الحسابات، وغير المفعّل يُخفى. الحالة توضّح إن كان الحساب مكتملاً أو فيه نواقص.'
+              : 'Each unit has its own electricity, water, internet, gas, and other service accounts. An active account appears on the accounts page, and an inactive account is hidden. Status shows whether the account is complete or has gaps.'}
           </p>
         </div>
         <div className="pu-actions">
@@ -556,7 +568,7 @@ export function PropertyUtilityAccountsEditor({
               </div>
             ) : null}
           </div>
-          {registry.canWrite ? absentActions(shownVisibleAccounts()) : null}
+          {absentActions()}
           {opsColumnFilterActive(columnFilter) ? (
             <button
               type="button"
@@ -727,10 +739,9 @@ export function PropertyUtilityAccountsEditor({
                             filter={columnFilter}
                             openKey={columnOpen}
                             openId={`${property.id}:${scope.unitId || 'building'}:absent`}
-                            extra={absentActions(accounts)}
                             selectOptions={[
-                              { value: 'yes', ar: 'لا يوجد حساب', en: 'No account' },
-                              { value: 'no', ar: 'يوجد حساب', en: 'Has account' },
+                              { value: 'active', ar: 'مفعل', en: 'Active' },
+                              { value: 'inactive', ar: 'غير مفعل', en: 'Inactive' },
                             ]}
                             onOpenKey={setColumnOpen}
                             onFilterChange={setColumnFilter}
@@ -744,14 +755,14 @@ export function PropertyUtilityAccountsEditor({
                             openKey={columnOpen}
                             openId={`${property.id}:${scope.unitId || 'building'}:status`}
                             selectOptions={[
-                              { value: 'complete', ar: 'مكتمل', en: 'Complete' },
-                              { value: 'incomplete', ar: 'ناقص', en: 'Incomplete' },
-                              { value: 'absent', ar: 'لا يوجد حساب', en: 'No account' },
+                              { value: 'complete', ar: 'مفعل ومكتمل', en: 'Active and complete' },
+                              { value: 'incomplete', ar: 'نواقص', en: 'Has gaps' },
+                              { value: 'inactive', ar: 'غير مفعل', en: 'Inactive' },
                             ]}
                             onOpenKey={setColumnOpen}
                             onFilterChange={setColumnFilter}
                           />
-                          {registry?.canWrite ? <th>{ar ? 'حفظ' : 'Save'}</th> : null}
+                          {registry?.canWrite ? <th className="pu-save-col">{ar ? 'حفظ' : 'Save'}</th> : null}
                         </tr>
                       </thead>
                       <tbody>
@@ -832,43 +843,45 @@ export function PropertyUtilityAccountsEditor({
                                 ) : null}
                               </td>
                               <td data-label={ar ? 'حالة الحساب' : 'Account status'}>
-                                <input
-                                  type="checkbox"
-                                  checked={draft.absent}
-                                  disabled={!registry?.canWrite || busyId === 'absent-bulk'}
-                                  aria-label={ar ? 'لا يوجد حساب' : 'No account'}
-                                  onChange={(event) =>
-                                    setDrafts((current) => ({
-                                      ...current,
-                                      [account.id]: { ...draft, absent: event.target.checked },
-                                    }))
-                                  }
-                                />
+                                <label className={`pu-status-toggle${draft.absent ? '' : ' is-on'}`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={!draft.absent}
+                                    disabled={!registry?.canWrite || busyId === 'absent-bulk'}
+                                    onChange={(event) =>
+                                      setDrafts((current) => ({
+                                        ...current,
+                                        [account.id]: { ...draft, absent: !event.target.checked },
+                                      }))
+                                    }
+                                  />
+                                  <span>{draft.absent ? (ar ? 'غير مفعل' : 'Inactive') : ar ? 'مفعل' : 'Active'}</span>
+                                </label>
                               </td>
                               <td data-label={ar ? 'الحالة' : 'Status'}>
-                                <span className={`pu-badge${incomplete ? '' : ' pu-badge--ok'}`}>
+                                <span className={`pu-badge${draft.absent || incomplete ? '' : ' pu-badge--ok'}`}>
                                   {draft.absent
                                     ? ar
-                                      ? 'لا يوجد حساب'
-                                      : 'No account'
+                                      ? 'غير مفعل'
+                                      : 'Inactive'
                                     : incomplete
                                       ? ar
-                                        ? 'ناقص'
-                                        : 'Incomplete'
+                                        ? 'نواقص'
+                                        : 'Has gaps'
                                       : ar
-                                        ? 'مكتمل'
-                                        : 'Complete'}
+                                        ? 'مفعل ومكتمل'
+                                        : 'Active and complete'}
                                 </span>
                               </td>
                               {registry?.canWrite ? (
-                                <td data-label={ar ? 'حفظ' : 'Save'}>
+                                <td className="pu-save-col" data-label={ar ? 'حفظ' : 'Save'}>
                                   <button
                                     type="button"
                                     className="pu-btn pu-btn--primary"
                                     disabled={busyId === account.id}
                                     onClick={() => void save(account)}
                                   >
-                                    {ar ? 'حفظ' : 'Save'}
+                                    {busyId === account.id ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ الحساب' : 'Save account'}
                                   </button>
                                 </td>
                               ) : null}

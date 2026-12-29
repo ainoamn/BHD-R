@@ -116,14 +116,14 @@ export function PropertyUtilitiesAccountDialog({
           </p>
         ) : null}
         <label className="pu-check">
-          <input type="checkbox" checked={absent} onChange={(event) => setAbsent(event.target.checked)} />
-          {ar ? 'حالة الحساب: لا يوجد حساب' : 'Account status: no account'}
+          <input type="checkbox" checked={!absent} onChange={(event) => setAbsent(!event.target.checked)} />
+          {absent ? (ar ? 'حالة الحساب: غير مفعل' : 'Account status: inactive') : ar ? 'حالة الحساب: مفعل' : 'Account status: active'}
         </label>
         {absent ? (
           <p className="pu-muted">
             {ar
-              ? 'بعد الحفظ لن يظهر هذا الحساب في صفحة الحسابات.'
-              : 'After saving, this account will not appear on the accounts page.'}
+              ? 'الحساب غير المفعّل لا يظهر في صفحة الحسابات.'
+              : 'An inactive account does not appear on the accounts page.'}
           </p>
         ) : (
           <div className="pu-dialog__grid">

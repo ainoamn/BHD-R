@@ -268,22 +268,49 @@
   align-items: center;
   gap: 0.4rem;
 }
-.pu-th-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
-  margin-top: 0.3rem;
+.pu-status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius, 0.35rem);
+  background: var(--pd-card, #fff);
 }
-.pu-table .pu-th-bulk .pu-btn {
-  min-height: 1.45rem;
-  padding: 0.1rem 0.35rem;
-  border-color: rgb(255 255 255 / 0.45);
-  background: rgb(255 255 255 / 0.14);
+.pu-status-actions span {
+  padding-inline: 0.35rem;
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.pu-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.pu-status-toggle.is-on {
+  color: #166534;
+}
+.pu-save-col {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  min-width: 6.5rem;
+  background: var(--pd-card, #fff);
+  border-inline-start: 1px solid var(--pd-line, #d9dee3);
+}
+.pu-table th.pu-save-col {
+  background: var(--pd-table-head, #0d7a6d);
   color: #fff;
-  font-size: 0.68rem;
 }
-.pu-table .pu-th-bulk .pu-btn:disabled {
-  opacity: 0.55;
+.pu-table tbody tr:nth-child(even) .pu-save-col {
+  background: #f7f9fb;
+}
+.pu-row--missing .pu-save-col {
+  background: #fff7ed;
 }
 .pu-table tbody tr:nth-child(even) {
   background: #f7f9fb;
