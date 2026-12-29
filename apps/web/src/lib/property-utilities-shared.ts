@@ -1,0 +1,174 @@
+export const UTILITY_ERRORS: Record<string, [string, string]> = {
+  forbidden: ['ليست لديك صلاحية حسابات الخدمة.', 'You cannot open service accounts.'],
+  utility_invalid: ['تحقق من بيانات الحساب أو الفاتورة.', 'Check the account or bill details.'],
+  utility_not_found: ['الحساب أو الفاتورة غير موجودة.', 'The account or bill was not found.'],
+  utility_duplicate: ['توجد فاتورة لهذا الحساب في الشهر نفسه.', 'This account already has a bill for that month.'],
+  utility_overpay: ['المبلغ أكبر من المتبقي على الفاتورة.', 'The amount is higher than the remaining bill.'],
+  utility_conflict: ['تعذّر حفظ التغيير. حدّث الصفحة وحاول مرة أخرى.', 'The change could not be saved. Refresh and try again.'],
+};
+
+export type UtilityBillingMode = 'prepaid' | 'postpaid';
+
+export type UtilityService = {
+  code: string;
+  nameAr: string;
+  nameEn: string;
+  covers: string[];
+  active: boolean;
+  sortOrder: number;
+};
+
+export type UtilityAccountRow = {
+  id: string;
+  propertyId: string;
+  unitId: string | null;
+  buildingNumber: string;
+  propertyNameAr: string;
+  propertyNameEn: string;
+  unitCode: string | null;
+  unitNameAr: string | null;
+  unitNameEn: string | null;
+  serviceCode: string;
+  serviceAr: string;
+  serviceEn: string;
+  accountNumber: string | null;
+  meterNumber: string | null;
+  provider: string | null;
+  billingMode: UtilityBillingMode;
+  source: string;
+  currency: string;
+  billedMinor: string;
+  paidMinor: string;
+  arrearsMinor: string;
+  lastPaidOn: string | null;
+};
+
+export type UtilityBillRow = {
+  id: string;
+  accountId: string;
+  propertyId: string;
+  unitId: string | null;
+  buildingNumber: string;
+  unitCode: string | null;
+  serviceCode: string;
+  serviceAr: string;
+  serviceEn: string;
+  accountNumber: string | null;
+  billingMode: UtilityBillingMode;
+  periodYear: number;
+  periodMonth: number;
+  dueOn: string | null;
+  amountMinor: string;
+  paidMinor: string;
+  arrearsMinor: string;
+  previousReading: string | null;
+  currentReading: string | null;
+  consumption: string | null;
+  notes: string | null;
+  currency: string;
+  contractReference: string | null;
+  tenantName: string | null;
+};
+
+export type UtilityPaymentRow = {
+  id: string;
+  billId: string;
+  accountId: string;
+  paidOn: string;
+  amountMinor: string;
+  method: string | null;
+  reference: string | null;
+  buildingNumber: string;
+  unitCode: string | null;
+  serviceAr: string;
+  serviceEn: string;
+  accountNumber: string | null;
+  periodYear: number;
+  periodMonth: number;
+  currency: string;
+};
+
+export type UtilityMonthUsage = {
+  periodYear: number;
+  periodMonth: number;
+  billedMinor: string;
+  paidMinor: string;
+  consumption: string | null;
+};
+
+export type UtilityBoard = {
+  canWrite: boolean;
+  services: UtilityService[];
+  accounts: UtilityAccountRow[];
+  bills: UtilityBillRow[];
+  payments: UtilityPaymentRow[];
+  usage: UtilityMonthUsage[];
+  summary: {
+    accounts: number;
+    prepaid: number;
+    postpaid: number;
+    billedMinor: string;
+    paidMinor: string;
+    arrearsMinor: string;
+    currency: string;
+  };
+  contract: {
+    reference: string;
+    tenantName: string | null;
+    startsOn: string;
+    endsOn: string;
+    unitCode: string | null;
+    buildingNumber: string;
+  } | null;
+};
+
+export type UtilityAlert = {
+  arrearsMinor: string;
+  currency: string;
+  prepaidOnly: boolean;
+  items: Array<{
+    serviceAr: string;
+    serviceEn: string;
+    accountNumber: string | null;
+    billingMode: UtilityBillingMode;
+    arrearsMinor: string;
+    unitCode: string | null;
+  }>;
+};
+
+export type UtilityQuery = {
+  propertyId?: string | undefined;
+  unitId?: string | undefined;
+  service?: string | undefined;
+  year?: string | undefined;
+  month?: string | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  contract?: string | undefined;
+  view?: string | undefined;
+  leaseId?: string | undefined;
+};
+
+export function utilityError(code: string, ar: boolean): string {
+  const pair = UTILITY_ERRORS[code];
+  if (!pair) return ar ? 'تعذّر إكمال العملية.' : 'The action could not be completed.';
+  return ar ? pair[0] : pair[1];
+}
+
+export function periodLabel(year: number, month: number, ar: boolean): string {
+  const date = new Date(Date.UTC(year, month - 1, 1));
+  return date.toLocaleDateString(ar ? 'ar-OM' : 'en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function monthEnd(year: number, month: number): string {
+  const date = new Date(Date.UTC(year, month, 0));
+  return date.toISOString().slice(0, 10);
+}
+
+export function monthStart(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-01`;
+}

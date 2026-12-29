@@ -828,7 +828,7 @@ export const utilityMeters = pgTable(
     index('utility_meters_org_idx').on(table.organizationId),
     check(
       'utility_meters_type_check',
-      sql`${table.utilityType} IN ('electricity', 'water', 'gas', 'internet', 'cooling', 'other')`,
+      sql`${table.utilityType} IN ('electricity', 'water', 'sewage', 'gas', 'internet', 'cooling', 'other')`,
     ),
   ],
 );
@@ -2586,6 +2586,124 @@ export const reviews = pgTable(
     index('reviews_target_idx').on(table.targetType, table.targetId, table.status),
     index('reviews_org_idx').on(table.organizationId),
     check('reviews_rating_check', sql`${table.rating} >= 1 AND ${table.rating} <= 5`),
+  ],
+);
+
+export const utilityServiceTypes = pgTable(
+  'utility_service_types',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    code: varchar('code', { length: 40 }).notNull(),
+    nameAr: varchar('name_ar', { length: 120 }).notNull(),
+    nameEn: varchar('name_en', { length: 120 }).notNull(),
+    covers: jsonb('covers').$type<string[]>().notNull().default([]),
+    active: boolean('active').notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(100),
+  },
+  (table) => [
+    uniqueIndex('utility_service_types_org_code_unique').on(table.organizationId, table.code),
+    index('utility_service_types_org_idx').on(table.organizationId),
+  ],
+);
+
+export const utilityAccounts = pgTable(
+  'utility_accounts',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    propertyId: uuid('property_id')
+      .notNull()
+      .references(() => properties.id),
+    unitId: uuid('unit_id').references(() => units.id),
+    serviceCode: varchar('service_code', { length: 40 }).notNull(),
+    accountNumber: varchar('account_number', { length: 120 }),
+    meterNumber: varchar('meter_number', { length: 120 }),
+    provider: varchar('provider', { length: 160 }),
+    billingMode: varchar('billing_mode', { length: 16 }).notNull().default('postpaid'),
+    source: varchar('source', { length: 16 }).notNull().default('manual'),
+    meterId: uuid('meter_id').references(() => utilityMeters.id),
+    currency: varchar('currency', { length: 3 }).notNull().default('OMR'),
+    minorUnit: integer('minor_unit').notNull().default(3),
+    active: boolean('active').notNull().default(true),
+    notes: text('notes'),
+  },
+  (table) => [
+    index('utility_accounts_org_idx').on(table.organizationId),
+    index('utility_accounts_property_idx').on(table.propertyId),
+    index('utility_accounts_unit_idx').on(table.unitId),
+    check('utility_accounts_mode_check', sql`${table.billingMode} IN ('prepaid', 'postpaid')`),
+    check('utility_accounts_source_check', sql`${table.source} IN ('meter', 'profile', 'manual')`),
+  ],
+);
+
+export const utilityBills = pgTable(
+  'utility_bills',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => utilityAccounts.id),
+    periodYear: integer('period_year').notNull(),
+    periodMonth: integer('period_month').notNull(),
+    dueOn: date('due_on'),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    paidMinor: bigint('paid_minor', { mode: 'bigint' }).notNull().default(0n),
+    previousReading: varchar('previous_reading', { length: 40 }),
+    currentReading: varchar('current_reading', { length: 40 }),
+    consumption: varchar('consumption', { length: 40 }),
+    notes: text('notes'),
+    enteredByUserId: uuid('entered_by_user_id').references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex('utility_bills_account_period_unique').on(
+      table.accountId,
+      table.periodYear,
+      table.periodMonth,
+    ),
+    index('utility_bills_org_idx').on(table.organizationId),
+    check(
+      'utility_bills_period_check',
+      sql`${table.periodMonth} BETWEEN 1 AND 12 AND ${table.periodYear} BETWEEN 2000 AND 2200`,
+    ),
+    check(
+      'utility_bills_amount_check',
+      sql`${table.amountMinor} >= 0 AND ${table.paidMinor} >= 0 AND ${table.paidMinor} <= ${table.amountMinor}`,
+    ),
+  ],
+);
+
+export const utilityPayments = pgTable(
+  'utility_payments',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => utilityBills.id),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => utilityAccounts.id),
+    paidOn: date('paid_on').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    method: varchar('method', { length: 40 }),
+    reference: varchar('reference', { length: 80 }),
+    notes: text('notes'),
+    enteredByUserId: uuid('entered_by_user_id').references(() => users.id),
+  },
+  (table) => [
+    index('utility_payments_org_idx').on(table.organizationId),
+    index('utility_payments_bill_idx').on(table.billId),
+    check('utility_payments_amount_check', sql`${table.amountMinor} > 0`),
   ],
 );
 

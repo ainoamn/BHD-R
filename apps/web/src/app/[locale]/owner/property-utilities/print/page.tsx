@@ -1,0 +1,30 @@
+import { persistentPortalPage } from '@/lib/persistent-portal-page';
+import { PropertyUtilitiesPrint } from '@/components/property-utilities-print';
+import { loadUtilityBoard, readUtilityQuery } from '@/lib/property-utilities-neon';
+import { readClaims } from '@/lib/portal-ops-data';
+import { requirePortal, requirePortalPath } from '@/lib/viewer';
+import { notFound } from 'next/navigation';
+
+async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { locale: raw } = await params;
+  const locale = raw === 'en' ? 'en' : 'ar';
+  await requirePortal(locale, 'owner');
+  await requirePortalPath('owner', '/property-utilities');
+  const claims = await readClaims();
+  if (!claims) notFound();
+  const rawQuery = await searchParams;
+  const url = new URL('https://local/property-utilities');
+  for (const [key, value] of Object.entries(rawQuery)) {
+    if (typeof value === 'string') url.searchParams.set(key, value);
+  }
+  const board = await loadUtilityBoard(claims, readUtilityQuery(url));
+  return <PropertyUtilitiesPrint board={board} locale={locale} />;
+}
+
+export default persistentPortalPage('/owner/property-utilities/print', Page);

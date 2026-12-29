@@ -33,6 +33,7 @@ import {
   useMaintenanceTranslation,
 } from '@/components/maintenance-translation';
 import { MaintenanceTrackingPanel } from '@/components/maintenance-tracking';
+import { PropertyUtilityAlert } from '@/components/property-utility-alert';
 import { tabBoundAuthHeaders } from '@/lib/identity/window-session';
 import dynamic from 'next/dynamic';
 import {
@@ -938,6 +939,13 @@ export function MaintenanceWorkflowDetail({
                   {t('بلاغ عاجل: ', 'Emergency: ')}
                   {item.emergency}
                 </p>
+              ) : null}
+              {staff && (item.unitId || item.propertyId) ? (
+                <PropertyUtilityAlert
+                  locale={locale}
+                  propertyId={item.propertyId}
+                  unitId={item.unitId}
+                />
               ) : null}
               <section className="mw-section">
                 <h3>{t('وصف المشكلة', 'Problem description')}</h3>

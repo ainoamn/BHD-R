@@ -2,6 +2,8 @@
 
 import React, { Children, cloneElement, useRef, isValidElement, useEffect, useId, useState, type ReactNode } from 'react';
 import { TenantDebtAlert } from '@/components/tenant-debt-alert';
+import { PropertyUtilityAlert } from '@/components/property-utility-alert';
+import { PropertyUtilityPanel } from '@/components/property-utility-panel';
 import { TenantRequestHistory } from '@/components/tenant-request-history';
 import { formatMoney } from '@/lib/format';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
@@ -499,10 +501,29 @@ export function OwnerTenantBackground({
               </tr>
             ))}
           </DetailSection>
+          {data.leases.map((lease) => (
+            <div key={lease.id}>
+              <PropertyUtilityAlert locale={locale} leaseId={lease.id} />
+              {lease.contract ? (
+                <PropertyUtilityPanel
+                  locale={locale}
+                  contract={lease.contract}
+                  title={
+                    ar
+                      ? `حسابات الخدمة خلال العقد ${lease.contract}`
+                      : `Service accounts during contract ${lease.contract}`
+                  }
+                />
+              ) : null}
+            </div>
+          ))}
 
             </div>
 
             <div className="tenant-background__panel" role="tabpanel" hidden={detailTab !== 'finance'}>
+          {data.leases.map((lease) => (
+            <PropertyUtilityAlert key={`finance-${lease.id}`} locale={locale} leaseId={lease.id} />
+          ))}
           <DetailSection
             title={t('المتأخرات', 'Arrears')}
             count={data.arrears.length}

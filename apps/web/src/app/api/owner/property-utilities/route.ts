@@ -1,0 +1,97 @@
+import { NextResponse } from 'next/server';
+import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
+import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
+import {
+  activateUtilityService,
+  addUtilityService,
+  loadUtilityAlert,
+  loadUtilityBoard,
+  readUtilityQuery,
+  recordUtilityPayment,
+  saveUtilityAccount,
+  saveUtilityBill,
+  setWaterSewageMode,
+  utilityCsv,
+} from '@/lib/property-utilities-neon';
+import { UTILITY_ERRORS } from '@/lib/property-utilities-shared';
+import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function fail(error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  const known = Object.prototype.hasOwnProperty.call(UTILITY_ERRORS, code);
+  if (!known) console.error('property utilities', error);
+  const status = code === 'forbidden' ? 403 : code === 'utility_not_found' ? 404 : known ? 400 : 500;
+  return NextResponse.json(
+    { error: { code: known ? code : 'update_failed' } },
+    { status, headers: { 'cache-control': 'private, no-store' } },
+  );
+}
+
+export async function GET(request: Request) {
+  if (!hasDatabaseUrl()) return NextResponse.json({ error: { code: 'db_unconfigured' } }, { status: 503 });
+  try {
+    const claims = await requireLiveSession(request);
+    const url = new URL(request.url);
+    const query = readUtilityQuery(url);
+    if (url.searchParams.get('alert') === '1') {
+      const alertInput: { propertyId?: string; unitId?: string; leaseId?: string } = {};
+      if (query.propertyId) alertInput.propertyId = query.propertyId;
+      if (query.unitId) alertInput.unitId = query.unitId;
+      if (query.leaseId) alertInput.leaseId = query.leaseId;
+      const alert = await loadUtilityAlert(claims, alertInput);
+      return NextResponse.json(alert, { headers: { 'cache-control': 'private, no-store' } });
+    }
+    const board = await loadUtilityBoard(claims, query);
+    if (url.searchParams.get('export') === 'csv') {
+      const ar = url.searchParams.get('lang') !== 'en';
+      return new NextResponse(utilityCsv(board, ar), {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="property-utilities.csv"',
+          'cache-control': 'private, no-store',
+        },
+      });
+    }
+    return NextResponse.json(board, { headers: { 'cache-control': 'private, no-store' } });
+  } catch (error) {
+    const mapped = guardErrorResponse(error);
+    if (mapped.status === 401 || mapped.status === 403) {
+      return NextResponse.json(mapped.body, { status: mapped.status });
+    }
+    return fail(error);
+  }
+}
+
+export async function POST(request: Request) {
+  if (!hasDatabaseUrl()) return NextResponse.json({ error: { code: 'db_unconfigured' } }, { status: 503 });
+  try {
+    const claims = await requireLiveSession(request, { requireCsrf: true });
+    const limited = assertRouteRateLimit({
+      key: hashRateKey(['property-utilities', claims.sub, clientIp(request)]),
+      limit: 60,
+      windowMs: 60_000,
+    });
+    if (!limited.ok) return NextResponse.json({ error: { code: 'rate_limited' } }, { status: 429 });
+    const body = (await request.json()) as Record<string, unknown>;
+    const action = typeof body.action === 'string' ? body.action : '';
+    if (action === 'save_account') return NextResponse.json(await saveUtilityAccount(claims, body));
+    if (action === 'save_bill') return NextResponse.json(await saveUtilityBill(claims, body));
+    if (action === 'record_payment') return NextResponse.json(await recordUtilityPayment(claims, body));
+    if (action === 'split_water') return NextResponse.json(await setWaterSewageMode(claims, true));
+    if (action === 'merge_water') return NextResponse.json(await setWaterSewageMode(claims, false));
+    if (action === 'add_service') return NextResponse.json(await addUtilityService(claims, body));
+    if (action === 'activate_service' && typeof body.code === 'string') {
+      return NextResponse.json(await activateUtilityService(claims, body.code));
+    }
+    return NextResponse.json({ error: { code: 'utility_invalid' } }, { status: 400 });
+  } catch (error) {
+    const mapped = guardErrorResponse(error);
+    if (mapped.status === 401 || mapped.status === 403) {
+      return NextResponse.json(mapped.body, { status: mapped.status });
+    }
+    return fail(error);
+  }
+}

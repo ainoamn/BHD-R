@@ -5,6 +5,7 @@ import { ModalPortal } from '@/components/modal-portal';
 import { ReservationActivityLog } from '@/components/reservation-activity-log';
 import type { ReservationActivityRow } from '@/lib/lease-reservation-timeline';
 import { Link, useRouter } from '@/i18n/navigation';
+import { PropertyUtilityAlert } from '@/components/property-utility-alert';
 import {
   LeaseContractForm,
   type LeaseBankAccountOption,
@@ -763,6 +764,15 @@ export function LeaseRenewalForm({
             </Link>
           </div>
         </div>
+        {!isTenant ? (
+          <PropertyUtilityAlert
+            locale={locale}
+            portal={portal === 'developer' ? 'developer' : 'owner'}
+            propertyId={context.property.id}
+            unitId={context.lease.unitId}
+            leaseId={context.lease.id}
+          />
+        ) : null}
         <div className="lease-renewal__facts-row">
           <dl className="lease-renewal__facts">
             <div>

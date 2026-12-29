@@ -35,6 +35,7 @@ const propertiesNavGroup: NavGroup = {
     { path: '/properties?offering=sale', label: 'Portal.propertiesForSale', mark: '◆' },
     { path: '/stays', label: 'Portal.propertiesDailyStay', mark: '▦' },
     { path: '/properties', label: 'Portal.allProperties', mark: '◫' },
+    { path: '/property-utilities', label: 'Portal.propertyUtilities', mark: '▤' },
     { path: PROPERTIES_MANAGE_PATH, label: 'Portal.manageProperties', mark: '⚙' },
     { path: '/properties/new', label: 'Portal.addProperty', mark: '+' },
   ],

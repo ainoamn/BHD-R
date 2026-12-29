@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { BadgeChips } from '@/components/badges/badge-chips';
 import { PropertySectionRecords } from '@/components/property-section-records';
+import { PropertyUtilityAlert } from '@/components/property-utility-alert';
+import { PropertyUtilityPanel } from '@/components/property-utility-panel';
 import { PropertyViewingContactCard } from '@/components/property-viewing-contact-card';
 import type { BadgeChip } from '@/lib/badges-shared';
 import type { PropertyRecordSection } from '@/lib/property-records-neon';
@@ -921,6 +923,7 @@ export function PropertyManageHub({
                 )}
               </Card>
 
+              <PropertyUtilityAlert locale={locale} portal={portal} propertyId={property.id} />
               <Card
                 title={
                   ar ? `الوحدات (${property.units.length})` : `Units (${property.units.length})`
@@ -963,6 +966,12 @@ export function PropertyManageHub({
                             <span>{listingPurposeCaption(unit.listingPurpose, locale)}</span>
                           </div>
                           <div className="pmh-unit__badges">
+                            <Link
+                              className="pmh-badge"
+                              href={`/${portal}/property-utilities?propertyId=${encodeURIComponent(property.id)}&unitId=${encodeURIComponent(unit.id)}`}
+                            >
+                              {ar ? 'حسابات الخدمة' : 'Service accounts'}
+                            </Link>
                             {unit.occupancy ? (
                               <span className="pmh-badge">
                                 {occupancyLabel(unit.occupancy, locale)}
@@ -988,6 +997,12 @@ export function PropertyManageHub({
                   <p className="pmh-empty">{ar ? 'لا وحدات بعد.' : 'No units yet.'}</p>
                 )}
               </Card>
+              <PropertyUtilityPanel
+                locale={locale}
+                portal={portal}
+                propertyId={property.id}
+                title={ar ? 'حسابات الخدمة والمدفوعات للوحدات' : 'Unit service accounts and payments'}
+              />
             </div>
 
             <aside className="pmh-grid__side">

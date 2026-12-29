@@ -215,6 +215,10 @@ export function canOpenPortalPath(access: PortalAccess, portal: PortalRole, path
       : ['property.read', 'property.create', 'property.update'];
     return neededPerms.some((permission) => access.permissions.includes(permission));
   }
+  if (basePath === '/property-utilities' || basePath.startsWith('/property-utilities/')) {
+    if (portal === 'tenant' || isFieldOpsOnly(access) || lawyerParty(access)) return false;
+    return access.permissions.includes('property.read');
+  }
   const needed = PAGE_PERMISSIONS[basePath];
   // Tenant never inherits owner-only page permissions.
   if (portal === 'tenant') return !needed;
