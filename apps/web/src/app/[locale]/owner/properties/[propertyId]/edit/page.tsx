@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { EmptyState } from '@bhd-r/ui';
 import { getTranslations } from 'next-intl/server';
 import { PropertyWizard } from '@/components/property-wizard';
-import { PropertyUtilityAccountsEditor } from '@/components/property-utility-accounts-editor';
 import type { ManagedProperty } from '@/components/property-detail-manager';
 import { ensureOwnerPartyId, hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { loadManagedPropertyFromNeon } from '@/lib/load-property-neon';
@@ -72,24 +71,15 @@ async function Page({ params }: { params: Promise<{ locale: string; propertyId: 
   }
 
   return (
-    <>
-      <PropertyUtilityAccountsEditor
-        locale={locale}
-        portal="owner"
-        propertyId={property.id}
-        allowExtra
-        title={locale === 'ar' ? 'حسابات الكهرباء والماء والإنترنت' : 'Electricity, water, and internet accounts'}
-      />
-      <PropertyWizard
-        ownerPartyId={currentOwner}
-        ownerPartyOptions={ownerPartyOptions}
-        portal="owner"
-        mode="edit"
-        propertyId={property.id}
-        initialProperty={property}
-        {...(staySettings ? { staySettings } : {})}
-      />
-    </>
+    <PropertyWizard
+      ownerPartyId={currentOwner}
+      ownerPartyOptions={ownerPartyOptions}
+      portal="owner"
+      mode="edit"
+      propertyId={property.id}
+      initialProperty={property}
+      {...(staySettings ? { staySettings } : {})}
+    />
   );
 }
 

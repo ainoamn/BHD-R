@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import {
@@ -21,6 +21,22 @@ function serviceName(service: UtilityService, ar: boolean) {
 function accountName(account: UtilityRegistryAccount, ar: boolean) {
   if (account.serviceCode === 'water_sewage') return ar ? 'الماء' : 'Water';
   return ar ? account.serviceAr : account.serviceEn;
+}
+
+function scopeKey(propertyId: string, unitId: string | null) {
+  return `${propertyId}:${unitId || 'building'}`;
+}
+
+function scopesOf(property: UtilityRegistryProperty, ar: boolean) {
+  return [
+    { unitId: null as string | null, label: ar ? 'المبنى' : 'Building' },
+    ...(property.kind === 'multi_unit' || property.units.length > 1
+      ? property.units.map((unit) => ({
+          unitId: unit.id,
+          label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
+        }))
+      : []),
+  ];
 }
 
 type Draft = {
@@ -66,6 +82,9 @@ export function PropertyUtilityAccountsEditor({
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [missingOnly, setMissingOnly] = useState(missingOnlyDefault);
+  const [serviceFilter, setServiceFilter] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const selectionReady = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [extra, setExtra] = useState<{
     propertyId: string;
@@ -90,7 +109,9 @@ export function PropertyUtilityAccountsEditor({
     if (!response.ok) throw new Error(data.error?.code || 'update_failed');
     setRegistry(data);
     const next: Record<string, Draft> = {};
+    const keys: string[] = [];
     for (const property of data.properties) {
+      for (const scope of scopesOf(property, true)) keys.push(scopeKey(property.id, scope.unitId));
       for (const account of property.accounts) {
         next[account.id] = {
           accountNumber: account.accountNumber || '',
@@ -103,6 +124,18 @@ export function PropertyUtilityAccountsEditor({
       }
     }
     setDrafts(next);
+    setSelected((current) => {
+      if (!selectionReady.current) {
+        selectionReady.current = true;
+        return new Set(keys);
+      }
+      const known = new Set([...current].map((key) => key.split(':')[0]));
+      const nextSelected = new Set([...current].filter((key) => keys.includes(key)));
+      for (const key of keys) {
+        if (!known.has(key.split(':')[0] || '')) nextSelected.add(key);
+      }
+      return nextSelected;
+    });
   }, [propertyId]);
 
   useEffect(() => {
@@ -190,8 +223,38 @@ export function PropertyUtilityAccountsEditor({
   }
 
   function visible(accounts: UtilityRegistryAccount[]) {
-    if (!missingOnly) return accounts;
-    return accounts.filter((account) => !account.absent && utilityAccountIncomplete(account));
+    const rows = serviceFilter ? accounts.filter((account) => account.serviceCode === serviceFilter) : accounts;
+    if (!missingOnly) return rows;
+    return rows.filter((account) => !account.absent && utilityAccountIncomplete(account));
+  }
+
+  const allScopeKeys = useMemo(() => {
+    const keys: string[] = [];
+    for (const property of properties) {
+      for (const scope of scopesOf(property, ar)) keys.push(scopeKey(property.id, scope.unitId));
+    }
+    return keys;
+  }, [ar, properties]);
+
+  function toggleScope(key: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }
+
+  function toggleProperty(property: UtilityRegistryProperty, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const scope of scopesOf(property, ar)) {
+        const key = scopeKey(property.id, scope.unitId);
+        if (on) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
   }
 
   return (
@@ -218,6 +281,62 @@ export function PropertyUtilityAccountsEditor({
         </div>
       </header>
 
+      {registry ? (
+        <div className="pu-filters">
+          <label>
+            {ar ? 'نوع الخدمة' : 'Service type'}
+            <select value={serviceFilter} onChange={(event) => setServiceFilter(event.target.value)}>
+              <option value="">{ar ? 'كل الخدمات' : 'All services'}</option>
+              {registry.services.map((service) => (
+                <option key={service.code} value={service.code}>
+                  {serviceName(service, ar)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="pu-btn" onClick={() => setSelected(new Set(allScopeKeys))}>
+            {ar ? 'تحديد الكل' : 'Select all'}
+          </button>
+          <button type="button" className="pu-btn" onClick={() => setSelected(new Set())}>
+            {ar ? 'إلغاء التحديد' : 'Clear selection'}
+          </button>
+        </div>
+      ) : null}
+
+      {registry
+        ? properties.map((property) => (
+            <div key={`pick-${property.id}`} className="pu-pick">
+              <label className="pu-check">
+                <input
+                  type="checkbox"
+                  checked={scopesOf(property, ar).every((scope) => selected.has(scopeKey(property.id, scope.unitId)))}
+                  onChange={(event) => toggleProperty(property, event.target.checked)}
+                />
+                <strong>{ar ? property.nameAr : property.nameEn}</strong>
+              </label>
+              <div className="pu-pick__units">
+                {scopesOf(property, ar).map((scope) => {
+                  const key = scopeKey(property.id, scope.unitId);
+                  return (
+                    <label key={key} className="pu-check">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(key)}
+                        onChange={(event) => toggleScope(key, event.target.checked)}
+                      />
+                      {scope.label}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        : null}
+
+      {registry && selected.size === 0 ? (
+        <p className="pu-muted">{ar ? 'حدّد مبنى أو وحدة لعرض حساباتها.' : 'Select a building or unit to show its accounts.'}</p>
+      ) : null}
+
       {error ? (
         <p className="pu-error" role="alert">
           {error}
@@ -226,15 +345,8 @@ export function PropertyUtilityAccountsEditor({
       {!registry && !error ? <p className="pu-muted">{ar ? 'جارٍ تحميل الحسابات…' : 'Loading accounts…'}</p> : null}
 
       {properties.map((property) => {
-        const scopes: Array<{ unitId: string | null; label: string }> = [
-          { unitId: null, label: ar ? 'المبنى' : 'Building' },
-          ...(property.kind === 'multi_unit' || property.units.length > 1
-            ? property.units.map((unit) => ({
-                unitId: unit.id,
-                label: `${unit.code}${ar && unit.nameAr ? ` · ${unit.nameAr}` : !ar && unit.nameEn ? ` · ${unit.nameEn}` : ''}`,
-              }))
-            : []),
-        ];
+        const scopes = scopesOf(property, ar).filter((scope) => selected.has(scopeKey(property.id, scope.unitId)));
+        if (!scopes.length) return null;
         return (
           <section key={property.id} className="pu-block">
             <header className="pu-block__head">
@@ -253,7 +365,7 @@ export function PropertyUtilityAccountsEditor({
             </header>
             {scopes.map((scope) => {
               const accounts = visible(rowsOf(property, scope.unitId));
-              if (missingOnly && accounts.length === 0) return null;
+              if ((missingOnly || serviceFilter) && accounts.length === 0) return null;
               return (
                 <div key={scope.unitId || 'building'} className="pu-scope">
                   <div className="pu-scope__head">

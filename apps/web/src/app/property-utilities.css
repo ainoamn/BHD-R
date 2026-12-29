@@ -270,6 +270,19 @@
 .pu-table select {
   min-height: 1.7rem;
 }
+.pu-pick {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: var(--pd-card, #fff);
+}
+.pu-pick__units {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.7rem;
+}
 .pu-meter-photo {
   display: block;
   max-width: 100%;

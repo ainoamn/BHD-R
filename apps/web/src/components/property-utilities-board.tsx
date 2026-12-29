@@ -400,8 +400,8 @@ export function PropertyUtilitiesBoard({
                       {ar ? 'صفحة العقار' : 'Property page'}
                     </Link>
                     {board.canWrite && portal === 'owner' ? (
-                      <Link className="pu-btn" href={`/${portal}/properties/${propertyId}/edit`}>
-                        {ar ? 'صفحة التعديل' : 'Edit page'}
+                      <Link className="pu-btn" href={`/${portal}/properties/${propertyId}/accounts`}>
+                        {ar ? 'تعديل الحسابات' : 'Edit accounts'}
                       </Link>
                     ) : null}
                   </div>
