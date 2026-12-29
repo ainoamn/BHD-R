@@ -455,6 +455,28 @@
 }
 .pu-bill {
   width: min(34rem, 100%);
+  max-height: min(92vh, 46rem);
+  overflow: auto;
+}
+.pu-statement {
+  width: min(46rem, 100%);
+  max-height: min(92vh, 46rem);
+  overflow: auto;
+}
+.pu-bill-history {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: var(--pd-radius-sm, 0.25rem);
+  background: #fff;
+}
+.pu-bill-history p {
+  color: var(--pd-muted, #6b7280);
+  font-size: 0.74rem;
+}
+.pu-table td .pu-btn + .pu-btn {
+  margin-inline-start: 0.25rem;
 }
 .pu-bill__meta {
   display: flex;

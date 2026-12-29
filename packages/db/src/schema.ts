@@ -2663,6 +2663,7 @@ export const utilityBills = pgTable(
     consumption: varchar('consumption', { length: 40 }),
     notes: text('notes'),
     enteredByUserId: uuid('entered_by_user_id').references(() => users.id),
+    attachmentAssetId: uuid('attachment_asset_id').references(() => mediaAssets.id),
   },
   (table) => [
     uniqueIndex('utility_bills_account_period_unique').on(
@@ -2679,6 +2680,32 @@ export const utilityBills = pgTable(
       'utility_bills_amount_check',
       sql`${table.amountMinor} >= 0 AND ${table.paidMinor} >= 0 AND ${table.paidMinor} <= ${table.amountMinor}`,
     ),
+  ],
+);
+
+export const utilityBillRevisions = pgTable(
+  'utility_bill_revisions',
+  {
+    ...identityColumns,
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id),
+    billId: uuid('bill_id')
+      .notNull()
+      .references(() => utilityBills.id),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => utilityAccounts.id),
+    changedByUserId: uuid('changed_by_user_id').references(() => users.id),
+    action: varchar('action', { length: 20 }).notNull(),
+    previousAmountMinor: bigint('previous_amount_minor', { mode: 'bigint' }),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    snapshot: jsonb('snapshot').$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (table) => [
+    index('utility_bill_revisions_bill_idx').on(table.billId, table.createdAt),
+    index('utility_bill_revisions_account_idx').on(table.accountId, table.createdAt),
+    check('utility_bill_revisions_action_check', sql`${table.action} IN ('created', 'updated')`),
   ],
 );
 

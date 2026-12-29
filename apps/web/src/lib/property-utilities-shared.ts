@@ -76,6 +76,31 @@ export type UtilityBillRow = {
   currency: string;
   contractReference: string | null;
   tenantName: string | null;
+  attachmentAssetId: string | null;
+  updatedAt: string | null;
+  enteredByName: string | null;
+};
+
+export type UtilityBillRevision = {
+  id: string;
+  billId: string;
+  action: 'created' | 'updated';
+  changedAt: string;
+  changedByName: string | null;
+  previousAmountMinor: string | null;
+  amountMinor: string;
+  periodYear: number;
+  periodMonth: number;
+};
+
+export type UtilityStatement = {
+  account: UtilityAccountRow;
+  bills: UtilityBillRow[];
+  payments: UtilityPaymentRow[];
+  revisions: UtilityBillRevision[];
+  billedMinor: string;
+  paidMinor: string;
+  remainingMinor: string;
 };
 
 export type UtilityPaymentRow = {
@@ -153,6 +178,7 @@ export type UtilityAlert = {
 export type UtilityQuery = {
   propertyId?: string | undefined;
   unitId?: string | undefined;
+  accountId?: string | undefined;
   service?: string | undefined;
   year?: string | undefined;
   month?: string | undefined;
@@ -215,6 +241,41 @@ export function utilityError(code: string, ar: boolean): string {
   const pair = UTILITY_ERRORS[code];
   if (!pair) return ar ? 'تعذّر إكمال العملية.' : 'The action could not be completed.';
   return ar ? pair[0] : pair[1];
+}
+
+export const MONTH_NAMES_AR = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+export const MONTH_NAMES_EN = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+export function monthName(month: number, ar: boolean): string {
+  const names = ar ? MONTH_NAMES_AR : MONTH_NAMES_EN;
+  return names[month - 1] || String(month);
 }
 
 export function periodLabel(year: number, month: number, ar: boolean): string {

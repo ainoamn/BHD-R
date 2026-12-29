@@ -11,7 +11,9 @@ import {
   properties,
   propertyProfiles,
   units,
+  users,
   utilityAccounts,
+  utilityBillRevisions,
   utilityBills,
   utilityMeters,
   utilityPayments,
@@ -25,6 +27,7 @@ import {
   monthStart,
   type UtilityAccountRow,
   type UtilityAlert,
+  type UtilityBillRevision,
   type UtilityBillRow,
   type UtilityBillingMode,
   type UtilityBoard,
@@ -34,6 +37,7 @@ import {
   type UtilityQuery,
   type UtilityRegistry,
   type UtilityService,
+  type UtilityStatement,
 } from '@/lib/property-utilities-shared';
 
 const DEFAULT_SERVICES: Array<{
@@ -551,6 +555,7 @@ async function loadAccounts(
         ownerPartyId ? eq(properties.ownerPartyId, ownerPartyId) : undefined,
         query.propertyId ? eq(utilityAccounts.propertyId, query.propertyId) : undefined,
         query.unitId ? eq(utilityAccounts.unitId, query.unitId) : undefined,
+        query.accountId ? eq(utilityAccounts.id, query.accountId) : undefined,
         query.service ? eq(utilityAccounts.serviceCode, query.service) : undefined,
         includeAbsent ? undefined : eq(utilityAccounts.absent, false),
       ),
@@ -734,6 +739,9 @@ async function loadUtilityBoardForScope(
         currency: joined.account.currency,
         contractReference: contract?.reference ?? null,
         tenantName: contract?.tenantName ?? null,
+        attachmentAssetId: bill.attachmentAssetId ?? null,
+        updatedAt: bill.updatedAt ? new Date(bill.updatedAt).toISOString() : null,
+        enteredByName: null,
       });
       const usageKey = `${bill.periodYear}-${bill.periodMonth}`;
       const usage = usageMap.get(usageKey) ?? {
@@ -1428,6 +1436,57 @@ export async function loadUtilityRegistry(
   }, 20_000);
 }
 
+function billSnapshot(bill: {
+  periodYear: number;
+  periodMonth: number;
+  dueOn: string | Date | null;
+  amountMinor: bigint | string | number;
+  paidMinor: bigint | string | number;
+  previousReading: string | null;
+  currentReading: string | null;
+  consumption: string | null;
+  notes: string | null;
+  attachmentAssetId?: string | null;
+}) {
+  return {
+    periodYear: bill.periodYear,
+    periodMonth: bill.periodMonth,
+    dueOn: bill.dueOn ? String(bill.dueOn) : null,
+    amountMinor: minor(bill.amountMinor).toString(),
+    paidMinor: minor(bill.paidMinor).toString(),
+    previousReading: bill.previousReading,
+    currentReading: bill.currentReading,
+    consumption: bill.consumption,
+    notes: bill.notes,
+    attachmentAssetId: bill.attachmentAssetId ?? null,
+  };
+}
+
+async function recordBillRevision(
+  tx: ElevatedTx,
+  input: {
+    organizationId: string;
+    billId: string;
+    accountId: string;
+    userId: string;
+    action: 'created' | 'updated';
+    previousAmountMinor: bigint | null;
+    amountMinor: bigint;
+    snapshot: Record<string, unknown>;
+  },
+) {
+  await tx.insert(utilityBillRevisions).values({
+    organizationId: input.organizationId,
+    billId: input.billId,
+    accountId: input.accountId,
+    changedByUserId: input.userId,
+    action: input.action,
+    previousAmountMinor: input.previousAmountMinor,
+    amountMinor: input.amountMinor,
+    snapshot: input.snapshot,
+  });
+}
+
 export async function saveUtilityBill(claims: SessionClaims, input: Record<string, unknown>) {
   if (!canWrite(claims)) fail('forbidden');
   const orgId = orgOf(claims);
@@ -1442,7 +1501,7 @@ export async function saveUtilityBill(claims: SessionClaims, input: Record<strin
   return elevatedTx(async (tx) => {
     const account = await accountForWrite(tx, claims, accountId);
     const [existing] = await tx
-      .select({ id: utilityBills.id, paidMinor: utilityBills.paidMinor })
+      .select()
       .from(utilityBills)
       .where(
         and(
@@ -1466,7 +1525,20 @@ export async function saveUtilityBill(claims: SessionClaims, input: Record<strin
     };
     if (existing) {
       await tx.update(utilityBills).set(values).where(eq(utilityBills.id, existing.id));
-      return { id: existing.id };
+      await recordBillRevision(tx, {
+        organizationId: orgId,
+        billId: existing.id,
+        accountId: account.id,
+        userId: claims.sub,
+        action: 'updated',
+        previousAmountMinor: minor(existing.amountMinor),
+        amountMinor: BigInt(amount),
+        snapshot: {
+          previous: billSnapshot(existing),
+          next: billSnapshot({ ...existing, ...values }),
+        },
+      });
+      return { id: existing.id, updated: true };
     }
     try {
       const [created] = await tx
@@ -1479,11 +1551,188 @@ export async function saveUtilityBill(claims: SessionClaims, input: Record<strin
           paidMinor: 0n,
           ...values,
         })
-        .returning({ id: utilityBills.id });
-      return { id: created?.id };
-    } catch {
+        .returning();
+      if (!created) fail('utility_conflict');
+      await recordBillRevision(tx, {
+        organizationId: orgId,
+        billId: created.id,
+        accountId: account.id,
+        userId: claims.sub,
+        action: 'created',
+        previousAmountMinor: null,
+        amountMinor: BigInt(amount),
+        snapshot: billSnapshot(created),
+      });
+      return { id: created.id, updated: false };
+    } catch (error) {
+      if (error instanceof Error && error.message === 'utility_conflict') throw error;
       fail('utility_duplicate');
     }
+  });
+}
+
+function attachmentMime(bytes: Buffer): string | null {
+  const image = imageMime(bytes);
+  if (image) return image;
+  if (bytes.length >= 4 && bytes.subarray(0, 4).toString('ascii') === '%PDF') return 'application/pdf';
+  return null;
+}
+
+export async function saveUtilityBillAttachment(claims: SessionClaims, input: Record<string, unknown>) {
+  if (!canWrite(claims)) fail('forbidden');
+  const orgId = orgOf(claims);
+  const billId = text(input.billId, 40);
+  const raw = typeof input.dataBase64 === 'string' ? input.dataBase64.replace(/^data:[^;]+;base64,/, '') : '';
+  if (!billId || !raw) fail('utility_invalid');
+  const bytes = Buffer.from(raw, 'base64');
+  if (bytes.byteLength < 1 || bytes.byteLength > 4 * 1024 * 1024) fail('utility_invalid');
+  const mimeType = attachmentMime(bytes);
+  if (!mimeType) fail('utility_invalid');
+  const fileName = text(input.fileName, 180) || 'bill';
+  return elevatedTx(async (tx) => {
+    const [bill] = await tx
+      .select()
+      .from(utilityBills)
+      .where(and(eq(utilityBills.id, billId), eq(utilityBills.organizationId, orgId)))
+      .limit(1);
+    if (!bill) fail('utility_not_found');
+    await accountForWrite(tx, claims, bill.accountId);
+    const objectKey = `org/${orgId}/utility-bills/${randomUUID()}`;
+    let storage: 's3' | 'inline' = 'inline';
+    const { putPrivateObject, s3BucketsReady } = await import('@/lib/upload-property-media-neon');
+    if (s3BucketsReady()) {
+      try {
+        await putPrivateObject(objectKey, bytes, mimeType);
+        storage = 's3';
+      } catch (error) {
+        console.error('utility bill attachment upload failed', error);
+      }
+    }
+    const [asset] = await tx
+      .insert(mediaAssets)
+      .values({
+        organizationId: orgId,
+        uploadedByUserId: claims.sub,
+        privateObjectKey: storage === 's3' ? objectKey : `inline/${objectKey}`,
+        mimeType,
+        byteSize: BigInt(bytes.byteLength),
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        processingStatus: 'ready',
+        scanStatus: 'clean',
+        metadata: {
+          purpose: 'utility_bill',
+          billId: bill.id,
+          fileName,
+          storage,
+          ...(storage === 'inline' ? { dataBase64: bytes.toString('base64') } : {}),
+        },
+      })
+      .returning({ id: mediaAssets.id });
+    if (!asset) fail('utility_conflict');
+    await tx
+      .update(utilityBills)
+      .set({ attachmentAssetId: asset.id, enteredByUserId: claims.sub, updatedAt: new Date() })
+      .where(eq(utilityBills.id, bill.id));
+    await recordBillRevision(tx, {
+      organizationId: orgId,
+      billId: bill.id,
+      accountId: bill.accountId,
+      userId: claims.sub,
+      action: 'updated',
+      previousAmountMinor: minor(bill.amountMinor),
+      amountMinor: minor(bill.amountMinor),
+      snapshot: {
+        previous: billSnapshot(bill),
+        next: billSnapshot({ ...bill, attachmentAssetId: asset.id }),
+      },
+    });
+    return { id: bill.id, attachmentAssetId: asset.id };
+  });
+}
+
+export async function loadUtilityBillAttachment(claims: SessionClaims, billId: string) {
+  if (!canRead(claims) || !hasPermission(claims, 'property.read')) fail('forbidden');
+  return elevatedTx(async (tx) => {
+    const [bill] = await tx
+      .select()
+      .from(utilityBills)
+      .where(and(eq(utilityBills.id, billId), eq(utilityBills.organizationId, orgOf(claims))))
+      .limit(1);
+    if (!bill?.attachmentAssetId) fail('utility_not_found');
+    await accountForWrite(tx, claims, bill.accountId);
+    const [asset] = await tx
+      .select()
+      .from(mediaAssets)
+      .where(and(eq(mediaAssets.id, bill.attachmentAssetId), eq(mediaAssets.organizationId, orgOf(claims))))
+      .limit(1);
+    if (!asset) fail('utility_not_found');
+    const meta = asset.metadata && typeof asset.metadata === 'object' ? (asset.metadata as Record<string, unknown>) : {};
+    if (meta.storage === 'inline' && typeof meta.dataBase64 === 'string') {
+      return { bytes: Buffer.from(meta.dataBase64, 'base64'), mimeType: asset.mimeType, fileName: text(meta.fileName, 180) || 'bill' };
+    }
+    const { readPrivateObject } = await import('@/lib/upload-property-media-neon');
+    const bytes = await readPrivateObject(asset.privateObjectKey);
+    if (!bytes) fail('utility_not_found');
+    return { bytes, mimeType: asset.mimeType, fileName: text(meta.fileName, 180) || 'bill' };
+  });
+}
+
+export async function loadUtilityStatement(claims: SessionClaims, accountId: string): Promise<UtilityStatement> {
+  if (!canRead(claims) || !hasPermission(claims, 'property.read')) fail('forbidden');
+  const id = text(accountId, 40);
+  if (!id) fail('utility_invalid');
+  const board = await loadUtilityBoard(claims, { accountId: id });
+  const account = board.accounts.find((row) => row.id === id);
+  if (!account) fail('utility_not_found');
+  return elevatedTx(async (tx) => {
+    const billRows = await tx
+      .select({
+        bill: utilityBills,
+        enteredByName: users.displayName,
+      })
+      .from(utilityBills)
+      .leftJoin(users, eq(users.id, utilityBills.enteredByUserId))
+      .where(and(eq(utilityBills.organizationId, orgOf(claims)), eq(utilityBills.accountId, id)))
+      .orderBy(asc(utilityBills.periodYear), asc(utilityBills.periodMonth));
+    const nameOf = new Map(billRows.map((row) => [row.bill.id, row.enteredByName]));
+    const bills = board.bills
+      .filter((bill) => bill.accountId === id)
+      .map((bill) => ({ ...bill, enteredByName: nameOf.get(bill.id) || null }))
+      .sort((left, right) => left.periodYear - right.periodYear || left.periodMonth - right.periodMonth);
+    const revisionRows = await tx
+      .select({
+        revision: utilityBillRevisions,
+        changedByName: users.displayName,
+        periodYear: utilityBills.periodYear,
+        periodMonth: utilityBills.periodMonth,
+      })
+      .from(utilityBillRevisions)
+      .innerJoin(utilityBills, eq(utilityBills.id, utilityBillRevisions.billId))
+      .leftJoin(users, eq(users.id, utilityBillRevisions.changedByUserId))
+      .where(and(eq(utilityBillRevisions.organizationId, orgOf(claims)), eq(utilityBillRevisions.accountId, id)))
+      .orderBy(desc(utilityBillRevisions.createdAt));
+    const revisions: UtilityBillRevision[] = revisionRows.map((row) => ({
+      id: row.revision.id,
+      billId: row.revision.billId,
+      action: row.revision.action === 'created' ? 'created' : 'updated',
+      changedAt: new Date(row.revision.createdAt).toISOString(),
+      changedByName: row.changedByName,
+      previousAmountMinor: row.revision.previousAmountMinor == null ? null : minor(row.revision.previousAmountMinor).toString(),
+      amountMinor: minor(row.revision.amountMinor).toString(),
+      periodYear: row.periodYear,
+      periodMonth: row.periodMonth,
+    }));
+    const billed = bills.reduce((sum, bill) => sum + minor(bill.amountMinor), 0n);
+    const paid = bills.reduce((sum, bill) => sum + minor(bill.paidMinor), 0n);
+    return {
+      account,
+      bills,
+      payments: board.payments.filter((payment) => payment.accountId === id),
+      revisions,
+      billedMinor: billed.toString(),
+      paidMinor: paid.toString(),
+      remainingMinor: (billed - paid).toString(),
+    };
   });
 }
 
@@ -1615,6 +1864,7 @@ export function readUtilityQuery(url: URL): UtilityQuery {
   const query: UtilityQuery = {};
   const propertyId = pick('propertyId');
   const unitId = pick('unitId');
+  const accountId = pick('accountId');
   const service = pick('service');
   const year = pick('year');
   const month = pick('month');
@@ -1625,6 +1875,7 @@ export function readUtilityQuery(url: URL): UtilityQuery {
   const leaseId = pick('leaseId');
   if (propertyId) query.propertyId = propertyId;
   if (unitId) query.unitId = unitId;
+  if (accountId) query.accountId = accountId;
   if (service) query.service = service;
   if (year) query.year = year;
   if (month) query.month = month;

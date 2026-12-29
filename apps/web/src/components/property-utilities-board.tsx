@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { downloadUtilityExport, utilityTabQuery } from '@/lib/property-utilities-download';
 import { PropertyUtilitiesBillDialog } from '@/components/property-utilities-bill-dialog';
+import { PropertyUtilitiesStatementDialog } from '@/components/property-utilities-statement';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
 import {
   emptyOpsColumnFilter,
@@ -151,6 +152,7 @@ export function PropertyUtilitiesBoard({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [billAccount, setBillAccount] = useState<string | null>(null);
+  const [statementAccount, setStatementAccount] = useState<string | null>(null);
   const [payBill, setPayBill] = useState('');
   const [accountFilter, setAccountFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('unit'));
   const [accountOpen, setAccountOpen] = useState<string | null>(null);
@@ -658,6 +660,7 @@ export function PropertyUtilitiesBoard({
                           />
                         ))}
                         {board.canWrite ? <th>{ar ? 'فاتورة' : 'Bill'}</th> : null}
+                        <th>{ar ? 'كشف الحساب' : 'Statement'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -718,6 +721,11 @@ export function PropertyUtilitiesBoard({
                               </button>
                             </td>
                           ) : null}
+                          <td data-label={ar ? 'كشف الحساب' : 'Statement'}>
+                            <button type="button" className="pu-btn" onClick={() => setStatementAccount(account.id)}>
+                              {ar ? 'كشف الحساب' : 'Statement'}
+                            </button>
+                          </td>
                         </tr>
                         );
                       })}
@@ -912,9 +920,20 @@ export function PropertyUtilitiesBoard({
           initialAccountId={billAccount}
           busy={busy}
           onClose={() => setBillAccount(null)}
-          onSave={async (body) => {
-            await act(body);
+          onSaved={async () => {
+            setBillAccount(null);
+            await load(query);
           }}
+        />
+      ) : null}
+
+      {statementAccount ? (
+        <PropertyUtilitiesStatementDialog
+          locale={locale}
+          portal={portal}
+          accountId={statementAccount}
+          au={tabAu}
+          onClose={() => setStatementAccount(null)}
         />
       ) : null}
 

@@ -2,19 +2,23 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { CurrencyCode } from '@bhd-r/contracts';
-import { toMinorUnits } from '@/lib/format';
-import { periodLabel, utilityError, type UtilityAccountRow, type UtilityBillRow } from '@/lib/property-utilities-shared';
+import { formatMoney, toMinorUnits } from '@/lib/format';
+import { ApiError, browserNextMutation } from '@/lib/api';
+import {
+  monthEnd,
+  monthName,
+  periodLabel,
+  utilityError,
+  type UtilityAccountRow,
+  type UtilityBillRow,
+  type UtilityStatement,
+} from '@/lib/property-utilities-shared';
 
 const METERED = new Set(['electricity', 'water', 'water_sewage', 'gas', 'cooling']);
 
 function muscatMonth(): { year: number; month: number } {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
   return { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) };
-}
-
-function monthEnd(year: number, month: number): string {
-  const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function minorToInput(amountMinor: string, currency: string): string {
@@ -34,6 +38,26 @@ function readingDelta(previous: string, current: string): string {
   return Number.isInteger(delta) ? String(delta) : delta.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
 }
 
+function fileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = typeof reader.result === 'string' ? reader.result : '';
+      resolve(value.replace(/^data:[^;]+;base64,/, ''));
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+function stamp(iso: string, ar: boolean): string {
+  return new Date(iso).toLocaleString(ar ? 'ar-OM' : 'en-GB', {
+    timeZone: 'Asia/Muscat',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
 export function PropertyUtilitiesBillDialog({
   locale,
   accounts,
@@ -41,7 +65,7 @@ export function PropertyUtilitiesBillDialog({
   initialAccountId,
   busy,
   onClose,
-  onSave,
+  onSaved,
 }: {
   locale: 'ar' | 'en';
   accounts: UtilityAccountRow[];
@@ -49,17 +73,33 @@ export function PropertyUtilitiesBillDialog({
   initialAccountId: string;
   busy: boolean;
   onClose: () => void;
-  onSave: (body: Record<string, unknown>) => Promise<void>;
+  onSaved: () => Promise<void>;
 }) {
   const ar = locale === 'ar';
   const start = muscatMonth();
   const [accountId, setAccountId] = useState(initialAccountId || accounts[0]?.id || '');
-  const [year, setYear] = useState(start.year);
   const [month, setMonth] = useState(start.month);
+  const [year, setYear] = useState(start.year);
+  const [amount, setAmount] = useState('');
+  const [dueOn, setDueOn] = useState(monthEnd(start.year, start.month));
+  const [previousReading, setPreviousReading] = useState('');
+  const [currentReading, setCurrentReading] = useState('');
+  const [consumption, setConsumption] = useState('');
+  const [notes, setNotes] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [fileData, setFileData] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [statement, setStatement] = useState<UtilityStatement | null>(null);
   const account = accounts.find((row) => row.id === accountId) ?? null;
+  const years = [start.year - 2, start.year - 1, start.year, start.year + 1];
   const existing = useMemo(
     () => bills.find((bill) => bill.accountId === accountId && bill.periodYear === year && bill.periodMonth === month) ?? null,
     [accountId, bills, month, year],
+  );
+  const billedMonths = useMemo(
+    () => new Set(bills.filter((bill) => bill.accountId === accountId && bill.periodYear === year).map((bill) => bill.periodMonth)),
+    [accountId, bills, year],
   );
   const previousBill = useMemo(() => {
     const period = year * 12 + month;
@@ -70,20 +110,34 @@ export function PropertyUtilitiesBillDialog({
       null
     );
   }, [accountId, bills, month, year]);
-  const [amount, setAmount] = useState('');
-  const [dueOn, setDueOn] = useState(monthEnd(start.year, start.month));
-  const [previousReading, setPreviousReading] = useState('');
-  const [currentReading, setCurrentReading] = useState('');
-  const [consumption, setConsumption] = useState('');
-  const [notes, setNotes] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const metered = Boolean(account && (account.meterNumber || METERED.has(account.serviceCode)));
+  const revisions = (statement?.revisions ?? []).filter(
+    (row) => row.periodYear === year && row.periodMonth === month,
+  );
 
   useEffect(() => {
-    if (accountId) applyPeriod(accountId, year, month);
+    applyPeriod(accountId, month, year);
   }, []);
 
-  function applyPeriod(nextAccountId: string, nextYear: number, nextMonth: number) {
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    void (async () => {
+      const { tabBoundAuthHeaders } = await import('@/lib/identity/window-session');
+      const response = await fetch(`/api/owner/property-utilities?statement=1&accountId=${encodeURIComponent(accountId)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: tabBoundAuthHeaders({ accept: 'application/json' }),
+      });
+      if (!response.ok || cancelled) return;
+      setStatement((await response.json()) as UtilityStatement);
+    })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
+
+  function applyPeriod(nextAccountId: string, nextMonth: number, nextYear: number) {
     const nextExisting =
       bills.find(
         (bill) => bill.accountId === nextAccountId && bill.periodYear === nextYear && bill.periodMonth === nextMonth,
@@ -96,18 +150,18 @@ export function PropertyUtilitiesBillDialog({
         .sort((left, right) => right.periodYear * 12 + right.periodMonth - (left.periodYear * 12 + left.periodMonth))[0] ??
       null;
     setAccountId(nextAccountId);
-    setYear(nextYear);
     setMonth(nextMonth);
+    setYear(nextYear);
     setDueOn(nextExisting?.dueOn || monthEnd(nextYear, nextMonth));
     setAmount(nextExisting ? minorToInput(nextExisting.amountMinor, nextExisting.currency) : '');
     setPreviousReading(nextExisting?.previousReading || prior?.currentReading || nextAccount?.lastReading || '');
     setCurrentReading(nextExisting?.currentReading || '');
     setConsumption(nextExisting?.consumption || '');
     setNotes(nextExisting?.notes || '');
+    setFileName('');
+    setFileData('');
     setError(null);
   }
-
-  const years = [start.year - 1, start.year, start.year + 1];
 
   return (
     <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-bill-title">
@@ -115,7 +169,7 @@ export function PropertyUtilitiesBillDialog({
         className="pu-dialog__card pu-bill"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!account) {
+          if (!account || !month || !year) {
             setError(utilityError('utility_invalid', ar));
             return;
           }
@@ -126,18 +180,44 @@ export function PropertyUtilitiesBillDialog({
             setError(utilityError('utility_invalid', ar));
             return;
           }
-          void onSave({
-            action: 'save_bill',
-            accountId: account.id,
-            periodYear: year,
-            periodMonth: month,
-            dueOn,
-            amountMinor,
-            previousReading,
-            currentReading,
-            consumption: consumption || readingDelta(previousReading, currentReading),
-            notes,
-          }).catch(() => undefined);
+          setSaving(true);
+          setError(null);
+          void (async () => {
+            try {
+              const saved = await browserNextMutation<{ id?: string }>('/api/owner/property-utilities', {
+                method: 'POST',
+                body: JSON.stringify({
+                  action: 'save_bill',
+                  accountId: account.id,
+                  periodYear: year,
+                  periodMonth: month,
+                  dueOn,
+                  amountMinor,
+                  previousReading,
+                  currentReading,
+                  consumption: consumption || readingDelta(previousReading, currentReading),
+                  notes,
+                }),
+              });
+              if (fileData && saved.id) {
+                await browserNextMutation('/api/owner/property-utilities', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    action: 'save_bill_attachment',
+                    billId: saved.id,
+                    fileName,
+                    dataBase64: fileData,
+                  }),
+                });
+              }
+              await onSaved();
+            } catch (caught) {
+              const code = caught instanceof ApiError ? caught.code : caught instanceof Error ? caught.message : '';
+              setError(utilityError(code, ar));
+            } finally {
+              setSaving(false);
+            }
+          })();
         }}
       >
         <header>
@@ -147,41 +227,52 @@ export function PropertyUtilitiesBillDialog({
           </button>
         </header>
 
+        <label>
+          {ar ? 'الحساب' : 'Account'}
+          <select
+            value={accountId}
+            onChange={(event) => applyPeriod(event.target.value, month, year)}
+            disabled={Boolean(initialAccountId)}
+          >
+            {accounts.map((row) => (
+              <option key={row.id} value={row.id}>
+                {(ar ? row.propertyNameAr : row.propertyNameEn) +
+                  ' · ' +
+                  (row.unitCode || (ar ? 'المبنى' : 'Building')) +
+                  ' · ' +
+                  (row.serviceCode === 'water_sewage' ? (ar ? 'الماء' : 'Water') : ar ? row.serviceAr : row.serviceEn)}
+              </option>
+            ))}
+          </select>
+        </label>
+
         <div className="pu-dialog__grid">
           <label>
-            {ar ? 'الحساب' : 'Account'}
+            {ar ? 'الشهر' : 'Month'}
             <select
-              value={accountId}
-              onChange={(event) => applyPeriod(event.target.value, year, month)}
-              disabled={Boolean(initialAccountId)}
+              value={month}
+              onChange={(event) => applyPeriod(accountId, Number(event.target.value), year)}
             >
-              {accounts.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {(ar ? row.propertyNameAr : row.propertyNameEn) +
-                    ' · ' +
-                    (row.unitCode || (ar ? 'المبنى' : 'Building')) +
-                    ' · ' +
-                    (row.serviceCode === 'water_sewage' ? (ar ? 'الماء' : 'Water') : ar ? row.serviceAr : row.serviceEn)}
+              {Array.from({ length: 12 }, (_, index) => index + 1).map((item) => (
+                <option key={item} value={item}>
+                  {monthName(item, ar)}
+                  {billedMonths.has(item) ? (ar ? ' · مسجّل' : ' · Saved') : ''}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            {ar ? 'الشهر' : 'Month'}
+            {ar ? 'السنة' : 'Year'}
             <select
-              value={`${year}-${month}`}
-              onChange={(event) => {
-                const [nextYear, nextMonth] = event.target.value.split('-').map(Number);
-                applyPeriod(accountId, nextYear || year, nextMonth || month);
-              }}
+              value={year}
+              disabled={!month}
+              onChange={(event) => applyPeriod(accountId, month, Number(event.target.value))}
             >
-              {years.flatMap((item) =>
-                Array.from({ length: 12 }, (_, index) => index + 1).map((itemMonth) => (
-                  <option key={`${item}-${itemMonth}`} value={`${item}-${itemMonth}`}>
-                    {periodLabel(item, itemMonth, ar)}
-                  </option>
-                )),
-              )}
+              {years.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -199,10 +290,31 @@ export function PropertyUtilitiesBillDialog({
         ) : null}
 
         {existing ? (
-          <p className="pu-chip">{ar ? 'توجد فاتورة لهذا الشهر. الحفظ يحدّثها.' : 'This month already has a bill. Saving updates it.'}</p>
+          <p className="pu-chip">
+            {ar
+              ? `توجد فاتورة لشهر ${periodLabel(year, month, true)}. الحفظ يعدّل القيمة السابقة فقط.`
+              : `${periodLabel(year, month, false)} already has a bill. Saving updates that value only.`}
+            {existing.enteredByName || existing.updatedAt
+              ? ` ${ar ? 'آخر تعديل' : 'Last change'}: ${existing.enteredByName || '—'} · ${existing.updatedAt ? stamp(existing.updatedAt, ar) : '—'}`
+              : ''}
+          </p>
         ) : previousBill ? (
           <p className="pu-muted">
             {ar ? 'آخر فاتورة' : 'Last bill'}: {periodLabel(previousBill.periodYear, previousBill.periodMonth, ar)}
+            {' · '}
+            {formatMoney(previousBill.amountMinor, previousBill.currency, locale)}
+          </p>
+        ) : null}
+
+        {existing && BigInt(existing.paidMinor || '0') > 0n ? (
+          <p className="pu-bill__meta">
+            <span>
+              {ar ? 'المدفوع' : 'Paid'} {formatMoney(existing.paidMinor, existing.currency, locale)}
+            </span>
+            <span>
+              {ar ? 'المتبقي' : 'Remaining'}{' '}
+              {formatMoney((BigInt(existing.amountMinor) - BigInt(existing.paidMinor)).toString(), existing.currency, locale)}
+            </span>
           </p>
         ) : null}
 
@@ -257,14 +369,67 @@ export function PropertyUtilitiesBillDialog({
           <input value={notes} onChange={(event) => setNotes(event.target.value)} />
         </label>
 
+        <label>
+          {ar ? 'مرفق الفاتورة' : 'Bill attachment'}
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) {
+                setFileName('');
+                setFileData('');
+                return;
+              }
+              setFileName(file.name);
+              void fileBase64(file).then(setFileData).catch(() => setError(utilityError('utility_invalid', ar)));
+            }}
+          />
+        </label>
+        {existing?.attachmentAssetId ? (
+          <a className="pu-btn" href={`/api/owner/property-utilities?billAttachment=${encodeURIComponent(existing.id)}`} target="_blank" rel="noreferrer">
+            {ar ? 'عرض المرفق الحالي' : 'Open current attachment'}
+          </a>
+        ) : null}
+
+        {revisions.length ? (
+          <div className="pu-bill-history">
+            <strong>{ar ? 'سجل التعديل' : 'Edit history'}</strong>
+            {revisions.slice(0, 6).map((row) => (
+              <p key={row.id}>
+                {row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}
+                {' · '}
+                {row.changedByName || '—'}
+                {' · '}
+                {stamp(row.changedAt, ar)}
+                {' · '}
+                {row.previousAmountMinor
+                  ? `${formatMoney(row.previousAmountMinor, account?.currency || 'OMR', locale)} → `
+                  : ''}
+                {formatMoney(row.amountMinor, account?.currency || 'OMR', locale)}
+              </p>
+            ))}
+          </div>
+        ) : null}
+
         {error ? (
           <p className="pu-error" role="alert">
             {error}
           </p>
         ) : null}
 
-        <button type="submit" className="pu-btn pu-btn--primary" disabled={busy || !account}>
-          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : existing ? (ar ? 'تحديث الفاتورة' : 'Update bill') : ar ? 'حفظ الفاتورة' : 'Save bill'}
+        <button type="submit" className="pu-btn pu-btn--primary" disabled={busy || saving || !account || !month || !year}>
+          {saving || busy
+            ? ar
+              ? 'جارٍ الحفظ…'
+              : 'Saving…'
+            : existing
+              ? ar
+                ? 'تحديث الفاتورة'
+                : 'Update bill'
+              : ar
+                ? 'حفظ الفاتورة'
+                : 'Save bill'}
         </button>
       </form>
     </div>

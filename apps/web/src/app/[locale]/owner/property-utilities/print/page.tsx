@@ -1,6 +1,7 @@
 import { persistentPortalPage } from '@/lib/persistent-portal-page';
 import { PropertyUtilitiesPrint } from '@/components/property-utilities-print';
-import { loadUtilityBoard, readUtilityQuery } from '@/lib/property-utilities-neon';
+import { PropertyUtilitiesStatementPrint } from '@/components/property-utilities-statement-print';
+import { loadUtilityBoard, loadUtilityStatement, readUtilityQuery } from '@/lib/property-utilities-neon';
 import { issueUtilityReportForClaims, utilityReportPresentation } from '@/lib/property-utilities-report-neon';
 import { readClaims } from '@/lib/portal-ops-data';
 import { requirePortal, requirePortalPath } from '@/lib/viewer';
@@ -25,9 +26,24 @@ async function Page({
     if (typeof value === 'string') url.searchParams.set(key, value);
   }
   const query = readUtilityQuery(url);
-  const board = await loadUtilityBoard(claims, query);
+  const statementMode = url.searchParams.get('statement') === '1' && Boolean(query.accountId);
+  const statement = statementMode && query.accountId ? await loadUtilityStatement(claims, query.accountId) : null;
+  const board = await loadUtilityBoard(claims, statement ? { accountId: statement.account.id } : query);
   const snapshot = await issueUtilityReportForClaims(claims, locale, query, board);
   const sealed = await utilityReportPresentation(snapshot);
+  if (statement) {
+    return (
+      <PropertyUtilitiesStatementPrint
+        statement={statement}
+        locale={locale}
+        search={url.searchParams.toString()}
+        issuedAt={snapshot.issuedAt}
+        printedBy={snapshot.byName || (locale === 'ar' ? 'مستخدم المنصة' : 'Platform user')}
+        verifyUrl={sealed.verifyUrl}
+        qrSvg={sealed.qrSvg}
+      />
+    );
+  }
   return (
     <PropertyUtilitiesPrint
       board={snapshot.board}

@@ -5,9 +5,11 @@ import {
   activateUtilityService,
   addUtilityService,
   loadUtilityAlert,
+  loadUtilityBillAttachment,
   loadUtilityBoard,
   loadUtilityCatalog,
   loadUtilityMeterPhoto,
+  loadUtilityStatement,
   loadUtilityRegistry,
   readUtilityQuery,
   recordUtilityPayment,
@@ -15,6 +17,7 @@ import {
   setUtilityAccountsAbsent,
   saveUtilityMeterPhoto,
   saveUtilityBill,
+  saveUtilityBillAttachment,
   setWaterSewageMode,
 } from '@/lib/property-utilities-neon';
 import { issueUtilityReportForClaims, renderUtilityReportFile } from '@/lib/property-utilities-report-neon';
@@ -55,6 +58,23 @@ export async function GET(request: Request) {
           'content-type': photo.mimeType,
           'cache-control': 'private, no-store',
         },
+      });
+    }
+    const billAttachmentId = url.searchParams.get('billAttachment')?.trim();
+    if (billAttachmentId) {
+      const file = await loadUtilityBillAttachment(claims, billAttachmentId);
+      return new NextResponse(new Uint8Array(file.bytes), {
+        headers: {
+          'content-type': file.mimeType,
+          'content-disposition': `inline; filename="${file.fileName.replace(/"/g, '')}"`,
+          'cache-control': 'private, no-store',
+        },
+      });
+    }
+    if (url.searchParams.get('statement') === '1') {
+      const accountId = url.searchParams.get('accountId')?.trim() || '';
+      return NextResponse.json(await loadUtilityStatement(claims, accountId), {
+        headers: { 'cache-control': 'private, no-store' },
       });
     }
     if (url.searchParams.get('registry') === '1') {
@@ -111,6 +131,7 @@ export async function POST(request: Request) {
     if (action === 'set_accounts_absent') return NextResponse.json(await setUtilityAccountsAbsent(claims, body));
     if (action === 'save_meter_photo') return NextResponse.json(await saveUtilityMeterPhoto(claims, body));
     if (action === 'save_bill') return NextResponse.json(await saveUtilityBill(claims, body));
+    if (action === 'save_bill_attachment') return NextResponse.json(await saveUtilityBillAttachment(claims, body));
     if (action === 'record_payment') return NextResponse.json(await recordUtilityPayment(claims, body));
     if (action === 'split_water') return NextResponse.json(await setWaterSewageMode(claims, true));
     if (action === 'merge_water') return NextResponse.json(await setWaterSewageMode(claims, false));
