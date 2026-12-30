@@ -39,16 +39,9 @@ export async function PortalShell({
   const viewer = await requirePortalShell(locale, portal);
   const loc = locale === 'en' ? 'en' : 'ar';
   const staysEnabled = (portal === 'owner' || portal === 'developer') && isStaysPlatformEnabled();
-  const { readSitePagesPublic, viewerCanPreviewDisabledPages } = await import('@/lib/site-control-neon');
-  const { readClaims } = await import('@/lib/portal-ops-data');
-  const [pagesView, previewPages] = await Promise.all([
-    readSitePagesPublic().catch(() => null),
-    readClaims()
-      .then((claims) => viewerCanPreviewDisabledPages(claims))
-      .catch(() => false),
-  ]);
-  const pageOn = (id: 'stays' | 'auctions' | 'projects' | 'services') =>
-    previewPages || pagesView?.pages[id] !== false;
+  const { readSitePagesPublic } = await import('@/lib/site-control-neon');
+  const pagesView = await readSitePagesPublic().catch(() => null);
+  const pageOn = (id: 'stays' | 'auctions' | 'projects' | 'services') => pagesView?.pages[id] !== false;
   const staysVisible = staysEnabled && pageOn('stays');
   const navCollapsed = (await cookies()).get(PORTAL_NAV_COOKIE)?.value === 'collapsed';
   const sections = opsSectionsForPortal(portal).filter((section) =>

@@ -104,7 +104,12 @@ async function HomeDeferredBody({ locale, copy }: { locale: string; copy: HomeCo
   };
   const emptyShowcase: BadgeShowcase = { awards: [], activeCount: 0, holderCount: 0 };
   const database = hasDatabaseUrl();
-  const showStays = isStaysPublicSurfaceEnabled();
+  const { isSitePageEnabled } = await import('@/lib/site-control-neon');
+  const [staysPageOn, badgesPageOn] = await Promise.all([
+    isSitePageEnabled('stays').catch(() => true),
+    isSitePageEnabled('badges').catch(() => true),
+  ]);
+  const showStays = isStaysPublicSurfaceEnabled() && staysPageOn;
 
   const [viewer, showcase, leaders, rent, sale, stays] = await Promise.all([
     getShellViewer().catch(() => null),
@@ -196,9 +201,11 @@ async function HomeDeferredBody({ locale, copy }: { locale: string; copy: HomeCo
 
       <HomeLeaderboardsSection data={leaders} locale={locale} />
 
-      <div className="home-showcase">
-        <BadgeShowcaseSection showcase={showcase} locale={locale} />
-      </div>
+      {badgesPageOn ? (
+        <div className="home-showcase">
+          <BadgeShowcaseSection showcase={showcase} locale={locale} />
+        </div>
+      ) : null}
 
       <section
         id="how-it-works"
@@ -244,6 +251,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('home');
+  const { isSitePageEnabled } = await import('@/lib/site-control-neon');
+  const showStaysHome =
+    isStaysPublicSurfaceEnabled() && (await isSitePageEnabled('stays').catch(() => true));
   const t = await getTranslations();
   const copy = homeCopy[locale === 'en' ? 'en' : 'ar'];
   const workspaceHref = `/${locale}/portal`;
@@ -277,7 +287,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             </div>
           </div>
           <div className="hero-search home-hero__search">
-            {isStaysPublicSurfaceEnabled() ? (
+            {showStaysHome ? (
               <div className="hero-search__booking-wrap">
                 <HomeSearchTabs
                   locale={locale}

@@ -99,17 +99,11 @@ const SERVICE_PAGE = {
 
 export async function HomeServicesSection({ locale }: { locale: string }) {
   const ar = locale !== 'en';
-  const { readSitePagesPublic, viewerCanPreviewDisabledPages } = await import('@/lib/site-control-neon');
-  const { readClaims } = await import('@/lib/portal-ops-data');
-  const [pagesView, preview] = await Promise.all([
-    readSitePagesPublic().catch(() => null),
-    readClaims()
-      .then((claims) => viewerCanPreviewDisabledPages(claims))
-      .catch(() => false),
-  ]);
+  const { readSitePagesPublic } = await import('@/lib/site-control-neon');
+  const pagesView = await readSitePagesPublic().catch(() => null);
   const visible = SERVICES.filter((service) => {
     const page = SERVICE_PAGE[service.href];
-    if (preview || !pagesView) return true;
+    if (!pagesView) return true;
     if (page !== 'projects' && page !== 'auctions' && pagesView.pages.services === false) return false;
     return pagesView.pages[page] !== false;
   });

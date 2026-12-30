@@ -32,8 +32,8 @@ export function SitePagesAdmin({
   const [busy, setBusy] = useState(false);
   const title = ar ? 'صفحات الموقع' : 'Site pages';
   const lead = ar
-    ? 'أوقف صفحة عامة فتختفي من الموقع ومن أدوات إدارتها في البوابة. تبقى ظاهرة لك ولمدراء الموقع الذين تمنحهم صلاحية الصفحات.'
-    : 'Turn a public page off and it leaves the site and its portal tools. It stays visible to you and to site managers you grant page access.';
+    ? 'أوقف صفحة عامة فتختفي من القائمة ومن أدوات إدارتها في البوابة. يمكنك أنت ومدراء الموقع فتح رابطها مباشرة عند الحاجة.'
+    : 'Turn a public page off and it leaves the menu and its portal tools. You and site managers can still open its direct link when needed.';
 
   useEffect(() => {
     let live = true;
