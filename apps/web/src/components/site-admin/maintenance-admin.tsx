@@ -3,6 +3,10 @@
 import { useEffect, useState } from 'react';
 import { browserNextMutation } from '@/lib/api';
 import type { MaintenanceView } from '@/lib/site-control-shared';
+import { MaintenanceDeadlinesAdmin } from '@/components/site-admin/maintenance-deadlines-admin';
+import { UtilityProvidersAdmin } from '@/components/site-admin/utility-providers-admin';
+import { UtilityReportDeliveryAdmin } from '@/components/site-admin/utility-report-delivery-admin';
+import { UtilityServicesAdmin } from '@/components/site-admin/utility-services-admin';
 import { adminErrorText, adminGet, type AdminNotice } from './admin-fetch';
 import {
   SiteAdminBanner,
@@ -42,6 +46,15 @@ export function MaintenanceAdmin({ locale }: { locale: 'ar' | 'en' }) {
     };
   }, []);
 
+  const sectionSettings = (
+    <>
+      <MaintenanceDeadlinesAdmin locale={locale} />
+      <UtilityServicesAdmin locale={locale} />
+      <UtilityProvidersAdmin locale={locale} />
+      <UtilityReportDeliveryAdmin locale={locale} />
+    </>
+  );
+
   if (failed) {
     return (
       <SiteAdminPage locale={locale} title={title} lead={lead}>
@@ -50,6 +63,7 @@ export function MaintenanceAdmin({ locale }: { locale: 'ar' | 'en' }) {
           messageAr="تعذّر تحميل إعدادات الصيانة."
           messageEn="Could not load maintenance settings."
         />
+        {sectionSettings}
       </SiteAdminPage>
     );
   }
@@ -57,6 +71,7 @@ export function MaintenanceAdmin({ locale }: { locale: 'ar' | 'en' }) {
     return (
       <SiteAdminPage locale={locale} title={title} lead={lead}>
         <SiteAdminLoading locale={locale} />
+        {sectionSettings}
       </SiteAdminPage>
     );
   }
@@ -167,6 +182,7 @@ export function MaintenanceAdmin({ locale }: { locale: 'ar' | 'en' }) {
           </div>
         ) : null}
       </SiteAdminSurface>
+      {sectionSettings}
     </SiteAdminPage>
   );
 }

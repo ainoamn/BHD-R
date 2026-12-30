@@ -254,6 +254,122 @@
   cursor: pointer;
 }
 
+.sa-dash {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.sa-dash__head,
+.sa-dash__panel,
+.sa-dash__kpi {
+  border: 1px solid var(--pd-line);
+  border-radius: var(--pd-radius);
+  background: var(--pd-card);
+}
+
+.sa-dash__head,
+.sa-dash__panel > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.7rem;
+  padding: 0.45rem 0.65rem;
+}
+
+.sa-dash__head h1,
+.sa-dash__panel h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.sa-dash__head p,
+.sa-dash__head time,
+.sa-dash__panel header span,
+.sa-dash__empty {
+  margin: 0;
+  color: var(--pd-muted);
+  font-size: 0.74rem;
+}
+
+.sa-dash__kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.sa-dash__kpis--sub {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 0.55rem 0.55rem;
+}
+
+.sa-dash__kpi {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem 0.55rem;
+}
+
+.sa-dash__kpi span {
+  color: var(--pd-muted);
+  font-size: 0.72rem;
+}
+
+.sa-dash__kpi strong {
+  font-size: 1.05rem;
+}
+
+.sa-dash__checks {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0.55rem 0.55rem;
+  list-style: none;
+}
+
+.sa-dash__checks li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--pd-line);
+  border-radius: var(--pd-radius-sm);
+}
+
+.sa-dash__checks em {
+  font-style: normal;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.sa-dash__checks li.is-ok em,
+.sa-dash__checks li.is-info em {
+  color: var(--pd-accent);
+}
+
+.sa-dash__checks li.is-warn em {
+  color: #b45309;
+}
+
+.sa-dash__checks li.is-fail em {
+  color: #b91c1c;
+}
+
+@media (max-width: 1100px) {
+  .sa-dash__kpis,
+  .sa-dash__kpis--sub {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sa-dash__checks li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .sa-dash__checks span {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 900px) {
   .site-admin-shell .site-admin-frame {
     grid-template-columns: minmax(0, 1fr);

@@ -1,33 +1,21 @@
 ﻿'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { MaintenanceDeadlinesAdmin } from '@/components/site-admin/maintenance-deadlines-admin';
-import { UtilityReportDeliveryAdmin } from '@/components/site-admin/utility-report-delivery-admin';
-import { UtilityProvidersAdmin } from '@/components/site-admin/utility-providers-admin';
-import { SitePagesAdmin } from '@/components/site-admin/site-pages-admin';
-import { UtilityServicesAdmin } from '@/components/site-admin/utility-services-admin';
-import { Link } from '@/i18n/navigation';
-import { pushSoftPortalUrl } from '@/lib/soft-portal-nav';
-import type { PlatformDiagnostics } from '@/lib/platform-admin-neon';
-import {
-  SITE_CONSOLE_NAV_GROUPS,
-  SITE_CONSOLE_SECTIONS,
-  type SiteConsoleNavGroup,
-} from '@/lib/site-admin-shared';
+import { useEffect, useState } from 'react';
+import type { PlatformBillingStats, PlatformDiagnostics } from '@/lib/platform-admin-neon';
 
-const GROUP_ORDER = (
-  Object.entries(SITE_CONSOLE_NAV_GROUPS) as Array<
-    [SiteConsoleNavGroup, (typeof SITE_CONSOLE_NAV_GROUPS)[SiteConsoleNavGroup]]
-  >
-)
-  .sort((a, b) => a[1].order - b[1].order)
-  .map(([id]) => id)
-  .filter((id) => id !== 'home');
+const CHECK_LABEL: Record<string, { ar: string; en: string }> = {
+  ok: { ar: 'سليم', en: 'OK' },
+  warn: { ar: 'تنبيه', en: 'Warn' },
+  fail: { ar: 'عطل', en: 'Fail' },
+  info: { ar: 'معلومة', en: 'Info' },
+};
 
-/** Landing hub for site owners / site managers — never shown inside owner/tenant portals. */
-export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en'; root?: boolean }) {
+/** Admin home: live counts, subscription pulse, and system health. Settings stay on their own pages. */
+export function SiteAdminOverview({ locale }: { locale: 'ar' | 'en'; root?: boolean }) {
   const ar = locale === 'ar';
-  const [pulse, setPulse] = useState<PlatformDiagnostics['counts'] | null>(null);
+  const [diagnostics, setDiagnostics] = useState<PlatformDiagnostics | null>(null);
+  const [billing, setBilling] = useState<PlatformBillingStats | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,9 +23,18 @@ export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en
       try {
         const { adminGet } = await import('@/components/site-admin/admin-fetch');
         const payload = await adminGet<PlatformDiagnostics>('/api/site-admin/diagnostics');
-        if (!cancelled) setPulse(payload.counts);
+        if (!cancelled) setDiagnostics(payload);
       } catch {
-        /* overview still works without pulse */
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    void (async () => {
+      try {
+        const { adminGet } = await import('@/components/site-admin/admin-fetch');
+        const payload = await adminGet<PlatformBillingStats>('/api/site-admin/billing');
+        if (!cancelled) setBilling(payload);
+      } catch {
+        /* billing is limited to the owner and plan managers */
       }
     })();
     return () => {
@@ -45,105 +42,101 @@ export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en
     };
   }, []);
 
-  const modules = useMemo(
-    () =>
-      GROUP_ORDER.map((group) => ({
-        group,
-        label: SITE_CONSOLE_NAV_GROUPS[group],
-        items: SITE_CONSOLE_SECTIONS.filter(
-          (section) => section.group === group && section.id !== 'overview',
-        ),
-      })).filter((entry) => entry.items.length > 0),
-    [],
-  );
+  const counts = diagnostics?.counts;
+  const checks = diagnostics?.checks ?? [];
+  const healthy = checks.filter((check) => check.status === 'ok' || check.status === 'info').length;
 
   return (
-    <div className="sa-hub site-admin--wide">
-      <header className="sa-hub__hero">
-        <div className="sa-hub__hero-copy">
-          <p className="sa-hub__brand">
-            <span className="sa-hub__mark" aria-hidden="true" />
-            BHD R · {ar ? 'تحكم الموقع' : 'Site console'}
-          </p>
-          <h1>{ar ? 'لوحة مالك الموقع' : 'Site owner console'}</h1>
-          <p className="sa-hub__lead">
+    <div className="sa-dash site-admin--wide">
+      <header className="sa-dash__head">
+        <div>
+          <h1>{ar ? 'نظرة عامة' : 'Overview'}</h1>
+          <p>
             {ar
-              ? 'مساحة واحدة لإدارة التشغيل والأمن والاشتراكات والمحتوى — منفصلة عن بوابات العملاء والملاك والمستأجرين.'
-              : 'One space for operations, security, subscriptions, and content — separate from customer, owner, and tenant portals.'}
+              ? 'مؤشرات المنصة لحظياً: الحسابات والعقارات والاشتراكات وصحة التشغيل.'
+              : 'Live platform indicators for accounts, properties, subscriptions, and operations.'}
           </p>
         </div>
+        {diagnostics ? (
+          <time dateTime={diagnostics.generatedAt} dir="ltr">
+            {new Date(diagnostics.generatedAt).toLocaleString(ar ? 'ar-OM' : 'en-GB')}
+          </time>
+        ) : null}
       </header>
 
-      {pulse ? (
-        <div className="sa-hub__pulse" aria-label={ar ? 'مؤشرات لحظية' : 'Live pulse'}>
-          <article className="sa-hub__stat">
-            <span>{ar ? 'منشآت' : 'Orgs'}</span>
-            <strong dir="ltr">{pulse.organizations}</strong>
-          </article>
-          <article className="sa-hub__stat">
-            <span>{ar ? 'مستخدمون' : 'Users'}</span>
-            <strong dir="ltr">{pulse.users}</strong>
-          </article>
-          <article className="sa-hub__stat">
-            <span>{ar ? 'جلسات نشطة' : 'Sessions'}</span>
-            <strong dir="ltr">{pulse.activeSessions}</strong>
-          </article>
-          <article className="sa-hub__stat">
-            <span>{ar ? 'طابور البريد' : 'Outbox'}</span>
-            <strong dir="ltr">{pulse.openOutbox}</strong>
-          </article>
-        </div>
-      ) : (
-        <div className="sa-hub__pulse sa-hub__pulse--loading" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-          <span />
-        </div>
-      )}
+      {failed ? (
+        <p className="sa-banner sa-banner--error" role="alert">
+          {ar ? 'تعذّر تحميل المؤشرات.' : 'Could not load the indicators.'}
+        </p>
+      ) : null}
 
-      {root ? <MaintenanceDeadlinesAdmin locale={locale} /> : null}
-      {root ? <SitePagesAdmin locale={locale} embedded /> : null}
-
-      <div className="sa-hub__modules">
-        {modules.map(({ group, label, items }) => (
-          <section key={group} className="sa-hub__module">
-            <header className="sa-hub__module-head">
-              <h2>{ar ? label.ar : label.en}</h2>
-            </header>
-            <div className="sa-hub__grid">
-              {items.map((item) => (
-                <Link
-                  key={item.id}
-                  href={item.path}
-                  className="sa-hub__tile"
-                  prefetch={false}
-                  data-no-progress=""
-                  onClick={(event) => {
-                    if (
-                      !event.defaultPrevented &&
-                      event.button === 0 &&
-                      !event.metaKey &&
-                      !event.ctrlKey &&
-                      !event.shiftKey &&
-                      !event.altKey
-                    ) {
-                      event.preventDefault();
-                      pushSoftPortalUrl(event.currentTarget.href);
-                    }
-                  }}
-                >
-                  <strong>{ar ? item.ar : item.en}</strong>
-                  <span>{ar ? item.hintAr : item.hintEn}</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+      <section className="sa-dash__kpis" aria-label={ar ? 'مؤشرات الأداء' : 'Performance indicators'}>
+        {(
+          [
+            [ar ? 'المنشآت' : 'Organizations', counts?.organizations],
+            [ar ? 'المستخدمون' : 'Users', counts?.users],
+            [ar ? 'العقارات' : 'Properties', counts?.properties],
+            [ar ? 'جلسات نشطة' : 'Active sessions', counts?.activeSessions],
+            [ar ? 'طابور البريد' : 'Mail queue', counts?.openOutbox],
+            [ar ? 'تدقيق 24 ساعة' : 'Audit 24h', counts?.auditLast24h],
+          ] as Array<[string, number | undefined]>
+        ).map(([label, value]) => (
+          <article key={label} className="sa-dash__kpi">
+            <span>{label}</span>
+            <strong dir="ltr">{value ?? '—'}</strong>
+          </article>
         ))}
-      </div>
-      <UtilityServicesAdmin locale={locale} />
-      <UtilityProvidersAdmin locale={locale} />
-      <UtilityReportDeliveryAdmin locale={locale} />
+      </section>
+
+      {billing ? (
+        <section className="sa-dash__panel" aria-label={ar ? 'الاشتراكات' : 'Subscriptions'}>
+          <header>
+            <h2>{ar ? 'الاشتراكات' : 'Subscriptions'}</h2>
+          </header>
+          <div className="sa-dash__kpis sa-dash__kpis--sub">
+            <article className="sa-dash__kpi">
+              <span>{ar ? 'الإيراد الشهري التقديري' : 'Estimated monthly'}</span>
+              <strong dir="ltr">{billing.totals.estimatedMonthlyOmr} ر.ع</strong>
+            </article>
+            <article className="sa-dash__kpi">
+              <span>{ar ? 'متأخر السداد' : 'Past due'}</span>
+              <strong dir="ltr">{billing.totals.pastDue}</strong>
+            </article>
+            <article className="sa-dash__kpi">
+              <span>{ar ? 'تجريبي' : 'Trial'}</span>
+              <strong dir="ltr">{billing.totals.trial}</strong>
+            </article>
+            <article className="sa-dash__kpi">
+              <span>{ar ? 'موقوف' : 'Suspended'}</span>
+              <strong dir="ltr">{billing.totals.suspended}</strong>
+            </article>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="sa-dash__panel" aria-label={ar ? 'صحة النظام' : 'System health'}>
+        <header>
+          <h2>{ar ? 'صحة النظام' : 'System health'}</h2>
+          {checks.length ? (
+            <span>
+              {healthy}/{checks.length} {ar ? 'سليم' : 'healthy'}
+            </span>
+          ) : null}
+        </header>
+        {checks.length ? (
+          <ul className="sa-dash__checks">
+            {checks.map((check) => (
+              <li key={check.id} className={`is-${check.status}`}>
+                <strong>{ar ? check.labelAr : check.labelEn}</strong>
+                <span>{ar ? check.detailAr : check.detailEn}</span>
+                <em>{ar ? CHECK_LABEL[check.status]?.ar : CHECK_LABEL[check.status]?.en}</em>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="sa-dash__empty">{ar ? 'جارٍ فحص النظام…' : 'Checking the system…'}</p>
+        )}
+      </section>
     </div>
   );
 }
