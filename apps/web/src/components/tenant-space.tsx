@@ -246,6 +246,19 @@ function tenantFinanceMoney(data: MyTenancy, locale: string) {
         .filter((id): id is string => Boolean(id)),
     ]),
   );
+  for (const bill of data.utilityBills ?? []) {
+    const row = bucket(bill.currency);
+    const paid = BigInt(bill.paidMinor || '0');
+    const total = BigInt(bill.amountMinor || '0');
+    const left = total - paid;
+    row.paid += paid > total ? total : paid;
+    if (left <= 0n) continue;
+    const dueOn = bill.dueOn ?? '';
+    if (bill.status === 'overdue' || (dueOn && dueOn < today)) row.overdue += left;
+    else if (dueOn && dueOn > soon) row.deferred += left;
+    else row.due += left;
+  }
+
   for (const invoice of data.invoices) {
     if (covered.has(invoice.id)) continue;
     const row = bucket(invoice.currency);
@@ -835,6 +848,71 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
       empty={
         openOnly ? (ar ? 'لا فواتير مستحقة.' : 'Nothing due.') : ar ? 'لا فواتير.' : 'No invoices.'
       }
+      defaultSortKey="dueOn"
+    />
+  );
+}
+
+function UtilityBillsTable({ ar, locale, data }: Ctx) {
+  const columns: TenantTableColumn[] = [
+    { key: 'service', label: ar ? 'الخدمة' : 'Service' },
+    { key: 'period', label: ar ? 'الفترة' : 'Period' },
+    { key: 'landlord', label: ar ? 'المالك' : 'Landlord' },
+    { key: 'dueOn', label: ar ? 'الاستحقاق' : 'Due', kind: 'date' },
+    { key: 'total', label: ar ? 'المبلغ' : 'Amount' },
+    { key: 'paid', label: ar ? 'المدفوع' : 'Paid' },
+    { key: 'outstanding', label: ar ? 'المتبقي' : 'Outstanding' },
+    { key: 'status', label: ar ? 'الحالة' : 'Status' },
+  ];
+  const statusLabel = (status: string) =>
+    status === 'paid'
+      ? ar
+        ? 'مدفوعة'
+        : 'Paid'
+      : status === 'partial'
+        ? ar
+          ? 'مدفوعة جزئياً'
+          : 'Partly paid'
+        : status === 'overdue'
+          ? ar
+            ? 'متأخرة'
+            : 'Overdue'
+          : ar
+            ? 'مستحقة'
+            : 'Due';
+  const rows: TenantTableRow[] = (data.utilityBills ?? []).map((bill) => {
+    const left = (BigInt(bill.amountMinor || '0') - BigInt(bill.paidMinor || '0')).toString();
+    const period = `${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')}`;
+    return {
+      id: bill.id,
+      values: {
+        service: ar ? bill.serviceAr : bill.serviceEn,
+        period,
+        landlord: tenancyLandlordName(bill.landlord, ar),
+        dueOn: bill.dueOn ?? '',
+        total: money(bill.amountMinor, bill.currency, locale),
+        paid: money(bill.paidMinor, bill.currency, locale),
+        outstanding: money(left, bill.currency, locale),
+        status: statusLabel(bill.status),
+      },
+      cells: [
+        ar ? bill.serviceAr : bill.serviceEn,
+        period,
+        tenancyLandlordName(bill.landlord, ar),
+        bill.dueOn ?? '—',
+        money(bill.amountMinor, bill.currency, locale),
+        money(bill.paidMinor, bill.currency, locale),
+        money(left, bill.currency, locale),
+        statusLabel(bill.status),
+      ],
+    };
+  });
+  return (
+    <FilterableTenantTable
+      columns={columns}
+      rows={rows}
+      ar={ar}
+      empty={ar ? 'لا فواتير خدمة لهذا العقار.' : 'No utility bills for this property.'}
       defaultSortKey="dueOn"
     />
   );
@@ -1725,6 +1803,9 @@ export function TenantSpaceContent({
             <Section title={ar ? 'كل الفواتير الصادرة لك' : 'All invoices issued to you'}>
               <InvoicesTable ar={ar} locale={locale} data={data} />
             </Section>
+            <Section title={ar ? 'فواتير الخدمة للعقار المستأجر' : 'Utility bills for the rented property'}>
+              <UtilityBillsTable ar={ar} locale={locale} data={data} />
+            </Section>
             <Section title={ar ? 'المدفوعات المباشرة' : 'Direct payments'}>
               <PaymentsTable ar={ar} locale={locale} data={data} />
             </Section>
@@ -1778,6 +1859,7 @@ export function TenantSpaceContent({
 
   const liveLeases = data.leases.filter((lease) => !lease.fromStay && lease.status === 'active');
   const openInvoices = data.invoices.filter((invoice) => OPEN_INVOICE.has(invoice.status));
+  const openUtilityBills = (data.utilityBills ?? []).filter((bill) => bill.status !== 'paid');
   const openRequests = data.requests.filter((request) => OPEN_TENANT_REQUEST.has(request.status));
   const metrics = [
     {
@@ -1804,9 +1886,9 @@ export function TenantSpaceContent({
     {
       key: 'invoices',
       label: ar ? 'فواتير مستحقة' : 'Invoices due',
-      value: openInvoices.length,
+      value: openInvoices.length + openUtilityBills.length,
       href: '/tenant/invoices',
-      tone: openInvoices.length ? ('danger' as const) : ('quiet' as const),
+      tone: openInvoices.length + openUtilityBills.length ? ('danger' as const) : ('quiet' as const),
     },
     {
       key: 'requests',

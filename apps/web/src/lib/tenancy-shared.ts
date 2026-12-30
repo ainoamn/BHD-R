@@ -118,6 +118,23 @@ export type TenancyDepositRefund = {
   refundDocHref?: string | null;
 };
 
+export type TenancyUtilityBill = {
+  id: string;
+  landlord: TenancyLandlord;
+  serviceCode: string;
+  serviceAr: string;
+  serviceEn: string;
+  accountNumber: string | null;
+  unitCode: string | null;
+  periodYear: number;
+  periodMonth: number;
+  dueOn: string | null;
+  amountMinor: string;
+  paidMinor: string;
+  currency: string;
+  status: 'paid' | 'partial' | 'overdue' | 'due';
+};
+
 export type TenancyInvoice = {
   id: string;
   landlord: TenancyLandlord;
@@ -265,6 +282,7 @@ export type MyTenancy = {
   contracts: TenancyContract[];
   leases: TenancyLease[];
   invoices: TenancyInvoice[];
+  utilityBills: TenancyUtilityBill[];
   payments: TenancyPayment[];
   reservations: TenancyReservation[];
   stays: TenancyStay[];
@@ -278,6 +296,7 @@ export const EMPTY_TENANCY: MyTenancy = {
   contracts: [],
   leases: [],
   invoices: [],
+  utilityBills: [],
   payments: [],
   reservations: [],
   stays: [],
@@ -364,6 +383,22 @@ export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: strin
     });
   }
   const dueSoon = addDays(today, INVOICE_DUE_SOON_DAYS);
+  for (const bill of data.utilityBills ?? []) {
+    const left = BigInt(bill.amountMinor || '0') - BigInt(bill.paidMinor || '0');
+    if (left <= 0n || !bill.dueOn) continue;
+    const overdue = bill.status === 'overdue' || bill.dueOn < today;
+    if (!overdue && bill.dueOn > dueSoon) continue;
+    alerts.push({
+      kind: overdue ? 'invoice_overdue' : 'invoice_due',
+      id: bill.id,
+      reference: `${bill.serviceAr} ${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')}`,
+      href: '/tenant/invoices',
+      date: bill.dueOn,
+      amountMinor: left.toString(),
+      currency: bill.currency,
+      action: true,
+    });
+  }
   for (const invoice of data.invoices) {
     if (!OPEN_INVOICE.has(invoice.status) || installmentKeyOf(invoice.number)) continue;
     const overdue = invoice.status === 'overdue' || invoice.dueOn < today;

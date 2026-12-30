@@ -9,6 +9,9 @@ import {
   createDatabase,
   invoices,
   leases,
+  utilityAccounts,
+  utilityBills,
+  utilityServiceTypes,
   operationalRequests,
   payments,
   properties,
@@ -44,6 +47,7 @@ import {
   type TenancyContract,
   type TenancyDepositRefund,
   type TenancyInvoice,
+  type TenancyUtilityBill,
   type TenancyLandlord,
   type TenancyLease,
   type TenancyPayment,
@@ -616,6 +620,134 @@ export async function leaseStatementsInTx(
   return out;
 }
 
+function utilityBillStatus(
+  amountMinor: bigint,
+  paidMinor: bigint,
+  dueOn: string | null,
+  today: string,
+): TenancyUtilityBill['status'] {
+  if (paidMinor >= amountMinor) return 'paid';
+  if (dueOn && dueOn < today) return 'overdue';
+  if (paidMinor > 0n) return 'partial';
+  return 'due';
+}
+
+function monthBounds(year: number, month: number): { start: string; end: string } {
+  const start = `${year}-${String(month).padStart(2, '0')}-01`;
+  const endDate = new Date(Date.UTC(year, month, 0));
+  const end = `${year}-${String(month).padStart(2, '0')}-${String(endDate.getUTCDate()).padStart(2, '0')}`;
+  return { start, end };
+}
+
+async function loadTenantUtilityBills(
+  tx: Tx,
+  org: string,
+  landlord: TenancyLandlord,
+  leaseRows: Array<{
+    unitId: string | null;
+    propertyId: string | null;
+    startsOn: string | Date;
+    endsOn: string | Date;
+    status: string;
+  }>,
+): Promise<TenancyUtilityBill[]> {
+  const leasesForBills = leaseRows.filter((row) => row.unitId && row.propertyId && row.status !== 'draft');
+  if (!leasesForBills.length) return [];
+  const unitIds = [...new Set(leasesForBills.map((row) => row.unitId!))];
+  const propertyIds = [...new Set(leasesForBills.map((row) => row.propertyId!))];
+  const rows = await tx
+    .select({
+      id: utilityBills.id,
+      periodYear: utilityBills.periodYear,
+      periodMonth: utilityBills.periodMonth,
+      dueOn: utilityBills.dueOn,
+      amountMinor: utilityBills.amountMinor,
+      paidMinor: utilityBills.paidMinor,
+      serviceCode: utilityAccounts.serviceCode,
+      accountNumber: utilityAccounts.accountNumber,
+      currency: utilityAccounts.currency,
+      unitId: utilityAccounts.unitId,
+      propertyId: utilityAccounts.propertyId,
+      serviceAr: utilityServiceTypes.nameAr,
+      serviceEn: utilityServiceTypes.nameEn,
+      unitCode: units.code,
+    })
+    .from(utilityBills)
+    .innerJoin(utilityAccounts, eq(utilityAccounts.id, utilityBills.accountId))
+    .leftJoin(
+      utilityServiceTypes,
+      and(
+        eq(utilityServiceTypes.organizationId, utilityAccounts.organizationId),
+        eq(utilityServiceTypes.code, utilityAccounts.serviceCode),
+      ),
+    )
+    .leftJoin(units, eq(units.id, utilityAccounts.unitId))
+    .where(
+      and(
+        eq(utilityBills.organizationId, org),
+        eq(utilityAccounts.active, true),
+        sql`(
+          ${utilityAccounts.unitId} in (${sql.join(
+            unitIds.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})
+          or (
+            ${utilityAccounts.unitId} is null
+            and ${utilityAccounts.propertyId} in (${sql.join(
+              propertyIds.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})
+            and (
+              (select count(*) from units ux where ux.property_id = ${utilityAccounts.propertyId}) = 1
+              or (
+                select count(distinct l2.tenant_party_id)
+                from leases l2
+                join units u2 on u2.id = l2.unit_id
+                where u2.property_id = ${utilityAccounts.propertyId}
+                  and l2.status = 'active'
+              ) <= 1
+            )
+          )
+        )`,
+      ),
+    )
+    .orderBy(desc(utilityBills.periodYear), desc(utilityBills.periodMonth));
+
+  const today = muscatToday();
+  const seen = new Set<string>();
+  const out: TenancyUtilityBill[] = [];
+  for (const row of rows) {
+    if (seen.has(row.id)) continue;
+    const bounds = monthBounds(row.periodYear, row.periodMonth);
+    const lease = leasesForBills.find((item) => {
+      const starts = String(item.startsOn).slice(0, 10);
+      const ends = String(item.endsOn).slice(0, 10);
+      if (bounds.end < starts || bounds.start > ends) return false;
+      if (row.unitId) return item.unitId === row.unitId;
+      return item.propertyId === row.propertyId;
+    });
+    if (!lease) continue;
+    seen.add(row.id);
+    out.push({
+      id: row.id,
+      landlord,
+      serviceCode: row.serviceCode,
+      serviceAr: row.serviceAr || row.serviceCode,
+      serviceEn: row.serviceEn || row.serviceCode,
+      accountNumber: row.accountNumber,
+      unitCode: row.unitCode,
+      periodYear: row.periodYear,
+      periodMonth: row.periodMonth,
+      dueOn: row.dueOn ? String(row.dueOn).slice(0, 10) : null,
+      amountMinor: row.amountMinor.toString(),
+      paidMinor: row.paidMinor.toString(),
+      currency: row.currency,
+      status: utilityBillStatus(row.amountMinor, row.paidMinor, row.dueOn ? String(row.dueOn).slice(0, 10) : null, today),
+    });
+  }
+  return out;
+}
+
 async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkTenancy> {
   const { organizationId: org, partyId: party, landlord } = link;
   const policy = await loadTenantPolicy(org);
@@ -672,6 +804,8 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
           endsOn: leases.endsOn,
           rentMinor: leases.rentMinor,
           currency: leases.currency,
+          unitId: leases.unitId,
+          propertyId: units.propertyId,
           unitCode: units.code,
           unitAr: units.nameAr,
           unitEn: units.nameEn,
@@ -1013,10 +1147,12 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
       passHref:
         row.status === 'scheduled' ? viewingPassHref(row.id, row.scheduledAt ?? null) : null,
     }));
+    const utilityBillItems = await loadTenantUtilityBills(tx, org, landlord, leaseRows);
     return {
       contracts: contractItems,
       leases: leaseItems,
       invoices: invoiceItems,
+      utilityBills: utilityBillItems,
       payments: paymentItems,
       reservations: reservationItems,
       viewings: viewingItems,
@@ -1392,6 +1528,9 @@ export const loadMyTenancy = cache(async (userId: string): Promise<MyTenancy> =>
     invoices: [...perLink.flatMap((item) => item.invoices), ...stayFinance.invoices].sort((a, b) =>
       b.dueOn.localeCompare(a.dueOn),
     ),
+    utilityBills: perLink
+      .flatMap((item) => item.utilityBills)
+      .sort((a, b) => (b.dueOn ?? '').localeCompare(a.dueOn ?? '')),
     payments: [...perLink.flatMap((item) => item.payments), ...stayFinance.payments].sort((a, b) =>
       b.receivedAt.localeCompare(a.receivedAt),
     ),
