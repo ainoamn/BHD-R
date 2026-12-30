@@ -91,6 +91,7 @@ export function TenantSpaceHost({ locale, active }: { locale: 'ar' | 'en'; activ
       data={payload.data ?? EMPTY_TENANCY}
       failed={payload.failed}
       badges={payload.badges}
+      {...(payload.rating ? { rating: payload.rating } : {})}
       displayName={payload.displayName}
       ownerPortal={payload.ownerPortal}
     />

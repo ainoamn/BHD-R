@@ -128,6 +128,21 @@ function iso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : typeof value === 'string' ? value : '';
 }
 
+/** Keep lease, invoice, and bill dates as YYYY-MM-DD even when the driver returns a Date. */
+function isoDay(value: unknown): string {
+  if (!value) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+  }
+  const text = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  const parsed = new Date(text);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+  }
+  return '';
+}
+
 /** Cross-organization lookups only; everything the tenant reads goes through `withinTenant`. */
 async function elevated<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   return sharedDb().transaction(async (tx) => {
@@ -583,7 +598,7 @@ export async function leaseStatementsInTx(
         chequeNumber: cheque.chequeNumber,
         bankName: cheque.bankName,
         amountMinor: cheque.amountMinor.toString(),
-        dueOn: String(cheque.dueOn),
+        dueOn: isoDay(cheque.dueOn),
         reviewStatus: cheque.reviewStatus,
       })),
       invoices: invoiceRows
@@ -592,8 +607,8 @@ export async function leaseStatementsInTx(
           id: invoice.id,
           number: invoice.number,
           status: invoice.status,
-          issuedOn: String(invoice.issuedOn),
-          dueOn: String(invoice.dueOn),
+          issuedOn: isoDay(invoice.issuedOn),
+          dueOn: isoDay(invoice.dueOn),
           totalMinor: invoice.totalMinor.toString(),
           paidMinor: invoice.paidMinor.toString(),
           billingPeriodStart: invoice.billingPeriodStart
@@ -671,6 +686,10 @@ async function loadTenantUtilityBills(
       serviceAr: utilityServiceTypes.nameAr,
       serviceEn: utilityServiceTypes.nameEn,
       unitCode: units.code,
+      unitAr: units.nameAr,
+      unitEn: units.nameEn,
+      propertyNameAr: properties.nameAr,
+      propertyNameEn: properties.nameEn,
     })
     .from(utilityBills)
     .innerJoin(utilityAccounts, eq(utilityAccounts.id, utilityBills.accountId))
@@ -682,6 +701,10 @@ async function loadTenantUtilityBills(
       ),
     )
     .leftJoin(units, eq(units.id, utilityAccounts.unitId))
+    .leftJoin(
+      properties,
+      eq(properties.id, sql`coalesce(${units.propertyId}, ${utilityAccounts.propertyId})`),
+    )
     .where(
       and(
         eq(utilityBills.organizationId, org),
@@ -736,13 +759,22 @@ async function loadTenantUtilityBills(
       serviceEn: row.serviceEn || row.serviceCode,
       accountNumber: row.accountNumber,
       unitCode: row.unitCode,
+      unitAr: row.unitAr,
+      unitEn: row.unitEn,
+      propertyNameAr: row.propertyNameAr,
+      propertyNameEn: row.propertyNameEn,
       periodYear: row.periodYear,
       periodMonth: row.periodMonth,
-      dueOn: row.dueOn ? String(row.dueOn).slice(0, 10) : null,
+      dueOn: row.dueOn ? isoDay(row.dueOn) : null,
       amountMinor: row.amountMinor.toString(),
       paidMinor: row.paidMinor.toString(),
       currency: row.currency,
-      status: utilityBillStatus(row.amountMinor, row.paidMinor, row.dueOn ? String(row.dueOn).slice(0, 10) : null, today),
+      status: utilityBillStatus(
+        row.amountMinor,
+        row.paidMinor,
+        row.dueOn ? isoDay(row.dueOn) : null,
+        today,
+      ),
     });
   }
   return out;
@@ -840,8 +872,17 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
           totalMinor: invoices.totalMinor,
           paidMinor: invoices.paidMinor,
           currency: invoices.currency,
+          leaseId: invoices.leaseId,
+          unitCode: units.code,
+          unitAr: units.nameAr,
+          unitEn: units.nameEn,
+          propertyNameAr: properties.nameAr,
+          propertyNameEn: properties.nameEn,
         })
         .from(invoices)
+        .leftJoin(leases, eq(leases.id, invoices.leaseId))
+        .leftJoin(units, eq(units.id, leases.unitId))
+        .leftJoin(properties, eq(properties.id, units.propertyId))
         .where(
           and(
             eq(invoices.organizationId, org),
@@ -977,8 +1018,8 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
           contractReference: row.contractReference,
           landlord,
           status: row.status,
-          startsOn: String(row.startsOn),
-          endsOn: String(row.endsOn),
+          startsOn: isoDay(row.startsOn),
+          endsOn: isoDay(row.endsOn),
           currency: row.currency,
           unitCode: row.unitCode,
           unitAr: row.unitAr,
@@ -1062,8 +1103,8 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
       contractId: row.contractId,
       landlord,
       status: row.status,
-      startsOn: String(row.startsOn),
-      endsOn: String(row.endsOn),
+      startsOn: isoDay(row.startsOn),
+      endsOn: isoDay(row.endsOn),
       rentMinor: row.rentMinor.toString(),
       currency: row.currency,
       unitCode: row.unitCode,
@@ -1080,11 +1121,16 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
       landlord,
       number: row.number,
       status: row.status,
-      issuedOn: String(row.issuedOn),
-      dueOn: String(row.dueOn),
+      issuedOn: isoDay(row.issuedOn),
+      dueOn: isoDay(row.dueOn),
       totalMinor: row.totalMinor.toString(),
       paidMinor: row.paidMinor.toString(),
       currency: row.currency,
+      unitCode: row.unitCode,
+      unitAr: row.unitAr,
+      unitEn: row.unitEn,
+      propertyNameAr: row.propertyNameAr,
+      propertyNameEn: row.propertyNameEn,
     }));
     const paymentItems: TenancyPayment[] = paymentRows.map((row) => ({
       id: row.id,
@@ -1498,6 +1544,43 @@ export async function loadMyTenantBadges(userId: string): Promise<BadgeChip[]> {
     'tenant-badges',
   );
   return [...chips.values()].flat().sort((a, b) => badgePrestige(b) - badgePrestige(a));
+}
+
+export type TenantRating = { average: number | null; count: number };
+
+/** Host ratings of this account as a guest/tenant, averaged on a 5-point scale. */
+export async function loadMyTenantRating(userId: string): Promise<TenantRating> {
+  if (!hasDatabaseUrl()) return { average: null, count: 0 };
+  const links = await loadTenancyLinks(userId);
+  const partyIds = [...new Set(links.map((link) => link.partyId))];
+  if (!partyIds.length) return { average: null, count: 0 };
+  try {
+    const [row] = rowsOf(
+      await elevated((tx) =>
+        tx.execute(sql`
+          select coalesce(sum(br.score / 2.0), 0)::text as total,
+                 count(*)::int as n
+          from booking_reviews br
+          join stay_bookings b on b.id = br.booking_id
+          where br.direction = 'host_to_guest'
+            and br.status = 'published'
+            and b.guest_party_id in (${sql.join(
+              partyIds.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})
+        `),
+      ),
+    );
+    const count = Number(row?.n ?? 0);
+    const total = Number(row?.total ?? 0);
+    return {
+      average: count ? Math.round((total / count) * 10) / 10 : null,
+      count,
+    };
+  } catch (error) {
+    console.error('tenant rating failed', error);
+    return { average: null, count: 0 };
+  }
 }
 
 /** Everything the account rents or booked, across every landlord, with what needs attention. */

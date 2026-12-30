@@ -118,6 +118,14 @@ export type TenancyDepositRefund = {
   refundDocHref?: string | null;
 };
 
+export type TenancyPremises = {
+  unitCode: string | null;
+  unitAr: string | null;
+  unitEn: string | null;
+  propertyNameAr: string | null;
+  propertyNameEn: string | null;
+};
+
 export type TenancyUtilityBill = {
   id: string;
   landlord: TenancyLandlord;
@@ -126,6 +134,10 @@ export type TenancyUtilityBill = {
   serviceEn: string;
   accountNumber: string | null;
   unitCode: string | null;
+  unitAr?: string | null;
+  unitEn?: string | null;
+  propertyNameAr?: string | null;
+  propertyNameEn?: string | null;
   periodYear: number;
   periodMonth: number;
   dueOn: string | null;
@@ -145,6 +157,11 @@ export type TenancyInvoice = {
   totalMinor: string;
   paidMinor: string;
   currency: string;
+  unitCode?: string | null;
+  unitAr?: string | null;
+  unitEn?: string | null;
+  propertyNameAr?: string | null;
+  propertyNameEn?: string | null;
   /** Stay booking receipt page when this row is a daily-stay charge summary. */
   receiptHref?: string | null;
   stayReference?: string | null;
@@ -619,6 +636,32 @@ export function tenancyUnitLabel(
 ): string {
   const name = ar ? item.unitAr || item.unitEn : item.unitEn || item.unitAr;
   return name || item.unitCode || '—';
+}
+
+/** Building and unit the invoice or bill belongs to. */
+export function tenancyPremisesLabel(
+  item: {
+    unitCode?: string | null;
+    unitAr?: string | null;
+    unitEn?: string | null;
+    propertyNameAr?: string | null;
+    propertyNameEn?: string | null;
+  },
+  ar: boolean,
+): string {
+  const property = ar
+    ? item.propertyNameAr || item.propertyNameEn
+    : item.propertyNameEn || item.propertyNameAr;
+  const unit = tenancyUnitLabel(
+    {
+      unitCode: item.unitCode ?? null,
+      unitAr: item.unitAr ?? null,
+      unitEn: item.unitEn ?? null,
+    },
+    ar,
+  );
+  if (property && unit && unit !== '—' && unit !== property) return `${property} — ${unit}`;
+  return property || (unit !== '—' ? unit : '') || '—';
 }
 
 export function tenancyLandlordName(landlord: TenancyLandlord, ar: boolean): string {

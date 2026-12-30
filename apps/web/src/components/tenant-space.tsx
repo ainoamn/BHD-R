@@ -50,6 +50,7 @@ import {
   tenancyEffectiveContractEndsOn,
   tenancyEffectiveLeaseEndsOn,
   tenancyLandlordName,
+  tenancyPremisesLabel,
   tenancyUnitLabel,
   viewingHref,
   type MyTenancy,
@@ -57,6 +58,16 @@ import {
   type TenancyDepositRefund,
   type TenancyLease,
 } from '@/lib/tenancy-shared';
+import {
+  collectionPercent,
+  isoDay,
+  muscatTodayIso,
+  tenantContractStats,
+  tenantRentFinance,
+  tenantUtilityFinance,
+  utilityBillIsOverdue,
+} from '@/lib/tenant-finance';
+import type { TenantRating } from '@/lib/tenant-space-client-cache';
 import { OPEN_TENANT_REQUEST } from '@/lib/tenant-requests-shared';
 import { TENANT_SPACE_SECTIONS, type TenantSpaceView } from '@/lib/tenant-soft-nav';
 import { domainStatusLabel, stayStatusLabel } from '@/lib/ui-labels';
@@ -125,15 +136,6 @@ function Status({ label, tone }: { label: string; tone?: StatusTone | undefined 
   return <span className={`tenant-status${tone ? ` tenant-status--${tone}` : ''}`}>{label}</span>;
 }
 
-function alertTone(kind: string, action: boolean): string {
-  if (action || kind.includes('overdue') || kind === 'deposit_dispute') return 'danger';
-  if (kind.includes('sign') || kind.includes('payment') || kind.includes('pending'))
-    return 'action';
-  if (kind.includes('scheduled') || kind.includes('expiring')) return 'warn';
-  if (kind.includes('due')) return 'info';
-  return 'quiet';
-}
-
 type PreviewFact = { label: string; value: ReactNode };
 type PreviewItem = {
   id: string;
@@ -150,12 +152,6 @@ type PreviewItem = {
   href?: string | null;
   hrefLabel?: string | null;
 };
-
-type MoneyBucket = { paid: bigint; overdue: bigint; due: bigint; deferred: bigint };
-
-function emptyMoneyBucket(): MoneyBucket {
-  return { paid: 0n, overdue: 0n, due: 0n, deferred: 0n };
-}
 
 function addMinor(map: Map<string, bigint>, currency: string, value: bigint) {
   if (!currency || value === 0n) return;
@@ -174,172 +170,12 @@ function formatMoneyMap(
   return zeroCurrency ? formatMoney('0', zeroCurrency, locale) : '—';
 }
 
-function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function plusDaysIso(isoDate: string, days: number): string {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-/** Paid / overdue / due now / deferred across lease statements (+ open invoices not in the ledger). */
 function tenantFinanceMoney(data: MyTenancy, locale: string) {
-  const today = todayIsoDate();
-  const soon = plusDaysIso(today, 14);
-  const byCurrency = new Map<string, MoneyBucket>();
-  const bucket = (currency: string) => {
-    let row = byCurrency.get(currency);
-    if (!row) {
-      row = emptyMoneyBucket();
-      byCurrency.set(currency, row);
-    }
-    return row;
-  };
-
-  for (const item of data.statements) {
-    const row = bucket(item.currency);
-    const statement = item.statement;
-    row.paid += BigInt(statement.paidMinor || '0');
-    row.overdue += BigInt(statement.arrears.totalMinor || '0');
-    for (const line of statement.lines) {
-      if (line.outsideTotal) continue;
-      const left = BigInt(line.amountMinor || '0') - BigInt(line.paidMinor || '0');
-      if (left <= 0n) continue;
-      if (
-        line.status === 'overdue' ||
-        line.status === 'bounced' ||
-        (line.dueOn < today &&
-          line.status !== 'paid' &&
-          line.status !== 'collecting' &&
-          line.status !== 'stopped')
-      ) {
-        continue;
-      }
-      if (line.status === 'upcoming' || line.dueOn > soon) {
-        row.deferred += left;
-      } else if (
-        line.status === 'due_soon' ||
-        line.status === 'due' ||
-        line.status === 'partially_paid' ||
-        line.status === 'collecting'
-      ) {
-        row.due += left;
-      }
-    }
-    for (const invoice of statement.otherInvoices) {
-      if (!OPEN_INVOICE.has(invoice.status)) continue;
-      const left = BigInt(invoice.totalMinor || '0') - BigInt(invoice.paidMinor || '0');
-      if (left <= 0n) continue;
-      if (invoice.status === 'overdue' || invoice.dueOn < today) continue;
-      if (invoice.dueOn > soon) row.deferred += left;
-      else row.due += left;
-    }
-  }
-
-  const covered = new Set(
-    data.statements.flatMap((item) => [
-      ...item.statement.otherInvoices.map((invoice) => invoice.id),
-      ...item.statement.lines
-        .map((line) => line.invoiceId)
-        .filter((id): id is string => Boolean(id)),
-    ]),
-  );
-  for (const invoice of data.invoices) {
-    if (covered.has(invoice.id)) continue;
-    const row = bucket(invoice.currency);
-    const paid = BigInt(invoice.paidMinor || '0');
-    const total = BigInt(invoice.totalMinor || '0');
-    const left = total - paid;
-    row.paid += paid > total ? total : paid;
-    if (left <= 0n) continue;
-    if (
-      invoice.status === 'overdue' ||
-      (OPEN_INVOICE.has(invoice.status) && invoice.dueOn < today)
-    ) {
-      row.overdue += left;
-    } else if (OPEN_INVOICE.has(invoice.status) && invoice.dueOn > soon) {
-      row.deferred += left;
-    } else if (OPEN_INVOICE.has(invoice.status)) {
-      row.due += left;
-    }
-  }
-
-  const paid = new Map<string, bigint>();
-  const overdue = new Map<string, bigint>();
-  const due = new Map<string, bigint>();
-  const deferred = new Map<string, bigint>();
-  for (const [currency, row] of byCurrency) {
-    addMinor(paid, currency, row.paid);
-    addMinor(overdue, currency, row.overdue);
-    addMinor(due, currency, row.due);
-    addMinor(deferred, currency, row.deferred);
-  }
-  const remaining = new Map<string, bigint>();
-  for (const [currency, row] of byCurrency) {
-    addMinor(remaining, currency, row.overdue + row.due + row.deferred);
-  }
-  const zeroCurrency =
-    data.statements[0]?.currency ??
-    data.invoices[0]?.currency ??
-    data.payments[0]?.currency ??
-    null;
-  const has = (map: Map<string, bigint>) => [...map.values()].some((value) => value !== 0n);
-  const paidTotal = [...paid.values()].reduce((sum, value) => sum + value, 0n);
-  const remainingTotal = [...remaining.values()].reduce((sum, value) => sum + value, 0n);
-  return {
-    paid: formatMoneyMap(paid, locale, zeroCurrency),
-    remaining: formatMoneyMap(remaining, locale, zeroCurrency),
-    overdue: formatMoneyMap(overdue, locale, zeroCurrency),
-    due: formatMoneyMap(due, locale, zeroCurrency),
-    deferred: formatMoneyMap(deferred, locale, zeroCurrency),
-    hasOverdue: has(overdue),
-    hasDue: has(due),
-    hasDeferred: has(deferred),
-    hasRemaining: has(remaining),
-    paidTotal,
-    remainingTotal,
-  };
+  return tenantRentFinance(data, locale);
 }
 
-/** Utility bills only — kept apart from rent invoices and lease statements. */
 function tenantUtilityMoney(data: MyTenancy, locale: string) {
-  const today = todayIsoDate();
-  const paid = new Map<string, bigint>();
-  const remaining = new Map<string, bigint>();
-  const overdue = new Map<string, bigint>();
-  for (const bill of data.utilityBills ?? []) {
-    const total = BigInt(bill.amountMinor || '0');
-    const paidAmt = BigInt(bill.paidMinor || '0');
-    const settled = paidAmt > total ? total : paidAmt;
-    const left = total - settled;
-    addMinor(paid, bill.currency, settled);
-    if (left <= 0n) continue;
-    addMinor(remaining, bill.currency, left);
-    const dueOn = bill.dueOn ?? '';
-    if (bill.status === 'overdue' || (dueOn && dueOn < today)) addMinor(overdue, bill.currency, left);
-  }
-  const zeroCurrency = data.utilityBills?.[0]?.currency ?? data.statements[0]?.currency ?? null;
-  const has = (map: Map<string, bigint>) => [...map.values()].some((value) => value !== 0n);
-  const paidTotal = [...paid.values()].reduce((sum, value) => sum + value, 0n);
-  const remainingTotal = [...remaining.values()].reduce((sum, value) => sum + value, 0n);
-  return {
-    paid: formatMoneyMap(paid, locale, zeroCurrency),
-    remaining: formatMoneyMap(remaining, locale, zeroCurrency),
-    overdue: formatMoneyMap(overdue, locale, zeroCurrency),
-    hasPaid: has(paid),
-    hasRemaining: has(remaining),
-    hasOverdue: has(overdue),
-    paidTotal,
-    remainingTotal,
-  };
-}
-
-function collectionPercent(paid: bigint, remaining: bigint): number {
-  const total = paid + remaining;
-  if (total <= 0n) return 100;
-  return Number((paid * 100n) / total);
+  return tenantUtilityFinance(data, locale);
 }
 
 type RingTone = 'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral' | 'rose' | 'slate';
@@ -824,6 +660,7 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
     : data.invoices;
   const columns: TenantTableColumn[] = [
     { key: 'number', label: ar ? 'الفاتورة' : 'Invoice' },
+    { key: 'premises', label: ar ? 'العقار' : 'Property' },
     { key: 'landlord', label: ar ? 'المالك' : 'Landlord' },
     { key: 'issuedOn', label: ar ? 'الإصدار' : 'Issued', kind: 'date' },
     { key: 'dueOn', label: ar ? 'الاستحقاق' : 'Due', kind: 'date' },
@@ -834,13 +671,18 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
   ];
   const rows: TenantTableRow[] = source.map((invoice) => {
     const refundStatus = depositRefundStatusCell(invoice.depositRefund, ar);
+    const pastDue =
+      OPEN_INVOICE.has(invoice.status) &&
+      Boolean(isoDay(invoice.dueOn) && isoDay(invoice.dueOn) < muscatTodayIso());
+    const invoiceStatus = pastDue ? 'overdue' : invoice.status;
     const statusLabel = invoice.depositRefund
       ? tenantDepositRefundStatusLabel(tenantDepositRefundPhase(invoice.depositRefund), ar)
-      : domainStatusLabel(invoice.status, ar);
+      : domainStatusLabel(invoiceStatus, ar);
     return {
       id: invoice.id,
       values: {
         number: invoice.number,
+        premises: tenancyPremisesLabel(invoice, ar),
         landlord: tenancyLandlordName(invoice.landlord, ar),
         issuedOn: invoice.issuedOn?.slice(0, 10) ?? '',
         dueOn: invoice.dueOn?.slice(0, 10) ?? '',
@@ -856,6 +698,7 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
             <small className="tenant-table__sub">{ar ? 'إقامة يومية' : 'Daily stay'}</small>
           ) : null}
         </span>,
+        tenancyPremisesLabel(invoice, ar),
         tenancyLandlordName(invoice.landlord, ar),
         formatDate(invoice.issuedOn, ar),
         formatDate(invoice.dueOn, ar),
@@ -864,13 +707,13 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
         refundStatus ?? (
           <Status
             key="status"
-            label={domainStatusLabel(invoice.status, ar)}
+            label={domainStatusLabel(invoiceStatus, ar)}
             tone={
-              invoice.status === 'overdue' || invoice.status === 'partially_paid'
-                ? invoice.status === 'overdue'
+              invoiceStatus === 'overdue' || invoiceStatus === 'partially_paid'
+                ? invoiceStatus === 'overdue'
                   ? 'danger'
                   : 'action'
-                : invoice.status === 'paid'
+                : invoiceStatus === 'paid'
                   ? 'good'
                   : undefined
             }
@@ -924,6 +767,7 @@ function InvoicesTable({ ar, locale, data, openOnly = false }: Ctx & { openOnly?
 function UtilityBillsTable({ ar, locale, data }: Ctx) {
   const columns: TenantTableColumn[] = [
     { key: 'service', label: ar ? 'الخدمة' : 'Service' },
+    { key: 'premises', label: ar ? 'العقار' : 'Property' },
     { key: 'period', label: ar ? 'الفترة' : 'Period' },
     { key: 'landlord', label: ar ? 'المالك' : 'Landlord' },
     { key: 'dueOn', label: ar ? 'الاستحقاق' : 'Due', kind: 'date' },
@@ -951,27 +795,30 @@ function UtilityBillsTable({ ar, locale, data }: Ctx) {
   const rows: TenantTableRow[] = (data.utilityBills ?? []).map((bill) => {
     const left = (BigInt(bill.amountMinor || '0') - BigInt(bill.paidMinor || '0')).toString();
     const period = `${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')}`;
+    const billStatus = utilityBillIsOverdue(bill) ? 'overdue' : bill.status;
     return {
       id: bill.id,
       values: {
         service: ar ? bill.serviceAr : bill.serviceEn,
+        premises: tenancyPremisesLabel(bill, ar),
         period,
         landlord: tenancyLandlordName(bill.landlord, ar),
         dueOn: bill.dueOn ?? '',
         total: money(bill.amountMinor, bill.currency, locale),
         paid: money(bill.paidMinor, bill.currency, locale),
         outstanding: money(left, bill.currency, locale),
-        status: statusLabel(bill.status),
+        status: statusLabel(billStatus),
       },
       cells: [
         ar ? bill.serviceAr : bill.serviceEn,
+        tenancyPremisesLabel(bill, ar),
         period,
         tenancyLandlordName(bill.landlord, ar),
         bill.dueOn ?? '—',
         money(bill.amountMinor, bill.currency, locale),
         money(bill.paidMinor, bill.currency, locale),
         money(left, bill.currency, locale),
-        statusLabel(bill.status),
+        statusLabel(billStatus),
       ],
     };
   });
@@ -1172,7 +1019,7 @@ function AlertsList({ ar, locale, data }: Ctx) {
       title: tenancyAlertLabel(alert.kind, ar),
       eyebrow,
       summary: [alert.reference, ...meta].filter(Boolean).join(' · '),
-      tone: frame?.tone ?? alertTone(alert.kind, alert.action),
+      tone: 'danger',
       status: (
         <span className="tenant-preview-row__status-stack">
           {frame ? <ContractKindChip kind={frame.kind} ar={ar} /> : null}
@@ -1454,6 +1301,7 @@ export function TenantSpaceContent({
   data,
   failed,
   badges,
+  rating,
   displayName,
   ownerPortal,
 }: {
@@ -1462,6 +1310,7 @@ export function TenantSpaceContent({
   data: MyTenancy;
   failed: boolean;
   badges?: readonly BadgeChip[];
+  rating?: TenantRating;
   displayName: string;
   ownerPortal: string | null;
 }) {
@@ -1828,12 +1677,11 @@ export function TenantSpaceContent({
     );
   }
 
-  const liveLeases = data.leases.filter((lease) => !lease.fromStay && lease.status === 'active');
-  const openInvoices = data.invoices.filter((invoice) => OPEN_INVOICE.has(invoice.status));
   const openUtilityBills = (data.utilityBills ?? []).filter((bill) => bill.status !== 'paid');
   const openRequests = data.requests.filter((request) => OPEN_TENANT_REQUEST.has(request.status));
   const rentMoney = tenantFinanceMoney(data, locale);
   const utilityMoney = tenantUtilityMoney(data, locale);
+  const contracts = tenantContractStats(data, locale);
   const rentPct = collectionPercent(rentMoney.paidTotal, rentMoney.remainingTotal);
   const utilityPct = collectionPercent(utilityMoney.paidTotal, utilityMoney.remainingTotal);
   const todayLabel = new Intl.DateTimeFormat(ar ? 'ar-OM' : 'en-OM', {
@@ -1841,6 +1689,12 @@ export function TenantSpaceContent({
     day: 'numeric',
     month: 'long',
   }).format(new Date());
+  const ratingLabel =
+    rating?.average != null
+      ? `${rating.average.toFixed(1)} / 5`
+      : ar
+        ? 'لا تقييم بعد'
+        : 'No rating yet';
   const kpis: Array<{
     key: string;
     label: string;
@@ -1848,53 +1702,46 @@ export function TenantSpaceContent({
     hint: string;
     href: string;
     tone: RingTone;
-    percent: number;
   }> = [
     {
-      key: 'leases',
-      label: ar ? 'إيجارات سارية' : 'Active leases',
-      value: String(liveLeases.length),
-      hint: ar ? 'العقود الجارية الآن' : 'Leases running now',
-      href: '/tenant/leases',
+      key: 'value',
+      label: ar ? 'قيمة العقود' : 'Contract value',
+      value: contracts.contractTotal,
+      hint: ar ? 'كامل العقود المستأجرة' : 'Full rented contract value',
+      href: '/tenant/contracts',
+      tone: 'navy',
+    },
+    {
+      key: 'paid',
+      label: ar ? 'المدفوع حتى اليوم' : 'Paid to date',
+      value: contracts.paidToDate,
+      hint: ar ? 'ما سُدّد من قيمة العقود' : 'Amount settled so far',
+      href: '/tenant/payments',
       tone: 'teal',
-      percent: data.leases.length ? Math.round((liveLeases.length / data.leases.length) * 100) : 0,
     },
     {
-      key: 'rent',
-      label: ar ? 'فواتير إيجار مستحقة' : 'Rent invoices due',
-      value: String(openInvoices.length),
-      hint: rentMoney.hasRemaining
-        ? `${ar ? 'المتبقي' : 'Remaining'} ${rentMoney.remaining}`
-        : ar
-          ? 'لا متبقي على الإيجار'
-          : 'Nothing left on rent',
-      href: '/tenant/invoices',
-      tone: rentMoney.hasOverdue ? 'coral' : 'navy',
-      percent: rentPct,
+      key: 'active',
+      label: ar ? 'عقود سارية' : 'Active contracts',
+      value: String(contracts.active),
+      hint: ar ? 'الإيجارات الجارية الآن' : 'Leases running now',
+      href: '/tenant/leases',
+      tone: 'forest',
     },
     {
-      key: 'utilities',
-      label: ar ? 'فواتير خدمة مستحقة' : 'Utility bills due',
-      value: String(openUtilityBills.length),
-      hint: utilityMoney.hasRemaining
-        ? `${ar ? 'المتبقي' : 'Remaining'} ${utilityMoney.remaining}`
-        : ar
-          ? 'لا متبقي على الخدمات'
-          : 'Nothing left on utilities',
-      href: '/tenant/utilities',
-      tone: utilityMoney.hasOverdue ? 'rose' : 'gold',
-      percent: utilityPct,
+      key: 'expired',
+      label: ar ? 'عقود منتهية' : 'Expired contracts',
+      value: String(contracts.expired),
+      hint: ar ? 'انتهت مدتها أو أُغلقت' : 'Ended or closed',
+      href: '/tenant/leases',
+      tone: 'slate',
     },
     {
-      key: 'requests',
-      label: ar ? 'طلبات مفتوحة' : 'Open requests',
-      value: String(openRequests.length),
-      hint: ar ? 'بانتظار رد المالك' : 'Waiting on the landlord',
-      href: '/tenant/requests',
-      tone: openRequests.length ? 'amber' : 'forest',
-      percent: data.requests.length
-        ? Math.round(((data.requests.length - openRequests.length) / data.requests.length) * 100)
-        : 100,
+      key: 'renewal',
+      label: ar ? 'تحتاج تجديداً' : 'Need renewal',
+      value: String(contracts.needsRenewal),
+      hint: ar ? 'قرب الانتهاء أو بانتظار قرارك' : 'Ending soon or awaiting you',
+      href: '/tenant/contracts?focus=renewal',
+      tone: contracts.needsRenewal ? 'amber' : 'gold',
     },
   ];
 
@@ -1913,7 +1760,23 @@ export function TenantSpaceContent({
               ? 'مؤشرات الإيجار والخدمات والتنبيهات. التفاصيل في صفحات النظام.'
               : 'Rent, utilities, and alerts. Details live on the system pages.'}
           </p>
-          <BadgeChips badges={badges} locale={locale} size={14} max={4} />
+          <div className="tnd-identity">
+            <span>
+              {ar ? 'التقييم' : 'Rating'}: <strong>{ratingLabel}</strong>
+              {rating?.count ? ` · ${rating.count}` : ''}
+            </span>
+            <span>
+              {ar ? 'التنبيهات' : 'Alerts'}: <strong>{data.alerts.length}</strong>
+            </span>
+            <span>
+              {ar ? 'الإشعارات' : 'Notifications'}: <strong>{data.alerts.length + openRequests.length}</strong>
+            </span>
+            {badges?.length ? (
+              <BadgeChips badges={badges} locale={locale} size={16} max={6} labelled />
+            ) : (
+              <span>{ar ? 'لا شارات بعد' : 'No badges yet'}</span>
+            )}
+          </div>
         </div>
         <div className="obd-head__actions">
           <Link href="/tenant/invoices" className="obd-btn obd-btn--solid">
@@ -1934,7 +1797,7 @@ export function TenantSpaceContent({
       </header>
       {notice}
 
-      <section className="obd-kpis" aria-label={ar ? 'مؤشرات الأداء' : 'Performance indicators'}>
+      <section className="obd-kpis tnd-kpis" aria-label={ar ? 'مؤشرات العقود' : 'Contract indicators'}>
         {kpis.map((kpi) => (
           <Link key={kpi.key} href={kpi.href} className={`obd-kpi obd-kpi--${kpi.tone}`}>
             <div className="obd-kpi__text">
@@ -1942,13 +1805,6 @@ export function TenantSpaceContent({
               <strong className="obd-kpi__value">{kpi.value}</strong>
               <span className="obd-kpi__hint">{kpi.hint}</span>
             </div>
-            <TenantRingMeter
-              valueLabel={`${Math.round(kpi.percent)}%`}
-              label=""
-              percent={kpi.percent}
-              tone={kpi.tone}
-              size="sm"
-            />
           </Link>
         ))}
       </section>
@@ -1970,7 +1826,7 @@ export function TenantSpaceContent({
               label={ar ? 'محصّل' : 'Paid'}
               percent={rentPct}
               tone="teal"
-              size="lg"
+              size="md"
             />
             <div className="obd-finance__body">
               <p className="obd-finance__label">{ar ? 'المدفوع للإيجار' : 'Rent paid'}</p>
@@ -1980,7 +1836,7 @@ export function TenantSpaceContent({
                   <span>{ar ? 'المتبقي' : 'Remaining'}</span>
                   <strong>{rentMoney.remaining}</strong>
                 </div>
-                <div>
+                <div className={rentMoney.hasOverdue ? 'is-overdue' : undefined}>
                   <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
                   <strong>{rentMoney.overdue}</strong>
                 </div>
@@ -2028,7 +1884,7 @@ export function TenantSpaceContent({
               label={ar ? 'مدفوع' : 'Paid'}
               percent={utilityPct}
               tone={utilityMoney.hasOverdue ? 'coral' : 'gold'}
-              size="lg"
+              size="md"
             />
             <div className="obd-finance__body">
               <p className="obd-finance__label">{ar ? 'المدفوع للخدمات' : 'Utilities paid'}</p>
@@ -2038,7 +1894,7 @@ export function TenantSpaceContent({
                   <span>{ar ? 'المتبقي' : 'Remaining'}</span>
                   <strong>{utilityMoney.remaining}</strong>
                 </div>
-                <div>
+                <div className={utilityMoney.hasOverdue ? 'is-overdue' : undefined}>
                   <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
                   <strong>{utilityMoney.overdue}</strong>
                 </div>
@@ -2061,11 +1917,11 @@ export function TenantSpaceContent({
         </section>
       </div>
 
-      <section className="obd-panel obd-panel--alerts" aria-label={ar ? 'التنبيهات' : 'Alerts'}>
+      <section className="obd-panel obd-panel--alerts tnd-alerts" aria-label={ar ? 'التنبيهات والإشعارات' : 'Alerts and notifications'}>
         <div className="obd-panel__head">
           <div>
-            <h2>{ar ? 'التنبيهات' : 'Alerts'}</h2>
-            <p>{ar ? 'ما يحتاج متابعتك الآن.' : 'What needs your attention now.'}</p>
+            <h2>{ar ? 'التنبيهات والإشعارات' : 'Alerts and notifications'}</h2>
+            <p>{ar ? 'كل تنبيه يظهر باللون الأحمر حتى تتم متابعته.' : 'Every alert stays red until it is handled.'}</p>
           </div>
         </div>
         <AlertsList {...ctx} />

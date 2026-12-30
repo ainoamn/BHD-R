@@ -68,6 +68,8 @@ function utilityBill(patch: Partial<TenancyUtilityBill>): TenancyUtilityBill {
     serviceEn: 'Electricity',
     accountNumber: 'ACC-1',
     unitCode: 'A-01',
+    unitAr: 'مبنى النور — شقة A-01',
+    propertyNameAr: 'مبنى النور',
     periodYear: 2026,
     periodMonth: 10,
     dueOn: '2026-10-20',

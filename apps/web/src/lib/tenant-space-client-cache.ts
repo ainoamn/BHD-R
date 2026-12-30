@@ -3,9 +3,12 @@ import { EMPTY_TENANCY, type MyTenancy } from '@/lib/tenancy-shared';
 
 export const TENANT_SPACE_WARM_DONE_EVENT = 'bhd-r-tenant-space-warm-done';
 
+export type TenantRating = { average: number | null; count: number };
+
 export type TenantSpacePayload = {
   data: MyTenancy;
   badges: BadgeChip[];
+  rating?: TenantRating;
   displayName: string;
   ownerPortal: 'owner' | 'developer' | null;
   failed: boolean;
@@ -67,6 +70,7 @@ export async function warmTenantSpace(force = false): Promise<TenantSpacePayload
           const locked: TenantSpacePayload = {
             data: EMPTY_TENANCY,
             badges: [],
+            rating: { average: null, count: 0 },
             displayName: '',
             ownerPortal: null,
             failed: false,

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { EMPTY_TENANCY } from '@/lib/tenancy-shared';
-import { loadMyTenancy, loadMyTenantBadges } from '@/lib/tenancy-neon';
+import { loadMyTenancy, loadMyTenantBadges, loadMyTenantRating } from '@/lib/tenancy-neon';
 import { getViewer } from '@/lib/viewer';
 
 export const runtime = 'nodejs';
@@ -16,18 +16,20 @@ export async function GET() {
   const blocked = await tenantCorrectionBlock(viewer.id);
   if (blocked) return blocked;
   let failed = false;
-  const [data, badges] = await Promise.all([
+  const [data, badges, rating] = await Promise.all([
     loadMyTenancy(viewer.id).catch((error: unknown) => {
       console.error('tenant space api failed', error);
       failed = true;
       return EMPTY_TENANCY;
     }),
     loadMyTenantBadges(viewer.id).catch(() => []),
+    loadMyTenantRating(viewer.id).catch(() => ({ average: null, count: 0 })),
   ]);
   return NextResponse.json(
     {
       data,
       badges,
+      rating,
       displayName: viewer.displayName,
       ownerPortal:
         viewer.portals.find((portal) => portal === 'owner' || portal === 'developer') ?? null,
