@@ -106,6 +106,20 @@ export type UtilityStatement = {
   remainingMinor: string;
 };
 
+export type UtilityStatementLine = {
+  key: string;
+  date: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  debitMinor: string;
+  creditMinor: string;
+  balanceMinor: string;
+  billId: string | null;
+  accountId: string | null;
+  periodYear: number | null;
+  periodMonth: number | null;
+};
+
 export type UtilityPaymentRow = {
   id: string;
   billId: string;
@@ -296,6 +310,60 @@ export function periodLabel(year: number, month: number, ar: boolean): string {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
+  });
+}
+
+export function utilityStatementLines(statement: UtilityStatement): UtilityStatementLine[] {
+  const events: Array<UtilityStatementLine & { sort: string }> = [];
+  for (const bill of statement.bills) {
+    events.push({
+      key: `bill-${bill.id}`,
+      date: bill.dueOn || monthEnd(bill.periodYear, bill.periodMonth),
+      descriptionAr: `فاتورة ${periodLabel(bill.periodYear, bill.periodMonth, true)}`,
+      descriptionEn: `${periodLabel(bill.periodYear, bill.periodMonth, false)} bill`,
+      debitMinor: bill.amountMinor,
+      creditMinor: '0',
+      balanceMinor: '0',
+      billId: bill.id,
+      accountId: bill.accountId,
+      periodYear: bill.periodYear,
+      periodMonth: bill.periodMonth,
+      sort: `${bill.dueOn || monthEnd(bill.periodYear, bill.periodMonth)}-1-${bill.id}`,
+    });
+  }
+  for (const payment of statement.payments) {
+    events.push({
+      key: `pay-${payment.id}`,
+      date: payment.paidOn,
+      descriptionAr: `دفعة ${periodLabel(payment.periodYear, payment.periodMonth, true)}${payment.reference ? ` · ${payment.reference}` : ''}`,
+      descriptionEn: `${periodLabel(payment.periodYear, payment.periodMonth, false)} payment${payment.reference ? ` · ${payment.reference}` : ''}`,
+      debitMinor: '0',
+      creditMinor: payment.amountMinor,
+      balanceMinor: '0',
+      billId: payment.billId,
+      accountId: payment.accountId,
+      periodYear: payment.periodYear,
+      periodMonth: payment.periodMonth,
+      sort: `${payment.paidOn}-2-${payment.id}`,
+    });
+  }
+  events.sort((left, right) => left.sort.localeCompare(right.sort));
+  let balance = 0n;
+  return events.map((event) => {
+    balance += BigInt(event.debitMinor || '0') - BigInt(event.creditMinor || '0');
+    return {
+      key: event.key,
+      date: event.date,
+      descriptionAr: event.descriptionAr,
+      descriptionEn: event.descriptionEn,
+      debitMinor: event.debitMinor,
+      creditMinor: event.creditMinor,
+      balanceMinor: balance.toString(),
+      billId: event.billId,
+      accountId: event.accountId,
+      periodYear: event.periodYear,
+      periodMonth: event.periodMonth,
+    };
   });
 }
 

@@ -1,6 +1,6 @@
 import { formatMoney } from '@/lib/format';
 import { PropertyUtilitiesPrintActions } from '@/components/property-utilities-print-actions';
-import { periodLabel, type UtilityStatement } from '@/lib/property-utilities-shared';
+import { periodLabel, utilityStatementLines, type UtilityStatement } from '@/lib/property-utilities-shared';
 import '@/app/property-utilities.css';
 
 function stamp(iso: string, ar: boolean): string {
@@ -38,7 +38,7 @@ export function PropertyUtilitiesStatementPrint({
       : ar
         ? statement.account.serviceAr
         : statement.account.serviceEn;
-  let balance = 0n;
+  const lines = utilityStatementLines(statement);
 
   return (
     <article className="pu pu-print">
@@ -71,62 +71,65 @@ export function PropertyUtilitiesStatementPrint({
       <p className="pu-muted">
         {ar ? 'رابط التحقق والتحميل' : 'Verification and download'}: <bdi dir="ltr">{verifyUrl}</bdi>
       </p>
-      <p className="pu-print-summary">
-        {ar ? 'إجمالي الفواتير' : 'Billed'}: {money(statement.billedMinor)}
-        {' · '}
-        {ar ? 'المدفوع' : 'Paid'}: {money(statement.paidMinor)}
-        {' · '}
-        {ar ? 'المتبقي' : 'Remaining'}: {money(statement.remainingMinor)}
-      </p>
-      <table className="pu-table">
+      <table className="pu-table pu-table--statement">
         <thead>
           <tr>
-            <th>{ar ? 'الشهر' : 'Month'}</th>
-            <th>{ar ? 'الفاتورة' : 'Bill'}</th>
-            <th>{ar ? 'المدفوع' : 'Paid'}</th>
-            <th>{ar ? 'المتبقي' : 'Remaining'}</th>
+            <th>{ar ? 'التاريخ' : 'Date'}</th>
+            <th>{ar ? 'البيان' : 'Description'}</th>
+            <th>{ar ? 'مدين' : 'Debit'}</th>
+            <th>{ar ? 'دائن' : 'Credit'}</th>
             <th>{ar ? 'الرصيد' : 'Balance'}</th>
           </tr>
         </thead>
         <tbody>
-          {statement.bills.length ? (
-            statement.bills.map((bill) => {
-              const remaining = (BigInt(bill.amountMinor) - BigInt(bill.paidMinor)).toString();
-              balance += BigInt(remaining);
-              return (
-                <tr key={bill.id}>
-                  <td>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
-                  <td>{money(bill.amountMinor)}</td>
-                  <td>{money(bill.paidMinor)}</td>
-                  <td>{money(remaining)}</td>
-                  <td>{money(balance.toString())}</td>
-                </tr>
-              );
-            })
+          {lines.length ? (
+            lines.map((line) => (
+              <tr key={line.key}>
+                <td>
+                  <bdi dir="ltr">{line.date}</bdi>
+                </td>
+                <td>{ar ? line.descriptionAr : line.descriptionEn}</td>
+                <td>{BigInt(line.debitMinor) > 0n ? money(line.debitMinor) : '—'}</td>
+                <td>{BigInt(line.creditMinor) > 0n ? money(line.creditMinor) : '—'}</td>
+                <td>{money(line.balanceMinor)}</td>
+              </tr>
+            ))
           ) : (
             <tr>
-              <td colSpan={5}>{ar ? 'لا فواتير مسجّلة لهذا الحساب.' : 'No bills recorded for this account.'}</td>
+              <td colSpan={5}>{ar ? 'لا حركات مسجّلة لهذا الحساب.' : 'No movements recorded for this account.'}</td>
             </tr>
           )}
         </tbody>
+        <tfoot>
+          <tr>
+            <td colSpan={2}>{ar ? 'الإجمالي' : 'Total'}</td>
+            <td>{money(statement.billedMinor)}</td>
+            <td>{money(statement.paidMinor)}</td>
+            <td>{money(statement.remainingMinor)}</td>
+          </tr>
+        </tfoot>
       </table>
-      {statement.payments.length ? (
-        <table className="pu-table">
+      {statement.revisions.length ? (
+        <table className="pu-table pu-table--statement">
           <thead>
             <tr>
-              <th>{ar ? 'تاريخ الدفع' : 'Paid on'}</th>
               <th>{ar ? 'الشهر' : 'Month'}</th>
-              <th>{ar ? 'المبلغ' : 'Amount'}</th>
-              <th>{ar ? 'المرجع' : 'Reference'}</th>
+              <th>{ar ? 'العملية' : 'Action'}</th>
+              <th>{ar ? 'من' : 'From'}</th>
+              <th>{ar ? 'إلى' : 'To'}</th>
+              <th>{ar ? 'بواسطة' : 'By'}</th>
+              <th>{ar ? 'الوقت' : 'Time'}</th>
             </tr>
           </thead>
           <tbody>
-            {statement.payments.map((payment) => (
-              <tr key={payment.id}>
-                <td>{payment.paidOn}</td>
-                <td>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
-                <td>{money(payment.amountMinor)}</td>
-                <td>{payment.reference || '—'}</td>
+            {statement.revisions.map((row) => (
+              <tr key={row.id}>
+                <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
+                <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
+                <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
+                <td>{money(row.amountMinor)}</td>
+                <td>{row.changedByName || '—'}</td>
+                <td>{stamp(row.changedAt, ar)}</td>
               </tr>
             ))}
           </tbody>

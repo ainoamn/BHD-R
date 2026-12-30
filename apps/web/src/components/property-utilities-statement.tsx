@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/format';
 import {
   periodLabel,
   utilityError,
+  utilityStatementLines,
   type UtilityStatement,
 } from '@/lib/property-utilities-shared';
 
@@ -65,7 +66,6 @@ export function PropertyUtilitiesStatementDialog({
   }, [accountId, ar]);
 
   const money = (amount: string) => formatMoney(amount, statement?.account.currency || 'OMR', locale);
-  let balance = 0n;
   const service =
     statement?.account.serviceCode === 'water_sewage'
       ? ar
@@ -74,6 +74,7 @@ export function PropertyUtilitiesStatementDialog({
       : ar
         ? statement?.account.serviceAr
         : statement?.account.serviceEn;
+  const lines = statement ? utilityStatementLines(statement) : [];
 
   return (
     <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-statement-title">
@@ -91,118 +92,115 @@ export function PropertyUtilitiesStatementDialog({
         {!statement && !error ? <p className="pu-muted">{ar ? 'جارٍ تحميل الكشف…' : 'Loading the statement…'}</p> : null}
         {statement ? (
           <>
-            <p className="pu-bill__meta">
-              <span>{ar ? statement.account.propertyNameAr : statement.account.propertyNameEn}</span>
-              <span>{statement.account.unitCode || (ar ? 'المبنى' : 'Building')}</span>
-              <span>{service}</span>
-              <span>
-                {ar ? 'رقم الحساب' : 'Account'} <bdi dir="ltr">{statement.account.accountNumber || '—'}</bdi>
-              </span>
-            </p>
-            <div className="pu-stats pu-statement__stats">
-              <div className="pu-stat">
-                <span>{ar ? 'إجمالي الفواتير' : 'Billed'}</span>
-                <strong>{money(statement.billedMinor)}</strong>
+            <dl className="pu-statement__meta">
+              <div>
+                <dt>{ar ? 'العقار' : 'Property'}</dt>
+                <dd>{ar ? statement.account.propertyNameAr : statement.account.propertyNameEn}</dd>
               </div>
-              <div className="pu-stat">
-                <span>{ar ? 'المدفوع' : 'Paid'}</span>
-                <strong>{money(statement.paidMinor)}</strong>
+              <div>
+                <dt>{ar ? 'الوحدة' : 'Unit'}</dt>
+                <dd>{statement.account.unitCode || (ar ? 'المبنى' : 'Building')}</dd>
               </div>
-              <div className={`pu-stat${BigInt(statement.remainingMinor) > 0n ? ' pu-stat--late' : ''}`}>
-                <span>{ar ? 'المتبقي' : 'Remaining'}</span>
-                <strong>{money(statement.remainingMinor)}</strong>
+              <div>
+                <dt>{ar ? 'الخدمة' : 'Service'}</dt>
+                <dd>{service}</dd>
               </div>
-            </div>
-            <div className="pu-table-wrap">
-              <table className="pu-table">
+              <div>
+                <dt>{ar ? 'رقم الحساب' : 'Account'}</dt>
+                <dd>
+                  <bdi dir="ltr">{statement.account.accountNumber || '—'}</bdi>
+                </dd>
+              </div>
+            </dl>
+            <div className="pu-table-wrap pu-statement__ledger">
+              <table className="pu-table pu-table--statement">
                 <thead>
                   <tr>
-                    <th>{ar ? 'الشهر' : 'Month'}</th>
-                    <th>{ar ? 'الفاتورة' : 'Bill'}</th>
-                    <th>{ar ? 'المدفوع' : 'Paid'}</th>
-                    <th>{ar ? 'المتبقي' : 'Remaining'}</th>
+                    <th>{ar ? 'التاريخ' : 'Date'}</th>
+                    <th>{ar ? 'البيان' : 'Description'}</th>
+                    <th>{ar ? 'مدين' : 'Debit'}</th>
+                    <th>{ar ? 'دائن' : 'Credit'}</th>
                     <th>{ar ? 'الرصيد' : 'Balance'}</th>
                     {canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {statement.bills.length ? (
-                    statement.bills.map((bill) => {
-                      const remaining = (BigInt(bill.amountMinor) - BigInt(bill.paidMinor)).toString();
-                      balance += BigInt(remaining);
-                      return (
-                        <tr key={bill.id}>
-                          <td>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
-                          <td>{money(bill.amountMinor)}</td>
-                          <td>{money(bill.paidMinor)}</td>
-                          <td className={BigInt(remaining) > 0n ? 'pu-late' : undefined}>{money(remaining)}</td>
-                          <td>{money(balance.toString())}</td>
-                          {canWrite ? (
-                            <td>
+                  {lines.length ? (
+                    lines.map((line) => (
+                      <tr key={line.key}>
+                        <td>
+                          <bdi dir="ltr">{line.date}</bdi>
+                        </td>
+                        <td>{ar ? line.descriptionAr : line.descriptionEn}</td>
+                        <td>{BigInt(line.debitMinor) > 0n ? money(line.debitMinor) : '—'}</td>
+                        <td>{BigInt(line.creditMinor) > 0n ? money(line.creditMinor) : '—'}</td>
+                        <td className={BigInt(line.balanceMinor) > 0n ? 'pu-late' : undefined}>{money(line.balanceMinor)}</td>
+                        {canWrite ? (
+                          <td>
+                            {line.accountId && line.periodYear && line.periodMonth && line.debitMinor !== '0' ? (
                               <button
                                 type="button"
                                 className="pu-btn"
                                 onClick={() =>
                                   onEdit?.({
-                                    accountId: bill.accountId,
-                                    periodYear: bill.periodYear,
-                                    periodMonth: bill.periodMonth,
+                                    accountId: line.accountId!,
+                                    periodYear: line.periodYear!,
+                                    periodMonth: line.periodMonth!,
                                   })
                                 }
                               >
                                 {ar ? 'تعديل المبلغ' : 'Edit amount'}
                               </button>
-                            </td>
-                          ) : null}
-                        </tr>
-                      );
-                    })
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))
                   ) : (
                     <tr>
-                      <td colSpan={canWrite ? 6 : 5}>{ar ? 'لا فواتير مسجّلة لهذا الحساب.' : 'No bills recorded for this account.'}</td>
+                      <td colSpan={canWrite ? 6 : 5}>{ar ? 'لا حركات مسجّلة لهذا الحساب.' : 'No movements recorded for this account.'}</td>
                     </tr>
                   )}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={2}>{ar ? 'الإجمالي' : 'Total'}</td>
+                    <td>{money(statement.billedMinor)}</td>
+                    <td>{money(statement.paidMinor)}</td>
+                    <td>{money(statement.remainingMinor)}</td>
+                    {canWrite ? <td /> : null}
+                  </tr>
+                </tfoot>
               </table>
             </div>
-            {statement.payments.length ? (
-              <div className="pu-table-wrap">
-                <table className="pu-table">
+            {statement.revisions.length ? (
+              <div className="pu-table-wrap pu-statement__ledger">
+                <table className="pu-table pu-table--statement">
                   <thead>
                     <tr>
-                      <th>{ar ? 'تاريخ الدفع' : 'Paid on'}</th>
                       <th>{ar ? 'الشهر' : 'Month'}</th>
-                      <th>{ar ? 'المبلغ' : 'Amount'}</th>
-                      <th>{ar ? 'المرجع' : 'Reference'}</th>
+                      <th>{ar ? 'العملية' : 'Action'}</th>
+                      <th>{ar ? 'من' : 'From'}</th>
+                      <th>{ar ? 'إلى' : 'To'}</th>
+                      <th>{ar ? 'بواسطة' : 'By'}</th>
+                      <th>{ar ? 'الوقت' : 'Time'}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {statement.payments.map((payment) => (
-                      <tr key={payment.id}>
-                        <td>{payment.paidOn}</td>
-                        <td>{periodLabel(payment.periodYear, payment.periodMonth, ar)}</td>
-                        <td>{money(payment.amountMinor)}</td>
-                        <td>{payment.reference || '—'}</td>
+                    {statement.revisions.slice(0, 8).map((row) => (
+                      <tr key={row.id}>
+                        <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
+                        <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
+                        <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
+                        <td>{money(row.amountMinor)}</td>
+                        <td>{row.changedByName || '—'}</td>
+                        <td>{stamp(row.changedAt, ar)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
-            ) : null}
-            {statement.revisions.length ? (
-              <div className="pu-bill-history">
-                <strong>{ar ? 'سجل التعديل' : 'Edit history'}</strong>
-                {statement.revisions.slice(0, 8).map((row) => (
-                  <p key={row.id}>
-                    {periodLabel(row.periodYear, row.periodMonth, ar)}
-                    {' · '}
-                    {row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}
-                    {' · '}
-                    {row.changedByName || '—'}
-                    {' · '}
-                    {stamp(row.changedAt, ar)}
-                  </p>
-                ))}
               </div>
             ) : null}
             <div className="pu-actions">
