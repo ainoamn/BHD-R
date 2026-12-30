@@ -235,7 +235,8 @@ const navGroups: Record<PortalRole, NavGroup[]> = {
       id: 'finance',
       label: 'Portal.groupFinance',
       items: [
-        { path: '/invoices', label: 'Common.invoices', mark: '▧' },
+        { path: '/invoices', label: 'Common.rentInvoices', mark: '▧' },
+        { path: '/utilities', label: 'Common.utilityBills', mark: '⚡' },
         { path: '/payments', label: 'Common.payments', mark: '◇' },
       ],
     },

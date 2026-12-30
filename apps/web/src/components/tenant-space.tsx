@@ -246,19 +246,6 @@ function tenantFinanceMoney(data: MyTenancy, locale: string) {
         .filter((id): id is string => Boolean(id)),
     ]),
   );
-  for (const bill of data.utilityBills ?? []) {
-    const row = bucket(bill.currency);
-    const paid = BigInt(bill.paidMinor || '0');
-    const total = BigInt(bill.amountMinor || '0');
-    const left = total - paid;
-    row.paid += paid > total ? total : paid;
-    if (left <= 0n) continue;
-    const dueOn = bill.dueOn ?? '';
-    if (bill.status === 'overdue' || (dueOn && dueOn < today)) row.overdue += left;
-    else if (dueOn && dueOn > soon) row.deferred += left;
-    else row.due += left;
-  }
-
   for (const invoice of data.invoices) {
     if (covered.has(invoice.id)) continue;
     const row = bucket(invoice.currency);
@@ -289,21 +276,102 @@ function tenantFinanceMoney(data: MyTenancy, locale: string) {
     addMinor(due, currency, row.due);
     addMinor(deferred, currency, row.deferred);
   }
+  const remaining = new Map<string, bigint>();
+  for (const [currency, row] of byCurrency) {
+    addMinor(remaining, currency, row.overdue + row.due + row.deferred);
+  }
   const zeroCurrency =
     data.statements[0]?.currency ??
     data.invoices[0]?.currency ??
     data.payments[0]?.currency ??
     null;
   const has = (map: Map<string, bigint>) => [...map.values()].some((value) => value !== 0n);
+  const paidTotal = [...paid.values()].reduce((sum, value) => sum + value, 0n);
+  const remainingTotal = [...remaining.values()].reduce((sum, value) => sum + value, 0n);
   return {
     paid: formatMoneyMap(paid, locale, zeroCurrency),
+    remaining: formatMoneyMap(remaining, locale, zeroCurrency),
     overdue: formatMoneyMap(overdue, locale, zeroCurrency),
     due: formatMoneyMap(due, locale, zeroCurrency),
     deferred: formatMoneyMap(deferred, locale, zeroCurrency),
     hasOverdue: has(overdue),
     hasDue: has(due),
     hasDeferred: has(deferred),
+    hasRemaining: has(remaining),
+    paidTotal,
+    remainingTotal,
   };
+}
+
+/** Utility bills only — kept apart from rent invoices and lease statements. */
+function tenantUtilityMoney(data: MyTenancy, locale: string) {
+  const today = todayIsoDate();
+  const paid = new Map<string, bigint>();
+  const remaining = new Map<string, bigint>();
+  const overdue = new Map<string, bigint>();
+  for (const bill of data.utilityBills ?? []) {
+    const total = BigInt(bill.amountMinor || '0');
+    const paidAmt = BigInt(bill.paidMinor || '0');
+    const settled = paidAmt > total ? total : paidAmt;
+    const left = total - settled;
+    addMinor(paid, bill.currency, settled);
+    if (left <= 0n) continue;
+    addMinor(remaining, bill.currency, left);
+    const dueOn = bill.dueOn ?? '';
+    if (bill.status === 'overdue' || (dueOn && dueOn < today)) addMinor(overdue, bill.currency, left);
+  }
+  const zeroCurrency = data.utilityBills?.[0]?.currency ?? data.statements[0]?.currency ?? null;
+  const has = (map: Map<string, bigint>) => [...map.values()].some((value) => value !== 0n);
+  const paidTotal = [...paid.values()].reduce((sum, value) => sum + value, 0n);
+  const remainingTotal = [...remaining.values()].reduce((sum, value) => sum + value, 0n);
+  return {
+    paid: formatMoneyMap(paid, locale, zeroCurrency),
+    remaining: formatMoneyMap(remaining, locale, zeroCurrency),
+    overdue: formatMoneyMap(overdue, locale, zeroCurrency),
+    hasPaid: has(paid),
+    hasRemaining: has(remaining),
+    hasOverdue: has(overdue),
+    paidTotal,
+    remainingTotal,
+  };
+}
+
+function collectionPercent(paid: bigint, remaining: bigint): number {
+  const total = paid + remaining;
+  if (total <= 0n) return 100;
+  return Number((paid * 100n) / total);
+}
+
+type RingTone = 'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral' | 'rose' | 'slate';
+
+function TenantRingMeter({
+  valueLabel,
+  label,
+  percent,
+  tone,
+  size = 'md',
+}: {
+  valueLabel: string;
+  label: string;
+  percent: number;
+  tone: RingTone;
+  size?: 'lg' | 'md' | 'sm';
+}) {
+  const pct = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  return (
+    <div
+      className={`obd-ring obd-ring--${size} obd-ring--${tone}`}
+      style={{
+        background: `conic-gradient(var(--obd-ring-fill) ${pct}%, var(--obd-ring-track) 0)`,
+      }}
+      aria-label={`${label}: ${valueLabel}`}
+    >
+      <div className="obd-ring__core">
+        <strong>{valueLabel}</strong>
+        <span>{label}</span>
+      </div>
+    </div>
+  );
 }
 
 /** Rent paid vs deposit held/refunded — for the tenant payments summary. */
@@ -1285,162 +1353,6 @@ function bookingPreviewItems(
   return [...viewings, ...stays, ...reservations];
 }
 
-function contractPreviewItems(
-  data: MyTenancy,
-  ar: boolean,
-  locale: string,
-  limit?: number,
-): PreviewItem[] {
-  // Flat list so renewals show as their own cards (not buried under the parent).
-  const groups = tenancyContractGroups(data.contracts);
-  const sorted = data.contracts
-    .slice()
-    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  return takeRows(sorted, limit).map((contract) => {
-    const group =
-      groups.find(
-        (row) =>
-          row.root.id === contract.id || row.attachments.some((item) => item.id === contract.id),
-      ) ?? null;
-    const effectiveEnds =
-      contract.kind === 'initial' && group
-        ? tenancyEffectiveContractEndsOn(group.root, group.attachments, data.leases)
-        : contract.endsOn;
-    const endsOn =
-      contract.startsOn && effectiveEnds
-        ? displayStayCheckoutOn(contract.stayType, contract.startsOn, effectiveEnds)
-        : effectiveEnds;
-    const daily = Boolean(contract.stayReference || contract.stayType);
-    const lifecycle = contractLifecycleLabel(contract, ar, endsOn);
-    const tone = contractKindTone(contract.kind);
-    const rowTone =
-      tone === 'renewal' ? 'contract-renewal' : tone === 'new' ? 'contract-new' : null;
-    return {
-      id: `contract:${contract.id}`,
-      title: contract.reference,
-      eyebrow: contract.stayReference
-        ? ar
-          ? 'عقد إقامة يومية'
-          : 'Daily stay contract'
-        : contractKindChipLabel(contract.kind, ar),
-      summary: `${tenancyUnitLabel(contract, ar)} · ${period(contract.startsOn, endsOn, ar, contract.stayType)}`,
-      amount: money(contract.amountMinor, contract.currency, locale),
-      status: (
-        <span className="tenant-preview-row__status-stack">
-          <ContractKindChip kind={contract.kind} ar={ar} />
-          {contractStatusCell(contract, ar, endsOn)}
-        </span>
-      ),
-      ...(rowTone ? { tone: rowTone } : {}),
-      facts: [
-        {
-          label: ar ? 'نوع العقد' : 'Contract type',
-          value: contractKindChipLabel(contract.kind, ar),
-        },
-        { label: ar ? 'الوحدة' : 'Unit', value: tenancyUnitLabel(contract, ar) },
-        { label: ar ? 'المالك' : 'Landlord', value: tenancyLandlordName(contract.landlord, ar) },
-        {
-          label: ar ? 'تاريخ البدء' : 'Starts',
-          value: dayWithTime(contract.startsOn, daily ? contract.checkInTime : null, ar),
-        },
-        {
-          label: ar ? 'تاريخ الانتهاء' : 'Ends',
-          value: dayWithTime(endsOn, daily ? contract.checkOutTime : null, ar),
-        },
-        { label: ar ? 'الحالة' : 'Status', value: lifecycle.label },
-        {
-          label: ar ? 'القيمة' : 'Value',
-          value: money(contract.amountMinor, contract.currency, locale),
-        },
-      ],
-      href: `/tenant/contracts/${contract.id}`,
-      hrefLabel: ar ? 'عرض العقد' : 'View contract',
-    };
-  });
-}
-
-function invoicePreviewItems(
-  data: MyTenancy,
-  ar: boolean,
-  locale: string,
-  options?: { openOnly?: boolean; limit?: number },
-): PreviewItem[] {
-  const rows = options?.openOnly
-    ? data.invoices.filter((invoice) => OPEN_INVOICE.has(invoice.status))
-    : data.invoices;
-  return takeRows(rows, options?.limit).map((invoice) => {
-    const href = invoice.receiptHref ?? null;
-    const outstanding = invoiceOutstandingMinor(invoice);
-    const showOutstanding = OPEN_INVOICE.has(invoice.status) && outstanding !== '0';
-    return {
-      id: `invoice:${invoice.id}`,
-      title: invoice.number,
-      eyebrow: invoice.stayReference
-        ? ar
-          ? 'فاتورة إقامة'
-          : 'Stay invoice'
-        : ar
-          ? 'فاتورة'
-          : 'Invoice',
-      summary: `${tenancyLandlordName(invoice.landlord, ar)} · ${formatDate(invoice.dueOn, ar)}`,
-      amount: money(showOutstanding ? outstanding : invoice.totalMinor, invoice.currency, locale),
-      status: (
-        <Status
-          label={domainStatusLabel(invoice.status, ar)}
-          tone={
-            invoice.status === 'overdue'
-              ? 'danger'
-              : invoice.status === 'partially_paid'
-                ? 'action'
-                : invoice.status === 'paid'
-                  ? 'good'
-                  : undefined
-          }
-        />
-      ),
-      facts: [
-        { label: ar ? 'المالك' : 'Landlord', value: tenancyLandlordName(invoice.landlord, ar) },
-        { label: ar ? 'الإصدار' : 'Issued', value: formatDate(invoice.issuedOn, ar) },
-        { label: ar ? 'الاستحقاق' : 'Due', value: formatDate(invoice.dueOn, ar) },
-        {
-          label: ar ? 'الإجمالي' : 'Total',
-          value: money(invoice.totalMinor, invoice.currency, locale),
-        },
-        {
-          label: ar ? 'المتبقي' : 'Outstanding',
-          value: money(outstanding, invoice.currency, locale),
-        },
-      ],
-      ...(href ? { href, hrefLabel: ar ? 'إيصال القبض' : 'Receipt' } : {}),
-    } satisfies PreviewItem;
-  });
-}
-
-function leasePreviewItems(data: MyTenancy, ar: boolean, locale: string): PreviewItem[] {
-  return data.leases.map((lease) => {
-    const endsOn = leaseDisplayEndsOn(lease);
-    return {
-    id: `lease:${lease.id}`,
-    title: tenancyUnitLabel(lease, ar),
-    eyebrow: lease.fromStay ? (ar ? 'إقامة يومية' : 'Daily stay') : ar ? 'إيجار' : 'Lease',
-    summary: `${tenancyLandlordName(lease.landlord, ar)} · ${period(lease.startsOn, endsOn, ar)}`,
-    status: leaseStatusCell(lease, ar),
-    facts: [
-      { label: ar ? 'المالك' : 'Landlord', value: tenancyLandlordName(lease.landlord, ar) },
-      { label: ar ? 'المدة' : 'Term', value: period(lease.startsOn, endsOn, ar) },
-      { label: ar ? 'الإيجار' : 'Rent', value: money(lease.rentMinor, lease.currency, locale) },
-      { label: ar ? 'الحالة' : 'Status', value: leaseStatusCell(lease, ar) },
-    ],
-    ...(lease.contractId
-      ? {
-          href: `/tenant/contracts/${lease.contractId}`,
-          hrefLabel: ar ? 'عرض العقد' : 'View contract',
-        }
-      : {}),
-  };
-  });
-}
-
 function Section({
   title,
   hint,
@@ -1496,12 +1408,22 @@ const VIEW_COPY: Record<
   },
   invoices: {
     ar: [
-      'فواتيري وكشف حسابي',
-      'لكل عقد: الأقساط والشيكات بحسب تاريخها كما في العقد، وما دفعته وما تأخر وما تبقى من قيمة العقد، ثم الفواتير الأخرى والمدفوعات.',
+      'فواتير الإيجار وكشف الحساب',
+      'لكل عقد: الأقساط والشيكات بحسب تاريخها كما في العقد، وما دفعته وما تأخر وما تبقى من قيمة العقد، ثم فواتير الإيجار الأخرى والمدفوعات.',
     ],
     en: [
-      'My invoices & statement',
-      'For each lease: installments and cheques by date as in the contract, what you paid, what is overdue and what remains, then other invoices and payments.',
+      'Rent invoices & statement',
+      'For each lease: installments and cheques by date as in the contract, what you paid, what is overdue and what remains, then other rent invoices and payments.',
+    ],
+  },
+  utilities: {
+    ar: [
+      'فواتير الخدمة',
+      'فواتير الكهرباء والماء وباقي خدمات العقار المستأجر: المدفوع والمتبقي والمتأخر، بمعزل عن فواتير الإيجار.',
+    ],
+    en: [
+      'Utility bills',
+      'Electricity, water, and other bills for the rented property: paid, remaining, and overdue — kept apart from rent invoices.',
     ],
   },
   payments: {
@@ -1676,13 +1598,13 @@ export function TenantSpaceContent({
                   : [
                       {
                         key: 'paid',
-                        label: ar ? 'المدفوع' : 'Paid',
+                        label: ar ? 'المدفوع للإيجار' : 'Rent paid',
                         value: moneyStats.paid,
                         tone: 'good',
                       },
                       {
                         key: 'overdue',
-                        label: ar ? 'المتأخر' : 'Overdue',
+                        label: ar ? 'متأخرات الإيجار' : 'Rent overdue',
                         value: moneyStats.overdue,
                         tone: moneyStats.hasOverdue ? 'danger' : 'quiet',
                       },
@@ -1800,14 +1722,63 @@ export function TenantSpaceContent({
             <Section title={ar ? 'كشف حساب العقود والشيكات' : 'Lease statements & cheques'}>
               <TenantStatements statements={longTermStatements} ar={ar} locale={locale} />
             </Section>
-            <Section title={ar ? 'كل الفواتير الصادرة لك' : 'All invoices issued to you'}>
+            <Section title={ar ? 'فواتير الإيجار الصادرة لك' : 'Rent invoices issued to you'}>
               <InvoicesTable ar={ar} locale={locale} data={data} />
-            </Section>
-            <Section title={ar ? 'فواتير الخدمة للعقار المستأجر' : 'Utility bills for the rented property'}>
-              <UtilityBillsTable ar={ar} locale={locale} data={data} />
             </Section>
             <Section title={ar ? 'المدفوعات المباشرة' : 'Direct payments'}>
               <PaymentsTable ar={ar} locale={locale} data={data} />
+            </Section>
+          </div>
+        ) : null}
+        {view === 'utilities' ? (
+          <div className="tenant-home__surface tenant-home__surface--stack">
+            {(() => {
+              const utilityMoney = tenantUtilityMoney(data, locale);
+              const emptyKeys = new Set<string>();
+              if (!utilityMoney.hasPaid) emptyKeys.add('paid');
+              if (!utilityMoney.hasRemaining) emptyKeys.add('remaining');
+              if (!utilityMoney.hasOverdue) emptyKeys.add('overdue');
+              const chips = [
+                {
+                  key: 'paid',
+                  label: ar ? 'المدفوع' : 'Paid',
+                  value: utilityMoney.paid,
+                  tone: 'good' as const,
+                },
+                {
+                  key: 'remaining',
+                  label: ar ? 'المتبقي' : 'Remaining',
+                  value: utilityMoney.remaining,
+                  tone: utilityMoney.hasRemaining ? ('action' as const) : ('quiet' as const),
+                },
+                {
+                  key: 'overdue',
+                  label: ar ? 'المتأخرات' : 'Overdue',
+                  value: utilityMoney.overdue,
+                  tone: utilityMoney.hasOverdue ? ('danger' as const) : ('quiet' as const),
+                },
+              ];
+              return (
+                <nav
+                  className="tenant-home__nav tenant-home__nav--finance"
+                  aria-label={ar ? 'ملخص فواتير الخدمة' : 'Utility bills summary'}
+                >
+                  {chips.map((chip) => (
+                    <div
+                      key={chip.key}
+                      className={`tenant-home__chip tenant-home__chip--${chip.tone}${
+                        chip.value === '—' || emptyKeys.has(chip.key) ? ' is-empty' : ''
+                      }`}
+                    >
+                      <span>{chip.label}</span>
+                      <strong>{chip.value}</strong>
+                    </div>
+                  ))}
+                </nav>
+              );
+            })()}
+            <Section title={ar ? 'فواتير الخدمة للعقار المستأجر' : 'Utility bills for the rented property'}>
+              <UtilityBillsTable ar={ar} locale={locale} data={data} />
             </Section>
           </div>
         ) : null}
@@ -1861,221 +1832,244 @@ export function TenantSpaceContent({
   const openInvoices = data.invoices.filter((invoice) => OPEN_INVOICE.has(invoice.status));
   const openUtilityBills = (data.utilityBills ?? []).filter((bill) => bill.status !== 'paid');
   const openRequests = data.requests.filter((request) => OPEN_TENANT_REQUEST.has(request.status));
-  const metrics = [
-    {
-      key: 'bookings',
-      label: ar ? 'حجوزاتي' : 'Bookings',
-      value: data.stays.length + data.reservations.length + data.viewings.length,
-      href: '/tenant/reservations',
-      tone: 'info' as const,
-    },
-    {
-      key: 'contracts',
-      label: ar ? 'عقودي' : 'Contracts',
-      value: tenancyContractGroups(data.contracts).length,
-      href: '/tenant/contracts',
-      tone: 'info' as const,
-    },
+  const rentMoney = tenantFinanceMoney(data, locale);
+  const utilityMoney = tenantUtilityMoney(data, locale);
+  const rentPct = collectionPercent(rentMoney.paidTotal, rentMoney.remainingTotal);
+  const utilityPct = collectionPercent(utilityMoney.paidTotal, utilityMoney.remainingTotal);
+  const todayLabel = new Intl.DateTimeFormat(ar ? 'ar-OM' : 'en-OM', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date());
+  const kpis: Array<{
+    key: string;
+    label: string;
+    value: string;
+    hint: string;
+    href: string;
+    tone: RingTone;
+    percent: number;
+  }> = [
     {
       key: 'leases',
       label: ar ? 'إيجارات سارية' : 'Active leases',
-      value: liveLeases.length,
+      value: String(liveLeases.length),
+      hint: ar ? 'العقود الجارية الآن' : 'Leases running now',
       href: '/tenant/leases',
-      tone: 'good' as const,
+      tone: 'teal',
+      percent: data.leases.length ? Math.round((liveLeases.length / data.leases.length) * 100) : 0,
     },
     {
-      key: 'invoices',
-      label: ar ? 'فواتير مستحقة' : 'Invoices due',
-      value: openInvoices.length + openUtilityBills.length,
+      key: 'rent',
+      label: ar ? 'فواتير إيجار مستحقة' : 'Rent invoices due',
+      value: String(openInvoices.length),
+      hint: rentMoney.hasRemaining
+        ? `${ar ? 'المتبقي' : 'Remaining'} ${rentMoney.remaining}`
+        : ar
+          ? 'لا متبقي على الإيجار'
+          : 'Nothing left on rent',
       href: '/tenant/invoices',
-      tone: openInvoices.length + openUtilityBills.length ? ('danger' as const) : ('quiet' as const),
+      tone: rentMoney.hasOverdue ? 'coral' : 'navy',
+      percent: rentPct,
+    },
+    {
+      key: 'utilities',
+      label: ar ? 'فواتير خدمة مستحقة' : 'Utility bills due',
+      value: String(openUtilityBills.length),
+      hint: utilityMoney.hasRemaining
+        ? `${ar ? 'المتبقي' : 'Remaining'} ${utilityMoney.remaining}`
+        : ar
+          ? 'لا متبقي على الخدمات'
+          : 'Nothing left on utilities',
+      href: '/tenant/utilities',
+      tone: utilityMoney.hasOverdue ? 'rose' : 'gold',
+      percent: utilityPct,
     },
     {
       key: 'requests',
       label: ar ? 'طلبات مفتوحة' : 'Open requests',
-      value: openRequests.length,
+      value: String(openRequests.length),
+      hint: ar ? 'بانتظار رد المالك' : 'Waiting on the landlord',
       href: '/tenant/requests',
-      tone: openRequests.length ? ('action' as const) : ('quiet' as const),
+      tone: openRequests.length ? 'amber' : 'forest',
+      percent: data.requests.length
+        ? Math.round(((data.requests.length - openRequests.length) / data.requests.length) * 100)
+        : 100,
     },
   ];
-  const alertCount = data.alerts.length;
-  const spotlightLease = liveLeases[0] ?? null;
-
-  const bookingItems = bookingPreviewItems(data, ar, locale, 4);
-  const contractItems = contractPreviewItems(data, ar, locale, 4);
-  const invoiceItems = invoicePreviewItems(data, ar, locale, { openOnly: true, limit: 4 });
-  const leaseItems = takeRows(leasePreviewItems(data, ar, locale), 3);
 
   return (
-    <div className="tnd tenant-space" data-view="overview">
-      {/* Slim top strip: greeting + actions */}
-      <header className="tnd-top">
-        <div className="tnd-top__id">
-          <p className="tnd-top__eyebrow">{ar ? 'مساحة المستأجر' : 'Tenant space'}</p>
-          <h1 className="tnd-top__title">{ar ? `أهلاً، ${displayName}` : `Hello, ${displayName}`}</h1>
-          <p className="tnd-top__sub">
-            {ar
-              ? 'ملخص واضح لحجوزاتك وعقودك وفواتيرك — التفاصيل بضغطة.'
-              : 'A clear summary of bookings, contracts, and invoices — details one tap away.'}
+    <div className="obd tenant-space" data-view="overview">
+      <header className="obd-head">
+        <div className="obd-head__copy">
+          <p className="obd-head__kicker">
+            {ar ? 'مساحة المستأجر' : 'Tenant space'}
+            <span aria-hidden="true">·</span>
+            {todayLabel}
           </p>
-          <BadgeChips
-            badges={badges}
-            locale={locale}
-            size={14}
-            max={4}
-            className="tnd-top__badges"
-          />
+          <h1>{ar ? `أهلاً، ${displayName}` : `Hello, ${displayName}`}</h1>
+          <p className="obd-head__meta">
+            {ar
+              ? 'مؤشرات الإيجار والخدمات والتنبيهات. التفاصيل في صفحات النظام.'
+              : 'Rent, utilities, and alerts. Details live on the system pages.'}
+          </p>
+          <BadgeChips badges={badges} locale={locale} size={14} max={4} />
         </div>
-        <div className="tnd-top__actions">
-          <Link href="/properties" className="tnd-btn tnd-btn--solid">
-            {ar ? 'تصفّح العقارات' : 'Browse properties'}
+        <div className="obd-head__actions">
+          <Link href="/tenant/invoices" className="obd-btn obd-btn--solid">
+            {ar ? 'فواتير الإيجار' : 'Rent invoices'}
           </Link>
-          {data.statements.some((item) => !item.fromStay) ? (
-            <Link href="/tenant/invoices" className="tnd-btn tnd-btn--line">
-              {ar ? 'كشف حسابي' : 'My statement'}
-            </Link>
-          ) : null}
-          {data.statements.some((item) =>
-            ['active', 'cancel_requested', 'renewal_pending'].includes(item.status),
-          ) ? (
-            <Link href="/tenant/requests" className="tnd-btn tnd-btn--line">
-              {ar ? 'طلباتي' : 'My requests'}
-            </Link>
-          ) : null}
+          <Link href="/tenant/utilities" className="obd-btn obd-btn--line">
+            {ar ? 'فواتير الخدمة' : 'Utility bills'}
+          </Link>
+          <Link href="/tenant/requests" className="obd-btn obd-btn--line">
+            {ar ? 'طلباتي' : 'My requests'}
+          </Link>
           {ownerPortal ? (
-            <Link href={`/${ownerPortal}`} className="tnd-btn tnd-btn--line">
+            <Link href={`/${ownerPortal}`} className="obd-btn obd-btn--line">
               {ar ? 'مساحة المالك' : 'Owner space'}
             </Link>
           ) : null}
         </div>
       </header>
       {notice}
-      <TenantArrearsSummary statements={data.statements} ar={ar} locale={locale} />
 
-      <div className="tnd-bento">
-        <div className="tnd-stats" aria-label={ar ? 'إحصائيات الحساب' : 'Account statistics'}>
-          {metrics.map((metric) => (
-            <Link
-              key={metric.key}
-              href={metric.href}
-              className={`tnd-tile tnd-tile--metric tnd-metric--${metric.tone}${
-                metric.value === 0 ? ' is-empty' : ''
-              }`}
-            >
-              <span className="tnd-metric__value">{metric.value}</span>
-              <span className="tnd-metric__label">{metric.label}</span>
+      <section className="obd-kpis" aria-label={ar ? 'مؤشرات الأداء' : 'Performance indicators'}>
+        {kpis.map((kpi) => (
+          <Link key={kpi.key} href={kpi.href} className={`obd-kpi obd-kpi--${kpi.tone}`}>
+            <div className="obd-kpi__text">
+              <span className="obd-kpi__label">{kpi.label}</span>
+              <strong className="obd-kpi__value">{kpi.value}</strong>
+              <span className="obd-kpi__hint">{kpi.hint}</span>
+            </div>
+            <TenantRingMeter
+              valueLabel={`${Math.round(kpi.percent)}%`}
+              label=""
+              percent={kpi.percent}
+              tone={kpi.tone}
+              size="sm"
+            />
+          </Link>
+        ))}
+      </section>
+
+      <div className="obd-split">
+        <section className="obd-panel obd-panel--finance" aria-label={ar ? 'إحصائيات الإيجار' : 'Rent statistics'}>
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'إحصائيات الإيجار' : 'Rent statistics'}</h2>
+              <p>{ar ? 'المدفوع والمتبقي والمتأخرات لفواتير الإيجار فقط.' : 'Paid, remaining, and overdue for rent invoices only.'}</p>
+            </div>
+            <Link href="/tenant/invoices" className="obd-panel__link">
+              {ar ? 'كشف الحساب' : 'Statement'}
             </Link>
-          ))}
-        </div>
+          </div>
+          <div className="obd-finance">
+            <TenantRingMeter
+              valueLabel={`${rentPct}%`}
+              label={ar ? 'محصّل' : 'Paid'}
+              percent={rentPct}
+              tone="teal"
+              size="lg"
+            />
+            <div className="obd-finance__body">
+              <p className="obd-finance__label">{ar ? 'المدفوع للإيجار' : 'Rent paid'}</p>
+              <strong className="obd-finance__value">{rentMoney.paid}</strong>
+              <div className="obd-finance__stats">
+                <div>
+                  <span>{ar ? 'المتبقي' : 'Remaining'}</span>
+                  <strong>{rentMoney.remaining}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
+                  <strong>{rentMoney.overdue}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'الواجب للدفع' : 'Due now'}</span>
+                  <strong>{rentMoney.due}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'الآجلة' : 'Deferred'}</span>
+                  <strong>{rentMoney.deferred}</strong>
+                </div>
+              </div>
+              <div className="obd-finance__links">
+                <Link href="/tenant/invoices" className="obd-chip obd-chip--accent">
+                  {ar ? 'فواتير الإيجار' : 'Rent invoices'}
+                </Link>
+                <Link href="/tenant/payments" className="obd-chip">
+                  {ar ? 'المدفوعات' : 'Payments'}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
 
-        {spotlightLease ? (
-          <section
-            className="tnd-tile tnd-tile--lease"
-            aria-label={ar ? 'إيجارك الحالي' : 'Current lease'}
-          >
-            <div className="tnd-lease__copy">
-              <p className="tnd-tile__kicker">{ar ? 'إيجارك الحالي' : 'Current lease'}</p>
-              <h2 className="tnd-lease__title">{tenancyUnitLabel(spotlightLease, ar)}</h2>
-              <p className="tnd-lease__meta">
-                {tenancyLandlordName(spotlightLease.landlord, ar)}
-                {' · '}
-                {period(spotlightLease.startsOn, leaseDisplayEndsOn(spotlightLease), ar)}
+        <section
+          className="obd-panel obd-panel--finance"
+          aria-label={ar ? 'إحصائيات فواتير الخدمة' : 'Utility bill statistics'}
+        >
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'إحصائيات فواتير الخدمة' : 'Utility bill statistics'}</h2>
+              <p>
+                {ar
+                  ? 'المدفوع والمتبقي والمتأخرات للكهرباء والماء وباقي الخدمات.'
+                  : 'Paid, remaining, and overdue for electricity, water, and other services.'}
               </p>
             </div>
-            <p className="tnd-lease__rent" dir="ltr">
-              {money(spotlightLease.rentMinor, spotlightLease.currency, locale)}
-              <small>{ar ? ' / شهرياً' : ' / month'}</small>
-            </p>
-            <div className="tnd-lease__actions">
-              <Status label={ar ? 'ساري' : 'Active'} tone="good" />
-              {spotlightLease.contractId ? (
-                <Link
-                  href={`/tenant/contracts/${spotlightLease.contractId}`}
-                  className="tnd-btn tnd-btn--solid tnd-btn--sm"
-                >
-                  {ar ? 'عرض العقد' : 'View contract'}
-                </Link>
-              ) : null}
-              <Link href="/tenant/leases" className="tnd-btn tnd-btn--ghost tnd-btn--sm">
-                {ar ? 'كل الإيجارات' : 'All leases'}
-              </Link>
-            </div>
-          </section>
-        ) : null}
-
-        {alertCount ? (
-          <section className="tnd-tile tnd-tile--alerts" aria-label={ar ? 'يحتاج انتباهك' : 'Needs attention'}>
-            <div className="tnd-tile__head">
-              <h2>{ar ? 'يحتاج انتباهك' : 'Needs your attention'}</h2>
-              <span className="tnd-alerts__count">{alertCount}</span>
-            </div>
-            <AlertsList {...ctx} />
-          </section>
-        ) : null}
-
-        <TenantRenewalIntentList
-          data={data}
-          locale={locale}
-          forceShow={focusRenewal}
-          className={alertCount ? 'tnd-tile tnd-tile--board' : 'tnd-tile tnd-tile--board tnd-tile--wide'}
-        />
-
-        {/* Preview board tiles */}
-        <Section
-          className="tnd-tile tnd-tile--board tnd-tile--wide"
-          title={ar ? 'حجوزاتي' : 'My bookings'}
-          hint={
-            ar
-              ? 'معاينات وإقامات وحجوزات الإيجار أو الشراء.'
-              : 'Viewings, stays, and rent or purchase bookings.'
-          }
-          more={{ href: '/tenant/reservations', label: ar ? 'الكل' : 'All' }}
-        >
-          <PreviewList
-            items={bookingItems}
-            ar={ar}
-            empty={ar ? 'لا حجوزات بعد.' : 'No bookings yet.'}
-          />
-        </Section>
-
-        <Section
-          className="tnd-tile tnd-tile--board"
-          title={ar ? 'عقودي' : 'My contracts'}
-          more={{ href: '/tenant/contracts', label: ar ? 'الكل' : 'All' }}
-        >
-          <PreviewList
-            items={contractItems}
-            ar={ar}
-            empty={ar ? 'لا عقود بعد.' : 'No contracts yet.'}
-          />
-        </Section>
-
-        <Section
-          className="tnd-tile tnd-tile--board"
-          title={ar ? 'فواتير مستحقة' : 'Invoices due'}
-          more={{ href: '/tenant/invoices', label: ar ? 'الكل' : 'All' }}
-        >
-          <PreviewList
-            items={invoiceItems}
-            ar={ar}
-            empty={ar ? 'لا فواتير مستحقة.' : 'Nothing due.'}
-          />
-        </Section>
-
-        {leaseItems.length ? (
-          <Section
-            className="tnd-tile tnd-tile--board tnd-tile--wide"
-            title={ar ? 'إيجاراتي' : 'My leases'}
-            more={{ href: '/tenant/leases', label: ar ? 'الكل' : 'All' }}
-          >
-            <PreviewList
-              items={leaseItems}
-              ar={ar}
-              empty={ar ? 'لا إيجارات بعد.' : 'No leases yet.'}
+            <Link href="/tenant/utilities" className="obd-panel__link">
+              {ar ? 'الاستعراض' : 'View'}
+            </Link>
+          </div>
+          <div className="obd-finance">
+            <TenantRingMeter
+              valueLabel={`${utilityPct}%`}
+              label={ar ? 'مدفوع' : 'Paid'}
+              percent={utilityPct}
+              tone={utilityMoney.hasOverdue ? 'coral' : 'gold'}
+              size="lg"
             />
-          </Section>
-        ) : null}
+            <div className="obd-finance__body">
+              <p className="obd-finance__label">{ar ? 'المدفوع للخدمات' : 'Utilities paid'}</p>
+              <strong className="obd-finance__value">{utilityMoney.paid}</strong>
+              <div className="obd-finance__stats">
+                <div>
+                  <span>{ar ? 'المتبقي' : 'Remaining'}</span>
+                  <strong>{utilityMoney.remaining}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
+                  <strong>{utilityMoney.overdue}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'فواتير مفتوحة' : 'Open bills'}</span>
+                  <strong>{openUtilityBills.length}</strong>
+                </div>
+                <div>
+                  <span>{ar ? 'كل الفواتير' : 'All bills'}</span>
+                  <strong>{(data.utilityBills ?? []).length}</strong>
+                </div>
+              </div>
+              <div className="obd-finance__links">
+                <Link href="/tenant/utilities" className="obd-chip obd-chip--accent">
+                  {ar ? 'فواتير الخدمة' : 'Utility bills'}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
+
+      <section className="obd-panel obd-panel--alerts" aria-label={ar ? 'التنبيهات' : 'Alerts'}>
+        <div className="obd-panel__head">
+          <div>
+            <h2>{ar ? 'التنبيهات' : 'Alerts'}</h2>
+            <p>{ar ? 'ما يحتاج متابعتك الآن.' : 'What needs your attention now.'}</p>
+          </div>
+        </div>
+        <AlertsList {...ctx} />
+      </section>
     </div>
   );
 }

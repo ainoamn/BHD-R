@@ -251,6 +251,8 @@ export type TenancyAlertKind =
   | 'rent_overdue'
   | 'invoice_overdue'
   | 'invoice_due'
+  | 'utility_overdue'
+  | 'utility_due'
   | 'lease_expiring'
   | 'reservation_payment'
   | 'reservation_sign'
@@ -389,10 +391,10 @@ export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: strin
     const overdue = bill.status === 'overdue' || bill.dueOn < today;
     if (!overdue && bill.dueOn > dueSoon) continue;
     alerts.push({
-      kind: overdue ? 'invoice_overdue' : 'invoice_due',
+      kind: overdue ? 'utility_overdue' : 'utility_due',
       id: bill.id,
       reference: `${bill.serviceAr} ${bill.periodYear}-${String(bill.periodMonth).padStart(2, '0')}`,
-      href: '/tenant/invoices',
+      href: '/tenant/utilities',
       date: bill.dueOn,
       amountMinor: left.toString(),
       currency: bill.currency,
@@ -540,6 +542,7 @@ export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: strin
     deposit_dispute: -1,
     rent_overdue: 0,
     invoice_overdue: 0,
+    utility_overdue: 0,
     renewal_docs_fix: 1,
     contract_sign: 1,
     reservation_payment: 2,
@@ -547,6 +550,7 @@ export function buildTenancyAlerts(data: Omit<MyTenancy, 'alerts'>, today: strin
     stay_payment: 4,
     viewing_scheduled: 4,
     invoice_due: 5,
+    utility_due: 5,
     stay_refund: 6,
     lease_expiring: 7,
     reservation_review: 8,
@@ -563,6 +567,8 @@ const ALERT_LABEL: Record<TenancyAlertKind, { ar: string; en: string }> = {
   rent_overdue: { ar: 'مبالغ متأخرة على عقد الإيجار', en: 'Overdue amounts on your lease' },
   invoice_overdue: { ar: 'فاتورة متأخرة السداد', en: 'Overdue invoice' },
   invoice_due: { ar: 'فاتورة مستحقة قريباً', en: 'Invoice due soon' },
+  utility_overdue: { ar: 'فاتورة خدمة متأخرة السداد', en: 'Overdue utility bill' },
+  utility_due: { ar: 'فاتورة خدمة مستحقة قريباً', en: 'Utility bill due soon' },
   lease_expiring: { ar: 'عقد إيجار ينتهي قريباً', en: 'Lease ending soon' },
   reservation_payment: { ar: 'أكمل دفع ضمان الحجز', en: 'Complete the booking deposit' },
   reservation_sign: {

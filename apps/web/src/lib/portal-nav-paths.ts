@@ -57,6 +57,7 @@ const PORTAL_PATHS: Record<PortalRole, string[]> = {
     '/reservations',
     '/contracts',
     '/invoices',
+    '/utilities',
     '/payments',
     '/maintenance',
     '/requests',

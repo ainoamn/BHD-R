@@ -180,7 +180,7 @@
    OWNER BOARD (obd-*) — executive dashboard (TailAdmin / Aniq inspired)
    Markup: components/owner-dashboard.tsx
 ———————————————————————————————————————————————— */
-.portal-layout[data-portal='owner'] .obd {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd {
   --obd-ring-track: rgb(12 31 27 / 0.08);
   --obd-ring-fill: #0d7a6d;
   --obd-card: #ffffff;
@@ -193,18 +193,18 @@
   margin-inline: auto;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--teal { --obd-ring-fill: #0d7a6d; }
-.portal-layout[data-portal='owner'] .obd-ring--navy { --obd-ring-fill: #1d4ed8; }
-.portal-layout[data-portal='owner'] .obd-ring--gold { --obd-ring-fill: #b45309; }
-.portal-layout[data-portal='owner'] .obd-ring--forest { --obd-ring-fill: #15803d; }
-.portal-layout[data-portal='owner'] .obd-ring--amber { --obd-ring-fill: #d97706; }
-.portal-layout[data-portal='owner'] .obd-ring--coral { --obd-ring-fill: #ea580c; }
-.portal-layout[data-portal='owner'] .obd-ring--rose { --obd-ring-fill: #e11d48; }
-.portal-layout[data-portal='owner'] .obd-ring--slate { --obd-ring-fill: #475569; }
-.portal-layout[data-portal='owner'] .obd-ring--wine { --obd-ring-fill: #be123c; }
-.portal-layout[data-portal='owner'] .obd-ring--olive { --obd-ring-fill: #4d7c0f; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--teal { --obd-ring-fill: #0d7a6d; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--navy { --obd-ring-fill: #1d4ed8; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--gold { --obd-ring-fill: #b45309; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--forest { --obd-ring-fill: #15803d; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--amber { --obd-ring-fill: #d97706; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--coral { --obd-ring-fill: #ea580c; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--rose { --obd-ring-fill: #e11d48; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--slate { --obd-ring-fill: #475569; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--wine { --obd-ring-fill: #be123c; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--olive { --obd-ring-fill: #4d7c0f; }
 
-.portal-layout[data-portal='owner'] .obd-head {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -213,7 +213,7 @@
   padding: 0.15rem 0.1rem 0.25rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-head__kicker {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__kicker {
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -224,7 +224,7 @@
   letter-spacing: 0.04em;
 }
 
-.portal-layout[data-portal='owner'] .obd-head h1 {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head h1 {
   margin: 0;
   color: var(--pd-ink);
   font-size: clamp(1.45rem, 2.6vw, 2rem);
@@ -233,20 +233,20 @@
   line-height: 1.15;
 }
 
-.portal-layout[data-portal='owner'] .obd-head__meta {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__meta {
   margin: 0.4rem 0 0;
   color: var(--pd-muted);
   font-size: 0.88rem;
   line-height: 1.45;
 }
 
-.portal-layout[data-portal='owner'] .obd-head__actions {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-btn {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -260,68 +260,68 @@
   transition: background 0.16s var(--pd-ease), border-color 0.16s var(--pd-ease), color 0.16s var(--pd-ease);
 }
 
-.portal-layout[data-portal='owner'] .obd-btn--solid {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--solid {
   color: #fff;
   background: linear-gradient(180deg, #129485, var(--pd-accent));
   box-shadow: 0 8px 18px rgb(13 122 109 / 0.22);
 }
 
-.portal-layout[data-portal='owner'] .obd-btn--solid:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--solid:hover {
   background: linear-gradient(180deg, #0f8678, #0b6b60);
 }
 
-.portal-layout[data-portal='owner'] .obd-btn--line {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--line {
   color: var(--pd-ink);
   background: var(--obd-card);
   border-color: var(--obd-line);
 }
 
-.portal-layout[data-portal='owner'] .obd-btn--line:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--line:hover {
   border-color: rgb(13 122 109 / 0.35);
   color: var(--pd-accent);
 }
 
-.portal-layout[data-portal='owner'] .obd-catalogues {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogues {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-catalogue .obd-quick {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogue .obd-quick {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-catalogue .obd-chip {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogue .obd-chip {
   justify-content: center;
   width: 100%;
   text-align: center;
 }
 
 @media (max-width: 1400px) {
-  .portal-layout[data-portal='owner'] .obd-catalogue .obd-quick {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogue .obd-quick {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
-  .portal-layout[data-portal='owner'] .obd-catalogue .obd-quick {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogue .obd-quick {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.portal-layout[data-portal='owner'] .obd-bottom > :only-child {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-bottom > :only-child {
   grid-column: 1 / -1;
 }
 
-.portal-layout[data-portal='owner'] .obd-kpis {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.85rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-kpi {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -336,20 +336,20 @@
   transition: transform 0.16s var(--pd-ease), box-shadow 0.16s var(--pd-ease), border-color 0.16s var(--pd-ease);
 }
 
-.portal-layout[data-portal='owner'] a.obd-kpi:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) a.obd-kpi:hover {
   transform: translateY(-2px);
   border-color: rgb(13 122 109 / 0.22);
   box-shadow: 0 14px 30px rgb(12 31 27 / 0.08);
 }
 
-.portal-layout[data-portal='owner'] .obd-kpi__label {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi__label {
   display: block;
   color: var(--pd-muted);
   font-size: 0.78rem;
   font-weight: 700;
 }
 
-.portal-layout[data-portal='owner'] .obd-kpi__value {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi__value {
   display: block;
   margin-top: 0.28rem;
   color: var(--pd-ink);
@@ -359,7 +359,7 @@
   line-height: 1.1;
 }
 
-.portal-layout[data-portal='owner'] .obd-kpi__hint {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi__hint {
   display: block;
   margin-top: 0.35rem;
   color: var(--pd-muted);
@@ -367,27 +367,27 @@
   line-height: 1.35;
 }
 
-.portal-layout[data-portal='owner'] .obd-main,
-.portal-layout[data-portal='owner'] .obd-split,
-.portal-layout[data-portal='owner'] .obd-bottom {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-main,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-split,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-bottom {
   display: grid;
   gap: 0.85rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-main {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-main {
   grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.9fr);
   align-items: stretch;
 }
 
-.portal-layout[data-portal='owner'] .obd-split {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-split {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.portal-layout[data-portal='owner'] .obd-bottom {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-bottom {
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
 }
 
-.portal-layout[data-portal='owner'] .obd-panel {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel {
   padding: 1.15rem 1.2rem 1.25rem;
   border: 1px solid var(--obd-line);
   border-radius: var(--obd-radius);
@@ -396,7 +396,7 @@
   min-width: 0;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__head {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -404,7 +404,7 @@
   margin-bottom: 1rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__head h2 {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__head h2 {
   margin: 0;
   color: var(--pd-ink);
   font-size: 1.02rem;
@@ -412,14 +412,14 @@
   letter-spacing: -0.01em;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__head p {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__head p {
   margin: 0.28rem 0 0;
   color: var(--pd-muted);
   font-size: 0.78rem;
   line-height: 1.4;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__link {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__link {
   color: var(--pd-accent);
   font-size: 0.8rem;
   font-weight: 750;
@@ -427,24 +427,24 @@
   white-space: nowrap;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__link:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__link:hover {
   text-decoration: underline;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights {
   display: grid;
   grid-template-columns: minmax(12rem, 0.85fr) minmax(0, 1.15fr);
   gap: 1.1rem 1.25rem;
   align-items: center;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__hero {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__hero {
   display: grid;
   justify-items: center;
   gap: 0.95rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__legend {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__legend {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -453,7 +453,7 @@
   width: min(100%, 16rem);
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__legend li {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__legend li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -463,47 +463,47 @@
   background: #f6f8f7;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__legend span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__legend span {
   color: var(--pd-muted);
   font-size: 0.78rem;
   font-weight: 650;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__legend strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__legend strong {
   color: var(--pd-ink);
   font-size: 0.86rem;
   font-weight: 800;
 }
 
-.portal-layout[data-portal='owner'] .obd-dot {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-dot {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
   background: var(--pd-accent);
 }
 
-.portal-layout[data-portal='owner'] .obd-dot--forest { background: #15803d; }
-.portal-layout[data-portal='owner'] .obd-dot--gold { background: #b45309; }
-.portal-layout[data-portal='owner'] .obd-dot--navy { background: #1d4ed8; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-dot--forest { background: #15803d; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-dot--gold { background: #b45309; }
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-dot--navy { background: #1d4ed8; }
 
-.portal-layout[data-portal='owner'] .obd-rings {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-rings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.85rem 0.65rem;
   justify-items: center;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring-link {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring-link {
   text-decoration: none;
   color: inherit;
   transition: transform 0.16s var(--pd-ease);
 }
 
-.portal-layout[data-portal='owner'] a.obd-ring-link:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) a.obd-ring-link:hover {
   transform: translateY(-2px);
 }
 
-.portal-layout[data-portal='owner'] .obd-ring {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring {
   width: 6.4rem;
   height: 6.4rem;
   border-radius: 50%;
@@ -512,17 +512,17 @@
   box-shadow: inset 0 0 0 1px rgb(12 31 27 / 0.04);
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--lg {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--lg {
   width: 10.5rem;
   height: 10.5rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--sm {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--sm {
   width: 3.55rem;
   height: 3.55rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring__core {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring__core {
   width: 76%;
   height: 76%;
   border-radius: 50%;
@@ -536,7 +536,7 @@
   padding: 0.2rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring__core strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring__core strong {
   color: var(--pd-ink);
   font-size: 0.92rem;
   font-weight: 850;
@@ -544,15 +544,15 @@
   line-height: 1.05;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--lg .obd-ring__core strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--lg .obd-ring__core strong {
   font-size: 1.55rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--sm .obd-ring__core strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--sm .obd-ring__core strong {
   font-size: 0.68rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring__core span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring__core span {
   color: var(--pd-muted);
   font-size: 0.62rem;
   font-weight: 700;
@@ -561,30 +561,30 @@
   margin-inline: auto;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--lg .obd-ring__core span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--lg .obd-ring__core span {
   font-size: 0.78rem;
   max-width: 6rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring--sm .obd-ring__core span:empty {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring--sm .obd-ring__core span:empty {
   display: none;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 1rem 1.15rem;
   align-items: center;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__label {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__label {
   margin: 0;
   color: var(--pd-muted);
   font-size: 0.78rem;
   font-weight: 700;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__value {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__value {
   display: grid;
   gap: 0.15rem;
   margin: 0.25rem 0 0.85rem;
@@ -595,27 +595,27 @@
   line-height: 1.15;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__stats {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.55rem;
   margin-bottom: 0.9rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__stats > div {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__stats > div {
   padding: 0.55rem 0.65rem;
   border-radius: 0.7rem;
   background: #f6f8f7;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__stats span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__stats span {
   display: block;
   color: var(--pd-muted);
   font-size: 0.7rem;
   font-weight: 650;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__stats strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__stats strong {
   display: block;
   margin-top: 0.2rem;
   color: var(--pd-ink);
@@ -623,14 +623,14 @@
   font-weight: 850;
 }
 
-.portal-layout[data-portal='owner'] .obd-finance__links,
-.portal-layout[data-portal='owner'] .obd-quick {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__links,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-quick {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-chip {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip {
   display: inline-flex;
   align-items: center;
   min-height: 2.15rem;
@@ -645,29 +645,29 @@
   transition: background 0.15s var(--pd-ease), border-color 0.15s var(--pd-ease), color 0.15s var(--pd-ease);
 }
 
-.portal-layout[data-portal='owner'] .obd-chip:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip:hover {
   border-color: rgb(13 122 109 / 0.3);
   color: var(--pd-accent);
   background: #fff;
 }
 
-.portal-layout[data-portal='owner'] .obd-chip--accent {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip--accent {
   color: #fff;
   background: var(--pd-accent);
   border-color: transparent;
 }
 
-.portal-layout[data-portal='owner'] .obd-chip--accent:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip--accent:hover {
   color: #fff;
   background: #0b6b60;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--approvals,
-.portal-layout[data-portal='owner'] .obd-panel--alerts {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--approvals,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--alerts {
   min-height: 18rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--tenancy {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--tenancy {
   display: grid;
   gap: 0.35rem;
   align-content: center;
@@ -677,19 +677,19 @@
     linear-gradient(145deg, rgb(13 122 109 / 0.08), rgb(255 255 255 / 0.96) 55%);
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--tenancy strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--tenancy strong {
   color: var(--pd-ink);
   font-size: 0.95rem;
   font-weight: 800;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--tenancy span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--tenancy span {
   color: var(--pd-muted);
   font-size: 0.8rem;
   line-height: 1.4;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--tenancy em {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--tenancy em {
   margin-top: 0.35rem;
   color: var(--pd-accent);
   font-style: normal;
@@ -697,11 +697,11 @@
   font-weight: 800;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity {
   grid-column: 1 / -1;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity > summary {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -710,23 +710,23 @@
   list-style: none;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity > summary::-webkit-details-marker {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity > summary::-webkit-details-marker {
   display: none;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity > summary > span:first-child {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity > summary > span:first-child {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity > summary strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity > summary strong {
   color: var(--pd-ink);
   font-size: 1.02rem;
   font-weight: 800;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel--activity > summary em {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel--activity > summary em {
   display: inline-grid;
   place-items: center;
   min-width: 1.6rem;
@@ -740,13 +740,13 @@
   font-weight: 800;
 }
 
-.portal-layout[data-portal='owner'] .obd-panel__hint {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel__hint {
   color: var(--pd-muted);
   font-size: 0.78rem;
   font-weight: 650;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline {
   list-style: none;
   margin: 0.95rem 0 0;
   padding: 0.85rem 0 0;
@@ -755,7 +755,7 @@
   gap: 0.35rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline__link {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline__link {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.65rem;
@@ -766,36 +766,36 @@
   color: inherit;
 }
 
-.portal-layout[data-portal='owner'] a.obd-timeline__link:hover {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) a.obd-timeline__link:hover {
   background: #f6f8f7;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline__dot {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline__dot {
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
   background: var(--pd-accent-2);
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline__body {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline__body {
   display: grid;
   gap: 0.15rem;
   min-width: 0;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline__body strong {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline__body strong {
   color: var(--pd-ink);
   font-size: 0.88rem;
   font-weight: 750;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline__body span {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline__body span {
   color: var(--pd-accent);
   font-size: 0.72rem;
   font-weight: 700;
 }
 
-.portal-layout[data-portal='owner'] .obd-timeline time {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-timeline time {
   color: var(--pd-muted);
   font-size: 0.74rem;
   white-space: nowrap;
@@ -1367,17 +1367,17 @@
    Compact screens
 ———————————————————————————————————————————————— */
 @media (max-width: 1100px) {
-  .portal-layout[data-portal='owner'] .obd-kpis {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .portal-layout[data-portal='owner'] .obd-main,
-  .portal-layout[data-portal='owner'] .obd-split,
-  .portal-layout[data-portal='owner'] .obd-bottom {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-main,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-split,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-bottom {
     grid-template-columns: 1fr;
   }
 
-  .portal-layout[data-portal='owner'] .obd-insights {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights {
     grid-template-columns: 1fr;
   }
 }
@@ -1411,29 +1411,29 @@
     inset-block-end: -5.5rem;
   }
 
-  .portal-layout[data-portal='owner'] .obd-rings {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-rings {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .portal-layout[data-portal='owner'] .obd-finance {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance {
     grid-template-columns: 1fr;
     justify-items: center;
     text-align: center;
   }
 
-  .portal-layout[data-portal='owner'] .obd-finance__links {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__links {
     justify-content: center;
   }
 }
 
 @media (max-width: 520px) {
-  .portal-layout[data-portal='owner'] .obd-catalogues,
-  .portal-layout[data-portal='owner'] .obd-kpis,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-catalogues,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpis,
   .portal-layout[data-portal='tenant'] .tnd-bento {
     grid-template-columns: 1fr;
   }
 
-  .portal-layout[data-portal='owner'] .obd-rings {
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-rings {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1446,10 +1446,10 @@
    Motion preferences
 ———————————————————————————————————————————————— */
 @media (prefers-reduced-motion: reduce) {
-  .portal-layout[data-portal='owner'] .obd-kpi,
-  .portal-layout[data-portal='owner'] .obd-btn,
-  .portal-layout[data-portal='owner'] .obd-ring-link,
-  .portal-layout[data-portal='owner'] .obd-chip,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring-link,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip,
   .portal-layout[data-portal='tenant'] .tnd-tile,
   .portal-layout[data-portal='tenant'] .tnd-btn,
   .portal-layout[data-portal='tenant'] .tenant-home__chip,
@@ -1458,8 +1458,8 @@
     transition: none;
   }
 
-  .portal-layout[data-portal='owner'] a.obd-kpi:hover,
-  .portal-layout[data-portal='owner'] a.obd-ring-link:hover,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) a.obd-kpi:hover,
+  .portal-layout:is([data-portal='owner'], [data-portal='tenant']) a.obd-ring-link:hover,
   .portal-layout[data-portal='tenant'] .tnd-tile--metric:hover,
   .portal-layout[data-portal='tenant'] .tnd-btn:hover,
   .portal-layout[data-portal='tenant'] a.tenant-home__chip:hover {
@@ -2785,7 +2785,7 @@
 }
 
 /* Flat white content frame */
-.portal-layout[data-portal='owner'] .obd,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd,
 .portal-layout[data-portal='owner'] .ops-workspace,
 .portal-layout[data-portal='tenant'] .ops-workspace,
 .portal-layout[data-portal='owner'] .accounting-hub,
@@ -2801,11 +2801,11 @@
   padding: 0.85rem 0.95rem 1rem;
 }
 
-.portal-layout[data-portal='owner'] .obd {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd {
   gap: 0.75rem;
 }
 
-.portal-layout[data-portal='owner'] .obd-head,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head,
 .portal-layout[data-portal='owner'] .ops-header,
 .portal-layout[data-portal='tenant'] .ops-header,
 .portal-layout[data-portal='owner'] .portal-topbar,
@@ -2824,7 +2824,7 @@
   display: none !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-head h1,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head h1,
 .portal-layout[data-portal='owner'] .ops-header h1,
 .portal-layout[data-portal='tenant'] .ops-header h1,
 .portal-layout[data-portal='owner'] .portal-topbar h1,
@@ -2836,7 +2836,7 @@
   letter-spacing: 0 !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-head__meta,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__meta,
 .portal-layout[data-portal='owner'] .ops-header p,
 .portal-layout[data-portal='tenant'] .ops-header p,
 .portal-layout[data-portal='owner'] .portal-topbar p,
@@ -2845,7 +2845,7 @@
   color: #6b7280 !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-head__kicker,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__kicker,
 .portal-layout[data-portal='owner'] .ops-kicker,
 .portal-layout[data-portal='tenant'] .ops-kicker,
 .portal-layout[data-portal='owner'] .ops-workspace--exec .ops-kicker,
@@ -2859,8 +2859,8 @@
 }
 
 /* Flat KPI / cards — no soft shadows */
-.portal-layout[data-portal='owner'] .obd-kpi,
-.portal-layout[data-portal='owner'] .obd-panel,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-panel,
 .portal-layout[data-portal='owner'] .ops-kpi-strip__card,
 .portal-layout[data-portal='tenant'] .ops-kpi-strip__card,
 .portal-layout[data-portal='owner'] .ops-metrics > div,
@@ -2882,7 +2882,7 @@
   box-shadow: none !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-kpi:hover,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-kpi:hover,
 .portal-layout[data-portal='owner'] .ops-kpi-strip__card:hover,
 .portal-layout[data-portal='owner'] .ops-metrics > div:hover,
 .portal-layout[data-portal='owner'] .ops-metrics > article:hover {
@@ -2939,18 +2939,18 @@
 /* Flat buttons — less pill, more MoL */
 .portal-layout[data-portal='owner'] .button,
 .portal-layout[data-portal='tenant'] .button,
-.portal-layout[data-portal='owner'] .obd-btn,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn,
 .portal-layout[data-portal='owner'] .ops-action,
 .portal-layout[data-portal='tenant'] .ops-action,
-.portal-layout[data-portal='owner'] .obd-chip {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip {
   border-radius: 0.2rem !important;
   box-shadow: none !important;
   transform: none !important;
 }
 
 .portal-layout[data-portal='owner'] .button--primary,
-.portal-layout[data-portal='owner'] .obd-btn--solid,
-.portal-layout[data-portal='owner'] .obd-chip--accent {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--solid,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip--accent {
   background: #1d4e89 !important;
   color: #fff !important;
   border: 1px solid #1d4e89 !important;
@@ -2958,7 +2958,7 @@
 
 .portal-layout[data-portal='owner'] .button--quiet,
 .portal-layout[data-portal='owner'] .button--secondary,
-.portal-layout[data-portal='owner'] .obd-btn--line,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--line,
 .portal-layout[data-portal='tenant'] .button--quiet,
 .portal-layout[data-portal='tenant'] .button--secondary {
   background: #fff !important;
@@ -2986,13 +2986,13 @@
   box-shadow: none !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-ring,
-.portal-layout[data-portal='owner'] .obd-ring__core {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-ring__core {
   box-shadow: none !important;
 }
 
-.portal-layout[data-portal='owner'] .obd-insights__legend li,
-.portal-layout[data-portal='owner'] .obd-finance__stats > div {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-insights__legend li,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-finance__stats > div {
   background: #f3f4f6 !important;
   border-radius: 0.2rem;
 }
@@ -3100,7 +3100,7 @@
 .portal-layout[data-portal='owner'] .portal-topbar h1,
 .portal-layout[data-portal='tenant'] .portal-topbar h1,
 .portal-layout[data-portal='owner'] .accounting-hub__head h1,
-.portal-layout[data-portal='owner'] .obd-head h1 {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head h1 {
   font-size: clamp(1.35rem, 2vw, 1.75rem) !important;
   font-weight: 800 !important;
   color: #111827 !important;
@@ -3284,8 +3284,8 @@
 
 /* Primary actions — green brand (not orange) */
 .portal-layout[data-portal='owner'] .button--primary,
-.portal-layout[data-portal='owner'] .obd-btn--solid,
-.portal-layout[data-portal='owner'] .obd-chip--accent {
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-btn--solid,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-chip--accent {
   background: #0d7a6d !important;
   border-color: #0d7a6d !important;
   color: #fff !important;
@@ -4004,7 +4004,7 @@
 .portal-layout[data-portal='owner'] .portal-topbar,
 .portal-layout[data-portal='tenant'] .portal-topbar,
 .portal-layout[data-portal='owner'] .accounting-hub__head,
-.portal-layout[data-portal='owner'] .obd-head,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head,
 .portal-layout[data-portal='owner'] .dash-hero,
 .portal-layout[data-portal='owner'] .pmh-hero,
 .portal-layout[data-portal='owner'] .stays-portal__header,
@@ -4030,7 +4030,7 @@
 .portal-layout[data-portal='owner'] .portal-topbar h1,
 .portal-layout[data-portal='tenant'] .portal-topbar h1,
 .portal-layout[data-portal='owner'] .accounting-hub__head h1,
-.portal-layout[data-portal='owner'] .obd-head h1,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head h1,
 .portal-layout[data-portal='owner'] .dash-hero h1,
 .portal-layout[data-portal='owner'] .pmh-hero__body h1,
 .portal-layout[data-portal='owner'] .stays-portal__header h1,
@@ -4047,7 +4047,7 @@
 .portal-layout[data-portal='owner'] .portal-topbar p,
 .portal-layout[data-portal='tenant'] .portal-topbar p,
 .portal-layout[data-portal='owner'] .accounting-hub__head p,
-.portal-layout[data-portal='owner'] .obd-head__meta,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__meta,
 .portal-layout[data-portal='owner'] .dash-hero__lede,
 .portal-layout[data-portal='owner'] .pmh-hero__body p,
 .portal-layout[data-portal='owner'] .stays-portal__header p,
@@ -4065,7 +4065,7 @@
 .portal-layout[data-portal='owner'] .ops-workspace--exec .ops-kicker,
 .portal-layout[data-portal='owner'] .ops-header .ops-kicker,
 .portal-layout[data-portal='tenant'] .ops-header .ops-kicker,
-.portal-layout[data-portal='owner'] .obd-head__kicker,
+.portal-layout:is([data-portal='owner'], [data-portal='tenant']) .obd-head__kicker,
 .portal-layout[data-portal='owner'] .accounting-hub__eyebrow,
 .portal-layout[data-portal='owner'] .dash-hero__kicker {
   display: inline-block !important;

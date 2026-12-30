@@ -13,6 +13,7 @@ describe('tenant soft nav', () => {
     expect(tenantSoftViewFromPath('/tenant/contracts')).toBe('contracts');
     expect(tenantSoftViewFromPath('/tenant/leases')).toBe('leases');
     expect(tenantSoftViewFromPath('/tenant/invoices')).toBe('invoices');
+    expect(tenantSoftViewFromPath('/tenant/utilities')).toBe('utilities');
     expect(tenantSoftViewFromPath('/tenant/payments')).toBe('payments');
     expect(tenantSoftViewFromPath('/tenant/requests')).toBe('requests');
   });
@@ -26,6 +27,7 @@ describe('tenant soft nav', () => {
   it('recognizes soft sidebar base paths', () => {
     expect(isTenantSoftBasePath('')).toBe(true);
     expect(isTenantSoftBasePath('/reservations')).toBe(true);
+    expect(isTenantSoftBasePath('/utilities')).toBe(true);
     expect(isTenantSoftBasePath('/maintenance')).toBe(false);
   });
 
@@ -33,5 +35,6 @@ describe('tenant soft nav', () => {
     expect(tenantPathForView('overview')).toBe('/tenant');
     expect(tenantPathForView('bookings')).toBe('/tenant/reservations');
     expect(tenantSoftViewFromPath(tenantPathForView('invoices'))).toBe('invoices');
+    expect(tenantSoftViewFromPath(tenantPathForView('utilities'))).toBe('utilities');
   });
 });

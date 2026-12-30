@@ -9,6 +9,7 @@ import {
   type TenancyLease,
   type TenancyReservation,
   type TenancyStay,
+  type TenancyUtilityBill,
 } from '@/lib/tenancy-shared';
 
 const landlord = { organizationId: 'org-1', ar: 'المالك', en: 'Landlord' };
@@ -54,6 +55,26 @@ function contract(patch: Partial<TenancyContract>): TenancyContract {
     checkOutTime: null,
     stayBookingStatus: null,
     createdAt: '2026-10-10T00:00:00.000Z',
+    ...patch,
+  };
+}
+
+function utilityBill(patch: Partial<TenancyUtilityBill>): TenancyUtilityBill {
+  return {
+    id: 'u1',
+    landlord,
+    serviceCode: 'electricity',
+    serviceAr: 'كهرباء',
+    serviceEn: 'Electricity',
+    accountNumber: 'ACC-1',
+    unitCode: 'A-01',
+    periodYear: 2026,
+    periodMonth: 10,
+    dueOn: '2026-10-20',
+    amountMinor: '25000',
+    paidMinor: '0',
+    currency: 'OMR',
+    status: 'due',
     ...patch,
   };
 }
@@ -149,6 +170,25 @@ describe('tenancy alerts', () => {
       'invoice_due:soon',
     ]);
     expect(alerts[0]?.amountMinor).toBe('150000');
+  });
+
+  it('keeps utility bills on their own page and flags overdue ones', () => {
+    const alerts = buildTenancyAlerts(
+      {
+        ...EMPTY_TENANCY,
+        utilityBills: [
+          utilityBill({ id: 'late', dueOn: '2026-10-05', status: 'overdue' }),
+          utilityBill({ id: 'soon', dueOn: '2026-10-20' }),
+          utilityBill({ id: 'paid', status: 'paid', paidMinor: '25000', dueOn: '2026-10-01' }),
+        ],
+      },
+      today,
+    );
+    expect(alerts.map((alert) => `${alert.kind}:${alert.id}`)).toEqual([
+      'utility_overdue:late',
+      'utility_due:soon',
+    ]);
+    expect(alerts.every((alert) => alert.href === '/tenant/utilities')).toBe(true);
   });
 
   it('warns about leases ending soon but not stay leases', () => {

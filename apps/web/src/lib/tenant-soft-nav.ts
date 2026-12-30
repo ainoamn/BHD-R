@@ -1,11 +1,19 @@
 export type TenantSpaceView =
-  'overview' | 'bookings' | 'contracts' | 'leases' | 'invoices' | 'payments' | 'requests';
+  | 'overview'
+  | 'bookings'
+  | 'contracts'
+  | 'leases'
+  | 'invoices'
+  | 'utilities'
+  | 'payments'
+  | 'requests';
 
 export const TENANT_SPACE_SECTIONS: Record<string, TenantSpaceView> = {
   reservations: 'bookings',
   contracts: 'contracts',
   leases: 'leases',
   invoices: 'invoices',
+  utilities: 'utilities',
   payments: 'payments',
   requests: 'requests',
 };
@@ -17,6 +25,7 @@ export const TENANT_SOFT_BASE_PATHS = new Set([
   '/contracts',
   '/leases',
   '/invoices',
+  '/utilities',
   '/payments',
   '/requests',
 ]);
@@ -48,6 +57,8 @@ export function tenantPathForView(view: TenantSpaceView): string {
       return '/tenant/leases';
     case 'invoices':
       return '/tenant/invoices';
+    case 'utilities':
+      return '/tenant/utilities';
     case 'payments':
       return '/tenant/payments';
     case 'requests':
