@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { formatMoney } from '@/lib/format';
-import { periodLabel, utilityAccountIncomplete, type UtilityBoard } from '@/lib/property-utilities-shared';
+import { periodLabel, utilityAccountIncomplete, utilityRemainingMinor, type UtilityBoard } from '@/lib/property-utilities-shared';
 import '@/app/property-utilities.css';
 
 export function PropertyUtilityPanel({
@@ -123,10 +123,12 @@ export function PropertyUtilityPanel({
                       {incomplete ? (ar ? 'ناقص' : 'Incomplete') : ar ? 'مكتمل' : 'Complete'}
                     </td>
                     <td
-                      data-label={ar ? 'المتأخر' : 'Arrears'}
-                      className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}
+                      data-label={ar ? 'المتبقي' : 'Remaining'}
+                      className={
+                        BigInt(utilityRemainingMinor(account.billedMinor, account.paidMinor)) > 0n ? 'pu-late' : undefined
+                      }
                     >
-                      {formatMoney(account.arrearsMinor, account.currency, locale)}
+                      {formatMoney(utilityRemainingMinor(account.billedMinor, account.paidMinor), account.currency, locale)}
                     </td>
                     <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
                   </tr>

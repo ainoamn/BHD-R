@@ -235,6 +235,11 @@ export type UtilityRegistry = {
 
 const METERED_SERVICES = new Set(['electricity', 'water', 'water_sewage', 'sewage', 'gas', 'cooling']);
 
+export function utilityRemainingMinor(amount: string | null | undefined, paid: string | null | undefined): string {
+  const left = BigInt(amount || '0') - BigInt(paid || '0');
+  return (left > 0n ? left : 0n).toString();
+}
+
 export function utilityAccountIncomplete(account: {
   serviceCode: string;
   accountNumber: string | null;

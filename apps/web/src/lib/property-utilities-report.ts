@@ -1,6 +1,7 @@
 import { formatMoney } from '@/lib/format';
 import {
   periodLabel,
+  utilityRemainingMinor,
   type UtilityBoard,
   type UtilityQuery,
 } from '@/lib/property-utilities-shared';
@@ -46,8 +47,8 @@ export function utilityAccountSheet(board: UtilityBoard, locale: 'ar' | 'en'): U
     name: ar ? 'الحسابات' : 'Accounts',
     title: ar ? 'حسابات خدمات العقارات' : 'Property service accounts',
     columns: ar
-      ? ['م', 'العقار', 'رقم المبنى', 'الوحدة', 'الخدمة', 'رقم الحساب', 'العداد', 'نوع الدفع', 'المتأخرات', 'آخر دفعة']
-      : ['#', 'Property', 'Building', 'Unit', 'Service', 'Account', 'Meter', 'Billing', 'Arrears', 'Last payment'],
+      ? ['م', 'العقار', 'رقم المبنى', 'الوحدة', 'الخدمة', 'رقم الحساب', 'العداد', 'نوع الدفع', 'المتبقي', 'آخر دفعة']
+      : ['#', 'Property', 'Building', 'Unit', 'Service', 'Account', 'Meter', 'Billing', 'Remaining', 'Last payment'],
     rows: board.accounts.map((account, index) => [
       String(index + 1),
       ar ? account.propertyNameAr : account.propertyNameEn,
@@ -57,7 +58,11 @@ export function utilityAccountSheet(board: UtilityBoard, locale: 'ar' | 'en'): U
       account.accountNumber || '—',
       account.meterNumber || '—',
       billingLabel(account.billingMode, ar),
-      money(account.billingMode === 'prepaid' ? '0' : account.arrearsMinor, account.currency, locale),
+      money(
+        account.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(account.billedMinor, account.paidMinor),
+        account.currency,
+        locale,
+      ),
       account.lastPaidOn || '—',
     ]),
   };
@@ -69,8 +74,8 @@ export function utilityBillSheet(board: UtilityBoard, locale: 'ar' | 'en'): Util
     name: ar ? 'الفواتير' : 'Bills',
     title: ar ? 'فواتير خدمات العقارات' : 'Property service bills',
     columns: ar
-      ? ['م', 'الشهر', 'المبنى', 'الوحدة', 'الخدمة', 'رقم الحساب', 'المبلغ', 'المدفوع', 'المتأخر', 'الاستهلاك']
-      : ['#', 'Month', 'Building', 'Unit', 'Service', 'Account', 'Amount', 'Paid', 'Arrears', 'Consumption'],
+      ? ['م', 'الشهر', 'المبنى', 'الوحدة', 'الخدمة', 'رقم الحساب', 'المبلغ', 'المدفوع', 'المتبقي', 'الاستهلاك']
+      : ['#', 'Month', 'Building', 'Unit', 'Service', 'Account', 'Amount', 'Paid', 'Remaining', 'Consumption'],
     rows: board.bills.map((bill, index) => [
       String(index + 1),
       periodLabel(bill.periodYear, bill.periodMonth, ar),
@@ -80,7 +85,7 @@ export function utilityBillSheet(board: UtilityBoard, locale: 'ar' | 'en'): Util
       bill.accountNumber || '—',
       money(bill.amountMinor, bill.currency, locale),
       money(bill.paidMinor, bill.currency, locale),
-      money(bill.arrearsMinor, bill.currency, locale),
+      money(utilityRemainingMinor(bill.amountMinor, bill.paidMinor), bill.currency, locale),
       bill.consumption || '—',
     ]),
   };

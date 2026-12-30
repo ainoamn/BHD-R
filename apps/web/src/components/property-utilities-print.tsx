@@ -1,7 +1,7 @@
 import { formatMoney } from '@/lib/format';
 import { PropertyUtilitiesPrintActions } from '@/components/property-utilities-print-actions';
 import { utilityReportSubtitle } from '@/lib/property-utilities-report';
-import { periodLabel, type UtilityAccountRow, type UtilityBoard, type UtilityQuery } from '@/lib/property-utilities-shared';
+import { periodLabel, utilityRemainingMinor, type UtilityAccountRow, type UtilityBoard, type UtilityQuery } from '@/lib/property-utilities-shared';
 import '@/app/property-utilities.css';
 
 function groupAccounts(accounts: UtilityAccountRow[]): Array<[string, UtilityAccountRow[]]> {
@@ -71,7 +71,15 @@ export function PropertyUtilitiesPrint({
       <p className="pu-print-summary">
         {ar ? 'الحسابات' : 'Accounts'}: {board.summary.accounts}
         {' · '}
-        {ar ? 'المتأخرات' : 'Arrears'}: {money(board.summary.arrearsMinor)}
+        {ar ? 'المتبقي' : 'Remaining'}: {money(
+          board.accounts
+            .reduce(
+              (sum, account) =>
+                sum + BigInt(account.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(account.billedMinor, account.paidMinor)),
+              0n,
+            )
+            .toString(),
+        )}
         {' · '}
         {ar ? 'المدفوع' : 'Paid'}: {money(board.summary.paidMinor)}
       </p>
@@ -96,7 +104,7 @@ export function PropertyUtilitiesPrint({
                     <th>{ar ? 'رقم الحساب' : 'Account'}</th>
                     <th>{ar ? 'العداد' : 'Meter'}</th>
                     <th>{ar ? 'نوع الدفع' : 'Billing'}</th>
-                    <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
+                    <th>{ar ? 'المتبقي' : 'Remaining'}</th>
                     <th>{ar ? 'آخر دفعة' : 'Last payment'}</th>
                   </tr>
                 </thead>
@@ -123,7 +131,7 @@ export function PropertyUtilitiesPrint({
                       <td>
                         {account.billingMode === 'prepaid'
                           ? money('0', account.currency)
-                          : money(account.arrearsMinor, account.currency)}
+                          : money(utilityRemainingMinor(account.billedMinor, account.paidMinor), account.currency)}
                       </td>
                       <td>{account.lastPaidOn || '—'}</td>
                     </tr>
@@ -148,7 +156,7 @@ export function PropertyUtilitiesPrint({
                 <th>{ar ? 'الحساب' : 'Account'}</th>
                 <th>{ar ? 'المبلغ' : 'Amount'}</th>
                 <th>{ar ? 'المدفوع' : 'Paid'}</th>
-                <th>{ar ? 'المتأخر' : 'Arrears'}</th>
+                <th>{ar ? 'المتبقي' : 'Remaining'}</th>
               </tr>
             </thead>
             <tbody>
@@ -163,7 +171,7 @@ export function PropertyUtilitiesPrint({
                   </td>
                   <td>{money(bill.amountMinor, bill.currency)}</td>
                   <td>{money(bill.paidMinor, bill.currency)}</td>
-                  <td>{money(bill.arrearsMinor, bill.currency)}</td>
+                  <td>{money(utilityRemainingMinor(bill.amountMinor, bill.paidMinor), bill.currency)}</td>
                 </tr>
               ))}
             </tbody>

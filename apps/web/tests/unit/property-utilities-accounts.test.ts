@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { utilityAccountIncomplete } from '@/lib/property-utilities-shared';
+import { utilityAccountIncomplete, utilityRemainingMinor } from '@/lib/property-utilities-shared';
 
 describe('utility account completeness', () => {
   it('marks a metered service incomplete without an account or meter', () => {
@@ -12,6 +12,13 @@ describe('utility account completeness', () => {
     expect(
       utilityAccountIncomplete({ serviceCode: 'electricity', accountNumber: 'E-1', meterNumber: '4165' }),
     ).toBe(false);
+  });
+
+  it('adds unpaid bills into the remaining balance', () => {
+    expect(utilityRemainingMinor('30000', '0')).toBe('30000');
+    expect((BigInt(utilityRemainingMinor('30000', '0')) + BigInt(utilityRemainingMinor('20000', '0'))).toString()).toBe(
+      '50000',
+    );
   });
 
   it('treats internet as complete once the account number is present', () => {

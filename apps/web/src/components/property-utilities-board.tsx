@@ -21,6 +21,7 @@ import {
   periodLabel,
   utilityAccountIncomplete,
   utilityError,
+  utilityRemainingMinor,
   type UtilityAccountRow,
   type UtilityBoard,
   type UtilityQuery,
@@ -165,6 +166,7 @@ export function PropertyUtilitiesBoard({
   const [inquiryBusy, setInquiryBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [payBill, setPayBill] = useState('');
+  const [billPeriod, setBillPeriod] = useState<{ year: number; month: number } | null>(null);
   const [accountFilter, setAccountFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter('unit'));
   const [accountOpen, setAccountOpen] = useState<string | null>(null);
   const [billFilter, setBillFilter] = useState<OpsColumnTableFilter>(() => emptyOpsColumnFilter(''));
@@ -230,6 +232,7 @@ export function PropertyUtilitiesBoard({
         body: JSON.stringify(body),
       });
       setBillAccount(null);
+      setBillPeriod(null);
       setBillStep('choose');
       setPayAccount(null);
       setPayBill('');
@@ -294,7 +297,7 @@ export function PropertyUtilitiesBoard({
           { value: 'incomplete', ar: 'نواقص', en: 'Has gaps' },
         ],
       },
-      { key: 'arrears', label: ar ? 'المتأخرات' : 'Arrears', kind: 'text' },
+      { key: 'arrears', label: ar ? 'المتبقي' : 'Remaining', kind: 'text' },
       { key: 'lastPaid', label: ar ? 'آخر دفعة' : 'Last payment', kind: 'date' },
     );
     return columns;
@@ -313,7 +316,7 @@ export function PropertyUtilitiesBoard({
           meter: account.meterNumber || '',
           billing: account.billingMode,
           status: utilityAccountIncomplete(account) ? 'incomplete' : 'complete',
-          arrears: account.billingMode === 'prepaid' ? '0' : account.arrearsMinor || '0',
+          arrears: account.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(account.billedMinor, account.paidMinor),
           lastPaid: account.lastPaidOn || '',
         }),
         (key) => (key === 'arrears' ? 'count' : key === 'lastPaid' ? 'date' : undefined),
@@ -336,7 +339,7 @@ export function PropertyUtilitiesBoard({
       { key: 'account', label: ar ? 'الحساب' : 'Account', kind: 'text' },
       { key: 'amount', label: ar ? 'المبلغ' : 'Amount', kind: 'text' },
       { key: 'paid', label: ar ? 'المدفوع' : 'Paid', kind: 'text' },
-      { key: 'arrears', label: ar ? 'المتأخر' : 'Arrears', kind: 'text' },
+      { key: 'arrears', label: ar ? 'المتبقي' : 'Remaining', kind: 'text' },
     ],
     [ar],
   );
@@ -355,7 +358,7 @@ export function PropertyUtilitiesBoard({
           account: bill.accountNumber || '',
           amount: bill.amountMinor,
           paid: bill.paidMinor,
-          arrears: bill.arrearsMinor,
+          arrears: utilityRemainingMinor(bill.amountMinor, bill.paidMinor),
         }),
         (key) => (key === 'amount' || key === 'paid' || key === 'arrears' ? 'count' : undefined),
       ),
@@ -406,7 +409,10 @@ export function PropertyUtilitiesBoard({
   const showService = !query.service;
   const accountFilterOn = opsColumnFilterActive(accountFilter);
   const visibleSummary = useMemo(() => {
-    const arrears = visibleAccounts.reduce((sum, row) => sum + BigInt(row.billingMode === 'prepaid' ? '0' : row.arrearsMinor || '0'), 0n);
+    const arrears = visibleAccounts.reduce(
+      (sum, row) => sum + BigInt(row.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(row.billedMinor, row.paidMinor)),
+      0n,
+    );
     const paid = visibleAccounts.reduce((sum, row) => sum + BigInt(row.paidMinor || '0'), 0n);
     return {
       accounts: visibleAccounts.length,
@@ -477,6 +483,7 @@ export function PropertyUtilitiesBoard({
               onClick={() => {
                 setPayAccount(null);
                 setBillAccount('');
+                setBillPeriod(null);
                 setBillStep('choose');
               }}
             >
@@ -540,7 +547,7 @@ export function PropertyUtilitiesBoard({
             <strong>{visibleSummary.accounts}</strong>
           </div>
           <div className={`pu-stat${BigInt(visibleSummary.arrearsMinor) > 0n ? ' pu-stat--late' : ''}`}>
-            <span>{ar ? 'المتأخرات' : 'Arrears'}</span>
+            <span>{ar ? 'المتبقي' : 'Remaining'}</span>
             <strong>{money(visibleSummary.arrearsMinor)}</strong>
           </div>
           <div className="pu-stat">
@@ -763,12 +770,14 @@ export function PropertyUtilitiesBoard({
                             </span>
                           </td>
                           <td
-                            data-label={ar ? 'المتأخرات' : 'Arrears'}
-                            className={BigInt(account.arrearsMinor) > 0n ? 'pu-late' : undefined}
+                            data-label={ar ? 'المتبقي' : 'Remaining'}
+                            className={
+                              BigInt(utilityRemainingMinor(account.billedMinor, account.paidMinor)) > 0n ? 'pu-late' : undefined
+                            }
                           >
                             {account.billingMode === 'prepaid'
                               ? money('0', account.currency)
-                              : money(account.arrearsMinor, account.currency)}
+                              : money(utilityRemainingMinor(account.billedMinor, account.paidMinor), account.currency)}
                           </td>
                           <td data-label={ar ? 'آخر دفعة' : 'Last payment'}>{account.lastPaidOn || '—'}</td>
                           {inquiryEnabled ? (
@@ -795,6 +804,7 @@ export function PropertyUtilitiesBoard({
                                 onClick={() => {
                                   setPayAccount(null);
                                   setBillAccount(account.id);
+                                  setBillPeriod(null);
                                   setBillStep('choose');
                                 }}
                               >
@@ -870,6 +880,7 @@ export function PropertyUtilitiesBoard({
                       onFilterChange={setBillFilter}
                     />
                   ))}
+                  {board.canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                   {board.canWrite ? <th>{ar ? 'دفع' : 'Pay'}</th> : null}
                 </tr>
               </thead>
@@ -889,11 +900,27 @@ export function PropertyUtilitiesBoard({
                     <td data-label={ar ? 'المبلغ' : 'Amount'}>{money(bill.amountMinor, bill.currency)}</td>
                     <td data-label={ar ? 'المدفوع' : 'Paid'}>{money(bill.paidMinor, bill.currency)}</td>
                     <td
-                      data-label={ar ? 'المتأخر' : 'Arrears'}
-                      className={BigInt(bill.arrearsMinor) > 0n ? 'pu-late' : undefined}
+                      data-label={ar ? 'المتبقي' : 'Remaining'}
+                      className={BigInt(utilityRemainingMinor(bill.amountMinor, bill.paidMinor)) > 0n ? 'pu-late' : undefined}
                     >
-                      {money(bill.arrearsMinor, bill.currency)}
+                      {money(utilityRemainingMinor(bill.amountMinor, bill.paidMinor), bill.currency)}
                     </td>
+                    {board.canWrite ? (
+                      <td data-label={ar ? 'تعديل' : 'Edit'}>
+                        <button
+                          type="button"
+                          className="pu-btn"
+                          onClick={() => {
+                            setPayAccount(null);
+                            setBillAccount(bill.accountId);
+                            setBillPeriod({ year: bill.periodYear, month: bill.periodMonth });
+                            setBillStep('bill');
+                          }}
+                        >
+                          {ar ? 'تعديل المبلغ' : 'Edit amount'}
+                        </button>
+                      </td>
+                    ) : null}
                     {board.canWrite ? (
                       <td data-label={ar ? 'دفع' : 'Pay'}>
                         {BigInt(bill.amountMinor) > BigInt(bill.paidMinor) ? (
@@ -911,7 +938,7 @@ export function PropertyUtilitiesBoard({
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={billColumns.length + (board.canWrite ? 1 : 0)}>
+                    <td colSpan={billColumns.length + (board.canWrite ? 2 : 0)}>
                       {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
                     </td>
                   </tr>
@@ -998,7 +1025,14 @@ export function PropertyUtilitiesBoard({
           <div className="pu-dialog__card">
             <header>
               <h2 id="pu-bill-choice-title">{ar ? 'إدخال فاتورة' : 'Enter bill'}</h2>
-              <button type="button" className="pu-btn" onClick={() => setBillAccount(null)}>
+              <button
+                type="button"
+                className="pu-btn"
+                onClick={() => {
+                  setBillAccount(null);
+                  setBillPeriod(null);
+                }}
+              >
                 {ar ? 'إغلاق' : 'Close'}
               </button>
             </header>
@@ -1027,10 +1061,15 @@ export function PropertyUtilitiesBoard({
           accounts={billAccount ? billAccounts.filter((row) => row.id === billAccount) : billAccounts}
           bills={board.bills}
           initialAccountId={billAccount}
+          {...(billPeriod ? { initialYear: billPeriod.year, initialMonth: billPeriod.month } : {})}
           busy={busy}
-          onClose={() => setBillAccount(null)}
+          onClose={() => {
+            setBillAccount(null);
+            setBillPeriod(null);
+          }}
           onSaved={async () => {
             setBillAccount(null);
+            setBillPeriod(null);
             setBillStep('choose');
             await load(query);
           }}
@@ -1111,7 +1150,15 @@ export function PropertyUtilitiesBoard({
           portal={portal}
           accountId={statementAccount}
           au={tabAu}
+          canWrite={Boolean(board?.canWrite)}
           onClose={() => setStatementAccount(null)}
+          onEdit={(bill) => {
+            setStatementAccount(null);
+            setPayAccount(null);
+            setBillAccount(bill.accountId);
+            setBillPeriod({ year: bill.periodYear, month: bill.periodMonth });
+            setBillStep('bill');
+          }}
         />
       ) : null}
 

@@ -63,6 +63,8 @@ export function PropertyUtilitiesBillDialog({
   accounts,
   bills,
   initialAccountId,
+  initialYear,
+  initialMonth,
   busy,
   onClose,
   onSaved,
@@ -71,6 +73,8 @@ export function PropertyUtilitiesBillDialog({
   accounts: UtilityAccountRow[];
   bills: UtilityBillRow[];
   initialAccountId: string;
+  initialYear?: number;
+  initialMonth?: number;
   busy: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
@@ -78,10 +82,10 @@ export function PropertyUtilitiesBillDialog({
   const ar = locale === 'ar';
   const start = muscatMonth();
   const [accountId, setAccountId] = useState(initialAccountId || accounts[0]?.id || '');
-  const [month, setMonth] = useState(start.month);
-  const [year, setYear] = useState(start.year);
+  const [month, setMonth] = useState(initialMonth || start.month);
+  const [year, setYear] = useState(initialYear || start.year);
   const [amount, setAmount] = useState('');
-  const [dueOn, setDueOn] = useState(monthEnd(start.year, start.month));
+  const [dueOn, setDueOn] = useState(monthEnd(initialYear || start.year, initialMonth || start.month));
   const [previousReading, setPreviousReading] = useState('');
   const [currentReading, setCurrentReading] = useState('');
   const [consumption, setConsumption] = useState('');
@@ -223,7 +227,15 @@ export function PropertyUtilitiesBillDialog({
         }}
       >
         <header>
-          <h2 id="pu-bill-title">{ar ? 'إدخال فاتورة شهرية' : 'Enter a monthly bill'}</h2>
+          <h2 id="pu-bill-title">
+            {existing
+              ? ar
+                ? 'تعديل فاتورة شهرية'
+                : 'Edit a monthly bill'
+              : ar
+                ? 'إدخال فاتورة شهرية'
+                : 'Enter a monthly bill'}
+          </h2>
           <button type="button" className="pu-btn" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
           </button>

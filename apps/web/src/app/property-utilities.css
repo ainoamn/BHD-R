@@ -462,6 +462,41 @@
   width: min(46rem, 100%);
   max-height: min(92vh, 46rem);
   overflow: auto;
+  padding: 0;
+  gap: 0;
+}
+.pu-statement__head {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--pd-line, #d9dee3);
+  background: var(--pd-card, #fff);
+}
+.pu-statement__kicker {
+  margin: 0;
+  color: var(--pd-accent, #0d7a6d);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.pu-statement > :not(.pu-statement__head) {
+  margin-inline: 0.75rem;
+}
+.pu-statement > :last-child {
+  margin-bottom: 0.75rem;
+}
+.pu-statement .pu-bill__meta,
+.pu-statement .pu-stats,
+.pu-statement .pu-table-wrap,
+.pu-statement .pu-bill-history,
+.pu-statement .pu-error,
+.pu-statement .pu-muted {
+  margin-top: 0.55rem;
+}
+.pu-statement__stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pu-dialog__card > .pu-btn,
+.pu-dialog__card > a.pu-btn,
+.pu-statement .pu-actions {
+  justify-self: start;
 }
 .pu-bill-history {
   display: grid;

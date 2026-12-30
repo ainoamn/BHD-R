@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import { formatMoney } from '@/lib/format';
 import { maskUtilityBoard } from '@/lib/property-utilities-report';
+import { utilityRemainingMinor } from '@/lib/property-utilities-shared';
 import {
   loadUtilityReport,
   utilityReportDownloadUrl,
@@ -63,7 +64,18 @@ export default async function VerifyUtilityReportPage({
             <p>
               {ar ? 'الحسابات' : 'Accounts'}: {board.summary.accounts}
               {' · '}
-              {ar ? 'المتأخرات' : 'Arrears'}: {formatMoney(board.summary.arrearsMinor, board.summary.currency, locale)}
+              {ar ? 'المتبقي' : 'Remaining'}: {formatMoney(
+                board.accounts
+                  .reduce(
+                    (sum, account) =>
+                      sum +
+                      BigInt(account.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(account.billedMinor, account.paidMinor)),
+                    0n,
+                  )
+                  .toString(),
+                board.summary.currency,
+                locale,
+              )}
             </p>
           </div>
           <div className="pu-print-qr" dangerouslySetInnerHTML={{ __html: qrSvg }} />
@@ -84,7 +96,7 @@ export default async function VerifyUtilityReportPage({
               <th>{ar ? 'العقار' : 'Property'}</th>
               <th>{ar ? 'الخدمة' : 'Service'}</th>
               <th>{ar ? 'رقم الحساب' : 'Account'}</th>
-              <th>{ar ? 'المتأخرات' : 'Arrears'}</th>
+              <th>{ar ? 'المتبقي' : 'Remaining'}</th>
             </tr>
           </thead>
           <tbody>
@@ -95,7 +107,7 @@ export default async function VerifyUtilityReportPage({
                 <td>
                   <bdi dir="ltr">{account.accountNumber || '—'}</bdi>
                 </td>
-                <td>{formatMoney(account.billingMode === 'prepaid' ? '0' : account.arrearsMinor, account.currency, locale)}</td>
+                <td>{formatMoney(account.billingMode === 'prepaid' ? '0' : utilityRemainingMinor(account.billedMinor, account.paidMinor), account.currency, locale)}</td>
               </tr>
             ))}
           </tbody>

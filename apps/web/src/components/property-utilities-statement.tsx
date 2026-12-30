@@ -27,13 +27,17 @@ export function PropertyUtilitiesStatementDialog({
   portal,
   accountId,
   au,
+  canWrite = false,
   onClose,
+  onEdit,
 }: {
   locale: 'ar' | 'en';
   portal: 'owner' | 'developer';
   accountId: string;
   au: string;
+  canWrite?: boolean;
   onClose: () => void;
+  onEdit?: (bill: { accountId: string; periodYear: number; periodMonth: number }) => void;
 }) {
   const ar = locale === 'ar';
   const [statement, setStatement] = useState<UtilityStatement | null>(null);
@@ -62,12 +66,23 @@ export function PropertyUtilitiesStatementDialog({
 
   const money = (amount: string) => formatMoney(amount, statement?.account.currency || 'OMR', locale);
   let balance = 0n;
+  const service =
+    statement?.account.serviceCode === 'water_sewage'
+      ? ar
+        ? 'الماء'
+        : 'Water'
+      : ar
+        ? statement?.account.serviceAr
+        : statement?.account.serviceEn;
 
   return (
     <div className="pu-dialog" role="dialog" aria-modal="true" aria-labelledby="pu-statement-title">
       <div className="pu-dialog__card pu-statement">
-        <header>
-          <h2 id="pu-statement-title">{ar ? 'كشف حساب الفواتير' : 'Bill account statement'}</h2>
+        <header className="pu-statement__head">
+          <div>
+            <p className="pu-statement__kicker">{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</p>
+            <h2 id="pu-statement-title">{ar ? 'كشف حساب الفواتير' : 'Bill account statement'}</h2>
+          </div>
           <button type="button" className="pu-btn" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
           </button>
@@ -79,19 +94,25 @@ export function PropertyUtilitiesStatementDialog({
             <p className="pu-bill__meta">
               <span>{ar ? statement.account.propertyNameAr : statement.account.propertyNameEn}</span>
               <span>{statement.account.unitCode || (ar ? 'المبنى' : 'Building')}</span>
-              <span>
-                {statement.account.serviceCode === 'water_sewage'
-                  ? ar
-                    ? 'الماء'
-                    : 'Water'
-                  : ar
-                    ? statement.account.serviceAr
-                    : statement.account.serviceEn}
-              </span>
+              <span>{service}</span>
               <span>
                 {ar ? 'رقم الحساب' : 'Account'} <bdi dir="ltr">{statement.account.accountNumber || '—'}</bdi>
               </span>
             </p>
+            <div className="pu-stats pu-statement__stats">
+              <div className="pu-stat">
+                <span>{ar ? 'إجمالي الفواتير' : 'Billed'}</span>
+                <strong>{money(statement.billedMinor)}</strong>
+              </div>
+              <div className="pu-stat">
+                <span>{ar ? 'المدفوع' : 'Paid'}</span>
+                <strong>{money(statement.paidMinor)}</strong>
+              </div>
+              <div className={`pu-stat${BigInt(statement.remainingMinor) > 0n ? ' pu-stat--late' : ''}`}>
+                <span>{ar ? 'المتبقي' : 'Remaining'}</span>
+                <strong>{money(statement.remainingMinor)}</strong>
+              </div>
+            </div>
             <div className="pu-table-wrap">
               <table className="pu-table">
                 <thead>
@@ -101,6 +122,7 @@ export function PropertyUtilitiesStatementDialog({
                     <th>{ar ? 'المدفوع' : 'Paid'}</th>
                     <th>{ar ? 'المتبقي' : 'Remaining'}</th>
                     <th>{ar ? 'الرصيد' : 'Balance'}</th>
+                    {canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -113,26 +135,36 @@ export function PropertyUtilitiesStatementDialog({
                           <td>{periodLabel(bill.periodYear, bill.periodMonth, ar)}</td>
                           <td>{money(bill.amountMinor)}</td>
                           <td>{money(bill.paidMinor)}</td>
-                          <td>{money(remaining)}</td>
+                          <td className={BigInt(remaining) > 0n ? 'pu-late' : undefined}>{money(remaining)}</td>
                           <td>{money(balance.toString())}</td>
+                          {canWrite ? (
+                            <td>
+                              <button
+                                type="button"
+                                className="pu-btn"
+                                onClick={() =>
+                                  onEdit?.({
+                                    accountId: bill.accountId,
+                                    periodYear: bill.periodYear,
+                                    periodMonth: bill.periodMonth,
+                                  })
+                                }
+                              >
+                                {ar ? 'تعديل المبلغ' : 'Edit amount'}
+                              </button>
+                            </td>
+                          ) : null}
                         </tr>
                       );
                     })
                   ) : (
                     <tr>
-                      <td colSpan={5}>{ar ? 'لا فواتير مسجّلة لهذا الحساب.' : 'No bills recorded for this account.'}</td>
+                      <td colSpan={canWrite ? 6 : 5}>{ar ? 'لا فواتير مسجّلة لهذا الحساب.' : 'No bills recorded for this account.'}</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            <p className="pu-print-summary">
-              {ar ? 'إجمالي الفواتير' : 'Billed'}: {money(statement.billedMinor)}
-              {' · '}
-              {ar ? 'المدفوع' : 'Paid'}: {money(statement.paidMinor)}
-              {' · '}
-              {ar ? 'المتبقي' : 'Remaining'}: {money(statement.remainingMinor)}
-            </p>
             {statement.payments.length ? (
               <div className="pu-table-wrap">
                 <table className="pu-table">
@@ -173,9 +205,11 @@ export function PropertyUtilitiesStatementDialog({
                 ))}
               </div>
             ) : null}
-            <a className="pu-btn pu-btn--primary" href={statementPrintHref(locale, portal, accountId, au)} target="_blank" rel="noreferrer">
-              {ar ? 'طباعة الكشف' : 'Print statement'}
-            </a>
+            <div className="pu-actions">
+              <a className="pu-btn pu-btn--primary" href={statementPrintHref(locale, portal, accountId, au)} target="_blank" rel="noreferrer">
+                {ar ? 'طباعة الكشف' : 'Print statement'}
+              </a>
+            </div>
           </>
         ) : null}
       </div>
