@@ -27,6 +27,8 @@ async function Page({
   }
   const query = readUtilityQuery(url);
   const statementMode = url.searchParams.get('statement') === '1' && Boolean(query.accountId);
+  const printPart = url.searchParams.get('part');
+  const statementPart = printPart === 'report' || printPart === 'both' ? printPart : 'statement';
   const statement = statementMode && query.accountId ? await loadUtilityStatement(claims, query.accountId) : null;
   const board = await loadUtilityBoard(claims, statement ? { accountId: statement.account.id } : query);
   const snapshot = await issueUtilityReportForClaims(claims, locale, query, board);
@@ -41,6 +43,7 @@ async function Page({
         printedBy={snapshot.byName || (locale === 'ar' ? 'مستخدم المنصة' : 'Platform user')}
         verifyUrl={sealed.verifyUrl}
         qrSvg={sealed.qrSvg}
+        part={statementPart}
       />
     );
   }

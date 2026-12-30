@@ -19,6 +19,7 @@ export function PropertyUtilitiesStatementPrint({
   printedBy,
   verifyUrl,
   qrSvg,
+  part = 'both',
 }: {
   statement: UtilityStatement;
   locale: 'ar' | 'en';
@@ -27,6 +28,7 @@ export function PropertyUtilitiesStatementPrint({
   printedBy: string;
   verifyUrl: string;
   qrSvg: string;
+  part?: 'statement' | 'report' | 'both';
 }) {
   const ar = locale === 'ar';
   const money = (amount: string) => formatMoney(amount, statement.account.currency || 'OMR', locale);
@@ -47,7 +49,19 @@ export function PropertyUtilitiesStatementPrint({
         <img src="/brand/bhd-official-symbol.svg" alt="BHD" width={118} height={38} />
         <div>
           <p className="pu-print-kicker">BHD R · {ar ? 'بن حمود للتطوير' : 'Bin Hamood Development'}</p>
-          <h1>{ar ? 'كشف حساب فواتير الخدمة' : 'Service bill account statement'}</h1>
+          <h1>
+            {part === 'report'
+              ? ar
+                ? 'تقرير تعديل فواتير الخدمة'
+                : 'Service bill edit report'
+              : part === 'both'
+                ? ar
+                  ? 'كشف حساب فواتير الخدمة وتقرير التعديل'
+                  : 'Service bill statement and edit report'
+                : ar
+                  ? 'كشف حساب فواتير الخدمة'
+                  : 'Service bill account statement'}
+          </h1>
           <p className="pu-lead">
             {ar ? statement.account.propertyNameAr : statement.account.propertyNameEn}
             {' · '}
@@ -71,6 +85,7 @@ export function PropertyUtilitiesStatementPrint({
       <p className="pu-muted">
         {ar ? 'رابط التحقق والتحميل' : 'Verification and download'}: <bdi dir="ltr">{verifyUrl}</bdi>
       </p>
+      {part !== 'report' ? (
       <table className="pu-table pu-table--statement">
         <thead>
           <tr>
@@ -109,8 +124,9 @@ export function PropertyUtilitiesStatementPrint({
           </tr>
         </tfoot>
       </table>
-      {statement.revisions.length ? (
-        <table className="pu-table pu-table--statement">
+      ) : null}
+      {part !== 'statement' ? (
+        <table className={`pu-table pu-table--statement${part === 'both' ? ' pu-print-break' : ''}`}>
           <thead>
             <tr>
               <th>{ar ? 'الشهر' : 'Month'}</th>
@@ -122,16 +138,22 @@ export function PropertyUtilitiesStatementPrint({
             </tr>
           </thead>
           <tbody>
-            {statement.revisions.map((row) => (
-              <tr key={row.id}>
-                <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
-                <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
-                <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
-                <td>{money(row.amountMinor)}</td>
-                <td>{row.changedByName || '—'}</td>
-                <td>{stamp(row.changedAt, ar)}</td>
+            {statement.revisions.length ? (
+              statement.revisions.map((row) => (
+                <tr key={row.id}>
+                  <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
+                  <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
+                  <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
+                  <td>{money(row.amountMinor)}</td>
+                  <td>{row.changedByName || '—'}</td>
+                  <td>{stamp(row.changedAt, ar)}</td>
+                </tr>
+              ))
+            ) : (
+              <tr>
+                <td colSpan={6}>{ar ? 'لا تعديلات مسجّلة لهذا الحساب.' : 'No edits recorded for this account.'}</td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       ) : null}

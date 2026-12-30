@@ -512,6 +512,12 @@
 .pu-statement__ledger {
   overflow-x: auto;
 }
+.pu-statement__tabs {
+  margin-top: 0.45rem;
+}
+.pu-print-break {
+  margin-top: 1rem;
+}
 .pu-table--statement,
 .pu-table--statement tbody,
 .pu-table--statement tfoot {
@@ -756,5 +762,8 @@
   }
   .pu-print-letterhead {
     grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pu-print-break {
+    break-before: page;
   }
 }

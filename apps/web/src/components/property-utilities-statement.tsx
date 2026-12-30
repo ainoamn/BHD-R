@@ -9,6 +9,8 @@ import {
   type UtilityStatement,
 } from '@/lib/property-utilities-shared';
 
+export type UtilityStatementPrintPart = 'statement' | 'report' | 'both';
+
 function stamp(iso: string, ar: boolean): string {
   return new Date(iso).toLocaleString(ar ? 'ar-OM' : 'en-GB', {
     timeZone: 'Asia/Muscat',
@@ -17,8 +19,14 @@ function stamp(iso: string, ar: boolean): string {
   });
 }
 
-export function statementPrintHref(locale: string, portal: string, accountId: string, au: string): string {
-  const params = new URLSearchParams({ statement: '1', accountId });
+export function statementPrintHref(
+  locale: string,
+  portal: string,
+  accountId: string,
+  au: string,
+  part: UtilityStatementPrintPart = 'statement',
+): string {
+  const params = new URLSearchParams({ statement: '1', accountId, part });
   if (au) params.set('au', au);
   return `/${locale}/${portal}/property-utilities/print?${params.toString()}`;
 }
@@ -43,6 +51,7 @@ export function PropertyUtilitiesStatementDialog({
   const ar = locale === 'ar';
   const [statement, setStatement] = useState<UtilityStatement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'statement' | 'report'>('statement');
 
   useEffect(() => {
     let cancelled = false;
@@ -82,7 +91,15 @@ export function PropertyUtilitiesStatementDialog({
         <header className="pu-statement__head">
           <div>
             <p className="pu-statement__kicker">{ar ? 'حسابات خدمات العقارات' : 'Property service accounts'}</p>
-            <h2 id="pu-statement-title">{ar ? 'كشف حساب الفواتير' : 'Bill account statement'}</h2>
+            <h2 id="pu-statement-title">
+              {tab === 'report'
+                ? ar
+                  ? 'تقرير تعديل الفواتير'
+                  : 'Bill edit report'
+                : ar
+                  ? 'كشف حساب الفواتير'
+                  : 'Bill account statement'}
+            </h2>
           </div>
           <button type="button" className="pu-btn" onClick={onClose}>
             {ar ? 'إغلاق' : 'Close'}
@@ -112,70 +129,91 @@ export function PropertyUtilitiesStatementDialog({
                 </dd>
               </div>
             </dl>
-            <div className="pu-table-wrap pu-statement__ledger">
-              <table className="pu-table pu-table--statement">
-                <thead>
-                  <tr>
-                    <th>{ar ? 'التاريخ' : 'Date'}</th>
-                    <th>{ar ? 'البيان' : 'Description'}</th>
-                    <th>{ar ? 'مدين' : 'Debit'}</th>
-                    <th>{ar ? 'دائن' : 'Credit'}</th>
-                    <th>{ar ? 'الرصيد' : 'Balance'}</th>
-                    {canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.length ? (
-                    lines.map((line) => (
-                      <tr key={line.key}>
-                        <td>
-                          <bdi dir="ltr">{line.date}</bdi>
-                        </td>
-                        <td>{ar ? line.descriptionAr : line.descriptionEn}</td>
-                        <td>{BigInt(line.debitMinor) > 0n ? money(line.debitMinor) : '—'}</td>
-                        <td>{BigInt(line.creditMinor) > 0n ? money(line.creditMinor) : '—'}</td>
-                        <td className={BigInt(line.balanceMinor) > 0n ? 'pu-late' : undefined}>{money(line.balanceMinor)}</td>
-                        {canWrite ? (
-                          <td>
-                            {line.accountId && line.periodYear && line.periodMonth && line.debitMinor !== '0' ? (
-                              <button
-                                type="button"
-                                className="pu-btn"
-                                onClick={() =>
-                                  onEdit?.({
-                                    accountId: line.accountId!,
-                                    periodYear: line.periodYear!,
-                                    periodMonth: line.periodMonth!,
-                                  })
-                                }
-                              >
-                                {ar ? 'تعديل المبلغ' : 'Edit amount'}
-                              </button>
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        ) : null}
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={canWrite ? 6 : 5}>{ar ? 'لا حركات مسجّلة لهذا الحساب.' : 'No movements recorded for this account.'}</td>
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <td colSpan={2}>{ar ? 'الإجمالي' : 'Total'}</td>
-                    <td>{money(statement.billedMinor)}</td>
-                    <td>{money(statement.paidMinor)}</td>
-                    <td>{money(statement.remainingMinor)}</td>
-                    {canWrite ? <td /> : null}
-                  </tr>
-                </tfoot>
-              </table>
+            <div className="pu-tabs pu-statement__tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'statement'}
+                className={tab === 'statement' ? 'is-active' : undefined}
+                onClick={() => setTab('statement')}
+              >
+                {ar ? 'الكشف' : 'Statement'}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'report'}
+                className={tab === 'report' ? 'is-active' : undefined}
+                onClick={() => setTab('report')}
+              >
+                {ar ? 'التقرير' : 'Report'}
+              </button>
             </div>
-            {statement.revisions.length ? (
+            {tab === 'statement' ? (
+              <div className="pu-table-wrap pu-statement__ledger">
+                <table className="pu-table pu-table--statement">
+                  <thead>
+                    <tr>
+                      <th>{ar ? 'التاريخ' : 'Date'}</th>
+                      <th>{ar ? 'البيان' : 'Description'}</th>
+                      <th>{ar ? 'مدين' : 'Debit'}</th>
+                      <th>{ar ? 'دائن' : 'Credit'}</th>
+                      <th>{ar ? 'الرصيد' : 'Balance'}</th>
+                      {canWrite ? <th>{ar ? 'تعديل' : 'Edit'}</th> : null}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.length ? (
+                      lines.map((line) => (
+                        <tr key={line.key}>
+                          <td>
+                            <bdi dir="ltr">{line.date}</bdi>
+                          </td>
+                          <td>{ar ? line.descriptionAr : line.descriptionEn}</td>
+                          <td>{BigInt(line.debitMinor) > 0n ? money(line.debitMinor) : '—'}</td>
+                          <td>{BigInt(line.creditMinor) > 0n ? money(line.creditMinor) : '—'}</td>
+                          <td className={BigInt(line.balanceMinor) > 0n ? 'pu-late' : undefined}>{money(line.balanceMinor)}</td>
+                          {canWrite ? (
+                            <td>
+                              {line.accountId && line.periodYear && line.periodMonth && line.debitMinor !== '0' ? (
+                                <button
+                                  type="button"
+                                  className="pu-btn"
+                                  onClick={() =>
+                                    onEdit?.({
+                                      accountId: line.accountId!,
+                                      periodYear: line.periodYear!,
+                                      periodMonth: line.periodMonth!,
+                                    })
+                                  }
+                                >
+                                  {ar ? 'تعديل المبلغ' : 'Edit amount'}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={canWrite ? 6 : 5}>{ar ? 'لا حركات مسجّلة لهذا الحساب.' : 'No movements recorded for this account.'}</td>
+                      </tr>
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2}>{ar ? 'الإجمالي' : 'Total'}</td>
+                      <td>{money(statement.billedMinor)}</td>
+                      <td>{money(statement.paidMinor)}</td>
+                      <td>{money(statement.remainingMinor)}</td>
+                      {canWrite ? <td /> : null}
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            ) : (
               <div className="pu-table-wrap pu-statement__ledger">
                 <table className="pu-table pu-table--statement">
                   <thead>
@@ -189,23 +227,42 @@ export function PropertyUtilitiesStatementDialog({
                     </tr>
                   </thead>
                   <tbody>
-                    {statement.revisions.slice(0, 8).map((row) => (
-                      <tr key={row.id}>
-                        <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
-                        <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
-                        <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
-                        <td>{money(row.amountMinor)}</td>
-                        <td>{row.changedByName || '—'}</td>
-                        <td>{stamp(row.changedAt, ar)}</td>
+                    {statement.revisions.length ? (
+                      statement.revisions.map((row) => (
+                        <tr key={row.id}>
+                          <td>{periodLabel(row.periodYear, row.periodMonth, ar)}</td>
+                          <td>{row.action === 'created' ? (ar ? 'إدخال' : 'Entered') : ar ? 'تعديل' : 'Updated'}</td>
+                          <td>{row.previousAmountMinor ? money(row.previousAmountMinor) : '—'}</td>
+                          <td>{money(row.amountMinor)}</td>
+                          <td>{row.changedByName || '—'}</td>
+                          <td>{stamp(row.changedAt, ar)}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={6}>{ar ? 'لا تعديلات مسجّلة لهذا الحساب.' : 'No edits recorded for this account.'}</td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            )}
             <div className="pu-actions">
-              <a className="pu-btn pu-btn--primary" href={statementPrintHref(locale, portal, accountId, au)} target="_blank" rel="noreferrer">
-                {ar ? 'طباعة الكشف' : 'Print statement'}
+              <a
+                className="pu-btn pu-btn--primary"
+                href={statementPrintHref(locale, portal, accountId, au, tab)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {tab === 'report' ? (ar ? 'طباعة التقرير' : 'Print report') : ar ? 'طباعة الكشف' : 'Print statement'}
+              </a>
+              <a
+                className="pu-btn"
+                href={statementPrintHref(locale, portal, accountId, au, 'both')}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {ar ? 'طباعة الكشف والتقرير' : 'Print statement and report'}
               </a>
             </div>
           </>
