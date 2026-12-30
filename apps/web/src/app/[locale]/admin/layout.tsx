@@ -13,6 +13,7 @@ import '../../site-admin.css';
 import '../../portal-adaptive.css';
 import '../../badges-verification.css';
 import '../../site-admin-compact.css';
+import '../../site-admin-portal.css';
 
 export const dynamic = 'force-dynamic';
 

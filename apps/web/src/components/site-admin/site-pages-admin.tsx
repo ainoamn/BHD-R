@@ -60,6 +60,7 @@ export function SitePagesAdmin({
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<AdminNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const title = ar ? 'صفحات الموقع' : 'Site pages';
   const lead = ar
     ? 'أوقف صفحة رئيسية أو أحد خياراتها الفرعية فتختفي من القائمة. يمكنك أنت ومدراء الموقع فتح الرابط مباشرة عند الحاجة.'
@@ -127,30 +128,69 @@ export function SitePagesAdmin({
         title={ar ? 'الصفحات العامة' : 'Public pages'}
         {...(embedded ? { hint: lead } : {})}
       >
-        <ul className="sa-page-list">
-          {SITE_PAGE_GROUPS.map((group) => (
-            <li key={group.id} className={pages[group.id] ? '' : 'is-off'}>
-              {pageToggle(group.id, pages, setPages, ar, false)}
-              {group.children.length ? (
-                <ul className="sa-page-list sa-page-list--sub">
-                  {group.children.map((id) => (
-                    <li key={id} className={pages[id] && pages[group.id] ? '' : 'is-off'}>
-                      {pageToggle(id, pages, setPages, ar, false)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-          {SITE_PAGE_EXTRAS.map((id) => {
-            const locked = id === 'login' || id === 'portal';
+        <div className="sa-page-drops">
+          {SITE_PAGE_GROUPS.map((group) => {
+            const open = Boolean(openGroups[group.id]);
+            const offCount = group.children.filter((id) => !pages[id]).length;
             return (
-              <li key={id} className={pages[id] ? '' : 'is-off'}>
-                {pageToggle(id, pages, setPages, ar, locked)}
-              </li>
+              <section key={group.id} className={pages[group.id] ? 'sa-page-drop' : 'sa-page-drop is-off'}>
+                <div className="sa-page-drop__head">
+                  {pageToggle(group.id, pages, setPages, ar, false)}
+                  {group.children.length ? (
+                    <button
+                      type="button"
+                      className="sa-page-drop__toggle"
+                      aria-expanded={open}
+                      onClick={() =>
+                        setOpenGroups((current) => ({ ...current, [group.id]: !current[group.id] }))
+                      }
+                    >
+                      <span>
+                        {group.children.length} {ar ? 'خيارات' : 'items'}
+                        {offCount ? ` · ${offCount} ${ar ? 'متوقف' : 'off'}` : ''}
+                      </span>
+                      <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+                    </button>
+                  ) : null}
+                </div>
+                {group.children.length && open ? (
+                  <ul className="sa-page-drop__body">
+                    {group.children.map((id) => (
+                      <li key={id} className={pages[id] && pages[group.id] ? '' : 'is-off'}>
+                        {pageToggle(id, pages, setPages, ar, false)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
             );
           })}
-        </ul>
+          <section className="sa-page-drop">
+            <div className="sa-page-drop__head">
+              <strong>{ar ? 'صفحات أخرى' : 'Other pages'}</strong>
+              <button
+                type="button"
+                className="sa-page-drop__toggle"
+                aria-expanded={Boolean(openGroups.extras)}
+                onClick={() => setOpenGroups((current) => ({ ...current, extras: !current.extras }))}
+              >
+                <span aria-hidden="true">{openGroups.extras ? '▴' : '▾'}</span>
+              </button>
+            </div>
+            {openGroups.extras ? (
+              <ul className="sa-page-drop__body">
+                {SITE_PAGE_EXTRAS.map((id) => {
+                  const locked = id === 'login' || id === 'portal';
+                  return (
+                    <li key={id} className={pages[id] ? '' : 'is-off'}>
+                      {pageToggle(id, pages, setPages, ar, locked)}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </section>
+        </div>
       </SiteAdminSurface>
     </>,
     <button

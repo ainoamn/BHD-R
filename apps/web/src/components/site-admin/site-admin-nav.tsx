@@ -50,6 +50,7 @@ export function SiteAdminNav({
   const pathname = useSoftPortalPathname() || `/${locale}/admin`;
   const current = siteAdminSoftSectionFromPath(pathname) ?? 'overview';
   const sections = siteConsoleSectionsFor(access);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const groups = GROUP_ORDER.map((group) => ({
     group,
     label: SITE_CONSOLE_NAV_GROUPS[group],
@@ -83,6 +84,11 @@ export function SiteAdminNav({
       live = false;
     };
   }, [pathname]);
+  useEffect(() => {
+    const group = sections.find((section) => section.id === current)?.group;
+    if (!group || group === 'home') return;
+    setOpenGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }));
+  }, [current, sections]);
   const accountLabel = useMemo(() => {
     const name = (tabFace?.name || viewer.displayName)?.trim();
     const email = (tabFace?.email || viewer.email)?.trim();
@@ -115,45 +121,60 @@ export function SiteAdminNav({
       </div>
 
       <nav className="site-admin-nav__list">
-        {groups.map(({ group, label, items }) => (
-          <div key={group} className="site-admin-nav__group">
-            {group !== 'home' ? (
-              <p className="site-admin-nav__group-label">{ar ? label.ar : label.en}</p>
-            ) : null}
-            {items.map((section) => {
-              const href = `/${locale}${section.path}`;
-              const active = section.id === current;
-              return (
-                <Link
-                  key={section.id}
-                  href={href}
-                  prefetch={false}
-                  data-no-progress=""
-                  className={active ? 'is-current' : undefined}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={(event) => {
-                    if (
-                      !event.defaultPrevented &&
-                      event.button === 0 &&
-                      !event.metaKey &&
-                      !event.ctrlKey &&
-                      !event.shiftKey &&
-                      !event.altKey &&
-                      (!event.currentTarget.target || event.currentTarget.target === '_self')
-                    ) {
-                      event.preventDefault();
-                      pushSoftPortalUrl(
-                        withActiveAu(event.currentTarget.href, pathname),
-                      );
-                    }
-                  }}
-                >
-                  {ar ? section.ar : section.en}
-                </Link>
-              );
-            })}
-          </div>
-        ))}
+        {groups.map(({ group, label, items }) => {
+          const open = group === 'home' || Boolean(openGroups[group]);
+          const links = items.map((section) => {
+            const href = `/${locale}${section.path}`;
+            const active = section.id === current;
+            return (
+              <Link
+                key={section.id}
+                href={href}
+                prefetch={false}
+                data-no-progress=""
+                className={active ? 'is-current' : undefined}
+                aria-current={active ? 'page' : undefined}
+                onClick={(event) => {
+                  if (
+                    !event.defaultPrevented &&
+                    event.button === 0 &&
+                    !event.metaKey &&
+                    !event.ctrlKey &&
+                    !event.shiftKey &&
+                    !event.altKey &&
+                    (!event.currentTarget.target || event.currentTarget.target === '_self')
+                  ) {
+                    event.preventDefault();
+                    pushSoftPortalUrl(withActiveAu(event.currentTarget.href, pathname));
+                  }
+                }}
+              >
+                {ar ? section.ar : section.en}
+              </Link>
+            );
+          });
+          if (group === 'home') {
+            return (
+              <div key={group} className="site-admin-nav__group">
+                {links}
+              </div>
+            );
+          }
+          return (
+            <div key={group} className={open ? 'site-admin-nav__group is-open' : 'site-admin-nav__group'}>
+              <button
+                type="button"
+                className="site-admin-nav__group-toggle"
+                aria-expanded={open}
+                onClick={() => setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }))}
+              >
+                <span>{ar ? label.ar : label.en}</span>
+                <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+              </button>
+              {open ? <div className="site-admin-nav__group-items">{links}</div> : null}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="site-admin-nav__account">
