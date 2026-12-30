@@ -13,6 +13,7 @@ import '../../site-admin.css';
 import '../../portal-adaptive.css';
 import '../../badges-verification.css';
 import '../../site-admin-compact.css';
+import '../../portal-dashboard-modern.css';
 import '../../site-admin-portal.css';
 
 export const dynamic = 'force-dynamic';
@@ -65,7 +66,7 @@ export default async function SiteAdminLayout({
     portals: ['owner', 'tenant'],
   };
   return (
-    <div className="site-admin-shell">
+    <div className="site-admin-shell portal-layout" data-portal="owner">
       <SiteAdminChrome access={access} locale={locale} viewer={viewer}>
         {children}
       </SiteAdminChrome>

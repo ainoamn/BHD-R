@@ -100,7 +100,7 @@ export function SiteAdminNav({
 
   return (
     <aside
-      className="site-admin-nav"
+      className="site-admin-nav portal-sidebar"
       aria-label={ar ? 'تحكم الموقع والنظام' : 'Site & system control'}
     >
       <div className="site-admin-nav__brand">

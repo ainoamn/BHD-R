@@ -1,5 +1,40 @@
 /* Site administration aligned with the owner portal theme. */
 
+.site-admin-shell.portal-layout {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  grid-template-columns: 17rem minmax(0, 1fr);
+}
+
+.site-admin-shell.portal-layout .site-admin-frame {
+  display: contents;
+}
+
+.site-admin-shell .site-admin-nav.portal-sidebar {
+  grid-area: side;
+  height: auto;
+  max-height: none;
+}
+
+.site-admin-shell .site-admin-main.portal-main {
+  grid-area: main;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.15rem 1.4rem;
+}
+
+.site-admin-shell .site-admin-main .obd h1 {
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+  line-height: 1.15;
+}
+
+.site-admin-shell .site-admin-main .obd-head,
+.site-admin-shell .site-admin-main .obd-kpi,
+.site-admin-shell .site-admin-main .obd-panel {
+  background: #fff;
+}
+
 .site-admin-shell {
   --pd-ink: #1f2933;
   --pd-muted: #6b7280;
