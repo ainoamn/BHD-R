@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { formatMoney } from '@/lib/format';
 import { BadgeChips } from '@/components/badges/badge-chips';
@@ -9,13 +9,12 @@ import {
   type TenantTableColumn,
   type TenantTableRow,
 } from '@/components/filterable-tenant-table';
-import { ModalPortal } from '@/components/modal-portal';
 import {
   ContractKindChip,
   contractKindChipLabel,
-  contractKindTone,
 } from '@/components/contract-kind-chip';
 import { SoftPortalLink as Link } from '@/components/soft-portal-link';
+import { DashAttentionAlerts } from '@/components/dash-attention-alerts';
 import { TenantRenewalIntentList } from '@/components/tenant-renewal-intent-list';
 import { TenantRequestLauncher } from '@/components/tenant-request-form';
 import { TenantRequestsList, tenantCanPayMaintenance } from '@/components/tenant-requests-list';
@@ -178,7 +177,17 @@ function tenantUtilityMoney(data: MyTenancy, locale: string) {
   return tenantUtilityFinance(data, locale);
 }
 
-type RingTone = 'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral' | 'rose' | 'slate';
+type RingTone =
+  | 'teal'
+  | 'navy'
+  | 'gold'
+  | 'forest'
+  | 'amber'
+  | 'coral'
+  | 'rose'
+  | 'slate'
+  | 'wine'
+  | 'olive';
 
 function TenantRingMeter({
   valueLabel,
@@ -259,118 +268,6 @@ function takeRows<T>(rows: T[], limit?: number): T[] {
   return limit != null ? rows.slice(0, limit) : rows;
 }
 
-/** Title row + «استعراض» modal — keeps the home wide and light on every screen. */
-function PreviewList({ items, ar, empty }: { items: PreviewItem[]; ar: boolean; empty: string }) {
-  const [openId, setOpenId] = useState<string | null>(null);
-  const open = items.find((item) => item.id === openId) ?? null;
-  if (!items.length) {
-    return (
-      <div className="tenant-home__empty" role="status">
-        <p>{empty}</p>
-      </div>
-    );
-  }
-  return (
-    <>
-      <ul className="tenant-preview-list">
-        {items.map((item) => (
-          <li
-            key={item.id}
-            className={`tenant-preview-row${item.tone ? ` tenant-preview-row--${item.tone}` : ''}`}
-          >
-            <div className="tenant-preview-row__main">
-              {item.eyebrow ? (
-                <span className="tenant-preview-row__eyebrow">{item.eyebrow}</span>
-              ) : null}
-              <div className="tenant-preview-row__headline">
-                <strong className="tenant-preview-row__title">{item.title}</strong>
-                {item.amount ? (
-                  <strong className="tenant-preview-row__amount" dir="ltr">
-                    {item.amount}
-                  </strong>
-                ) : null}
-              </div>
-              {item.summary ? (
-                <span className="tenant-preview-row__summary">{item.summary}</span>
-              ) : null}
-            </div>
-            <div className="tenant-preview-row__side">
-              {item.status}
-              {item.href ? (
-                <Link href={item.href} className="button button--quiet button--sm">
-                  {item.hrefLabel ?? (ar ? 'فتح' : 'Open')}
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                className="button button--quiet button--sm"
-                onClick={() => setOpenId(item.id)}
-              >
-                {ar ? 'تفاصيل' : 'Details'}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {open ? (
-        <ModalPortal onClose={() => setOpenId(null)}>
-          <div
-            className="ops-modal ops-modal--create tenant-detail-modal"
-            role="presentation"
-            onClick={() => setOpenId(null)}
-          >
-            <div
-              className="ops-modal__card tenant-detail-modal__card"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby={`tenant-detail-${open.id}`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              <header className="ops-modal__head">
-                <div>
-                  {open.eyebrow ? <p className="tenant-kicker">{open.eyebrow}</p> : null}
-                  <h2 id={`tenant-detail-${open.id}`}>{open.title}</h2>
-                </div>
-                <button
-                  type="button"
-                  className="button button--quiet"
-                  onClick={() => setOpenId(null)}
-                >
-                  {ar ? 'إغلاق' : 'Close'}
-                </button>
-              </header>
-              <div className="tenant-detail-modal__body">
-                {open.status ? (
-                  <div className="tenant-detail-modal__status">{open.status}</div>
-                ) : null}
-                {open.facts.length ? (
-                  <dl className="tenant-detail-modal__facts">
-                    {open.facts.map((fact) => (
-                      <div key={fact.label}>
-                        <dt>{fact.label}</dt>
-                        <dd>{fact.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
-                {open.detail ? (
-                  <div className="tenant-detail-modal__detail">{open.detail}</div>
-                ) : null}
-                {open.href ? (
-                  <div className="tenant-detail-modal__footer">
-                    <Link href={open.href} className="button button--primary">
-                      {open.hrefLabel ?? (ar ? 'فتح' : 'Open')}
-                    </Link>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </ModalPortal>
-      ) : null}
-    </>
-  );
-}
 
 function muscatTodayClient(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Muscat' }).format(new Date());
@@ -977,94 +874,6 @@ function BookingsTable({ ar, locale, data }: Ctx) {
   );
 }
 
-/** New vs renewal framing for attention cells (same look as عقودي chips). */
-function alertContractFrame(
-  alert: MyTenancy['alerts'][number],
-  data: MyTenancy,
-): { tone: 'contract-new' | 'contract-renewal'; kind: string | null } | null {
-  if (alert.kind === 'contract_sign' || alert.kind === 'renewal_docs_fix') {
-    const related = data.contracts.find((contract) => contract.id === alert.id);
-    const kind = related?.kind ?? 'initial';
-    return {
-      tone: contractKindTone(kind) === 'renewal' ? 'contract-renewal' : 'contract-new',
-      kind,
-    };
-  }
-  // Ending lease → renewal path (orange). New booking awaiting contract → new path (blue).
-  if (alert.kind === 'lease_expiring') {
-    return { tone: 'contract-renewal', kind: 'renewal' };
-  }
-  if (
-    alert.kind === 'reservation_review' ||
-    alert.kind === 'reservation_payment' ||
-    alert.kind === 'reservation_sign'
-  ) {
-    return { tone: 'contract-new', kind: 'initial' };
-  }
-  return null;
-}
-
-function AlertsList({ ar, locale, data }: Ctx) {
-  const items: PreviewItem[] = data.alerts.map((alert) => {
-    const meta = [
-      alert.date ? formatDate(alert.date, ar) : '',
-      alert.amountMinor && alert.currency
-        ? formatMoney(alert.amountMinor, alert.currency, locale)
-        : '',
-    ].filter(Boolean);
-    const frame = alertContractFrame(alert, data);
-    const eyebrow = frame ? contractKindChipLabel(frame.kind, ar) : ar ? 'تنبيه' : 'Alert';
-    return {
-      id: `alert:${alert.kind}:${alert.id}`,
-      title: tenancyAlertLabel(alert.kind, ar),
-      eyebrow,
-      summary: [alert.reference, ...meta].filter(Boolean).join(' · '),
-      tone: 'danger',
-      status: (
-        <span className="tenant-preview-row__status-stack">
-          {frame ? <ContractKindChip kind={frame.kind} ar={ar} /> : null}
-          {alert.action ? (
-            <Status label={ar ? 'يتطلب إجراءً' : 'Action needed'} tone="action" />
-          ) : null}
-        </span>
-      ),
-      facts: [
-        { label: ar ? 'المرجع' : 'Reference', value: <bdi>{alert.reference}</bdi> },
-        ...(alert.date
-          ? [{ label: ar ? 'التاريخ' : 'Date', value: formatDate(alert.date, ar) }]
-          : []),
-        ...(alert.amountMinor && alert.currency
-          ? [
-              {
-                label: ar ? 'المبلغ' : 'Amount',
-                value: formatMoney(alert.amountMinor, alert.currency, locale),
-              },
-            ]
-          : []),
-      ],
-      href: alert.href,
-      hrefLabel:
-        alert.kind === 'reservation_sign'
-          ? ar
-            ? 'رفع وتوقيع'
-            : 'Upload & sign'
-          : alert.kind === 'lease_expiring'
-            ? ar
-              ? 'متابعة التجديد'
-              : 'Continue renewal'
-            : ar
-              ? 'متابعة'
-              : 'Continue',
-    };
-  });
-  return (
-    <PreviewList
-      items={items}
-      ar={ar}
-      empty={ar ? 'لا شيء يحتاج انتباهك الآن.' : 'Nothing needs your attention right now.'}
-    />
-  );
-}
 
 function bookingPreviewItems(
   data: MyTenancy,
@@ -1315,7 +1124,6 @@ export function TenantSpaceContent({
   ownerPortal: string | null;
 }) {
   const ar = locale === 'ar';
-  const ctx: Ctx = { ar, locale, data };
   const searchParams = useSearchParams();
   const focusRenewal = searchParams.get('focus') === 'renewal';
   const leaseFilter = searchParams.get('lease');
@@ -1677,13 +1485,16 @@ export function TenantSpaceContent({
     );
   }
 
-  const openUtilityBills = (data.utilityBills ?? []).filter((bill) => bill.status !== 'paid');
   const openRequests = data.requests.filter((request) => OPEN_TENANT_REQUEST.has(request.status));
   const rentMoney = tenantFinanceMoney(data, locale);
   const utilityMoney = tenantUtilityMoney(data, locale);
   const contracts = tenantContractStats(data, locale);
   const rentPct = collectionPercent(rentMoney.paidTotal, rentMoney.remainingTotal);
   const utilityPct = collectionPercent(utilityMoney.paidTotal, utilityMoney.remainingTotal);
+  const leaseBase = contracts.active + contracts.expired;
+  const activePct = leaseBase ? Math.round((contracts.active / leaseBase) * 100) : 0;
+  const expiredPct = leaseBase ? Math.round((contracts.expired / leaseBase) * 100) : 0;
+  const countPct = (count: number) => (count <= 0 ? 0 : Math.min(100, Math.max(18, count * 14)));
   const todayLabel = new Intl.DateTimeFormat(ar ? 'ar-OM' : 'en-OM', {
     weekday: 'long',
     day: 'numeric',
@@ -1702,7 +1513,17 @@ export function TenantSpaceContent({
     hint: string;
     href: string;
     tone: RingTone;
+    percent: number;
   }> = [
+    {
+      key: 'active',
+      label: ar ? 'عقود سارية' : 'Active contracts',
+      value: String(contracts.active),
+      hint: ar ? 'الإيجارات الجارية الآن' : 'Leases running now',
+      href: '/tenant/leases',
+      tone: 'teal',
+      percent: activePct,
+    },
     {
       key: 'value',
       label: ar ? 'قيمة العقود' : 'Contract value',
@@ -1710,6 +1531,7 @@ export function TenantSpaceContent({
       hint: ar ? 'كامل العقود المستأجرة' : 'Full rented contract value',
       href: '/tenant/contracts',
       tone: 'navy',
+      percent: rentPct,
     },
     {
       key: 'paid',
@@ -1717,23 +1539,8 @@ export function TenantSpaceContent({
       value: contracts.paidToDate,
       hint: ar ? 'ما سُدّد من قيمة العقود' : 'Amount settled so far',
       href: '/tenant/payments',
-      tone: 'teal',
-    },
-    {
-      key: 'active',
-      label: ar ? 'عقود سارية' : 'Active contracts',
-      value: String(contracts.active),
-      hint: ar ? 'الإيجارات الجارية الآن' : 'Leases running now',
-      href: '/tenant/leases',
       tone: 'forest',
-    },
-    {
-      key: 'expired',
-      label: ar ? 'عقود منتهية' : 'Expired contracts',
-      value: String(contracts.expired),
-      hint: ar ? 'انتهت مدتها أو أُغلقت' : 'Ended or closed',
-      href: '/tenant/leases',
-      tone: 'slate',
+      percent: rentPct,
     },
     {
       key: 'renewal',
@@ -1741,9 +1548,88 @@ export function TenantSpaceContent({
       value: String(contracts.needsRenewal),
       hint: ar ? 'قرب الانتهاء أو بانتظار قرارك' : 'Ending soon or awaiting you',
       href: '/tenant/contracts?focus=renewal',
-      tone: contracts.needsRenewal ? 'amber' : 'gold',
+      tone: 'amber',
+      percent: countPct(contracts.needsRenewal),
     },
   ];
+  const ringStats: Array<{
+    key: string;
+    label: string;
+    value: string;
+    percent: number;
+    href: string;
+    tone: RingTone;
+  }> = [
+    {
+      key: 'expired',
+      label: ar ? 'عقود منتهية' : 'Expired',
+      value: String(contracts.expired),
+      percent: expiredPct || countPct(contracts.expired),
+      href: '/tenant/leases',
+      tone: 'wine',
+    },
+    {
+      key: 'rent-overdue',
+      label: ar ? 'متأخرات الإيجار' : 'Rent arrears',
+      value: rentMoney.overdue,
+      percent: rentMoney.hasOverdue ? Math.max(18, 100 - rentPct) : 0,
+      href: '/tenant/invoices',
+      tone: 'coral',
+    },
+    {
+      key: 'utility-overdue',
+      label: ar ? 'متأخرات الخدمة' : 'Utility arrears',
+      value: utilityMoney.overdue,
+      percent: utilityMoney.hasOverdue ? Math.max(18, 100 - utilityPct) : 0,
+      href: '/tenant/utilities',
+      tone: 'rose',
+    },
+    {
+      key: 'requests',
+      label: ar ? 'طلبات مفتوحة' : 'Open requests',
+      value: String(openRequests.length),
+      percent: countPct(openRequests.length),
+      href: '/tenant/requests',
+      tone: 'gold',
+    },
+    {
+      key: 'alerts',
+      label: ar ? 'التنبيهات' : 'Alerts',
+      value: String(data.alerts.length),
+      percent: countPct(data.alerts.length),
+      href: '/tenant',
+      tone: 'slate',
+    },
+    {
+      key: 'rating',
+      label: ar ? 'التقييم' : 'Rating',
+      value: rating?.average != null ? rating.average.toFixed(1) : '—',
+      percent: rating?.average != null ? Math.round((rating.average / 5) * 100) : 0,
+      href: '/tenant',
+      tone: 'olive',
+    },
+  ];
+  const alertItems = [...data.alerts.reduce((groups, alert) => {
+    const current = groups.get(alert.kind);
+    if (current) current.count += 1;
+    else groups.set(alert.kind, { count: 1, href: alert.href, label: tenancyAlertLabel(alert.kind, ar) });
+    return groups;
+  }, new Map<string, { count: number; href: string; label: string }>()).entries()].map(
+    ([kind, item]) => ({
+      key: kind,
+      count: item.count,
+      label: item.label,
+      href: item.href,
+      tone: 'danger' as const,
+    }),
+  );
+  const noticeItems = openRequests.slice(0, 5).map((request) => ({
+    key: request.id,
+    count: 1,
+    label: request.subject || (ar ? 'طلب مفتوح' : 'Open request'),
+    href: '/tenant/requests',
+    tone: 'danger' as const,
+  }));
 
   return (
     <div className="obd tenant-space" data-view="overview">
@@ -1757,26 +1643,9 @@ export function TenantSpaceContent({
           <h1>{ar ? `أهلاً، ${displayName}` : `Hello, ${displayName}`}</h1>
           <p className="obd-head__meta">
             {ar
-              ? 'مؤشرات الإيجار والخدمات والتنبيهات. التفاصيل في صفحات النظام.'
-              : 'Rent, utilities, and alerts. Details live on the system pages.'}
+              ? 'مؤشرات العقود والإيجار والخدمات، مع الشارات والتنبيهات.'
+              : 'Contract, rent, and utility indicators, with badges and alerts.'}
           </p>
-          <div className="tnd-identity">
-            <span>
-              {ar ? 'التقييم' : 'Rating'}: <strong>{ratingLabel}</strong>
-              {rating?.count ? ` · ${rating.count}` : ''}
-            </span>
-            <span>
-              {ar ? 'التنبيهات' : 'Alerts'}: <strong>{data.alerts.length}</strong>
-            </span>
-            <span>
-              {ar ? 'الإشعارات' : 'Notifications'}: <strong>{data.alerts.length + openRequests.length}</strong>
-            </span>
-            {badges?.length ? (
-              <BadgeChips badges={badges} locale={locale} size={16} max={6} labelled />
-            ) : (
-              <span>{ar ? 'لا شارات بعد' : 'No badges yet'}</span>
-            )}
-          </div>
         </div>
         <div className="obd-head__actions">
           <Link href="/tenant/invoices" className="obd-btn obd-btn--solid">
@@ -1797,7 +1666,7 @@ export function TenantSpaceContent({
       </header>
       {notice}
 
-      <section className="obd-kpis tnd-kpis" aria-label={ar ? 'مؤشرات العقود' : 'Contract indicators'}>
+      <section className="obd-kpis" aria-label={ar ? 'مؤشرات الأداء' : 'Performance indicators'}>
         {kpis.map((kpi) => (
           <Link key={kpi.key} href={kpi.href} className={`obd-kpi obd-kpi--${kpi.tone}`}>
             <div className="obd-kpi__text">
@@ -1805,111 +1674,126 @@ export function TenantSpaceContent({
               <strong className="obd-kpi__value">{kpi.value}</strong>
               <span className="obd-kpi__hint">{kpi.hint}</span>
             </div>
+            <TenantRingMeter
+              valueLabel={`${Math.round(kpi.percent)}%`}
+              label=""
+              percent={kpi.percent}
+              tone={kpi.tone}
+              size="sm"
+            />
           </Link>
         ))}
       </section>
 
-      <div className="obd-split">
-        <section className="obd-panel obd-panel--finance" aria-label={ar ? 'إحصائيات الإيجار' : 'Rent statistics'}>
+      <div className="obd-main">
+        <section className="obd-panel obd-panel--insights" aria-label={ar ? 'مؤشرات العقود' : 'Contract insights'}>
           <div className="obd-panel__head">
             <div>
-              <h2>{ar ? 'إحصائيات الإيجار' : 'Rent statistics'}</h2>
-              <p>{ar ? 'المدفوع والمتبقي والمتأخرات لفواتير الإيجار فقط.' : 'Paid, remaining, and overdue for rent invoices only.'}</p>
+              <h2>{ar ? 'مؤشرات العقود' : 'Contract insights'}</h2>
+              <p>
+                {ar
+                  ? 'اضغط أي مؤشر للانتقال إلى الصفحة المرتبطة.'
+                  : 'Tap any metric to open its linked page.'}
+              </p>
             </div>
-            <Link href="/tenant/invoices" className="obd-panel__link">
-              {ar ? 'كشف الحساب' : 'Statement'}
+            <Link href="/tenant/contracts" className="obd-panel__link">
+              {ar ? 'العقود' : 'Contracts'}
             </Link>
+          </div>
+          <div className="obd-insights">
+            <div className="obd-insights__hero">
+              <Link href="/tenant/payments" className="obd-ring-link">
+                <TenantRingMeter
+                  valueLabel={`${rentPct}%`}
+                  label={ar ? 'المسدد' : 'Paid'}
+                  percent={rentPct}
+                  tone="teal"
+                  size="lg"
+                />
+              </Link>
+              <ul className="obd-insights__legend">
+                <li>
+                  <i className="obd-dot obd-dot--forest" aria-hidden="true" />
+                  <span>{ar ? 'سارية' : 'Active'}</span>
+                  <strong>{contracts.active}</strong>
+                </li>
+                <li>
+                  <i className="obd-dot obd-dot--gold" aria-hidden="true" />
+                  <span>{ar ? 'منتهية' : 'Expired'}</span>
+                  <strong>{contracts.expired}</strong>
+                </li>
+                <li>
+                  <i className="obd-dot obd-dot--navy" aria-hidden="true" />
+                  <span>{ar ? 'تحتاج تجديداً' : 'Need renewal'}</span>
+                  <strong>{contracts.needsRenewal}</strong>
+                </li>
+              </ul>
+            </div>
+            <div className="obd-rings" aria-label={ar ? 'مؤشرات الأداء' : 'Performance indicators'}>
+              {ringStats.map((stat) => (
+                <Link key={stat.key} href={stat.href} className="obd-ring-link">
+                  <TenantRingMeter
+                    valueLabel={stat.value}
+                    label={stat.label}
+                    percent={stat.percent}
+                    tone={stat.tone}
+                    size="md"
+                  />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="obd-panel obd-panel--finance" aria-label={ar ? 'النبض المالي' : 'Finance pulse'}>
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'النبض المالي' : 'Finance pulse'}</h2>
+              <p>
+                {ar
+                  ? 'المدفوع والمتبقي والمتأخرات للإيجار والخدمات.'
+                  : 'Paid, remaining, and overdue for rent and utilities.'}
+              </p>
+            </div>
           </div>
           <div className="obd-finance">
             <TenantRingMeter
               valueLabel={`${rentPct}%`}
               label={ar ? 'محصّل' : 'Paid'}
-              percent={rentPct}
-              tone="teal"
-              size="md"
+              percent={rentPct || 8}
+              tone="amber"
+              size="lg"
             />
             <div className="obd-finance__body">
-              <p className="obd-finance__label">{ar ? 'المدفوع للإيجار' : 'Rent paid'}</p>
+              <p className="obd-finance__label">{ar ? 'المدفوع حتى اليوم' : 'Paid to date'}</p>
               <strong className="obd-finance__value">{rentMoney.paid}</strong>
               <div className="obd-finance__stats">
                 <div>
-                  <span>{ar ? 'المتبقي' : 'Remaining'}</span>
+                  <span>{ar ? 'متبقي الإيجار' : 'Rent remaining'}</span>
                   <strong>{rentMoney.remaining}</strong>
                 </div>
-                <div className={rentMoney.hasOverdue ? 'is-overdue' : undefined}>
-                  <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
+                <div>
+                  <span>{ar ? 'متأخرات الإيجار' : 'Rent arrears'}</span>
                   <strong>{rentMoney.overdue}</strong>
                 </div>
                 <div>
-                  <span>{ar ? 'الواجب للدفع' : 'Due now'}</span>
-                  <strong>{rentMoney.due}</strong>
-                </div>
-                <div>
-                  <span>{ar ? 'الآجلة' : 'Deferred'}</span>
-                  <strong>{rentMoney.deferred}</strong>
-                </div>
-              </div>
-              <div className="obd-finance__links">
-                <Link href="/tenant/invoices" className="obd-chip obd-chip--accent">
-                  {ar ? 'فواتير الإيجار' : 'Rent invoices'}
-                </Link>
-                <Link href="/tenant/payments" className="obd-chip">
-                  {ar ? 'المدفوعات' : 'Payments'}
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className="obd-panel obd-panel--finance"
-          aria-label={ar ? 'إحصائيات فواتير الخدمة' : 'Utility bill statistics'}
-        >
-          <div className="obd-panel__head">
-            <div>
-              <h2>{ar ? 'إحصائيات فواتير الخدمة' : 'Utility bill statistics'}</h2>
-              <p>
-                {ar
-                  ? 'المدفوع والمتبقي والمتأخرات للكهرباء والماء وباقي الخدمات.'
-                  : 'Paid, remaining, and overdue for electricity, water, and other services.'}
-              </p>
-            </div>
-            <Link href="/tenant/utilities" className="obd-panel__link">
-              {ar ? 'الاستعراض' : 'View'}
-            </Link>
-          </div>
-          <div className="obd-finance">
-            <TenantRingMeter
-              valueLabel={`${utilityPct}%`}
-              label={ar ? 'مدفوع' : 'Paid'}
-              percent={utilityPct}
-              tone={utilityMoney.hasOverdue ? 'coral' : 'gold'}
-              size="md"
-            />
-            <div className="obd-finance__body">
-              <p className="obd-finance__label">{ar ? 'المدفوع للخدمات' : 'Utilities paid'}</p>
-              <strong className="obd-finance__value">{utilityMoney.paid}</strong>
-              <div className="obd-finance__stats">
-                <div>
-                  <span>{ar ? 'المتبقي' : 'Remaining'}</span>
+                  <span>{ar ? 'متبقي الخدمة' : 'Utility remaining'}</span>
                   <strong>{utilityMoney.remaining}</strong>
                 </div>
-                <div className={utilityMoney.hasOverdue ? 'is-overdue' : undefined}>
-                  <span>{ar ? 'المتأخرات' : 'Overdue'}</span>
+                <div>
+                  <span>{ar ? 'متأخرات الخدمة' : 'Utility arrears'}</span>
                   <strong>{utilityMoney.overdue}</strong>
-                </div>
-                <div>
-                  <span>{ar ? 'فواتير مفتوحة' : 'Open bills'}</span>
-                  <strong>{openUtilityBills.length}</strong>
-                </div>
-                <div>
-                  <span>{ar ? 'كل الفواتير' : 'All bills'}</span>
-                  <strong>{(data.utilityBills ?? []).length}</strong>
                 </div>
               </div>
               <div className="obd-finance__links">
-                <Link href="/tenant/utilities" className="obd-chip obd-chip--accent">
+                <Link href="/tenant/invoices" className="obd-chip">
+                  {ar ? 'فواتير الإيجار' : 'Rent invoices'}
+                </Link>
+                <Link href="/tenant/utilities" className="obd-chip">
                   {ar ? 'فواتير الخدمة' : 'Utility bills'}
+                </Link>
+                <Link href="/tenant/payments" className="obd-chip obd-chip--accent">
+                  {ar ? 'المدفوعات' : 'Payments'}
                 </Link>
               </div>
             </div>
@@ -1917,15 +1801,90 @@ export function TenantSpaceContent({
         </section>
       </div>
 
-      <section className="obd-panel obd-panel--alerts tnd-alerts" aria-label={ar ? 'التنبيهات والإشعارات' : 'Alerts and notifications'}>
-        <div className="obd-panel__head">
-          <div>
-            <h2>{ar ? 'التنبيهات والإشعارات' : 'Alerts and notifications'}</h2>
-            <p>{ar ? 'كل تنبيه يظهر باللون الأحمر حتى تتم متابعته.' : 'Every alert stays red until it is handled.'}</p>
+      <div className="obd-split">
+        <section className="obd-panel obd-panel--approvals" aria-label={ar ? 'الشارات والتقييم' : 'Badges and rating'}>
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'الشارات والتقييم' : 'Badges and rating'}</h2>
+              <p>{ar ? 'شاراتك وتقييمك وإشعارات الطلبات.' : 'Your badges, rating, and request notices.'}</p>
+            </div>
           </div>
-        </div>
-        <AlertsList {...ctx} />
-      </section>
+          <div className="obd-finance__stats">
+            <div>
+              <span>{ar ? 'التقييم' : 'Rating'}</span>
+              <strong>{ratingLabel}</strong>
+            </div>
+            <div>
+              <span>{ar ? 'الإشعارات' : 'Notifications'}</span>
+              <strong>{openRequests.length}</strong>
+            </div>
+          </div>
+          {badges?.length ? (
+            <BadgeChips badges={badges} locale={locale} size={22} max={8} labelled />
+          ) : (
+            <p className="obd-panel__hint">{ar ? 'لا شارات بعد.' : 'No badges yet.'}</p>
+          )}
+          <div className="tnd-notices">
+            <DashAttentionAlerts
+              items={noticeItems}
+              emptyLabel={ar ? 'لا إشعارات مفتوحة.' : 'No open notifications.'}
+              expandMoreLabel={ar ? 'عرض {count} إضافية' : 'Show {count} more'}
+              collapseLabel={ar ? 'عرض أقل' : 'Show less'}
+              allHref="/tenant/requests"
+              allLabel={ar ? 'فتح الصفحة كاملة' : 'Open full page'}
+            />
+          </div>
+        </section>
+
+        <section className="obd-panel obd-panel--alerts tnd-alerts" aria-label={ar ? 'التنبيهات' : 'Alerts'}>
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'التنبيهات' : 'Alerts'}</h2>
+              <p>{ar ? 'ما يحتاج متابعتك الآن.' : 'What needs your attention now.'}</p>
+            </div>
+            <Link href="/tenant/requests" className="obd-panel__link">
+              {ar ? 'فتح' : 'Open'}
+            </Link>
+          </div>
+          <DashAttentionAlerts
+            items={alertItems}
+            emptyLabel={ar ? 'لا تنبيهات الآن.' : 'No alerts right now.'}
+            expandMoreLabel={ar ? 'عرض {count} إضافية' : 'Show {count} more'}
+            collapseLabel={ar ? 'عرض أقل' : 'Show less'}
+          />
+        </section>
+      </div>
+
+      <div className="obd-bottom">
+        <nav className="obd-panel obd-panel--quick" aria-label={ar ? 'اختصارات' : 'Shortcuts'}>
+          <div className="obd-panel__head">
+            <div>
+              <h2>{ar ? 'اختصارات' : 'Shortcuts'}</h2>
+              <p>{ar ? 'صفحات الحساب النظامية.' : 'Account pages.'}</p>
+            </div>
+          </div>
+          <div className="obd-quick">
+            <Link href="/tenant/leases" className="obd-chip">
+              {ar ? 'إيجاراتي' : 'My leases'}
+            </Link>
+            <Link href="/tenant/contracts" className="obd-chip">
+              {ar ? 'عقودي' : 'My contracts'}
+            </Link>
+            <Link href="/tenant/invoices" className="obd-chip">
+              {ar ? 'فواتير الإيجار' : 'Rent invoices'}
+            </Link>
+            <Link href="/tenant/utilities" className="obd-chip">
+              {ar ? 'فواتير الخدمة' : 'Utility bills'}
+            </Link>
+            <Link href="/tenant/payments" className="obd-chip">
+              {ar ? 'المدفوعات' : 'Payments'}
+            </Link>
+            <Link href="/tenant/requests" className="obd-chip">
+              {ar ? 'طلباتي' : 'My requests'}
+            </Link>
+          </div>
+        </nav>
+      </div>
     </div>
   );
 }
