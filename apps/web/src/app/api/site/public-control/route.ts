@@ -13,6 +13,8 @@ export async function GET() {
       {
         maintenance: { enabled: false, mode: 'banner', messageAr: '', messageEn: '' },
         pages: {},
+        preview: false,
+        ready: true,
       },
       { headers: { 'Cache-Control': 'public, max-age=15' } },
     );
@@ -33,6 +35,7 @@ export async function GET() {
         },
         pages: pages.pages,
         preview,
+        ready: true,
       },
       { headers: { 'Cache-Control': 'private, max-age=20' } },
     );
@@ -42,6 +45,7 @@ export async function GET() {
         maintenance: { enabled: false, mode: 'banner', messageAr: '', messageEn: '' },
         pages: {},
         preview: false,
+        ready: false,
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
     );

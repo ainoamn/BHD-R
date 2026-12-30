@@ -29,7 +29,8 @@ export function SiteFooter() {
   const ar = locale === 'ar';
   const catalogApps = useBhdCatalog();
   const sitePages = useSitePages();
-  const show = (page: SitePageId) => sitePageVisible(sitePages.pages, page, sitePages.preview);
+  const show = (page: SitePageId) =>
+    sitePageVisible(sitePages.pages, page, sitePages.preview, sitePages.ready);
 
   if (
     /^\/(platform|owner|developer|tenant|admin|site-admin|login|forgot-password|reset-password|activate)(\/|$)/.test(

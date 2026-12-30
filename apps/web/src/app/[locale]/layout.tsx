@@ -8,6 +8,8 @@ import { BhdSilentSso } from '@/components/bhd-silent-sso';
 import { BhdPrivacyGate } from '@/components/bhd-privacy-gate';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
+import { loadSitePagesClientView } from '@/lib/site-pages-view';
+import { SitePagesProvider } from '@/lib/use-site-pages';
 import { SiteMaintenanceBanner } from '@/components/site-maintenance-banner';
 import { MarketingRoutePrefetch } from '@/components/marketing-route-prefetch';
 import { NavigationProgress } from '@/components/navigation-progress';
@@ -98,6 +100,7 @@ export default async function LocaleLayout({
   setRequestLocale(locale);
   const messages = await getMessages();
   const nonce = (await headers()).get('x-nonce') ?? undefined;
+  const sitePages = await loadSitePagesClientView();
   const organization = {
     '@context': 'https://schema.org',
     '@type': 'Organization',
@@ -125,10 +128,12 @@ export default async function LocaleLayout({
           <BhdPrivacyGate />
           <NavigationProgress />
           <MarketingRoutePrefetch />
-          <SiteMaintenanceBanner />
-          <SiteHeader />
-          <main id="main-content">{children}</main>
-          <SiteFooter />
+          <SitePagesProvider initial={sitePages}>
+            <SiteMaintenanceBanner />
+            <SiteHeader />
+            <main id="main-content">{children}</main>
+            <SiteFooter />
+          </SitePagesProvider>
         </NextIntlClientProvider>
         <script type="application/ld+json" nonce={nonce}>
           {JSON.stringify(organization).replaceAll('<', '\\u003c')}

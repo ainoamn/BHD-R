@@ -311,7 +311,7 @@ export function SiteHeader() {
           className={open ? 'main-nav main-nav--open' : 'main-nav'}
           aria-label={locale === 'ar' ? 'القائمة الرئيسية' : 'Main navigation'}
         >
-          {NAV_GROUPS.filter((group) => !group.page || sitePageVisible(sitePages.pages, group.page, sitePages.preview)).map(
+          {NAV_GROUPS.filter((group) => !group.page || sitePageVisible(sitePages.pages, group.page, sitePages.preview, sitePages.ready)).map(
             (group) => (
               <NavDropdown
                 key={group.id}
@@ -320,7 +320,7 @@ export function SiteHeader() {
                   ...(group.children
                     ? {
                         children: group.children.filter(
-                          (child) => !child.page || sitePageVisible(sitePages.pages, child.page, sitePages.preview),
+                          (child) => !child.page || sitePageVisible(sitePages.pages, child.page, sitePages.preview, sitePages.ready),
                         ),
                       }
                     : {}),
@@ -331,12 +331,12 @@ export function SiteHeader() {
               />
             ),
           )}
-          {sitePageVisible(sitePages.pages, 'trust', sitePages.preview) ? (
+          {sitePageVisible(sitePages.pages, 'trust', sitePages.preview, sitePages.ready) ? (
             <Link href="/trust" className="nav-link" prefetch scroll={false} onClick={closeMenu}>
               {t('Nav.trust')}
             </Link>
           ) : null}
-          {sitePageVisible(sitePages.pages, 'badges', sitePages.preview) ? (
+          {sitePageVisible(sitePages.pages, 'badges', sitePages.preview, sitePages.ready) ? (
             <Link href="/badges" className="nav-link" scroll={false} onClick={closeMenu}>
               {locale === 'ar' ? 'الشارات' : 'Badges'}
             </Link>
