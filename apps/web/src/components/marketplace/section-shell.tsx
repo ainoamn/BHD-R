@@ -12,7 +12,7 @@ export type SectionTab = {
  * Slim public shell for Auctions + Development — one brand signal, one title,
  * one line, section tabs, optional CTAs. No market-services chrome.
  */
-export function SectionShell({
+export async function SectionShell({
   locale,
   brand,
   title,
@@ -30,6 +30,13 @@ export function SectionShell({
   children: ReactNode;
 }) {
   const ar = locale !== 'en';
+  const { readSitePagesPublic } = await import('@/lib/site-control-neon');
+  const { SECTION_TAB_PAGES } = await import('@/lib/site-control-shared');
+  const pagesView = await readSitePagesPublic().catch(() => null);
+  const visibleTabs = tabs.filter((tab) => {
+    const pageId = SECTION_TAB_PAGES[tab.href];
+    return !pageId || pagesView?.pages[pageId] !== false;
+  });
   return (
     <main className="ap">
       <header className="ap-hero">
@@ -44,7 +51,7 @@ export function SectionShell({
       <div className="ap-toolbar sticky-search">
         <div className="container ap-toolbar__inner">
           <nav className="ap-tabs" aria-label={ar ? 'أقسام الصفحة' : 'Section pages'}>
-            {tabs.map((tab) => (
+            {visibleTabs.map((tab) => (
               <Link
                 key={tab.href}
                 href={tab.href}

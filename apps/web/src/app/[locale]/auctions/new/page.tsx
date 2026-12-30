@@ -36,6 +36,7 @@ export default async function CreateAuctionPage({
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('auctions');
+  await assertPublicSitePage('auctionsNew');
   const viewer = await getViewer();
   if (viewer?.portals.includes('owner')) redirect(`/${locale}/owner/auctions/new`);
   if (viewer?.portals.includes('developer')) redirect(`/${locale}/developer/auctions/new`);

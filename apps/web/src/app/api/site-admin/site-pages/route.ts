@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { requireLiveSession } from '@/lib/next-route-guard';
 import { loadSitePages, saveSitePages } from '@/lib/site-control-neon';
-import { SITE_PAGE_IDS } from '@/lib/site-control-shared';
+import { SITE_PAGE_IDS, type SitePageId } from '@/lib/site-control-shared';
 import { readJson, siteAdminRead, siteAdminRoute } from '@/lib/site-admin-route';
 
 export const runtime = 'nodejs';
@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 const bodySchema = z
   .object({
-    pages: z.record(z.enum(SITE_PAGE_IDS), z.boolean()),
+    pages: z.record(z.string(), z.boolean()),
   })
   .strict();
 
@@ -25,6 +25,9 @@ export function PUT(request: Request) {
   return siteAdminRoute('PUT /api/site-admin/site-pages', async () => {
     const claims = await requireLiveSession(request, { requireCsrf: true });
     const body = await readJson(request, (value) => bodySchema.parse(value));
-    return saveSitePages(claims, body.pages);
+    const pages = Object.fromEntries(
+      SITE_PAGE_IDS.filter((id) => id in body.pages).map((id) => [id, body.pages[id]]),
+    ) as Partial<Record<SitePageId, boolean>>;
+    return saveSitePages(claims, pages);
   });
 }

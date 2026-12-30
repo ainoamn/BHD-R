@@ -125,6 +125,9 @@ export function PropertiesBrowse({
   initialListings,
   skipCatalogueFetch = false,
   staysEnabled = false,
+  rentEnabled = true,
+  saleEnabled = true,
+  hiddenCategories = [],
 }: {
   locale: string;
   heading: string;
@@ -134,6 +137,9 @@ export function PropertiesBrowse({
   /** When true (no DATABASE_URL), paint empty results immediately — no skeleton/retry CLS. */
   skipCatalogueFetch?: boolean;
   staysEnabled?: boolean;
+  rentEnabled?: boolean;
+  saleEnabled?: boolean;
+  hiddenCategories?: string[];
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -496,18 +502,22 @@ export function PropertiesBrowse({
       <div className="props-sidebar__block">
         <h3>{ar ? 'مصفيات رائجة' : 'Popular filters'}</h3>
         <div className="props-check-list">
-          <FilterCheckbox
-            checked={filters.categories.includes('villa')}
-            label={categoryLabel('villa', ar)}
-            count={countCategory(typeUniverse, 'villa')}
-            onChange={() => toggleCategory('villa')}
-          />
-          <FilterCheckbox
-            checked={filters.categories.includes('apartment')}
-            label={categoryLabel('apartment', ar)}
-            count={countCategory(typeUniverse, 'apartment')}
-            onChange={() => toggleCategory('apartment')}
-          />
+          {hiddenCategories.includes('villa') ? null : (
+            <FilterCheckbox
+              checked={filters.categories.includes('villa')}
+              label={categoryLabel('villa', ar)}
+              count={countCategory(typeUniverse, 'villa')}
+              onChange={() => toggleCategory('villa')}
+            />
+          )}
+          {hiddenCategories.includes('apartment') ? null : (
+            <FilterCheckbox
+              checked={filters.categories.includes('apartment')}
+              label={categoryLabel('apartment', ar)}
+              count={countCategory(typeUniverse, 'apartment')}
+              onChange={() => toggleCategory('apartment')}
+            />
+          )}
           <FilterCheckbox
             checked={filters.hasPool || filters.amenities.includes('pool')}
             label={ar ? 'مسبح' : 'Pool'}
@@ -577,7 +587,7 @@ export function PropertiesBrowse({
       <div className="props-sidebar__block">
         <h3>{ar ? 'نوع مكان الإقامة' : 'Property type'}</h3>
         <div className="props-check-list">
-          {BROWSE_CATEGORIES.map((category) => (
+          {BROWSE_CATEGORIES.filter((category) => !hiddenCategories.includes(category)).map((category) => (
             <FilterCheckbox
               key={category}
               checked={filters.categories.includes(category)}
@@ -765,7 +775,10 @@ export function PropertiesBrowse({
             role="group"
             aria-label={ar ? 'نوع العرض' : 'Listing purpose'}
           >
-            {(['', 'rent', 'sale'] as const).map((purpose) => (
+            {(['', 'rent', 'sale'] as const)
+              .filter((purpose) => purpose !== 'rent' || rentEnabled)
+              .filter((purpose) => purpose !== 'sale' || saleEnabled)
+              .map((purpose) => (
               <button
                 key={purpose || 'all'}
                 type="button"

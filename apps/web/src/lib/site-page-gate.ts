@@ -13,6 +13,10 @@ import type { SitePageId } from '@/lib/site-control-shared';
  * Call from a public or portal page to honour site-page toggles
  * and hard maintenance. Site owner and appointed managers can still open a disabled page.
  */
+export async function assertPublicSitePages(...pageIds: SitePageId[]): Promise<void> {
+  for (const pageId of pageIds) await assertPublicSitePage(pageId);
+}
+
 export async function assertPublicSitePage(pageId: SitePageId): Promise<void> {
   if (!hasDatabaseUrl()) return;
   try {

@@ -45,6 +45,8 @@ export default async function AuctionsPage({
 
   const query = await searchParams;
   const statusRaw = typeof query.status === 'string' ? query.status : '';
+  if (statusRaw === 'active') await assertPublicSitePage('auctionsActive');
+  if (statusRaw === 'upcoming') await assertPublicSitePage('auctionsUpcoming');
   const initialStatus =
     statusRaw === 'active' || statusRaw === 'upcoming' || statusRaw === 'ended'
       ? statusRaw

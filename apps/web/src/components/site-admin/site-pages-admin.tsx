@@ -3,7 +3,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { browserNextMutation } from '@/lib/api';
 import {
-  SITE_PAGE_IDS,
+  SITE_PAGE_EXTRAS,
+  SITE_PAGE_GROUPS,
   SITE_PAGE_META,
   type SitePageId,
   type SitePagesView,
@@ -16,6 +17,35 @@ import {
   SiteAdminPage,
   SiteAdminSurface,
 } from './site-admin-page';
+
+function pageToggle(
+  id: SitePageId,
+  pages: Record<SitePageId, boolean>,
+  setPages: (update: (current: Record<SitePageId, boolean> | null) => Record<SitePageId, boolean> | null) => void,
+  ar: boolean,
+  locked: boolean,
+) {
+  const meta = SITE_PAGE_META[id];
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={pages[id]}
+        disabled={locked}
+        onChange={(event) =>
+          setPages((current) => (current ? { ...current, [id]: event.target.checked } : current))
+        }
+      />
+      <span>
+        <strong>{ar ? meta.ar : meta.en}</strong>
+        <small>
+          <code>{meta.path}</code>
+          {locked ? (ar ? ' — دائماً متاح' : ' — always on') : null}
+        </small>
+      </span>
+    </label>
+  );
+}
 
 /** Toggle public marketing / catalogue pages on or off. */
 export function SitePagesAdmin({
@@ -32,8 +62,8 @@ export function SitePagesAdmin({
   const [busy, setBusy] = useState(false);
   const title = ar ? 'صفحات الموقع' : 'Site pages';
   const lead = ar
-    ? 'أوقف صفحة عامة فتختفي من القائمة ومن أدوات إدارتها في البوابة. يمكنك أنت ومدراء الموقع فتح رابطها مباشرة عند الحاجة.'
-    : 'Turn a public page off and it leaves the menu and its portal tools. You and site managers can still open its direct link when needed.';
+    ? 'أوقف صفحة رئيسية أو أحد خياراتها الفرعية فتختفي من القائمة. يمكنك أنت ومدراء الموقع فتح الرابط مباشرة عند الحاجة.'
+    : 'Turn off a main page or one of its submenu entries and it leaves the menu. You and site managers can still open the direct link when needed.';
 
   useEffect(() => {
     let live = true;
@@ -98,30 +128,25 @@ export function SitePagesAdmin({
         {...(embedded ? { hint: lead } : {})}
       >
         <ul className="sa-page-list">
-          {SITE_PAGE_IDS.map((id) => {
-            const meta = SITE_PAGE_META[id];
+          {SITE_PAGE_GROUPS.map((group) => (
+            <li key={group.id} className={pages[group.id] ? '' : 'is-off'}>
+              {pageToggle(group.id, pages, setPages, ar, false)}
+              {group.children.length ? (
+                <ul className="sa-page-list sa-page-list--sub">
+                  {group.children.map((id) => (
+                    <li key={id} className={pages[id] && pages[group.id] ? '' : 'is-off'}>
+                      {pageToggle(id, pages, setPages, ar, false)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+          {SITE_PAGE_EXTRAS.map((id) => {
             const locked = id === 'login' || id === 'portal';
             return (
               <li key={id} className={pages[id] ? '' : 'is-off'}>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={pages[id]}
-                    disabled={locked}
-                    onChange={(event) =>
-                      setPages((current) =>
-                        current ? { ...current, [id]: event.target.checked } : current,
-                      )
-                    }
-                  />
-                  <span>
-                    <strong>{ar ? meta.ar : meta.en}</strong>
-                    <small>
-                      <code>{meta.path}</code>
-                      {locked ? (ar ? ' — دائماً متاح' : ' — always on') : null}
-                    </small>
-                  </span>
-                </label>
+                {pageToggle(id, pages, setPages, ar, locked)}
               </li>
             );
           })}

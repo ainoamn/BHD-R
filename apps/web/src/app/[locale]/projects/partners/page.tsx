@@ -33,6 +33,7 @@ export default async function ProjectPartnersPage({
   const ar = locale === 'ar';
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('projectsPartners');
   await assertPublicSitePage('projects');
 
   return (

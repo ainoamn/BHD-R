@@ -388,12 +388,20 @@ export function readSitePagesPublic(): Promise<SitePagesView> {
 
 export function saveSitePages(
   claims: SessionClaims,
-  pages: Record<SitePageId, boolean>,
+  pages: Partial<Record<SitePageId, boolean>>,
 ): Promise<SitePagesView> {
   return elevatedTx(async (tx) => {
     await requirePagesAdmin(claims);
-    const next = defaultPages();
-    for (const id of SITE_PAGE_IDS) next[id] = pages[id] !== false;
+    const current = buildPagesView(
+      (await readSetting(tx, PAGES_KEY)) as {
+        pages?: Partial<Record<SitePageId, boolean>>;
+        updatedAt?: string | null;
+      } | null,
+    ).pages;
+    const next = { ...current };
+    for (const id of SITE_PAGE_IDS) {
+      if (id in pages) next[id] = pages[id] !== false;
+    }
     next.login = true;
     next.portal = true;
     const value = { pages: next, updatedAt: new Date().toISOString() };

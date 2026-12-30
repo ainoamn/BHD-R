@@ -46,7 +46,9 @@ export default async function PropertiesPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  const { assertPublicSitePage, assertPublicSitePages } = await import('@/lib/site-page-gate');
+  const { PROPERTY_CATEGORY_PAGES } = await import('@/lib/site-control-shared');
+  const { readSitePagesPublic } = await import('@/lib/site-control-neon');
   await assertPublicSitePage('properties');
   const raw = await searchParams;
   const flat: Record<string, string | undefined> = {};
@@ -56,6 +58,18 @@ export default async function PropertiesPage({
   const initialFilters: BrowseFilterState = filtersFromSearchRecord(flat);
   const t = await getTranslations();
   const purpose = parsePurpose(initialFilters.purpose || undefined);
+  const pagesView = await readSitePagesPublic().catch(() => null);
+  const hiddenCategories = Object.entries(PROPERTY_CATEGORY_PAGES)
+    .filter(([, pageId]) => pagesView?.pages[pageId] === false)
+    .map(([category]) => category);
+  await assertPublicSitePages(
+    ...(purpose === 'rent' ? (['propertiesRent'] as const) : []),
+    ...(purpose === 'sale' ? (['propertiesSale'] as const) : []),
+    ...initialFilters.categories.flatMap((category) => {
+      const pageId = PROPERTY_CATEGORY_PAGES[category as keyof typeof PROPERTY_CATEGORY_PAGES];
+      return pageId ? [pageId] : [];
+    }),
+  );
   const heading =
     purpose === 'rent'
       ? locale === 'ar'
@@ -77,7 +91,10 @@ export default async function PropertiesPage({
       initialFilters={initialFilters}
       initialListings={[]}
       skipCatalogueFetch={!database}
-      staysEnabled={isStaysPublicSurfaceEnabled()}
+      staysEnabled={isStaysPublicSurfaceEnabled() && pagesView?.pages.stays !== false}
+      rentEnabled={pagesView?.pages.propertiesRent !== false}
+      saleEnabled={pagesView?.pages.propertiesSale !== false}
+      hiddenCategories={hiddenCategories}
     />
   );
 }

@@ -34,6 +34,7 @@ export default async function ProjectOpportunitiesPage({
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
   await assertPublicSitePage('projects');
+  await assertPublicSitePage('projectsOpportunities');
 
   const items = [
     {
