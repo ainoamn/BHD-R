@@ -18,6 +18,8 @@ export default async function StayBookingSignPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isStaysPublicSurfaceEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   if (!isStayEsignRequiredServer()) notFound();
   const { locale: raw } = await params;
   const locale = raw === 'en' ? 'en' : 'ar';

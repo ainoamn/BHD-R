@@ -32,6 +32,7 @@ export default async function OfficesPage({ params }: { params: Promise<{ locale
   const ar = locale === 'ar';
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('services');
   await assertPublicSitePage('offices');
 
   return (

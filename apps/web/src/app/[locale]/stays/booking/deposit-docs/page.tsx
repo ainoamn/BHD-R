@@ -18,6 +18,8 @@ export default async function StayDepositSettlementDocsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isStaysPublicSurfaceEnabled() || !hasDatabaseUrl()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale } = await params;
   const query = await searchParams;
   setRequestLocale(locale);

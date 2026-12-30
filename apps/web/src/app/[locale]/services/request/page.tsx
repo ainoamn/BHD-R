@@ -44,6 +44,7 @@ export default async function ServiceRequestPage({
   const kindRaw = typeof query.kind === 'string' ? query.kind : 'office';
   const kind = KINDS.has(kindRaw as MarketplaceKind) ? (kindRaw as MarketplaceKind) : 'office';
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('services');
   await assertPublicSitePage(kind === 'appraiser' ? 'appraisers' : kind === 'insurer' ? 'insurance' : 'offices');
   const entryId = typeof query.entry === 'string' ? query.entry : undefined;
   const entry = entryId ? await loadLiveMarketplaceEntry(entryId) : null;

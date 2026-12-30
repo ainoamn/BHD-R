@@ -16,6 +16,7 @@ import {
 } from '@/lib/marketplace-store-neon';
 import type { MarketplaceKind } from '@/lib/marketplace-directory';
 import { getViewer, requirePortalPath } from '@/lib/viewer';
+import { assertPublicSitePage } from '@/lib/site-page-gate';
 
 type Portal = 'owner' | 'developer';
 
@@ -30,6 +31,7 @@ export async function renderWorkspaceAuctionsPage(input: {
   path: string;
 }) {
   await requirePortalPath(input.portal, input.path);
+  await assertPublicSitePage('auctions');
   const viewer = await getViewer();
   const auctions = await loadLiveAuctions();
   return (
@@ -49,6 +51,7 @@ export async function renderWorkspaceAuctionDetailPage(input: {
   id: string;
 }) {
   await requirePortalPath(input.portal, '/auctions');
+  await assertPublicSitePage('auctions');
   const viewer = await getViewer();
   const auction = await loadLiveAuction(input.id);
   if (!auction) notFound();
@@ -71,6 +74,7 @@ export async function renderWorkspaceProjectsPage(input: {
   path: string;
 }) {
   await requirePortalPath(input.portal, input.path);
+  await assertPublicSitePage('projects');
   const viewer = await getViewer();
   const projects = await loadLiveProjects();
   return (
@@ -90,6 +94,7 @@ export async function renderWorkspaceProjectDetailPage(input: {
   id: string;
 }) {
   await requirePortalPath(input.portal, '/projects');
+  await assertPublicSitePage('projects');
   const viewer = await getViewer();
   const project = await loadLiveProject(input.id);
   if (!project) notFound();
@@ -115,6 +120,7 @@ export async function renderWorkspaceServicesPage(input: {
   entryId?: string;
 }) {
   await requirePortalPath(input.portal, input.path);
+  await assertPublicSitePage('services');
   const viewer = await getViewer();
   const organizationId = viewer?.organizationId ?? null;
   const [requests, listings, catalogue, inbox] = await Promise.all([

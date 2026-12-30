@@ -32,6 +32,8 @@ export default async function StayBookingConfirmedPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isStaysPublicSurfaceEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale: raw } = await params;
   const locale = raw === 'en' ? 'en' : 'ar';
   const query = await searchParams;

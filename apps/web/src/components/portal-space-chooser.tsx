@@ -4,6 +4,7 @@ import { Link } from '@/i18n/navigation';
 import { canOpenPortalPath, lawyerParty } from '@/lib/portal-access';
 import { managerPortalOf, persistPortalSpacePref } from '@/lib/portal-space-pref';
 import type { PortalRole, Viewer } from '@/lib/types';
+import type { SitePageId } from '@/lib/site-control-shared';
 
 type SpaceCard = {
   id: string;
@@ -21,10 +22,14 @@ export function PortalSpaceChooser({
   locale,
   viewer,
   preferred,
+  pages,
+  previewPages = false,
 }: {
   locale: 'ar' | 'en';
   viewer: Viewer;
   preferred: PortalRole | null;
+  pages?: Partial<Record<SitePageId, boolean>>;
+  previewPages?: boolean;
 }) {
   const ar = locale === 'ar';
   const portals = viewer.portals;
@@ -64,7 +69,9 @@ export function PortalSpaceChooser({
     });
   }
 
-  if (manager && canOpenPortalPath(viewer, manager, '/projects')) {
+  const pageOn = (id: SitePageId) => previewPages || pages?.[id] !== false;
+
+  if (manager && pageOn('projects') && canOpenPortalPath(viewer, manager, '/projects')) {
     cards.push({
       id: 'projects',
       href: `/${manager}/projects`,
@@ -75,7 +82,7 @@ export function PortalSpaceChooser({
     });
   }
 
-  if (manager && canOpenPortalPath(viewer, manager, '/auctions')) {
+  if (manager && pageOn('auctions') && canOpenPortalPath(viewer, manager, '/auctions')) {
     cards.push({
       id: 'auctions',
       href: `/${manager}/auctions?status=active`,
@@ -86,7 +93,7 @@ export function PortalSpaceChooser({
     });
   }
 
-  if (manager && canOpenPortalPath(viewer, manager, '/services')) {
+  if (manager && pageOn('services') && canOpenPortalPath(viewer, manager, '/services')) {
     cards.push({
       id: 'services',
       href: `/${manager}/services`,

@@ -7,6 +7,8 @@ import { Link, usePathname } from '@/i18n/navigation';
 import { ActiveAccountChip } from '@/components/active-account-chip';
 import { HeaderStayAlerts } from '@/components/header-stay-alerts';
 import type { Viewer } from '@/lib/types';
+import { sitePageVisible, useSitePages } from '@/lib/use-site-pages';
+import type { SitePageId } from '@/lib/site-control-shared';
 
 type AuthState =
   { status: 'loading' } | { status: 'anonymous' } | { status: 'signed-in'; viewer: Viewer };
@@ -18,7 +20,8 @@ type NavGroup = {
   ar: string;
   en: string;
   badge?: { ar: string; en: string; tone: 'new' | 'hot' };
-  children?: NavChild[];
+  children?: Array<NavChild & { page?: SitePageId }>;
+  page?: SitePageId;
 };
 
 const NAV_GROUPS: NavGroup[] = [
@@ -27,10 +30,12 @@ const NAV_GROUPS: NavGroup[] = [
     href: '/',
     ar: 'الرئيسية',
     en: 'Home',
+    page: 'home',
   },
   {
     id: 'properties',
     href: '/properties',
+    page: 'properties',
     ar: 'العقارات',
     en: 'Properties',
     badge: { ar: 'جديد', en: 'New', tone: 'new' },
@@ -38,7 +43,7 @@ const NAV_GROUPS: NavGroup[] = [
     children: [
       { href: '/properties?purpose=rent', ar: 'عقار للإيجار', en: 'For rent' },
       { href: '/properties?purpose=sale', ar: 'عقار للبيع', en: 'For sale' },
-      { href: '/stays', ar: 'إقامة يومية', en: 'Daily stay' },
+      { href: '/stays', ar: 'إقامة يومية', en: 'Daily stay', page: 'stays' },
       { href: '/properties', ar: 'جميع العقارات', en: 'All properties' },
       { href: '/properties?category=apartment', ar: 'شقق', en: 'Apartments' },
       { href: '/properties?category=villa', ar: 'فيلات', en: 'Villas' },
@@ -53,6 +58,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'auctions',
     href: '/auctions',
+    page: 'auctions',
     ar: 'المزادات',
     en: 'Auctions',
     badge: { ar: 'مميز', en: 'Featured', tone: 'hot' },
@@ -66,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'development',
     href: '/projects',
+    page: 'projects',
     ar: 'التطوير العقاري',
     en: 'Development',
     children: [
@@ -78,13 +85,14 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'services',
     href: '/offices',
+    page: 'services',
     ar: 'الخدمات',
     en: 'Services',
     children: [
-      { href: '/offices', ar: 'المكاتب العقارية', en: 'Real estate offices' },
-      { href: '/appraisers', ar: 'المثمّنون', en: 'Appraisers' },
-      { href: '/insurance', ar: 'التأمين', en: 'Insurance' },
-      { href: '/valuation', ar: 'طلب تثمين', en: 'Valuation request' },
+      { href: '/offices', ar: 'المكاتب العقارية', en: 'Real estate offices', page: 'offices' },
+      { href: '/appraisers', ar: 'المثمّنون', en: 'Appraisers', page: 'appraisers' },
+      { href: '/insurance', ar: 'التأمين', en: 'Insurance', page: 'insurance' },
+      { href: '/valuation', ar: 'طلب تثمين', en: 'Valuation request', page: 'valuation' },
     ],
   },
 ];
@@ -189,6 +197,7 @@ export function SiteHeader() {
   const [open, setOpen] = useState(false);
   const [auth, setAuth] = useState<AuthState>({ status: 'loading' });
   const [isMobile, setIsMobile] = useState(false);
+  const sitePages = useSitePages();
   const hidden =
     /^\/(platform|owner|developer|tenant|admin|site-admin|login|forgot-password|reset-password|activate)(\/|$)/.test(
       pathname,
@@ -302,21 +311,36 @@ export function SiteHeader() {
           className={open ? 'main-nav main-nav--open' : 'main-nav'}
           aria-label={locale === 'ar' ? 'القائمة الرئيسية' : 'Main navigation'}
         >
-          {NAV_GROUPS.map((group) => (
-            <NavDropdown
-              key={group.id}
-              group={group}
-              locale={locale}
-              mobile={isMobile}
-              onNavigate={closeMenu}
-            />
-          ))}
-          <Link href="/trust" className="nav-link" prefetch scroll={false} onClick={closeMenu}>
-            {t('Nav.trust')}
-          </Link>
-          <Link href="/badges" className="nav-link" scroll={false} onClick={closeMenu}>
-            {locale === 'ar' ? 'الشارات' : 'Badges'}
-          </Link>
+          {NAV_GROUPS.filter((group) => !group.page || sitePageVisible(sitePages.pages, group.page, sitePages.preview)).map(
+            (group) => (
+              <NavDropdown
+                key={group.id}
+                group={{
+                  ...group,
+                  ...(group.children
+                    ? {
+                        children: group.children.filter(
+                          (child) => !child.page || sitePageVisible(sitePages.pages, child.page, sitePages.preview),
+                        ),
+                      }
+                    : {}),
+                }}
+                locale={locale}
+                mobile={isMobile}
+                onNavigate={closeMenu}
+              />
+            ),
+          )}
+          {sitePageVisible(sitePages.pages, 'trust', sitePages.preview) ? (
+            <Link href="/trust" className="nav-link" prefetch scroll={false} onClick={closeMenu}>
+              {t('Nav.trust')}
+            </Link>
+          ) : null}
+          {sitePageVisible(sitePages.pages, 'badges', sitePages.preview) ? (
+            <Link href="/badges" className="nav-link" scroll={false} onClick={closeMenu}>
+              {locale === 'ar' ? 'الشارات' : 'Badges'}
+            </Link>
+          ) : null}
           <Link
             href={pathname}
             locale={locale === 'ar' ? 'en' : 'ar'}

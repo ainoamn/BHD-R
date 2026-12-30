@@ -39,6 +39,17 @@ export async function PortalShell({
   const viewer = await requirePortalShell(locale, portal);
   const loc = locale === 'en' ? 'en' : 'ar';
   const staysEnabled = (portal === 'owner' || portal === 'developer') && isStaysPlatformEnabled();
+  const { readSitePagesPublic, viewerCanPreviewDisabledPages } = await import('@/lib/site-control-neon');
+  const { readClaims } = await import('@/lib/portal-ops-data');
+  const [pagesView, previewPages] = await Promise.all([
+    readSitePagesPublic().catch(() => null),
+    readClaims()
+      .then((claims) => viewerCanPreviewDisabledPages(claims))
+      .catch(() => false),
+  ]);
+  const pageOn = (id: 'stays' | 'auctions' | 'projects' | 'services') =>
+    previewPages || pagesView?.pages[id] !== false;
+  const staysVisible = staysEnabled && pageOn('stays');
   const navCollapsed = (await cookies()).get(PORTAL_NAV_COOKIE)?.value === 'collapsed';
   const sections = opsSectionsForPortal(portal).filter((section) =>
     canOpenSection(viewer, portal, section),
@@ -93,13 +104,16 @@ export async function PortalShell({
   return (
     <div className="portal-layout" data-portal={portal}>
       <NavigationProgress />
-      <PortalRoutePrefetch portal={portal} staysEnabled={staysEnabled} sections={sections} />
+      <PortalRoutePrefetch portal={portal} staysEnabled={staysVisible} sections={sections} />
       <NestKeepAlive />
       <LiveSync />
       <PortalNav
         portal={portal}
         viewer={viewer}
-        staysEnabled={staysEnabled}
+        staysEnabled={staysVisible}
+        auctionsEnabled={pageOn('auctions')}
+        projectsEnabled={pageOn('projects')}
+        servicesEnabled={pageOn('services')}
         initialCollapsed={navCollapsed}
         correctionLock={correctionLock.locked ? correctionLock : null}
       />

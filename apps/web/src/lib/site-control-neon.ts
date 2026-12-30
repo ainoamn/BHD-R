@@ -51,6 +51,17 @@ async function requireAnyAdmin(claims: SessionClaims): Promise<void> {
   if (!access) fail('forbidden');
 }
 
+async function requirePagesAdmin(claims: SessionClaims): Promise<void> {
+  const access = await siteAdminAccess(claims);
+  if (!access?.root && !access?.scopes.includes('pages')) fail('forbidden');
+}
+
+export async function viewerCanPreviewDisabledPages(claims: SessionClaims | null): Promise<boolean> {
+  if (!claims) return false;
+  const access = await siteAdminAccess(claims);
+  return Boolean(access?.root || access?.scopes.includes('pages'));
+}
+
 async function readSetting(tx: ElevatedTx, key: string): Promise<unknown> {
   const [row] = rowsOf<{ value: unknown }>(
     await tx.execute(sql`select value from platform_settings where key = ${key} limit 1`),
@@ -345,7 +356,7 @@ function buildPagesView(
   }
   // Login stays available so the site remains reachable for admins / SSO.
   pages.login = true;
-  pages.home = pages.home !== false;
+  pages.portal = true;
   return {
     pages,
     updatedAt: typeof stored?.updatedAt === 'string' ? stored.updatedAt : null,
@@ -354,7 +365,7 @@ function buildPagesView(
 
 export function loadSitePages(claims: SessionClaims): Promise<SitePagesView> {
   return elevatedTx(async (tx) => {
-    await requireAnyAdmin(claims);
+    await requirePagesAdmin(claims);
     return buildPagesView(
       (await readSetting(tx, PAGES_KEY)) as {
         pages?: Partial<Record<SitePageId, boolean>>;
@@ -380,10 +391,11 @@ export function saveSitePages(
   pages: Record<SitePageId, boolean>,
 ): Promise<SitePagesView> {
   return elevatedTx(async (tx) => {
-    await requireRoot(claims);
+    await requirePagesAdmin(claims);
     const next = defaultPages();
     for (const id of SITE_PAGE_IDS) next[id] = pages[id] !== false;
     next.login = true;
+    next.portal = true;
     const value = { pages: next, updatedAt: new Date().toISOString() };
     await writeSetting(tx, PAGES_KEY, value, claims.sub);
     await tx.insert(auditLogs).values({

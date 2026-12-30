@@ -353,6 +353,9 @@ export function PortalNav({
   portal,
   viewer,
   staysEnabled = false,
+  auctionsEnabled = true,
+  projectsEnabled = true,
+  servicesEnabled = true,
   initialCollapsed = false,
   correctionLock = null,
 }: {
@@ -360,6 +363,9 @@ export function PortalNav({
   viewer: Viewer;
   /** Server-resolved STAYS_PLATFORM_ENABLED — owner/developer only. */
   staysEnabled?: boolean;
+  auctionsEnabled?: boolean;
+  projectsEnabled?: boolean;
+  servicesEnabled?: boolean;
   /** Desktop rail preference from the nav cookie. */
   initialCollapsed?: boolean;
   /** When set, the tenant sidebar only opens the documents that must be corrected. */
@@ -386,7 +392,15 @@ export function PortalNav({
   const canManageProperties =
     viewer.permissions.includes('property.update') && !scopedOwnerParty(viewer);
   const catalogWorkspace = catalogWorkspaceOf(pathname, portal);
-  const baseGroups = catalogWorkspace
+  const workspaceAllowed =
+    catalogWorkspace === 'auctions'
+      ? auctionsEnabled
+      : catalogWorkspace === 'projects'
+        ? projectsEnabled
+        : catalogWorkspace === 'services'
+          ? servicesEnabled
+          : true;
+  const baseGroups = catalogWorkspace && workspaceAllowed
     ? catalogWorkspaceGroups(catalogWorkspace)
     : portal === 'owner' || portal === 'developer'
       ? insertCatalogGroups(navGroups[portal], staysEnabled)

@@ -32,6 +32,7 @@ export default async function InsurancePage({ params }: { params: Promise<{ loca
   const ar = locale === 'ar';
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('services');
   await assertPublicSitePage('insurance');
 
   const steps = ar

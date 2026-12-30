@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MaintenanceDeadlinesAdmin } from '@/components/site-admin/maintenance-deadlines-admin';
 import { UtilityReportDeliveryAdmin } from '@/components/site-admin/utility-report-delivery-admin';
 import { UtilityProvidersAdmin } from '@/components/site-admin/utility-providers-admin';
+import { SitePagesAdmin } from '@/components/site-admin/site-pages-admin';
 import { UtilityServicesAdmin } from '@/components/site-admin/utility-services-admin';
 import { Link } from '@/i18n/navigation';
 import { pushSoftPortalUrl } from '@/lib/soft-portal-nav';
@@ -102,6 +103,7 @@ export function SiteAdminOverview({ locale, root = false }: { locale: 'ar' | 'en
       )}
 
       {root ? <MaintenanceDeadlinesAdmin locale={locale} /> : null}
+      {root ? <SitePagesAdmin locale={locale} embedded /> : null}
 
       <div className="sa-hub__modules">
         {modules.map(({ group, label, items }) => (

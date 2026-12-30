@@ -22,12 +22,20 @@ export default async function PortalRouter({ params }: { params: Promise<{ local
 
   const loc = locale === 'en' ? 'en' : 'ar';
   const preferred = parsePortalSpacePref((await cookies()).get(PORTAL_SPACE_COOKIE)?.value);
+  const { readSitePagesPublic, viewerCanPreviewDisabledPages } = await import('@/lib/site-control-neon');
+  const { readClaims } = await import('@/lib/portal-ops-data');
+  const [pagesView, previewPages] = await Promise.all([
+    readSitePagesPublic().catch(() => null),
+    readClaims().then((claims) => viewerCanPreviewDisabledPages(claims)).catch(() => false),
+  ]);
 
   return (
     <PortalSpaceChooser
       locale={loc}
       viewer={viewer}
       preferred={preferred && viewer.portals.includes(preferred) ? preferred : null}
+      pages={pagesView?.pages ?? {}}
+      previewPages={previewPages}
     />
   );
 }

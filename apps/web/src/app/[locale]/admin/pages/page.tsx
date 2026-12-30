@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
-import { redirect } from 'next/navigation';
 import { requireSiteAdminPage } from '@/lib/site-admin-page';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +17,6 @@ export default async function SiteAdminPagesPage({
   const { locale: raw } = await params;
   const locale = raw === 'en' ? 'en' : 'ar';
   setRequestLocale(locale);
-  const access = await requireSiteAdminPage(locale, null, { path: '/admin/pages' });
-  if (!access.root) redirect(`/${locale}/admin`);
+  await requireSiteAdminPage(locale, 'pages', { path: '/admin/pages' });
   return null;
 }

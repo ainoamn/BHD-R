@@ -222,6 +222,8 @@ export default async function GuestStayDetailPage({
   const locale = raw === 'en' ? 'en' : 'ar';
   setRequestLocale(locale);
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const ar = locale === 'ar';
   const query = await searchParams;
   const refRaw = query.ref;

@@ -6,6 +6,7 @@ export const ADMIN_SCOPES = [
   'users',
   'accounting',
   'delegates',
+  'pages',
 ] as const;
 export type AdminScope = (typeof ADMIN_SCOPES)[number];
 
@@ -49,6 +50,12 @@ export const SCOPE_LABELS: Record<
     hintAr: 'إضافة مفوضين وتحديد صلاحياتهم',
     hintEn: 'Add delegates and set what they may do',
   },
+  pages: {
+    ar: 'صفحات الموقع',
+    en: 'Site pages',
+    hintAr: 'تفعيل الصفحات العامة وإيقافها',
+    hintEn: 'Turn public pages on or off',
+  },
 };
 
 export const ADMIN_SECTIONS: { scope: AdminScope; path: string }[] = [
@@ -59,6 +66,7 @@ export const ADMIN_SECTIONS: { scope: AdminScope; path: string }[] = [
   { scope: 'accounting', path: '/admin/accounting' },
   { scope: 'accounting', path: '/admin/finance' },
   { scope: 'delegates', path: '/admin/delegates' },
+  { scope: 'pages', path: '/admin/pages' },
 ];
 
 /**
@@ -153,8 +161,7 @@ export const SITE_CONSOLE_SECTIONS: Array<{
   {
     id: 'pages',
     path: '/admin/pages',
-    scope: null,
-    rootOnly: true,
+    scope: 'pages',
     group: 'ops',
     ar: 'صفحات الموقع',
     en: 'Site pages',

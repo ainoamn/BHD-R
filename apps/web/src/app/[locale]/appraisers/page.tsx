@@ -32,6 +32,7 @@ export default async function AppraisersPage({ params }: { params: Promise<{ loc
   const ar = locale === 'ar';
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('services');
   await assertPublicSitePage('appraisers');
 
   return (

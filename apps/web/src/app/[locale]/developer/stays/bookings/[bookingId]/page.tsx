@@ -45,6 +45,8 @@ async function DeveloperStayBookingDetailPage({
   params: Promise<{ locale: string; bookingId: string }>;
 }) {
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale, bookingId } = await params;
   const page = await loadPage(bookingId);
   if (!page) notFound();

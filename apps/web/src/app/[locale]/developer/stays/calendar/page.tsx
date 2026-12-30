@@ -40,6 +40,8 @@ async function Page({
   searchParams: Promise<{ unitId?: string; view?: string }>;
 }) {
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale } = await params;
   const { unitId, view } = await searchParams;
   const items = await loadUnits();

@@ -5,6 +5,8 @@ import { isStaysPlatformEnabled } from '@/lib/stays-flags';
 
 async function Page({ params }: { params: Promise<{ locale: string }> }) {
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale } = await params;
   return <StaysRatesPage locale={locale} portal="developer" />;
 }

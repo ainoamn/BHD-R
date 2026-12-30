@@ -33,6 +33,7 @@ export default async function ValuationPage({ params }: { params: Promise<{ loca
   const ar = locale === 'ar';
   setRequestLocale(locale);
   const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('services');
   await assertPublicSitePage('valuation');
 
   const featured = featuredMarketplace('appraiser', 3, await loadLiveMarketplace('appraiser'));

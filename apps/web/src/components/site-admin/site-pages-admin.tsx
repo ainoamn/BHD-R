@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { browserNextMutation } from '@/lib/api';
 import {
   SITE_PAGE_IDS,
@@ -18,7 +18,13 @@ import {
 } from './site-admin-page';
 
 /** Toggle public marketing / catalogue pages on or off. */
-export function SitePagesAdmin({ locale }: { locale: 'ar' | 'en' }) {
+export function SitePagesAdmin({
+  locale,
+  embedded = false,
+}: {
+  locale: 'ar' | 'en';
+  embedded?: boolean;
+}) {
   const ar = locale === 'ar';
   const [pages, setPages] = useState<Record<SitePageId, boolean> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -26,8 +32,8 @@ export function SitePagesAdmin({ locale }: { locale: 'ar' | 'en' }) {
   const [busy, setBusy] = useState(false);
   const title = ar ? 'صفحات الموقع' : 'Site pages';
   const lead = ar
-    ? 'عطّل صفحة عامة مؤقتاً دون حذفها. تسجيل الدخول يبقى متاحاً دائماً.'
-    : 'Temporarily disable a public page without deleting it. Login stays always available.';
+    ? 'أوقف صفحة عامة فتختفي من الموقع ومن أدوات إدارتها في البوابة. تبقى ظاهرة لك ولمدراء الموقع الذين تمنحهم صلاحية الصفحات.'
+    : 'Turn a public page off and it leaves the site and its portal tools. It stays visible to you and to site managers you grant page access.';
 
   useEffect(() => {
     let live = true;
@@ -39,23 +45,29 @@ export function SitePagesAdmin({ locale }: { locale: 'ar' | 'en' }) {
     };
   }, []);
 
-  if (failed) {
-    return (
-      <SiteAdminPage locale={locale} title={title} lead={lead}>
-        <SiteAdminFailed
-          locale={locale}
-          messageAr="تعذّر تحميل صفحات الموقع."
-          messageEn="Could not load site pages."
-        />
+  const wrap = (body: ReactNode, actions?: ReactNode) =>
+    embedded ? (
+      <div className="sa-hub__pages">
+        {actions}
+        {body}
+      </div>
+    ) : (
+      <SiteAdminPage locale={locale} title={title} lead={lead} actions={actions}>
+        {body}
       </SiteAdminPage>
+    );
+
+  if (failed) {
+    return wrap(
+      <SiteAdminFailed
+        locale={locale}
+        messageAr="تعذّر تحميل صفحات الموقع."
+        messageEn="Could not load site pages."
+      />,
     );
   }
   if (!pages) {
-    return (
-      <SiteAdminPage locale={locale} title={title} lead={lead}>
-        <SiteAdminLoading locale={locale} />
-      </SiteAdminPage>
-    );
+    return wrap(<SiteAdminLoading locale={locale} />);
   }
 
   async function save() {
@@ -78,28 +90,17 @@ export function SitePagesAdmin({ locale }: { locale: 'ar' | 'en' }) {
     }
   }
 
-  return (
-    <SiteAdminPage
-      locale={locale}
-      title={title}
-      lead={lead}
-      actions={
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={busy}
-          onClick={() => void save()}
-        >
-          {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ' : 'Save'}
-        </button>
-      }
-    >
+  return wrap(
+    <>
       <SiteAdminBanner notice={notice} />
-      <SiteAdminSurface title={ar ? 'الصفحات العامة' : 'Public pages'}>
+      <SiteAdminSurface
+        title={ar ? 'الصفحات العامة' : 'Public pages'}
+        {...(embedded ? { hint: lead } : {})}
+      >
         <ul className="sa-page-list">
           {SITE_PAGE_IDS.map((id) => {
             const meta = SITE_PAGE_META[id];
-            const locked = id === 'login';
+            const locked = id === 'login' || id === 'portal';
             return (
               <li key={id} className={pages[id] ? '' : 'is-off'}>
                 <label>
@@ -126,6 +127,14 @@ export function SitePagesAdmin({ locale }: { locale: 'ar' | 'en' }) {
           })}
         </ul>
       </SiteAdminSurface>
-    </SiteAdminPage>
+    </>,
+    <button
+      type="button"
+      className="button button--primary"
+      disabled={busy}
+      onClick={() => void save()}
+    >
+      {busy ? (ar ? 'جارٍ الحفظ…' : 'Saving…') : ar ? 'حفظ' : 'Save'}
+    </button>,
   );
 }

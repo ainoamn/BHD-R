@@ -12,6 +12,8 @@ async function Page({
   searchParams: Promise<{ propertyId?: string }>;
 }) {
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale: raw } = await params;
   const locale = raw === 'en' ? 'en' : 'ar';
   const { propertyId } = await searchParams;

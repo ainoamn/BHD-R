@@ -82,6 +82,8 @@ export default async function PropertyPage({
   const locale = rawLocale === 'en' ? 'en' : 'ar';
   setRequestLocale(locale);
   const ar = locale === 'ar';
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('properties');
 
   if (!hasDatabaseUrl()) notFound();
 

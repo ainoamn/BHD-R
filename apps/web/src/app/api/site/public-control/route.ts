@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
-import { readMaintenancePublic, readSitePagesPublic } from '@/lib/site-control-neon';
+import { readClaims } from '@/lib/portal-ops-data';
+import { readMaintenancePublic, readSitePagesPublic, viewerCanPreviewDisabledPages } from '@/lib/site-control-neon';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,9 +18,10 @@ export async function GET() {
     );
   }
   try {
-    const [maintenance, pages] = await Promise.all([
+    const [maintenance, pages, preview] = await Promise.all([
       readMaintenancePublic(),
       readSitePagesPublic(),
+      readClaims().then((claims) => viewerCanPreviewDisabledPages(claims)),
     ]);
     return NextResponse.json(
       {
@@ -30,6 +32,7 @@ export async function GET() {
           messageEn: maintenance.messageEn,
         },
         pages: pages.pages,
+        preview,
       },
       { headers: { 'Cache-Control': 'private, max-age=20' } },
     );
@@ -38,6 +41,7 @@ export async function GET() {
       {
         maintenance: { enabled: false, mode: 'banner', messageAr: '', messageEn: '' },
         pages: {},
+        preview: false,
       },
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
     );

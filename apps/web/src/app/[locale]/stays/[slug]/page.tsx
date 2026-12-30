@@ -85,6 +85,8 @@ export default async function StayDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isStaysPublicSurfaceEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale: rawLocale, slug } = await params;
   const locale = rawLocale === 'en' ? 'en' : 'ar';
   const query = await searchParams;

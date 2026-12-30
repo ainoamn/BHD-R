@@ -88,8 +88,32 @@ const SERVICES = [
   },
 ] as const;
 
-export function HomeServicesSection({ locale }: { locale: string }) {
+const SERVICE_PAGE = {
+  '/projects': 'projects',
+  '/auctions': 'auctions',
+  '/offices': 'offices',
+  '/appraisers': 'appraisers',
+  '/insurance': 'insurance',
+  '/valuation': 'valuation',
+} as const;
+
+export async function HomeServicesSection({ locale }: { locale: string }) {
   const ar = locale !== 'en';
+  const { readSitePagesPublic, viewerCanPreviewDisabledPages } = await import('@/lib/site-control-neon');
+  const { readClaims } = await import('@/lib/portal-ops-data');
+  const [pagesView, preview] = await Promise.all([
+    readSitePagesPublic().catch(() => null),
+    readClaims()
+      .then((claims) => viewerCanPreviewDisabledPages(claims))
+      .catch(() => false),
+  ]);
+  const visible = SERVICES.filter((service) => {
+    const page = SERVICE_PAGE[service.href];
+    if (preview || !pagesView) return true;
+    if (page !== 'projects' && page !== 'auctions' && pagesView.pages.services === false) return false;
+    return pagesView.pages[page] !== false;
+  });
+  if (!visible.length) return null;
   return (
     <section
       id="marketplace-services"
@@ -112,12 +136,14 @@ export function HomeServicesSection({ locale }: { locale: string }) {
                 : 'Owners publish auctions and projects, providers list services, and clients bid, review or request.'}
             </p>
           </div>
-          <Link className="home-head__link" href="/offices">
-            {ar ? 'كل الخدمات' : 'All services'}
-          </Link>
+          {visible.some((service) => service.href === '/offices') ? (
+            <Link className="home-head__link" href="/offices">
+              {ar ? 'كل الخدمات' : 'All services'}
+            </Link>
+          ) : null}
         </header>
         <div className="home-services__grid">
-          {SERVICES.map((service) => {
+          {visible.map((service) => {
             const copy = ar ? service.ar : service.en;
             return (
               <Link key={service.href} className="home-service" href={service.href}>

@@ -80,6 +80,8 @@ export default async function StayBookingReceiptPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   if (!isStaysPublicSurfaceEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   const { locale } = await params;
   const query = await searchParams;
   setRequestLocale(locale);

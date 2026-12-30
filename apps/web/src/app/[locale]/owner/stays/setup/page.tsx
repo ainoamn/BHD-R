@@ -13,6 +13,8 @@ async function Page({
   searchParams: Promise<{ propertyId?: string }>;
 }) {
   if (!isStaysPlatformEnabled()) notFound();
+  const { assertPublicSitePage } = await import('@/lib/site-page-gate');
+  await assertPublicSitePage('stays');
   await requirePortalPath('owner', '/stays/setup');
   const { locale: raw } = await params;
   const locale = raw === 'en' ? 'en' : 'ar';
