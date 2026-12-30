@@ -36,6 +36,7 @@ const bodySchema = z
       })
       .strict()
       .optional(),
+    tenantPays: z.boolean().optional(),
     method: z.enum(PAYMENT_METHODS).optional(),
   })
   .strict();

@@ -211,6 +211,8 @@ export function MaintenanceWorkflowBoard({
   function nextAction(item: MaintenanceItem): string {
     if (!data?.access.work) return t('عرض', 'View');
     if (item.stage === 'pending_admin') return t('مراجعة', 'Review');
+    if (item.awaitingCost) return t('تقييم التكلفة', 'Assess cost');
+    if (item.awaitingPayment) return t('بانتظار السداد', 'Awaiting payment');
     if (maintenanceNeedsAction(item.stage)) return t('تحديد الموعد', 'Schedule');
     if (
       (item.stage === 'scheduled' ||
@@ -545,7 +547,9 @@ export function MaintenanceWorkflowBoard({
                   </td>
                   <td data-label={t('الحالة', 'Status')}>
                     <MaintenanceBadge stage={item.stage} ar={ar} />
-                    {item.awaitingPayment ? (
+                    {item.awaitingCost ? (
+                      <small className="mw-late">{t('بانتظار تقييم التكلفة', 'Awaiting cost assessment')}</small>
+                    ) : item.awaitingPayment ? (
                       <small className="mw-late">{t('بانتظار سداد العميل', 'Awaiting customer payment')}</small>
                     ) : null}
                   </td>

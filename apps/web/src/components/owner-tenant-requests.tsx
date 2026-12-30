@@ -26,7 +26,6 @@ import {
   MaintenanceCancelButton,
   MaintenanceCashButton,
   MaintenancePaymentButton,
-  MaintenancePaymentPeriod,
 } from '@/components/maintenance-payment';
 import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { requestSubjectForLocale } from '@/components/request-description-translation';
@@ -46,7 +45,6 @@ import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
-import type { ChargePayment } from '@/lib/tenant-charges-shared';
 import {
   OPEN_TENANT_REQUEST,
   closureProofMissing,
@@ -54,6 +52,7 @@ import {
   isTenantReport,
   requestChangesCheque,
   requestNeedsCheque,
+  tenantCostStatusLabel,
   tenantRequestErrorText,
   tenantRequestStatusLabel,
   tenantRequestTypeLabel,
@@ -128,7 +127,6 @@ function OwnerRequestItem({
   const [note, setNote] = useState('');
   const [date, setDate] = useState(request.proposedDate ?? '');
   const [charged, setCharged] = useState(false);
-  const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState<Action | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = OPEN_TENANT_REQUEST.has(request.status);
@@ -184,15 +182,6 @@ function OwnerRequestItem({
       setError(ar ? 'اكتب ملاحظة للمستأجر أولاً.' : 'Write a note for the tenant first.');
       return;
     }
-    let charge: { amountMinor: string; payment: ChargePayment; dueOn?: string } | undefined;
-    if (action === 'approve' && charged) {
-      const amountMinor = minorOf(amount, currency);
-      if (amountMinor === '0') {
-        setError(ar ? 'أدخل تكلفة الصيانة.' : 'Enter the maintenance cost.');
-        return;
-      }
-      charge = { amountMinor, payment: 'before_work' };
-    }
     setBusy(action);
     setError(null);
     try {
@@ -206,7 +195,7 @@ function OwnerRequestItem({
           date
             ? { date }
             : {}),
-          ...(charge ? { charge } : {}),
+          ...(action === 'approve' && charged ? { tenantPays: true } : {}),
         }),
       });
       setNote('');
@@ -411,8 +400,24 @@ function OwnerRequestItem({
           )}
           {!request.manual &&
           request.type === 'maintenance' &&
-          (open || request.charge) ? (
+          (open || request.charge || request.tenantCost) ? (
             <div className="maintenance-payment__bar">
+              {request.tenantCost ? (
+                <span
+                  className={
+                    request.tenantCost.status === 'accepted'
+                      ? 'maintenance-payment__success'
+                      : request.tenantCost.status === 'rejected'
+                        ? 'maintenance-payment__muted'
+                        : 'maintenance-payment__due'
+                  }
+                >
+                  {tenantCostStatusLabel(request.tenantCost, ar)}
+                  {request.tenantCost.amountMinor && request.tenantCost.currency
+                    ? ` · ${formatMoney(request.tenantCost.amountMinor, request.tenantCost.currency, locale)}`
+                    : ''}
+                </span>
+              ) : null}
               {request.charge ? (
                 <>
                   <span>
@@ -487,15 +492,6 @@ function OwnerRequestItem({
                   ) : null}
                 </>
               ) : null}
-              {open && !request.charge?.paidAt ? (
-                <MaintenanceCancelButton
-                  requestId={request.id}
-                  locale={locale}
-                  hasInvoice={Boolean(request.charge)}
-                  note={note}
-                  onChanged={refresh}
-                />
-              ) : null}
             </div>
           ) : null}
           {open && !request.manual ? (
@@ -545,19 +541,11 @@ function OwnerRequestItem({
                     </span>
                   </label>
                   {charged ? (
-                    <div className="tenant-request__cost-fields">
-                      <label>
-                        <span>{ar ? `التكلفة (${currency})` : `Cost (${currency})`}</span>
-                        <input
-                          className="input"
-                          dir="ltr"
-                          inputMode="decimal"
-                          value={amount}
-                          onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ''))}
-                        />
-                      </label>
-                      <MaintenancePaymentPeriod ar={ar} />
-                    </div>
+                    <p className="muted">
+                      {ar
+                        ? 'يُرسل الطلب أولاً إلى فريق الصيانة لتقييم الضرر وتحديد التكلفة. بعد اعتماد الفريق يصل المبلغ للمستأجر للسداد أو رفض الطلب.'
+                        : 'The request first goes to the maintenance team to assess the damage and set the cost. After they approve it, the tenant can pay or reject the request.'}
+                    </p>
                   ) : null}
                 </fieldset>
               ) : null}
@@ -641,8 +629,8 @@ function OwnerRequestItem({
                             : 'Approve and stop the cheque'
                       : charged
                         ? ar
-                          ? 'موافقة بتكلفة على المستأجر'
-                          : 'Approve at the tenant’s cost'
+                          ? 'موافقة وإرسال للصيانة للتقييم'
+                          : 'Approve and send for assessment'
                         : isTenantReport(request.type)
                           ? ar
                             ? 'تأكيد الاستلام والمتابعة'
@@ -712,6 +700,15 @@ function OwnerRequestItem({
                 >
                   {ar ? 'رفض' : 'Reject'}
                 </button>
+                {request.type === 'maintenance' && open && !request.charge?.paidAt ? (
+                  <MaintenanceCancelButton
+                    requestId={request.id}
+                    locale={locale}
+                    hasInvoice={Boolean(request.charge)}
+                    note={note}
+                    onChanged={refresh}
+                  />
+                ) : null}
               </div>
               {error ? (
                 <p className="notice notice--error" role="alert">

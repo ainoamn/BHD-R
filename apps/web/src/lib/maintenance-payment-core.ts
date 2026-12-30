@@ -80,6 +80,7 @@ export async function cancelMaintenanceInTx(
     automatic: boolean;
     note?: string;
     status?: 'cancelled' | 'rejected';
+    byTenant?: boolean;
   },
 ) {
   const { request, data, charge, invoice } = await lockMaintenancePayment(
@@ -101,9 +102,13 @@ export async function cancelMaintenanceInTx(
       : charge.extendedAt
         ? 'أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد قبل انتهاء المهلة.'
         : 'أُلغي طلب الصيانة تلقائياً وأُلغيت فاتورته لعدم السداد خلال 3 أيام عمل.'
-    : invoice
-      ? 'ألغت الإدارة طلب الصيانة وألغت فاتورته غير المسددة.'
-      : 'ألغت الإدارة طلب الصيانة.';
+    : input.byTenant
+      ? invoice
+        ? 'رفض المستأجر تكلفة الصيانة، وأُلغي الطلب وفاتورته غير المسددة.'
+        : 'رفض المستأجر تكلفة الصيانة، وأُلغي الطلب.'
+      : invoice
+        ? 'ألغت الإدارة طلب الصيانة وألغت فاتورته غير المسددة.'
+        : 'ألغت الإدارة طلب الصيانة.';
   if (invoice && invoice.status !== 'void') {
     await tx
       .update(invoices)
@@ -133,13 +138,24 @@ export async function cancelMaintenanceInTx(
   const replies = Array.isArray(data.replies) ? data.replies : [];
   const next = {
     ...data,
-    cancelledByManagement: true,
+    ...(input.byTenant ? {} : { cancelledByManagement: true }),
     ...(invoice ? { charge: { ...charge, cancelledAt: at } } : {}),
+    ...(obj(data.tenantCost).status
+      ? {
+          tenantCost: {
+            ...obj(data.tenantCost),
+            status: input.byTenant ? 'rejected' : obj(data.tenantCost).status,
+            ...(input.byTenant
+              ? { tenantDecidedAt: at, tenantNote: input.note?.trim() || null }
+              : {}),
+          },
+        }
+      : {}),
     replies: [
       ...replies,
       {
         at,
-        by: 'owner',
+        by: input.byTenant ? 'tenant' : 'owner',
         name: input.automatic ? 'النظام' : null,
         note: [reason, input.note?.trim()].filter(Boolean).join(' — '),
         status,
@@ -155,7 +171,11 @@ export async function cancelMaintenanceInTx(
     actorUserId: input.actorUserId,
     resourceType: 'operational_request',
     resourceId: request.id,
-    eventType: input.automatic ? 'tenant_request.payment_expired' : 'tenant_request.cancelled_by_management',
+      eventType: input.automatic
+        ? 'tenant_request.payment_expired'
+        : input.byTenant
+          ? 'tenant_request.charge_rejected'
+          : 'tenant_request.cancelled_by_management',
     fromStatus: request.status,
     toStatus: status,
     note: reason,
@@ -396,6 +416,15 @@ export async function recordMaintenancePaymentInTx(
       status,
       metadata: {
         ...data,
+        ...(obj(data.tenantCost).status
+          ? {
+              tenantCost: {
+                ...obj(data.tenantCost),
+                status: 'accepted',
+                tenantDecidedAt: at,
+              },
+            }
+          : {}),
         charge: {
           ...charge,
           paidAt: at,

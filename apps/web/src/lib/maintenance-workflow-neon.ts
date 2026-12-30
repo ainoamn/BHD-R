@@ -19,6 +19,12 @@ import { appLink, emailableAddress, queueBrandedEmail } from '@/lib/email-notify
 import { sendQueuedEmailsSoon } from '@/lib/email-outbox';
 import { elevatedTx, rowsOf, type ElevatedTx } from '@/lib/elevated-db';
 import { cancelMaintenanceInTx } from '@/lib/maintenance-payment-core';
+import { maintenanceDaysForApproval } from '@/lib/maintenance-deadlines-neon';
+import { queueMaintenancePaymentLink } from '@/lib/maintenance-payment-links';
+import { maintenanceTime } from '@/lib/maintenance-payment-shared';
+import { formatMoney, toMinorUnits } from '@/lib/format';
+import { insertChargeInvoice } from '@/lib/tenant-charges-neon';
+import type { CurrencyCode } from '@bhd-r/contracts';
 import { verifiedMaintenanceMessage } from '@/lib/maintenance-translation';
 import { estimateMaintenanceRoute } from '@/lib/maintenance-route-estimate';
 import {
@@ -69,6 +75,7 @@ import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { loadTenancyLinks } from '@/lib/tenancy-neon';
 import {
   emergencyScopeLabel,
+  maintenancePaymentDeadline,
   tenantRequestFromRow,
   type TenantRequestReply,
 } from '@/lib/tenant-requests-shared';
@@ -158,12 +165,19 @@ function customerParty(row: Row): string | null {
 }
 
 function unpaid(row: Row): boolean {
-  const charge = mwObject(mwObject(row.metadata).charge);
+  const data = mwObject(row.metadata);
+  const charge = mwObject(data.charge);
+  const cost = mwObject(data.tenantCost);
+  if (cost.status === 'awaiting_assessment') return true;
   return (
     typeof charge.invoiceId === 'string' &&
     !charge.paidAt &&
     (charge.payment === 'before_work' || Boolean(charge.expiresAt))
   );
+}
+
+function awaitingCost(row: Row): boolean {
+  return mwObject(mwObject(row.metadata).tenantCost).status === 'awaiting_assessment';
 }
 
 async function readItems(
@@ -286,8 +300,11 @@ async function readItems(
       proposedDate: base.proposedDate,
       specifics: base.specifics ?? {},
       emergency: base.emergency ? emergencyScopeLabel(base.emergency.scope, true) : null,
-      awaitingPayment: unpaid(row) && !['cancelled', 'rejected', 'completed'].includes(row.status),
+      awaitingPayment: unpaid(row) && !awaitingCost(row) && !['cancelled', 'rejected', 'completed'].includes(row.status),
+      awaitingCost: awaitingCost(row) && !['cancelled', 'rejected', 'completed'].includes(row.status),
+      currency: base.currency,
       charge: base.charge,
+      tenantCost: base.tenantCost,
       flow: maintenanceFlow(data),
       photoCount: base.photoCount,
       media,
@@ -1498,8 +1515,90 @@ export async function actOnMaintenance(
         };
         break;
       }
+      case 'assess_cost': {
+        requireOpen();
+        if (!access.work) fail('forbidden');
+        if (!awaitingCost(row) || mwObject(data.charge).invoiceId) fail('mw_state');
+        const amountText = str(input.amount, 20);
+        const leaseId = typeof data.leaseId === 'string' ? data.leaseId : null;
+        if (!leaseId || !row.requesterPartyId) fail('mw_invalid');
+        const [lease] = await tx
+          .select({ currency: leases.currency, tenantPartyId: leases.tenantPartyId })
+          .from(leases)
+          .where(and(eq(leases.id, leaseId), eq(leases.organizationId, orgId)))
+          .limit(1);
+        if (!lease) fail('mw_not_found');
+        let amountMinor = '0';
+        try {
+          amountMinor = toMinorUnits(amountText, lease.currency as CurrencyCode);
+        } catch {
+          fail('mw_invalid');
+        }
+        if (BigInt(amountMinor) <= 0n) fail('mw_invalid');
+        const paymentDays = await maintenanceDaysForApproval(tx);
+        const expiresAt = maintenancePaymentDeadline(now, paymentDays);
+        const dueOn = new Date(expiresAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+        const amount = BigInt(amountMinor);
+        const invoice = await insertChargeInvoice(tx as never, {
+          orgId,
+          actorUserId: claims.sub,
+          leaseId,
+          tenantPartyId: lease.tenantPartyId,
+          currency: lease.currency,
+          category: 'maintenance',
+          amountMinor: amount,
+          dueOn,
+          description: `تكلفة صيانة — ${row.subject}`.slice(0, 300),
+          notes: `طلب المستأجر ${row.reference}`,
+        });
+        const money = formatMoney(amount.toString(), lease.currency, 'ar');
+        const deadlineText = maintenanceTime(expiresAt, true);
+        data.charge = {
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.number,
+          amountMinor: amount.toString(),
+          currency: lease.currency,
+          payment: 'before_work',
+          dueOn: invoice.dueOn,
+          paidAt: null,
+          expiresAt,
+          paymentDays,
+          paymentStartedAt: now.toISOString(),
+        };
+        data.tenantCost = {
+          ...mwObject(data.tenantCost),
+          status: 'awaiting_tenant',
+          assessedAt: at,
+          assessmentNote: note || null,
+          amountMinor: amount.toString(),
+          currency: lease.currency,
+        };
+        status = 'on_hold';
+        eventNote = [
+          `قيّم فريق الصيانة الضرر واعتمد تكلفة ${money} على المستأجر (فاتورة ${invoice.number}).`,
+          note,
+          `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        publicReply = true;
+        notice = {
+          template: 'maintenance-update',
+          title: 'تكلفة الصيانة بانتظار قرار المستأجر',
+          lines: [
+            `اعتمد فريق الصيانة تكلفة ${money} لبلاغ ${row.reference}.`,
+            'يمكن للمستأجر سداد المبلغ أو رفض الطلب.',
+            `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
+            ...(note ? [note] : []),
+          ],
+          customer: true,
+          admin: true,
+        };
+        break;
+      }
       case 'schedule': {
         requireOpen();
+        if (unpaid(row)) fail(awaitingCost(row) ? 'mw_cost' : 'mw_payment');
         if (stage === 'in_progress' || stage === 'on_hold') fail('mw_state');
         const scheduledAt = appointment(input);
         const assigneeId = str(input.assigneeId, 40);
@@ -2100,6 +2199,15 @@ export async function actOnMaintenance(
       if (stage !== 'closed' || action === 'reopen') await syncTasks(tx, row, flow, status);
     }
     if (notice && updated) await notify(tx, updated, notice, whatsappEnabled);
+    if (action === 'assess_cost') {
+      await queueMaintenancePaymentLink(tx, {
+        orgId,
+        requestId: row.id,
+        actorUserId: claims.sub,
+        resend: false,
+        note,
+      });
+    }
     const trip = action === 'drive' ? (data.maintenanceTrip as MaintenanceTrip | undefined) : undefined;
     return { id: row.id, ...(taskId ? { taskId } : {}), ...(trip ? { tripId: trip.id } : {}) };
   }, 30_000);

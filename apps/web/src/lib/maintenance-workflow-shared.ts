@@ -1,4 +1,9 @@
-import type { RequestMedia, TenantRequestCharge, TenantRequestReply } from '@/lib/tenant-requests-shared';
+import type {
+  RequestMedia,
+  TenantCostQuote,
+  TenantRequestCharge,
+  TenantRequestReply,
+} from '@/lib/tenant-requests-shared';
 
 export const ADMIN_MAINTENANCE_SOURCE = 'maintenance_admin';
 
@@ -105,7 +110,10 @@ export type MaintenanceItem = {
   specifics: Record<string, string>;
   emergency: string | null;
   awaitingPayment: boolean;
+  awaitingCost: boolean;
+  currency: string | null;
   charge: TenantRequestCharge | null;
+  tenantCost: TenantCostQuote | null;
   flow: MaintenanceFlow;
   photoCount: number;
   media: MaintenanceMedia[];
@@ -336,6 +344,7 @@ export const MAINTENANCE_ERRORS: Record<string, { ar: string; en: string }> = {
   mw_conflict: { ar: 'لدى الفني موعد آخر في الوقت نفسه. اختر وقتاً آخر أو فنياً آخر، أو أكّد المتابعة.', en: 'The technician has another appointment at this time. Choose another time or technician, or confirm to continue.' },
   mw_photo: { ar: 'أرفق صورة واضحة للحل بصيغة JPG أو PNG أو WebP.', en: 'Attach a clear JPG, PNG or WebP photo of the completed fix.' },
   mw_payment: { ar: 'يجب سداد فاتورة الصيانة قبل بدء العمل أو إغلاق البلاغ.', en: 'The maintenance invoice must be paid before starting or closing the work.' },
+  mw_cost: { ar: 'قيّم الضرر وحدّد تكلفة الصيانة أولاً، ثم ينتظر النظام قرار المستأجر.', en: 'Assess the damage and set the maintenance cost first; the tenant then pays or rejects.' },
   mw_reason: { ar: 'اكتب السبب أو التفاصيل المطلوبة.', en: 'Enter the required reason or details.' },
   mw_task_exists: { ar: 'توجد مهمة مرتبطة بهذا البلاغ.', en: 'A task is already linked to this report.' },
   mw_rated: { ar: 'سجّلت تقييمك لهذا الإصلاح من قبل.', en: 'You have already rated this repair.' },

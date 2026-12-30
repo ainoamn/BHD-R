@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 const bodySchema = z
   .object({
-    action: z.enum(['cancel', 'reply']),
+    action: z.enum(['cancel', 'reply', 'reject_charge']),
     note: z.string().max(1000).optional(),
   })
   .strict();

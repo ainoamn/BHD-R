@@ -17,6 +17,7 @@ export async function notifyRequestDepartment(
     reference: string;
     type: string;
     awaitingPayment?: boolean;
+    awaitingAssessment?: boolean;
     afterPayment?: boolean;
   },
 ): Promise<void> {
@@ -76,6 +77,9 @@ export async function notifyRequestDepartment(
           input.afterPayment
             ? `تم سداد تكلفة الصيانة للطلب ${input.reference}، ويمكن لفريق الصيانة بدء التنفيذ.`
             : `تم اعتماد الطلب ${input.reference} وتحويله إلى ${target.ar} للمتابعة والتنفيذ.`,
+          ...(input.awaitingAssessment
+            ? ['الصيانة على حساب المستأجر: قيّم الضرر وحدّد التكلفة ثم اعتمدها ليصل الطلب للمستأجر.']
+            : []),
           ...(input.awaitingPayment
             ? ['يبدأ تنفيذ الصيانة بعد سداد المستأجر للفاتورة.']
             : []),

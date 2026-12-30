@@ -718,7 +718,7 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
 export async function actOnTenantRequest(
   claims: SessionClaims,
   requestId: string,
-  input: { action: 'cancel' | 'reply'; note?: string | undefined },
+  input: { action: 'cancel' | 'reply' | 'reject_charge'; note?: string | undefined },
 ) {
   const link = await findTenancyRequestLink(claims.sub, requestId);
   if (!link) fail('tenant_request_not_found');
@@ -742,6 +742,57 @@ export async function actOnTenantRequest(
     if (!row) fail('tenant_request_not_found');
     if (!OPEN_TENANT_REQUEST.has(row.status)) fail('tenant_request_closed');
     if (input.action === 'cancel' && row.status !== 'pending') fail('tenant_request_closed');
+    if (input.action === 'reject_charge') {
+      const request = tenantRequestFromRow(
+        { ...row, unitCode: null, unitAr: null, unitEn: null },
+        orgId,
+      );
+      if (
+        request.type !== 'maintenance' ||
+        !request.charge ||
+        request.charge.paidAt ||
+        request.charge.cancelledAt
+      ) {
+        fail('tenant_request_invalid');
+      }
+      const cancelled = await cancelMaintenanceInTx(tx as unknown as PaymentTx, {
+        orgId,
+        requestId: row.id,
+        actorUserId: claims.sub,
+        automatic: false,
+        byTenant: true,
+        status: 'rejected',
+        note: note || 'رفض المستأجر تكلفة الصيانة.',
+      });
+      const [tenant] = await tx
+        .select({ name: parties.displayName })
+        .from(parties)
+        .where(eq(parties.id, link.partyId))
+        .limit(1);
+      const people = await ownerRecipients(tx, orgId, row.propertyId);
+      for (const person of people) {
+        await queueEmail(tx, {
+          templateId: 'tenant-requests-neon-charge-reject',
+          orgId,
+          requestId: row.id,
+          recipient: person.email,
+          name: person.name,
+          subject: `رفض المستأجر تكلفة الصيانة ${row.reference}`,
+          tone: requestTone(row.type),
+          details: [
+            { label: 'رقم الطلب', value: row.reference },
+            { label: 'المستأجر', value: tenant?.name ?? '—' },
+          ],
+          lines: [
+            `رفض المستأجر تكلفة الصيانة للطلب ${row.reference}، وأُلغي الطلب وفاتورته غير المسددة.`,
+            ...(note ? [`«${note}»`] : []),
+          ],
+          link: `${publicWebOrigin()}/ar/owner/tenant-requests?focus=${row.id}`,
+          linkLabel: 'فتح طلبات المستأجرين',
+        });
+      }
+      return cancelled;
+    }
     const data = meta(row.metadata);
     const [tenant] = await tx
       .select({ name: parties.displayName })
@@ -1216,6 +1267,8 @@ export type OwnerDecisionInput = {
   date?: string | undefined;
   /** Approving maintenance at the tenant's cost: paid before the work, or later by `dueOn`. */
   charge?: { amountMinor: string; payment: ChargePayment; dueOn?: string | undefined } | undefined;
+  /** Send tenant-paid maintenance to the team for assessment before billing the tenant. */
+  tenantPays?: boolean | undefined;
   method?: ChargePaymentMethod | undefined;
 };
 
@@ -1269,6 +1322,7 @@ export async function decideTenantRequest(
     if (input.charge.dueOn && !ISO_DATE.test(input.charge.dueOn)) fail('tenant_charge_invalid');
     if (BigInt(input.charge.amountMinor) <= 0n) fail('tenant_charge_invalid');
   }
+  if (input.tenantPays && (input.action !== 'approve' || input.charge)) fail('tenant_charge_invalid');
   const orgId = claims.organizationId!;
   const policy = input.action === 'emergency_deny' ? await loadTenantPolicy(orgId) : null;
   const result = await withinViewerTenant(claims, async (tx) => {
@@ -1355,6 +1409,19 @@ export async function decideTenantRequest(
           effect = 'لم تعتبر الإدارة الحالة مستعجلة؛ يُعامل كطلب صيانة عادي.';
         }
       }
+    }
+
+    if (input.action === 'approve' && input.tenantPays) {
+      if (request.type !== 'maintenance' || request.charge || request.tenantCost || !request.leaseId) {
+        fail('tenant_charge_invalid');
+      }
+      data.tenantCost = {
+        status: 'awaiting_assessment',
+        requestedAt: now.toISOString(),
+      };
+      status = 'approved';
+      effect =
+        'أُرسل الطلب إلى فريق الصيانة لتقييم الضرر وتحديد تكلفة الصيانة. بعد اعتماد الفريق يصل الطلب للمستأجر للسداد أو الرفض.';
     }
 
     if (input.action === 'approve' && input.charge) {
@@ -1582,6 +1649,7 @@ export async function decideTenantRequest(
         reference: row.reference,
         type: row.type,
         awaitingPayment: Boolean(input.charge),
+        awaitingAssessment: Boolean(input.tenantPays),
       });
     } else if (routeNow && destination === 'accounting') {
       // Cheque changes applied on approval still need to reach accounting for follow-up.
@@ -1613,7 +1681,9 @@ export async function decideTenantRequest(
       if (tenant?.email) {
         const typeLabel = tenantRequestTypeLabel(request.type, true);
         const verdict =
-          input.action === 'approve' && input.charge
+          input.action === 'approve' && input.tenantPays
+            ? 'اعتمدت إدارة العقار طلب الصيانة على حسابك. سيقيّم فريق الصيانة الضرر ويحدد التكلفة، ثم يصلك المبلغ للسداد أو رفض الطلب.'
+            : input.action === 'approve' && input.charge
             ? 'اعتمدت إدارة العقار طلب الصيانة. يرجى سداد تكلفة الصيانة قبل بدء التنفيذ، باستخدام البطاقة أو التحويل البنكي مع إرفاق إيصال التحويل.'
               : input.action === 'emergency_confirm'
                 ? 'تحققت الإدارة من طلبك المستعجل.'

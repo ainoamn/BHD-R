@@ -134,10 +134,29 @@ export type TenantRequest = {
   guided?: boolean;
   /** Maintenance accepted at the tenant's cost, billed as an invoice on the lease. */
   charge: TenantRequestCharge | null;
+  /** Tenant-paid maintenance: assessment by the team, then the tenant pays or rejects. */
+  tenantCost: TenantCostQuote | null;
   cancelledByManagement?: boolean;
   routed?: boolean;
   maintenanceStage?: MaintenanceStage;
   media: RequestMedia[];
+};
+
+export type TenantCostStatus =
+  | 'awaiting_assessment'
+  | 'awaiting_tenant'
+  | 'accepted'
+  | 'rejected';
+
+export type TenantCostQuote = {
+  status: TenantCostStatus;
+  requestedAt: string;
+  assessedAt?: string | null;
+  assessmentNote?: string | null;
+  amountMinor?: string | null;
+  currency?: string | null;
+  tenantDecidedAt?: string | null;
+  tenantNote?: string | null;
 };
 
 export type TenantRequestCharge = {
@@ -554,6 +573,7 @@ export function tenantRequestFromRow(
           )
         : {},
     charge: chargeOf(meta.charge),
+    tenantCost: tenantCostOf(meta.tenantCost),
     ...(meta.cancelledByManagement === true ? { cancelledByManagement: true } : {}),
     ...(meta.routing && typeof meta.routing === 'object' ? { routed: true } : {}),
     ...(row.type === 'maintenance' ? { maintenanceStage: maintenanceStage(row) } : {}),
@@ -592,6 +612,47 @@ function emergencyOf(value: unknown): TenantRequest['emergency'] {
     scope: item.scope as EmergencyScope,
     verified: typeof item.verified === 'boolean' ? item.verified : null,
   };
+}
+
+export function tenantCostOf(value: unknown): TenantCostQuote | null {
+  const item = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  const status = item?.status;
+  if (
+    !item ||
+    (status !== 'awaiting_assessment' &&
+      status !== 'awaiting_tenant' &&
+      status !== 'accepted' &&
+      status !== 'rejected')
+  ) {
+    return null;
+  }
+  return {
+    status,
+    requestedAt: text(item.requestedAt) ?? '',
+    ...(text(item.assessedAt) ? { assessedAt: text(item.assessedAt) } : {}),
+    ...(text(item.assessmentNote) ? { assessmentNote: text(item.assessmentNote) } : {}),
+    ...(text(item.amountMinor) ? { amountMinor: text(item.amountMinor) } : {}),
+    ...(text(item.currency) ? { currency: text(item.currency) } : {}),
+    ...(text(item.tenantDecidedAt) ? { tenantDecidedAt: text(item.tenantDecidedAt) } : {}),
+    ...(text(item.tenantNote) ? { tenantNote: text(item.tenantNote) } : {}),
+  };
+}
+
+export function tenantCostStatusLabel(cost: TenantCostQuote, ar: boolean): string {
+  if (cost.status === 'awaiting_assessment') {
+    return ar
+      ? 'بانتظار تقييم فريق الصيانة وتحديد التكلفة'
+      : 'Awaiting maintenance assessment and cost';
+  }
+  if (cost.status === 'awaiting_tenant') {
+    return ar
+      ? 'اعتمد فريق الصيانة التكلفة، وبانتظار سداد المستأجر أو رفضه'
+      : 'Maintenance approved the cost; awaiting tenant payment or rejection';
+  }
+  if (cost.status === 'accepted') {
+    return ar ? 'سدّد المستأجر تكلفة الصيانة' : 'The tenant paid the maintenance cost';
+  }
+  return ar ? 'رفض المستأجر تكلفة الصيانة' : 'The tenant rejected the maintenance cost';
 }
 
 function chargeOf(value: unknown): TenantRequestCharge | null {

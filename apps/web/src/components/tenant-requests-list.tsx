@@ -43,6 +43,7 @@ import {
   emergencyScopeLabel,
   requestAwaitsPayment,
   requestTakesPhotos,
+  tenantCostStatusLabel,
   tenantRequestErrorText,
   tenantRequestStatusLabel,
   tenantRequestTypeLabel,
@@ -297,6 +298,12 @@ export function RequestSummary({
             <dd>{request.staffName}</dd>
           </div>
         ) : null}
+        {request.tenantCost ? (
+          <div>
+            <dt>{ar ? 'مسار التكلفة' : 'Cost path'}</dt>
+            <dd>{tenantCostStatusLabel(request.tenantCost, ar)}</dd>
+          </div>
+        ) : null}
         {request.charge ? (
           <div>
             <dt>{ar ? 'تكلفة على المستأجر' : 'Cost to the tenant'}</dt>
@@ -419,7 +426,7 @@ function TenantRequestItem({
     if (paymentReturn) setExpanded(true);
   }, [paymentReturn]);
   const [note, setNote] = useState('');
-  const [busy, setBusy] = useState<'cancel' | 'reply' | null>(null);
+  const [busy, setBusy] = useState<'cancel' | 'reply' | 'reject_charge' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const open = OPEN_TENANT_REQUEST.has(request.status);
   const bodyId = `tenant-request-body-${request.id}`;
@@ -436,8 +443,18 @@ function TenantRequestItem({
         ? MAINTENANCE_STAGES[request.maintenanceStage][ar ? 'ar' : 'en']
         : tenantRequestStatusLabel(request.status, ar);
 
-  async function act(action: 'cancel' | 'reply') {
+  async function act(action: 'cancel' | 'reply' | 'reject_charge') {
     if (action === 'cancel' && !window.confirm(ar ? 'سحب هذا الطلب؟' : 'Withdraw this request?')) {
+      return;
+    }
+    if (
+      action === 'reject_charge' &&
+      !window.confirm(
+        ar
+          ? 'رفض تكلفة الصيانة وإلغاء الطلب؟'
+          : 'Reject the maintenance cost and cancel this request?',
+      )
+    ) {
       return;
     }
     setBusy(action);
@@ -509,6 +526,16 @@ function TenantRequestItem({
                     : {})}
                 onChanged={() => startRefresh(() => router.refresh())}
               />
+            ) : null}
+            {tenantCanPayMaintenance(request) ? (
+              <button
+                type="button"
+                className="button button--danger button--tiny"
+                disabled={busy !== null}
+                onClick={() => void act('reject_charge')}
+              >
+                {ar ? 'رفض الطلب' : 'Reject request'}
+              </button>
             ) : null}
             <button
               type="button"
@@ -612,6 +639,16 @@ function TenantRequestItem({
                             onClick={() => void act('cancel')}
                           >
                             {ar ? 'سحب الطلب' : 'Withdraw'}
+                          </button>
+                        ) : null}
+                        {tenantCanPayMaintenance(request) ? (
+                          <button
+                            type="button"
+                            className="button button--danger button--tiny"
+                            disabled={busy !== null}
+                            onClick={() => void act('reject_charge')}
+                          >
+                            {ar ? 'رفض تكلفة الصيانة' : 'Reject maintenance cost'}
                           </button>
                         ) : null}
                         {requestTakesPhotos(request.type) ? (

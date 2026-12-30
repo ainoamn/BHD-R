@@ -7,6 +7,7 @@ import { compressPhoto } from '@/components/stays/stay-handover-form';
 import { BilingualDescription, requestSubjectForLocale } from '@/components/request-description-translation';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
 import { formatMoney } from '@/lib/format';
+import { tenantCostStatusLabel } from '@/lib/tenant-requests-shared';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { guideCategoryLabel, guideFieldValue, guideFields } from '@/lib/tenant-request-guide';
 import { requestMediaStageLabel, tenantRequestErrorText } from '@/lib/tenant-requests-shared';
@@ -316,6 +317,7 @@ export function MaintenanceWorkflowDetail({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [costAmount, setCostAmount] = useState('');
   const [panel, setPanel] = useState<Panel>('main');
   const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map' | 'movements' | 'trip_report'>('details');
   const [technicianPage, setTechnicianPage] = useState<string | null>(null);
@@ -685,6 +687,8 @@ export function MaintenanceWorkflowDetail({
 
   const showSchedule =
     work &&
+    !item.awaitingCost &&
+    !item.awaitingPayment &&
     (panel === 'schedule' ||
       (panel === 'main' && maintenanceNeedsAction(item.stage)));
 
@@ -953,6 +957,15 @@ export function MaintenanceWorkflowDetail({
                   {item.description ? <BilingualDescription text={item.description} /> : '—'}
                 </div>
               </section>
+              {item.tenantCost ? (
+                <section className="mw-section">
+                  <h3>{t('تكلفة على المستأجر', 'Cost to the tenant')}</h3>
+                  <p>{tenantCostStatusLabel(item.tenantCost, ar)}</p>
+                  {item.tenantCost.assessmentNote ? (
+                    <p className="mw-muted">{item.tenantCost.assessmentNote}</p>
+                  ) : null}
+                </section>
+              ) : null}
               {item.charge ? (
                 <section className="mw-section">
                   <h3>{t('تكلفة الصيانة', 'Maintenance cost')}</h3>
@@ -1330,11 +1343,65 @@ export function MaintenanceWorkflowDetail({
                 )
               ) : null}
 
+              {item.awaitingCost && work ? (
+                <form
+                  className="mw-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void act('assess_cost', { amount: costAmount, note });
+                  }}
+                >
+                  <h3>{t('تقييم الضرر وتحديد التكلفة', 'Assess the damage and set the cost')}</h3>
+                  <p>
+                    {t(
+                      'الإدارة اعتمدت الصيانة على حساب المستأجر. قيّم الضرر وحدّد المبلغ ثم اعتمده ليصل للمستأجر للسداد أو الرفض.',
+                      'Management approved this as tenant-paid. Assess the damage, set the amount, then approve it so the tenant can pay or reject.',
+                    )}
+                  </p>
+                  <label>
+                    <span>
+                      {t(
+                        `تكلفة الصيانة (${item.currency ?? 'OMR'})`,
+                        `Maintenance cost (${item.currency ?? 'OMR'})`,
+                      )}
+                    </span>
+                    <input
+                      className="input"
+                      dir="ltr"
+                      inputMode="decimal"
+                      required
+                      value={costAmount}
+                      onChange={(event) => setCostAmount(event.target.value.replace(/[^\d.]/g, ''))}
+                    />
+                  </label>
+                  <label>
+                    <span>{t('ملاحظة التقييم (اختياري)', 'Assessment note (optional)')}</span>
+                    <textarea
+                      className="input"
+                      rows={2}
+                      maxLength={1000}
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                    />
+                  </label>
+                  <button type="submit" className="mw-btn mw-btn--primary" disabled={busy || !costAmount}>
+                    {t('اعتماد التكلفة وإرسالها للمستأجر', 'Approve the cost and send it to the tenant')}
+                  </button>
+                </form>
+              ) : item.awaitingCost ? (
+                <p className="mw-warning">
+                  {t(
+                    'بانتظار تقييم فريق الصيانة وتحديد التكلفة.',
+                    'Awaiting the maintenance team assessment and cost.',
+                  )}
+                </p>
+              ) : null}
+
               {item.awaitingPayment ? (
                 <p className="mw-warning">
                   {t(
-                    'يبدأ تنفيذ العمل بعد سداد فاتورة الصيانة.',
-                    'Work starts after the maintenance invoice is paid.',
+                    'اعتمد فريق الصيانة التكلفة. يبدأ التنفيذ بعد سداد المستأجر، ويمكنه رفض الطلب.',
+                    'Maintenance approved the cost. Work starts after the tenant pays; the tenant may also reject the request.',
                   )}
                 </p>
               ) : null}
@@ -1378,7 +1445,7 @@ export function MaintenanceWorkflowDetail({
                       <button
                         type="button"
                         className={`mw-btn${item.stage === 'en_route' || !mine ? ' mw-btn--primary' : ''}`}
-                        disabled={busy || item.awaitingPayment}
+                        disabled={busy || item.awaitingPayment || item.awaitingCost}
                         onClick={() => void act('start')}
                       >
                         {t('وصلت إلى الموقع وبدأت الصيانة', 'Arrived and started maintenance')}
@@ -1478,7 +1545,7 @@ export function MaintenanceWorkflowDetail({
                 <button
                   type="button"
                   className="mw-btn mw-btn--primary"
-                  disabled={busy || item.awaitingPayment}
+                  disabled={busy || item.awaitingPayment || item.awaitingCost}
                   onClick={() => void act('resume')}
                 >
                   {t('استئناف الصيانة', 'Resume maintenance')}
@@ -1677,6 +1744,7 @@ export function MaintenanceWorkflowDetail({
                 {!closed &&
                 item.stage !== 'on_hold' &&
                 !item.awaitingPayment &&
+                !item.awaitingCost &&
                 (technician || !flow.assigneeId) ? (
                   <button type="button" className="mw-btn" disabled={busy} onClick={() => openPanel('hold')}>
                     {t('تعليق', 'Put on hold')}
