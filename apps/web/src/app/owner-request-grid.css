@@ -147,16 +147,8 @@ ul.tenant-requests .tenant-request--flow-closed > .owner-request-grid__row:hover
   white-space: nowrap;
   font-size: .74rem;
 }
-.owner-request-grid__tenant .tenant-debt-badge {
-  display: block;
-  box-sizing: border-box;
+.owner-request-grid__tenant .tenant-debt-chips {
   width: 100%;
-  white-space: normal;
-  max-width: 100%;
-  font-size: .68rem;
-  line-height: 1.35;
-  padding: .1rem .3rem;
-  overflow-wrap: anywhere;
 }
 .owner-request-grid .tenant-status {
   display: inline-block;

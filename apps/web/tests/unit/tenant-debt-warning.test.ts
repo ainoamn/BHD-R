@@ -79,9 +79,14 @@ describe('tenant request debt warnings', () => {
       ),
       [],
     );
-    expect(warnings).toEqual([
+    expect(warnings).toMatchObject([
       { category: 'rent', amountMinor: '120000', currency: 'OMR', overdue: true },
     ]);
+    expect(warnings[0]?.lines?.[0]).toMatchObject({
+      kind: 'invoice',
+      invoiceNumber: 'INV-2026-000001',
+      amountMinor: '120000',
+    });
   });
 
   it('shows unpaid invoices and utility bills when the statement has no arrears', () => {
@@ -108,14 +113,22 @@ describe('tenant request debt warnings', () => {
             amountMinor: '25000',
             paidMinor: '0',
             currency: 'OMR',
+            periodYear: 2026,
+            periodMonth: 11,
+            propertyId: 'property-1',
           },
         ],
         '2026-12-31',
       ),
     );
-    expect(warnings).toEqual([
+    expect(warnings).toMatchObject([
       { category: 'rent', amountMinor: '120000', currency: 'OMR', overdue: true },
       { category: 'electricity', amountMinor: '25000', currency: 'OMR', overdue: true },
     ]);
+    expect(warnings[1]?.lines?.[0]).toMatchObject({
+      kind: 'utility',
+      periodYear: 2026,
+      periodMonth: 11,
+    });
   });
 });

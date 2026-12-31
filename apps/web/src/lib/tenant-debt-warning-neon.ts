@@ -82,6 +82,7 @@ export async function loadTenantDebtWarningsInTx(
     unitIds.length || propertyIds.length
       ? await tx
           .select({
+            accountId: utilityAccounts.id,
             serviceCode: utilityAccounts.serviceCode,
             dueOn: utilityBills.dueOn,
             amountMinor: utilityBills.amountMinor,
@@ -90,6 +91,8 @@ export async function loadTenantDebtWarningsInTx(
             unitId: utilityAccounts.unitId,
             propertyId: utilityAccounts.propertyId,
             billingMode: utilityAccounts.billingMode,
+            periodYear: utilityBills.periodYear,
+            periodMonth: utilityBills.periodMonth,
           })
           .from(utilityBills)
           .innerJoin(utilityAccounts, eq(utilityAccounts.id, utilityBills.accountId))
@@ -139,7 +142,7 @@ export async function loadTenantDebtWarningsInTx(
     const partyLeaseIds = new Set(partyLeases.map((lease) => lease.id));
     const statementItems = partyLeases.flatMap((lease) => {
       const entry = statements.get(lease.id);
-      return entry ? statementDebtWarnings(entry.statement, entry.currency) : [];
+      return entry ? statementDebtWarnings(entry.statement, entry.currency, lease.id) : [];
     });
     const invoiceItems = invoiceDebtWarnings(
       invoiceRows
@@ -154,6 +157,7 @@ export async function loadTenantDebtWarningsInTx(
           totalMinor: money(invoice.totalMinor),
           paidMinor: money(invoice.paidMinor),
           currency: invoice.currency,
+          leaseId: invoice.leaseId,
         })),
       today,
     );
@@ -170,6 +174,11 @@ export async function loadTenantDebtWarningsInTx(
           amountMinor: money(bill.amountMinor),
           paidMinor: money(bill.paidMinor),
           currency: bill.currency,
+          accountId: bill.accountId,
+          propertyId: bill.propertyId,
+          unitId: bill.unitId,
+          periodYear: bill.periodYear,
+          periodMonth: bill.periodMonth,
         })),
       today,
     );

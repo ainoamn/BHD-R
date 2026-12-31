@@ -39,7 +39,8 @@ import { OwnerRequestContact } from '@/components/owner-request-contact';
 import { OwnerManualRequestActions } from '@/components/owner-manual-request-actions';
 import { opsStatusLabel, opsValueLabel } from '@/lib/ops-localized-values';
 import { guidePriorityLabel } from '@/lib/tenant-request-guide';
-import { debtWarningLabel, type DebtWarningItem } from '@/lib/tenant-debt-warning';
+import { TenantDebtChips } from '@/components/tenant-debt-chips';
+import { type DebtWarningItem } from '@/lib/tenant-debt-warning';
 import '@/app/tenant-debt-alert.css';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney, toMinorUnits } from '@/lib/format';
@@ -244,11 +245,6 @@ function OwnerRequestItem({
     : request.arrearsMinor && BigInt(request.arrearsMinor) > 0n
       ? [{ category: 'other', amountMinor: request.arrearsMinor, currency, overdue: true }]
       : [];
-  const debtTotals = new Map<string, bigint>();
-  for (const item of debt) {
-    debtTotals.set(item.currency, (debtTotals.get(item.currency) ?? 0n) + BigInt(item.amountMinor));
-  }
-
   return (
     <li
       id={`request-${request.id}`}
@@ -274,24 +270,7 @@ function OwnerRequestItem({
                   ? 'مستأجر'
                   : 'Tenant')}
           </strong>
-          {debt.length ? (
-            <span className="tenant-debt-badge">
-              <span aria-hidden="true">⚠&nbsp;</span>
-              {debt.some((item) => item.overdue)
-                ? ar
-                  ? 'على المستأجر متأخرات'
-                  : 'Tenant has arrears'
-                : ar
-                  ? 'فواتير غير مسددة'
-                  : 'Unpaid invoices'}
-              {': '}
-              {[...debtTotals]
-                .map(([code, amount]) => formatMoney(amount.toString(), code, locale))
-                .join(' + ')}
-              {' · '}
-              {debt.map((item) => debtWarningLabel(item.category, ar)).filter((label, index, all) => all.indexOf(label) === index).join(ar ? '، ' : ', ')}
-            </span>
-          ) : null}
+          <TenantDebtChips items={debt} locale={locale} />
         </div>
         <div role="cell" data-label={ar ? 'النوع' : 'Type'} className="owner-request-grid__stack">
           <strong className={`owner-request-grid__type owner-request-grid__type--${requestTypeTone(request)}`}>

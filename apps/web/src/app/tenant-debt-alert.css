@@ -80,6 +80,100 @@ ul.tenant-requests > li.tenant-request.tenant-request--debt > .tenant-request__p
   font-weight: 700;
   line-height: 1.4;
 }
+.tenant-debt-chips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .2rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.tenant-debt-chips__lead {
+  color: #b91c1c;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.tenant-debt-chips__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem;
+  max-width: 100%;
+}
+.tenant-debt-chip {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: .08rem .35rem;
+  border: 1px solid #dc2626;
+  border-radius: var(--pd-radius-sm, .25rem);
+  background: #dc2626;
+  color: #fff;
+  font: inherit;
+  font-size: .68rem;
+  font-weight: 700;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.tenant-debt-chip:hover,
+.tenant-debt-chip:focus-visible {
+  background: #b91c1c;
+}
+.tenant-debt-dialog {
+  width: min(28rem, calc(100vw - 1.5rem));
+  padding: 0;
+  border: 1px solid #fecaca;
+  border-radius: var(--pd-radius, .35rem);
+  background: #fff;
+  color: #1f2933;
+}
+.tenant-debt-dialog::backdrop {
+  background: rgb(15 23 42 / 0.35);
+}
+.tenant-debt-dialog__card {
+  display: flex;
+  flex-direction: column;
+  gap: .45rem;
+  padding: .7rem .8rem;
+}
+.tenant-debt-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.tenant-debt-dialog__head h2 {
+  margin: 0;
+  font-size: .92rem;
+}
+.tenant-debt-dialog__total {
+  margin: 0;
+  color: #b91c1c;
+  font-size: .8rem;
+}
+.tenant-debt-dialog__lines {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenant-debt-dialog__lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .35rem .5rem;
+  padding: .35rem .4rem;
+  border: 1px solid #fecaca;
+  border-radius: var(--pd-radius-sm, .25rem);
+  background: #fef2f2;
+}
+.tenant-debt-dialog__lines small {
+  display: block;
+  color: #7f1d1d;
+  font-size: .72rem;
+}
 .tenant-request .tenant-background.has-debt {
   border-color: #dc2626;
   background: #fffafa;
