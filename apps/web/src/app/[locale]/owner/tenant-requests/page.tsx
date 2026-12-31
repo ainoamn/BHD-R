@@ -65,8 +65,9 @@ async function Page({
   };
   const requests =
     tab === 'requests' && allowed && claims
-      ? ((await listOwnerTenantRequests(claims).catch(onFail('owner tenant requests failed'))) ??
-        [])
+      ? ((await listOwnerTenantRequests(claims, { includeManual: true }).catch(
+          onFail('owner tenant requests failed'),
+        )) ?? [])
       : [];
   const rent =
     tab === 'rent' && claims

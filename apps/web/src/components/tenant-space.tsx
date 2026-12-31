@@ -1177,7 +1177,13 @@ export function TenantSpaceContent({
         </header>
         {notice}
         {view === 'contracts' || view === 'leases' ? (
-          <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
+          <TenantArrearsSummary
+            statements={longTermStatements}
+            invoices={data.invoices}
+            utilityBills={data.utilityBills}
+            ar={ar}
+            locale={locale}
+          />
         ) : null}
         {view === 'contracts' ? (
           <TenantRenewalIntentList data={data} locale={locale} forceShow={focusRenewal} />
@@ -1375,7 +1381,13 @@ export function TenantSpaceContent({
                   ))}
               </details>
             ) : null}
-            <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
+            <TenantArrearsSummary
+              statements={longTermStatements}
+              invoices={data.invoices}
+              utilityBills={data.utilityBills}
+              ar={ar}
+              locale={locale}
+            />
             <Section title={ar ? 'كشف حساب العقود والشيكات' : 'Lease statements & cheques'}>
               <TenantStatements statements={longTermStatements} ar={ar} locale={locale} />
             </Section>
@@ -1441,7 +1453,13 @@ export function TenantSpaceContent({
         ) : null}
         {view === 'requests' ? (
           <div className="tenant-home__surface tenant-home__surface--stack">
-            <TenantArrearsSummary statements={longTermStatements} ar={ar} locale={locale} />
+            <TenantArrearsSummary
+              statements={longTermStatements}
+              invoices={data.invoices}
+              utilityBills={data.utilityBills}
+              ar={ar}
+              locale={locale}
+            />
             <div className="tenant-space__toolbar">
               <TenantRequestLauncher
                 locale={locale}

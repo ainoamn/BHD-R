@@ -16,6 +16,9 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.tenant-debt-alert .tenant-debt-chips {
+  flex: 1 1 16rem;
+}
 .tenant-debt-alert__message,
 .tenant-debt-alert__details {
   display: flex;

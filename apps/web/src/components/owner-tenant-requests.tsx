@@ -48,6 +48,8 @@ import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
 import {
   OPEN_TENANT_REQUEST,
+  tenantRequestClosed,
+  tenantRequestOnMain,
   closureProofMissing,
   requestAwaitsPayment,
   isTenantReport,
@@ -747,18 +749,22 @@ export function OwnerTenantRequests({
   department?: RequestDepartment;
 }) {
   const ar = locale === 'ar';
-  const [filter, setFilter] = useState<'open' | 'reports' | 'all'>(() => {
+  const requestStatus = (item: OwnerTenantRequest) => item.manual?.status ?? item.status;
+  const [filter, setFilter] = useState<'main' | 'reports' | 'closed'>(() => {
     const target = focus ? requests.find((item) => item.id === focus) : null;
-    return target && !OPEN_TENANT_REQUEST.has(target.status) ? 'all' : 'open';
+    return target && tenantRequestClosed(requestStatus(target)) ? 'closed' : 'main';
   });
-  const reports = requests.filter((item) => isTenantReport(item.type));
+  const reports = requests.filter(
+    (item) => isTenantReport(item.type) && tenantRequestOnMain(requestStatus(item)),
+  );
   const shown =
-    filter === 'open'
-      ? requests.filter((item) => OPEN_TENANT_REQUEST.has(item.status))
+    filter === 'main'
+      ? requests.filter((item) => tenantRequestOnMain(requestStatus(item)))
       : filter === 'reports'
         ? reports
-        : requests;
-  const openCount = requests.filter((item) => OPEN_TENANT_REQUEST.has(item.status)).length;
+        : requests.filter((item) => tenantRequestClosed(requestStatus(item)));
+  const openCount = requests.filter((item) => tenantRequestOnMain(requestStatus(item))).length;
+  const closedCount = requests.filter((item) => tenantRequestClosed(requestStatus(item))).length;
 
   useEffect(() => {
     if (!focus) return;
@@ -800,11 +806,11 @@ export function OwnerTenantRequests({
         <button
           type="button"
           role="tab"
-          aria-selected={filter === 'open'}
-          className={`button button--tiny ${filter === 'open' ? 'button--primary' : 'button--quiet'}`}
-          onClick={() => setFilter('open')}
+          aria-selected={filter === 'main'}
+          className={`button button--tiny ${filter === 'main' ? 'button--primary' : 'button--quiet'}`}
+          onClick={() => setFilter('main')}
         >
-          {ar ? `المفتوحة (${openCount})` : `Open (${openCount})`}
+          {ar ? `الرئيسية (${openCount})` : `Main (${openCount})`}
         </button>
         {showReports ? (
           <button
@@ -820,11 +826,11 @@ export function OwnerTenantRequests({
         <button
           type="button"
           role="tab"
-          aria-selected={filter === 'all'}
-          className={`button button--tiny ${filter === 'all' ? 'button--primary' : 'button--quiet'}`}
-          onClick={() => setFilter('all')}
+          aria-selected={filter === 'closed'}
+          className={`button button--tiny ${filter === 'closed' ? 'button--primary' : 'button--quiet'}`}
+          onClick={() => setFilter('closed')}
         >
-          {ar ? `الكل (${requests.length})` : `All (${requests.length})`}
+          {ar ? `المرفوضة والمغلقة (${closedCount})` : `Rejected and closed (${closedCount})`}
         </button>
       </div>
       </OwnerRequestFilters>
@@ -875,7 +881,13 @@ export function OwnerTenantRequests({
         </div>
       ) : (
         <p className="dash-alerts__empty">
-          {ar ? 'لا طلبات مفتوحة من المستأجرين الآن.' : 'No open tenant requests right now.'}
+          {filter === 'closed'
+            ? ar
+              ? 'لا طلبات مرفوضة أو مغلقة.'
+              : 'No rejected or closed requests.'
+            : ar
+              ? 'لا مسودات أو طلبات مفتوحة الآن.'
+              : 'No drafts or open requests right now.'}
         </p>
       )}
     </>

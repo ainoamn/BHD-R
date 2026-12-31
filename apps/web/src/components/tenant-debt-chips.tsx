@@ -18,7 +18,17 @@ function lineTitle(line: DebtWarningLine, ar: boolean): string {
   return line.title;
 }
 
-function lineHref(item: DebtWarningItem, line: DebtWarningLine): string | null {
+function lineHref(
+  item: DebtWarningItem,
+  line: DebtWarningLine,
+  audience: 'owner' | 'tenant',
+): string | null {
+  if (audience === 'tenant') {
+    if (line.kind === 'utility' || item.category === 'electricity' || item.category === 'water') {
+      return '/tenant/utilities';
+    }
+    return '/tenant/invoices';
+  }
   if (line.kind === 'utility') return utilityReportHref(line, item.category);
   if (line.leaseId) return `/owner/tenant-requests?tab=rent&lease=${encodeURIComponent(line.leaseId)}`;
   return item.category === 'rent' ? '/owner/tenant-requests?tab=rent' : null;
@@ -27,9 +37,11 @@ function lineHref(item: DebtWarningItem, line: DebtWarningLine): string | null {
 export function TenantDebtChips({
   items,
   locale,
+  audience = 'owner',
 }: {
   items: DebtWarningItem[];
   locale: 'ar' | 'en';
+  audience?: 'owner' | 'tenant';
 }) {
   const ar = locale === 'ar';
   const [open, setOpen] = useState<DebtWarningItem | null>(null);
@@ -40,13 +52,21 @@ export function TenantDebtChips({
     <div className="tenant-debt-chips">
       <span className="tenant-debt-chips__lead">
         <span aria-hidden="true">⚠ </span>
-        {overdue
-          ? ar
-            ? 'يوجد متأخرات على المستأجر'
-            : 'This tenant has arrears'
-          : ar
-            ? 'فواتير غير مسددة على المستأجر'
-            : 'This tenant has unpaid invoices'}
+        {audience === 'tenant'
+          ? overdue
+            ? ar
+              ? 'يوجد متأخرات عليك'
+              : 'You have arrears'
+            : ar
+              ? 'عليك فواتير غير مسددة'
+              : 'You have unpaid invoices'
+          : overdue
+            ? ar
+              ? 'يوجد متأخرات على المستأجر'
+              : 'This tenant has arrears'
+            : ar
+              ? 'فواتير غير مسددة على المستأجر'
+              : 'This tenant has unpaid invoices'}
       </span>
       <div className="tenant-debt-chips__list">
         {items.map((item) => (
@@ -66,7 +86,12 @@ export function TenantDebtChips({
         ))}
       </div>
       {open ? (
-        <TenantDebtDetailDialog item={open} locale={locale} onClose={() => setOpen(null)} />
+        <TenantDebtDetailDialog
+          item={open}
+          locale={locale}
+          audience={audience}
+          onClose={() => setOpen(null)}
+        />
       ) : null}
     </div>
   );
@@ -75,10 +100,12 @@ export function TenantDebtChips({
 function TenantDebtDetailDialog({
   item,
   locale,
+  audience,
   onClose,
 }: {
   item: DebtWarningItem;
   locale: 'ar' | 'en';
+  audience: 'owner' | 'tenant';
   onClose: () => void;
 }) {
   const ar = locale === 'ar';
@@ -140,7 +167,7 @@ function TenantDebtDetailDialog({
         </p>
         <ul className="tenant-debt-dialog__lines">
           {lines.map((line, index) => {
-            const href = lineHref(item, line);
+            const href = lineHref(item, line, audience);
             return (
               <li key={`${line.title}:${index}`}>
                 <div>

@@ -1133,6 +1133,7 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
       totalMinor: row.totalMinor.toString(),
       paidMinor: row.paidMinor.toString(),
       currency: row.currency,
+      leaseId: row.leaseId,
       unitCode: row.unitCode,
       unitAr: row.unitAr,
       unitEn: row.unitEn,

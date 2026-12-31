@@ -8,8 +8,16 @@ import { TenantRequestLauncher, type RequestLease } from '@/components/tenant-re
 import { RentDocLinks } from '@/components/rent-doc-links';
 import { rentDocSubjects, rentMonthLabel } from '@/lib/rent-documents';
 import { chargeCategoryOf, chargeLabel } from '@/lib/tenant-charges-shared';
-import { TenantDebtAlert } from '@/components/tenant-debt-alert';
-import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
+import { TenantDebtChips } from '@/components/tenant-debt-chips';
+import '@/app/tenant-debt-alert.css';
+import {
+  groupDebtWarnings,
+  invoiceDebtWarnings,
+  mergeRequestDebtWarnings,
+  statementDebtWarnings,
+  utilityBillDebtWarnings,
+} from '@/lib/tenant-debt-warning';
+import type { TenancyInvoice, TenancyUtilityBill } from '@/lib/tenancy-shared';
 import {
   arrearsLabel,
   chequeIsAdjustable,
@@ -451,38 +459,86 @@ function StatementCard({
 }
 
 /** A short reminder of the arrears on the requests page, with the way to the full statement. */
+function muscatToday(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+}
+
+export function tenancyDebtWarnings(
+  statements: TenancyStatement[],
+  invoices: TenancyInvoice[] = [],
+  utilityBills: TenancyUtilityBill[] = [],
+) {
+  const today = muscatToday();
+  const owing = statements.filter((item) => !item.fromStay);
+  return mergeRequestDebtWarnings(
+    owing.flatMap((item) => statementDebtWarnings(item.statement, item.currency, item.leaseId)),
+    invoiceDebtWarnings(
+      invoices.map((invoice) => ({
+        number: invoice.number,
+        status: invoice.status,
+        dueOn: invoice.dueOn,
+        totalMinor: invoice.totalMinor,
+        paidMinor: invoice.paidMinor,
+        currency: invoice.currency,
+        ...(invoice.leaseId ? { leaseId: invoice.leaseId } : {}),
+      })),
+      today,
+    ),
+    utilityBillDebtWarnings(
+      utilityBills
+        .filter((bill) => bill.status !== 'paid')
+        .map((bill) => ({
+          serviceCode: bill.serviceCode,
+          dueOn: bill.dueOn,
+          amountMinor: bill.amountMinor,
+          paidMinor: bill.paidMinor,
+          currency: bill.currency,
+          periodYear: bill.periodYear,
+          periodMonth: bill.periodMonth,
+        })),
+      today,
+    ),
+  );
+}
+
 export function TenantArrearsSummary({
   statements,
+  invoices = [],
+  utilityBills = [],
   ar,
   locale,
 }: {
   statements: TenancyStatement[];
+  invoices?: TenancyInvoice[];
+  utilityBills?: TenancyUtilityBill[];
   ar: boolean;
   locale: 'ar' | 'en';
 }) {
   const owing = statements.filter((item) => !item.fromStay);
-  const warnings = owing.flatMap((item) => statementDebtWarnings(item.statement, item.currency));
+  const warnings = tenancyDebtWarnings(owing, invoices, utilityBills);
   if (!warnings.length) return null;
   return (
-    <TenantDebtAlert
-      items={warnings}
-      locale={locale}
-      audience="tenant"
-      action={
-        <>
-          {owing.some((item) => item.maintenanceBlocked) ? (
-            <span>
-              {ar
-                ? 'طلبات الصيانة العادية تُفتح بعد تسوية المتأخرات؛ الطلبات المستعجلة متاحة دائماً.'
-                : 'Ordinary maintenance opens once the arrears are settled; urgent requests are always open.'}
-            </span>
-          ) : null}
-          <Link className="button button--quiet button--tiny" href="/tenant/invoices">
-            {ar ? 'كشف الحساب الكامل' : 'Full statement'}
-          </Link>
-        </>
-      }
-    />
+    <div className="tenant-debt-alert" role="note">
+      <TenantDebtChips items={warnings} locale={locale} audience="tenant" />
+      <div className="tenant-debt-alert__details">
+        {owing.some((item) => item.maintenanceBlocked) ? (
+          <span>
+            {ar
+              ? 'طلبات الصيانة العادية تُفتح بعد تسوية المتأخرات؛ الطلبات المستعجلة متاحة دائماً.'
+              : 'Ordinary maintenance opens once the arrears are settled; urgent requests are always open.'}
+          </span>
+        ) : (
+          <span>
+            {ar
+              ? 'اضغط على أي بند لعرض تفاصيله.'
+              : 'Press any item to see its details.'}
+          </span>
+        )}
+        <Link className="button button--quiet button--tiny" href="/tenant/invoices">
+          {ar ? 'كشف الحساب الكامل' : 'Full statement'}
+        </Link>
+      </div>
+    </div>
   );
 }
 

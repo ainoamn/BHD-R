@@ -1006,6 +1006,28 @@ ul.tenant-requests .tenant-request__body > .request-contact {
   white-space: normal;
   overflow-wrap: anywhere;
   letter-spacing: 0;
+  background: var(--pd-table-head, #1d4e89);
+  color: #fff;
+  font-weight: 700;
+}
+.tenant-requests-table__group.tenant-request--flow-unopened > tr.tenant-requests-table__row > td {
+  background: #fffbeb;
+}
+.tenant-requests-table__group.tenant-request--flow-referred > tr.tenant-requests-table__row > td {
+  background: #eff6ff;
+}
+.tenant-requests-table__group.tenant-request--flow-cancelled > tr.tenant-requests-table__row > td {
+  background: #f9fafb;
+  color: #6b7280;
+}
+.tenant-requests-table__group.tenant-request--flow-closed > tr.tenant-requests-table__row > td {
+  background: #f0fdf4;
+}
+.tenant-requests-wrap .tenant-requests__filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin: 0 0 .45rem;
 }
 .tenant-requests-wrap table.tenant-requests-table .ops-th-bar {
   justify-content: flex-start;

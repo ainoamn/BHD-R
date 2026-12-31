@@ -41,6 +41,8 @@ import {
 } from '@/lib/ops-column-table';
 import {
   OPEN_TENANT_REQUEST,
+  tenantRequestClosed,
+  tenantRequestOnMain,
   emergencyScopeLabel,
   requestAwaitsPayment,
   requestTakesPhotos,
@@ -53,6 +55,7 @@ import {
 } from '@/lib/tenant-requests-shared';
 
 const STATUS_TONE: Record<string, string> = {
+  draft: 'warn',
   pending: 'warn',
   approved: 'good',
   completed: 'good',
@@ -475,7 +478,18 @@ function TenantRequestItem({
   }
 
   return (
-    <tbody className={`tenant-requests-table__group${expanded ? ' is-open' : ''}`} role="rowgroup">
+    <tbody
+      className={`tenant-requests-table__group tenant-request--flow-${
+        request.status === 'cancelled' || request.status === 'rejected'
+          ? 'cancelled'
+          : request.status === 'completed'
+            ? 'closed'
+            : request.status === 'pending' || request.status === 'draft'
+              ? 'unopened'
+              : 'referred'
+      }${expanded ? ' is-open' : ''}`}
+      role="rowgroup"
+    >
       <tr className="tenant-requests-table__row" role="row">
         <td role="cell" data-label={ar ? 'النوع' : 'Type'} className="tenant-requests-table__type">
           <div>
@@ -693,6 +707,7 @@ export function TenantRequestsList({
   const [filter, setFilter] = useState<OpsColumnTableFilter>(() =>
     emptyOpsColumnFilter('createdAt'),
   );
+  const [tab, setTab] = useState<'main' | 'closed'>('main');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [linkedMaintenance, setLinkedMaintenance] = useState<string | null>(null);
 
@@ -766,8 +781,18 @@ export function TenantRequestsList({
     [ar],
   );
 
+  const tabbed = useMemo(
+    () =>
+      requests.filter((request) =>
+        tab === 'closed' ? tenantRequestClosed(request.status) : tenantRequestOnMain(request.status),
+      ),
+    [requests, tab],
+  );
+  const mainCount = requests.filter((request) => tenantRequestOnMain(request.status)).length;
+  const closedCount = requests.filter((request) => tenantRequestClosed(request.status)).length;
+
   const visible = useMemo(() => {
-    const records = requests.map((request) => ({
+    const records = tabbed.map((request) => ({
       id: request.id,
       type: tenantRequestTypeLabel(request.type, ar),
       reference: request.reference,
@@ -800,7 +825,7 @@ export function TenantRequestsList({
       (item, key) => item[key],
       (key) => (key === 'createdAt' ? 'date' : undefined),
     );
-  }, [requests, filter, ar, columns]);
+  }, [tabbed, filter, ar, columns]);
 
   if (!requests.length) {
     return (
@@ -818,6 +843,26 @@ export function TenantRequestsList({
   return (
     <div className="tenant-requests-wrap">
       {linkedDialog}
+      <div className="tenant-requests__filter" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'main'}
+          className={`button button--tiny ${tab === 'main' ? 'button--primary' : 'button--quiet'}`}
+          onClick={() => setTab('main')}
+        >
+          {ar ? `الرئيسية (${mainCount})` : `Main (${mainCount})`}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'closed'}
+          className={`button button--tiny ${tab === 'closed' ? 'button--primary' : 'button--quiet'}`}
+          onClick={() => setTab('closed')}
+        >
+          {ar ? `المرفوضة والمغلقة (${closedCount})` : `Rejected and closed (${closedCount})`}
+        </button>
+      </div>
       <div className="data-table-wrap tenant-table-wrap">
         {opsColumnFilterActive(filter) ? (
           <div className="tenant-table-filter-bar">
@@ -883,7 +928,13 @@ export function TenantRequestsList({
             <tbody role="rowgroup">
               <tr role="row">
                 <td role="cell" colSpan={6} className="tenant-requests-table__empty">
-                  {ar ? 'لا نتائج مطابقة للتصفية.' : 'No rows match these filters.'}
+                  {tab === 'closed'
+                    ? ar
+                      ? 'لا طلبات مرفوضة أو مغلقة.'
+                      : 'No rejected or closed requests.'
+                    : ar
+                      ? 'لا مسودات أو طلبات مفتوحة الآن.'
+                      : 'No drafts or open requests right now.'}
                 </td>
               </tr>
             </tbody>

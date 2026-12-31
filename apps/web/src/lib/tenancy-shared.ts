@@ -157,6 +157,7 @@ export type TenancyInvoice = {
   totalMinor: string;
   paidMinor: string;
   currency: string;
+  leaseId?: string | null;
   unitCode?: string | null;
   unitAr?: string | null;
   unitEn?: string | null;

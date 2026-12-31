@@ -83,7 +83,14 @@ export function requestMediaStageLabel(stage: RequestMediaStage, ar: boolean): s
 }
 
 export type TenantRequestStatus =
-  'pending' | 'approved' | 'in_progress' | 'on_hold' | 'completed' | 'rejected' | 'cancelled';
+  | 'draft'
+  | 'pending'
+  | 'approved'
+  | 'in_progress'
+  | 'on_hold'
+  | 'completed'
+  | 'rejected'
+  | 'cancelled';
 
 export const OPEN_TENANT_REQUEST: ReadonlySet<string> = new Set([
   'pending',
@@ -91,6 +98,22 @@ export const OPEN_TENANT_REQUEST: ReadonlySet<string> = new Set([
   'in_progress',
   'on_hold',
 ]);
+
+export const MAIN_TENANT_REQUEST: ReadonlySet<string> = new Set(['draft', ...OPEN_TENANT_REQUEST]);
+
+export const CLOSED_TENANT_REQUEST: ReadonlySet<string> = new Set([
+  'completed',
+  'rejected',
+  'cancelled',
+]);
+
+export function tenantRequestOnMain(status: string): boolean {
+  return MAIN_TENANT_REQUEST.has(status);
+}
+
+export function tenantRequestClosed(status: string): boolean {
+  return CLOSED_TENANT_REQUEST.has(status);
+}
 
 export type TenantRequestReply = {
   at: string;
@@ -385,6 +408,7 @@ export function requestTakesPhotos(type: TenantRequestType): boolean {
 }
 
 const STATUS_LABEL: Record<TenantRequestStatus, { ar: string; en: string }> = {
+  draft: { ar: 'مسودة', en: 'Draft' },
   pending: { ar: 'بانتظار رد المالك', en: 'Awaiting the landlord' },
   approved: { ar: 'تمت الموافقة', en: 'Approved' },
   in_progress: { ar: 'قيد التنفيذ', en: 'In progress' },
@@ -489,6 +513,7 @@ function stamp(value: unknown): string {
 }
 
 const REQUEST_STATUSES: readonly TenantRequestStatus[] = [
+  'draft',
   'pending',
   'approved',
   'in_progress',
