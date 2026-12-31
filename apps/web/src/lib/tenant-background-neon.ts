@@ -15,7 +15,8 @@ import {
 import { ownerPartyScope, withinViewerTenant } from '@/lib/portal-ops-data';
 import { leaseStatementsInTx } from '@/lib/tenancy-neon';
 import type { TenantBackground } from '@/lib/tenant-background-shared';
-import { groupDebtWarnings, statementDebtWarnings, unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
+import { unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
+import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   canHandleTenantRequests,
   canReadRoutedRequestBackground,
@@ -79,6 +80,8 @@ export async function loadTenantBackground(
         propertyEn: properties.nameEn,
         unitAr: units.nameAr,
         unitEn: units.nameEn,
+        unitId: leases.unitId,
+        propertyId: units.propertyId,
         status: leases.status,
         startsOn: leases.startsOn,
         endsOn: leases.endsOn,
@@ -175,18 +178,28 @@ export async function loadTenantBackground(
       )
       .orderBy(desc(operationalRequests.createdAt));
 
+    const debtByParty = await loadTenantDebtWarningsInTx(
+      tx,
+      orgId,
+      leaseRows.map((lease) => ({
+        id: lease.id,
+        tenantPartyId: partyId,
+        unitId: lease.unitId,
+        propertyId: lease.propertyId,
+        currency: lease.currency,
+      })),
+      statements,
+      new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' }),
+    );
+
     return {
-      debtWarnings: groupDebtWarnings(
-        leaseRows.flatMap((lease) => {
-          const entry = statements.get(lease.id);
-          return entry ? statementDebtWarnings(entry.statement, entry.currency) : [];
-        }),
-      ),
+      debtWarnings: debtByParty.get(partyId) ?? [],
       tenant: party ?? { name: null, status: null, email: null, phone: null },
       leases: leaseRows.map((lease) => {
         const statement = statements.get(lease.id)?.statement;
+        const { unitId: _unitId, propertyId: _propertyId, ...visible } = lease;
         return {
-          ...lease,
+          ...visible,
           startsOn: String(lease.startsOn),
           endsOn: String(lease.endsOn),
           rentMinor: lease.rentMinor.toString(),

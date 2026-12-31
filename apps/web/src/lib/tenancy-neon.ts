@@ -536,7 +536,14 @@ export async function leaseStatementsInTx(
         unitId: leases.unitId,
         propertyId: units.propertyId,
         currency: leases.currency,
-        leaseTerms: sql<unknown>`${contracts.payloadSnapshot}->'leaseTerms'`,
+        leaseTerms: sql<unknown>`jsonb_build_object(
+          'startsOn', ${contracts.payloadSnapshot}->'leaseTerms'->'startsOn',
+          'paymentMethod', ${contracts.payloadSnapshot}->'leaseTerms'->'paymentMethod',
+          'totals', ${contracts.payloadSnapshot}->'leaseTerms'->'totals',
+          'schedule', coalesce(${contracts.payloadSnapshot}->'leaseTerms'->'schedule', '[]'::jsonb),
+          'vatCheques', coalesce(${contracts.payloadSnapshot}->'leaseTerms'->'vatCheques', '[]'::jsonb),
+          'depositItems', coalesce(${contracts.payloadSnapshot}->'leaseTerms'->'depositItems', '[]'::jsonb)
+        )`,
         contractAmountMinor: sql<
           string | null
         >`${contracts.payloadSnapshot}->'amount'->>'amountMinor'`,
@@ -612,7 +619,7 @@ export async function leaseStatementsInTx(
           totalMinor: invoice.totalMinor.toString(),
           paidMinor: invoice.paidMinor.toString(),
           billingPeriodStart: invoice.billingPeriodStart
-            ? String(invoice.billingPeriodStart)
+            ? isoDay(invoice.billingPeriodStart) || null
             : null,
         })),
       today,

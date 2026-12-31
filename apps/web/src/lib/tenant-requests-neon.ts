@@ -68,7 +68,8 @@ import {
   type ChargePaymentMethod,
 } from '@/lib/tenant-charges-neon';
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
-import { groupDebtWarnings, statementDebtWarnings } from '@/lib/tenant-debt-warning';
+import { unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
+import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   GUIDE_CATEGORIES,
   REQUEST_PDF_MAX_BYTES,
@@ -1177,7 +1178,13 @@ export async function listOwnerTenantRequests(
     const scoped = ownerPartyScope(claims);
     const tenantLeases = partyIds.length
       ? await tx
-          .select({ id: leases.id, tenantPartyId: leases.tenantPartyId })
+          .select({
+            id: leases.id,
+            tenantPartyId: leases.tenantPartyId,
+            unitId: leases.unitId,
+            propertyId: units.propertyId,
+            currency: leases.currency,
+          })
           .from(leases)
           .innerJoin(units, eq(units.id, leases.unitId))
           .innerJoin(properties, eq(properties.id, units.propertyId))
@@ -1196,19 +1203,29 @@ export async function listOwnerTenantRequests(
       ),
       ...tenantLeases.map((lease) => lease.id),
     ]);
+    const debtByParty = await loadTenantDebtWarningsInTx(
+      tx,
+      orgId,
+      tenantLeases,
+      statements,
+      muscatToday(),
+    );
     const result = rows.map((row, index) => {
       const request = requests[index]!;
-      const arrears = request.leaseId && OPEN_TENANT_REQUEST.has(request.status)
-        ? statements.get(request.leaseId)?.statement.arrears.totalMinor
-        : undefined;
-      const debtWarnings = groupDebtWarnings(
-        tenantLeases
-          .filter((lease) => lease.tenantPartyId === row.requesterPartyId)
-          .flatMap((lease) => {
-            const entry = statements.get(lease.id);
-            return entry ? statementDebtWarnings(entry.statement, entry.currency) : [];
-          }),
-      );
+      const statement =
+        request.leaseId && OPEN_TENANT_REQUEST.has(request.status)
+          ? statements.get(request.leaseId)?.statement
+          : undefined;
+      const arrearsTotal = statement
+        ? unpaidLinkedInvoices(statement).reduce(
+            (sum, item) => sum + BigInt(item.amountMinor),
+            BigInt(statement.arrears.totalMinor || '0'),
+          )
+        : 0n;
+      const arrears = arrearsTotal > 0n ? arrearsTotal.toString() : undefined;
+      const debtWarnings = row.requesterPartyId
+        ? (debtByParty.get(row.requesterPartyId) ?? [])
+        : [];
       return {
         ...request,
         tenantName: contacts.get(row.id)?.tenantName ?? row.tenantName,

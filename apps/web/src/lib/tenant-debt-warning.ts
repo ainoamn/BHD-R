@@ -73,3 +73,97 @@ export function groupDebtWarnings(items: DebtWarningItem[]) {
 export function debtWarningLabel(category: ArrearsCategory, ar: boolean): string {
   return arrearsLabel(category, ar) || (ar ? 'فاتورة أخرى' : 'Other invoice');
 }
+
+const OPEN_INVOICE = new Set(['issued', 'partially_paid', 'overdue']);
+
+function remainingMinor(total: string | number | bigint, paid: string | number | bigint): bigint {
+  const left = BigInt(total || 0) - BigInt(paid || 0);
+  return left > 0n ? left : 0n;
+}
+
+function invoiceOverdue(status: string, dueOn: string | null, today: string): boolean {
+  return status === 'overdue' || Boolean(dueOn && dueOn < today);
+}
+
+/** Unpaid rent and charge invoices, including overdue rent whose cheque is still held. */
+export function invoiceDebtWarnings(
+  invoices: Array<{
+    number: string;
+    status: string;
+    dueOn: string | null;
+    totalMinor: string;
+    paidMinor: string;
+    currency: string;
+  }>,
+  today: string,
+): DebtWarningItem[] {
+  return invoices.flatMap((invoice) => {
+    if (!OPEN_INVOICE.has(invoice.status)) return [];
+    const left = remainingMinor(invoice.totalMinor, invoice.paidMinor);
+    if (left <= 0n) return [];
+    return [
+      {
+        category: chargeCategoryOf(invoice.number) ?? 'rent',
+        amountMinor: left.toString(),
+        currency: invoice.currency || 'OMR',
+        overdue: invoiceOverdue(invoice.status, invoice.dueOn, today),
+      },
+    ];
+  });
+}
+
+function utilityCategory(serviceCode: string): ArrearsCategory {
+  if (serviceCode === 'electricity' || serviceCode === 'water') return serviceCode;
+  return 'service';
+}
+
+/** Unpaid utility bills that belong to the tenant. */
+export function utilityBillDebtWarnings(
+  bills: Array<{
+    serviceCode: string;
+    dueOn: string | null;
+    amountMinor: string;
+    paidMinor: string;
+    currency: string;
+  }>,
+  today: string,
+): DebtWarningItem[] {
+  return bills.flatMap((bill) => {
+    const left = remainingMinor(bill.amountMinor, bill.paidMinor);
+    if (left <= 0n) return [];
+    return [
+      {
+        category: utilityCategory(bill.serviceCode),
+        amountMinor: left.toString(),
+        currency: bill.currency || 'OMR',
+        overdue: Boolean(bill.dueOn && bill.dueOn <= today),
+      },
+    ];
+  });
+}
+
+/**
+ * Invoice and bill amounts are the source of truth. Statement items fill gaps such as
+ * bounced cheques or overdue rent that has no invoice yet.
+ */
+export function mergeRequestDebtWarnings(
+  statementItems: DebtWarningItem[],
+  invoiceItems: DebtWarningItem[],
+  billItems: DebtWarningItem[],
+): DebtWarningItem[] {
+  const items = [...invoiceItems];
+  const covered = new Set(items.map((item) => `${item.category}:${item.currency}`));
+  for (const item of billItems) {
+    const key = `${item.category}:${item.currency}`;
+    if (covered.has(key)) continue;
+    items.push(item);
+    covered.add(key);
+  }
+  for (const item of statementItems) {
+    const key = `${item.category}:${item.currency}`;
+    if (covered.has(key)) continue;
+    items.push(item);
+    covered.add(key);
+  }
+  return groupDebtWarnings(items);
+}

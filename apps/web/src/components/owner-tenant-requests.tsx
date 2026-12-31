@@ -282,8 +282,8 @@ function OwnerRequestItem({
                   ? 'على المستأجر متأخرات'
                   : 'Tenant has arrears'
                 : ar
-                  ? 'فواتير خدمات غير مسددة'
-                  : 'Unpaid service bills'}
+                  ? 'فواتير غير مسددة'
+                  : 'Unpaid invoices'}
               {': '}
               {[...debtTotals]
                 .map(([code, amount]) => formatMoney(amount.toString(), code, locale))
