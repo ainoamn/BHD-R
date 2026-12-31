@@ -114,11 +114,22 @@ export async function insertChargeInvoice(
     dueOn: string;
     description: string;
     notes: string | null;
+    lines?: Array<{ description: string; amountMinor: bigint }>;
+    taxMinor?: bigint;
+    taxRatePercent?: number;
   },
 ) {
   const today = muscatToday();
   const minorUnit = currencyMinorUnits[input.currency as CurrencyCode] ?? 3;
   const number = chargeInvoiceNumber(input.category, today, randomBytes(4).toString('hex'));
+  const lines =
+    input.lines && input.lines.length
+      ? input.lines
+      : [{ description: input.description, amountMinor: input.amountMinor }];
+  const subtotal = lines.reduce((sum, line) => sum + line.amountMinor, 0n);
+  const taxMinor = input.taxMinor && input.taxMinor > 0n ? input.taxMinor : 0n;
+  const total = subtotal + taxMinor;
+  const taxRateBasisPoints = Math.round((input.taxRatePercent ?? 0) * 100);
   const [invoice] = await tx
     .insert(invoices)
     .values({
@@ -129,9 +140,9 @@ export async function insertChargeInvoice(
       status: 'issued',
       currency: input.currency,
       minorUnit,
-      subtotalMinor: input.amountMinor,
-      taxMinor: 0n,
-      totalMinor: input.amountMinor,
+      subtotalMinor: subtotal,
+      taxMinor,
+      totalMinor: total,
       paidMinor: 0n,
       issuedOn: input.dueOn < today ? input.dueOn : today,
       dueOn: input.dueOn,
@@ -139,16 +150,29 @@ export async function insertChargeInvoice(
     })
     .returning({ id: invoices.id, dueOn: invoices.dueOn });
   if (!invoice) fail('create_failed');
-  await tx.insert(invoiceLines).values({
-    organizationId: input.orgId,
-    invoiceId: invoice.id,
-    description: input.description.slice(0, 500),
-    quantity: '1',
-    unitAmountMinor: input.amountMinor,
-    subtotalMinor: input.amountMinor,
-    taxMinor: 0n,
-    totalMinor: input.amountMinor,
-  });
+  let allocatedTax = 0n;
+  await tx.insert(invoiceLines).values(
+    lines.map((line, index) => {
+      const lineTax =
+        taxMinor <= 0n
+          ? 0n
+          : index === lines.length - 1
+            ? taxMinor - allocatedTax
+            : (line.amountMinor * taxMinor) / subtotal;
+      allocatedTax += lineTax;
+      return {
+        organizationId: input.orgId,
+        invoiceId: invoice.id,
+        description: line.description.slice(0, 500),
+        quantity: '1',
+        unitAmountMinor: line.amountMinor,
+        taxRateBasisPoints: taxMinor > 0n ? taxRateBasisPoints : 0,
+        subtotalMinor: line.amountMinor,
+        taxMinor: lineTax,
+        totalMinor: line.amountMinor + lineTax,
+      };
+    }),
+  );
   await tx.insert(workflowEvents).values({
     organizationId: input.orgId,
     actorUserId: input.actorUserId,
@@ -159,7 +183,7 @@ export async function insertChargeInvoice(
     metadata: {
       invoiceNumber: number,
       category: input.category,
-      amountMinor: input.amountMinor.toString(),
+      amountMinor: total.toString(),
       leaseId: input.leaseId,
     },
   });
@@ -209,6 +233,7 @@ export async function recordChargePayment(
       currency: invoices.currency,
       minorUnit: invoices.minorUnit,
       totalMinor: invoices.totalMinor,
+      taxMinor: invoices.taxMinor,
       paidMinor: invoices.paidMinor,
     })
     .from(invoices)
@@ -535,6 +560,7 @@ export async function payTenantCharge(
         number: invoices.invoiceNumber,
         currency: invoices.currency,
         totalMinor: invoices.totalMinor,
+        taxMinor: invoices.taxMinor,
         tenantPartyId: invoices.tenantPartyId,
         leaseId: invoices.leaseId,
       })
@@ -620,6 +646,9 @@ export async function payTenantCharge(
             channelFromMethod(input.method),
             chargeCategoryOf(invoice.number),
             invoice.number,
+            invoice.taxMinor > 0n && invoice.totalMinor > 0n
+              ? ((invoice.taxMinor * BigInt(minor)) / invoice.totalMinor).toString()
+              : undefined,
           ),
         });
       }

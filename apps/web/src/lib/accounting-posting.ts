@@ -466,11 +466,21 @@ export function postingChargeReceipt(
   channel: CashChannel,
   category: string | null | undefined,
   memo: string,
+  taxMinor?: string,
 ): JournalLineInput[] {
   if (!/^[1-9]\d*$/.test(amountMinor)) throw new Error('invalid_amount');
   const revenue = revenueCodeFromChargeCategory(category);
+  const tax = taxMinor && /^[1-9]\d*$/.test(taxMinor) ? BigInt(taxMinor) : 0n;
+  const gross = BigInt(amountMinor);
+  if (tax <= 0n || tax >= gross) {
+    return [
+      line(requireCode(map, cashAccountCode(channel)), 'debit', amountMinor, dims, memo),
+      line(requireCode(map, revenue), 'credit', amountMinor, dims, memo),
+    ];
+  }
   return [
     line(requireCode(map, cashAccountCode(channel)), 'debit', amountMinor, dims, memo),
-    line(requireCode(map, revenue), 'credit', amountMinor, dims, memo),
+    line(requireCode(map, revenue), 'credit', (gross - tax).toString(), dims, memo),
+    line(requireCode(map, '2200'), 'credit', tax.toString(), dims, memo),
   ];
 }

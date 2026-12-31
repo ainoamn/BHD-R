@@ -148,16 +148,30 @@ export type TenantCostStatus =
   | 'accepted'
   | 'rejected';
 
+export type TenantCostLine = {
+  description: string;
+  amountMinor: string;
+};
+
 export type TenantCostQuote = {
   status: TenantCostStatus;
   requestedAt: string;
   assessedAt?: string | null;
   assessmentNote?: string | null;
   amountMinor?: string | null;
+  subtotalMinor?: string | null;
+  taxMinor?: string | null;
+  taxRatePercent?: number | null;
   currency?: string | null;
+  lines?: TenantCostLine[];
   tenantDecidedAt?: string | null;
   tenantNote?: string | null;
 };
+
+export function vatMinorOn(subtotalMinor: bigint, ratePercent: number): bigint {
+  if (subtotalMinor <= 0n || !(ratePercent > 0)) return 0n;
+  return (subtotalMinor * BigInt(Math.round(ratePercent * 10))) / 1000n;
+}
 
 export type TenantRequestCharge = {
   invoiceId: string;
@@ -632,7 +646,22 @@ export function tenantCostOf(value: unknown): TenantCostQuote | null {
     ...(text(item.assessedAt) ? { assessedAt: text(item.assessedAt) } : {}),
     ...(text(item.assessmentNote) ? { assessmentNote: text(item.assessmentNote) } : {}),
     ...(text(item.amountMinor) ? { amountMinor: text(item.amountMinor) } : {}),
+    ...(text(item.subtotalMinor) ? { subtotalMinor: text(item.subtotalMinor) } : {}),
+    ...(text(item.taxMinor) ? { taxMinor: text(item.taxMinor) } : {}),
+    ...(typeof item.taxRatePercent === 'number' && Number.isFinite(item.taxRatePercent)
+      ? { taxRatePercent: item.taxRatePercent }
+      : {}),
     ...(text(item.currency) ? { currency: text(item.currency) } : {}),
+    ...(Array.isArray(item.lines)
+      ? {
+          lines: item.lines.flatMap((entry) => {
+            const line = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : null;
+            const description = text(line?.description);
+            const amountMinor = text(line?.amountMinor);
+            return description && amountMinor ? [{ description, amountMinor }] : [];
+          }),
+        }
+      : {}),
     ...(text(item.tenantDecidedAt) ? { tenantDecidedAt: text(item.tenantDecidedAt) } : {}),
     ...(text(item.tenantNote) ? { tenantNote: text(item.tenantNote) } : {}),
   };

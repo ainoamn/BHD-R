@@ -112,6 +112,8 @@ export type MaintenanceItem = {
   awaitingPayment: boolean;
   awaitingCost: boolean;
   currency: string | null;
+  vatEnabled?: boolean;
+  vatRatePercent?: number;
   charge: TenantRequestCharge | null;
   tenantCost: TenantCostQuote | null;
   flow: MaintenanceFlow;

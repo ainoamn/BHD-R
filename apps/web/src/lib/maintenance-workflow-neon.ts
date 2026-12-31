@@ -24,6 +24,8 @@ import { queueMaintenancePaymentLink } from '@/lib/maintenance-payment-links';
 import { maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { formatMoney, toMinorUnits } from '@/lib/format';
 import { insertChargeInvoice } from '@/lib/tenant-charges-neon';
+import { readAccountingSettingsInTx } from '@/lib/accounting-gl-neon';
+import { vatMinorOn } from '@/lib/tenant-requests-shared';
 import type { CurrencyCode } from '@bhd-r/contracts';
 import { verifiedMaintenanceMessage } from '@/lib/maintenance-translation';
 import { estimateMaintenanceRoute } from '@/lib/maintenance-route-estimate';
@@ -537,15 +539,24 @@ export async function readMaintenance(
     const row = side === 'tenant' ? await tenantRow(tx, claims, id) : await staffRow(tx, claims, id);
     const access = maintenanceAccess(claims);
     const result = await detail(tx, row, side, side === 'staff' && (access.admin || access.work));
+    const settings =
+      side === 'staff' && result.awaitingCost
+        ? await readAccountingSettingsInTx(tx, row.organizationId)
+        : null;
     if (side === 'staff' && access.admin) {
       const metadata = mwObject(row.metadata);
       return {
         ...result,
+        ...(settings
+          ? { vatEnabled: settings.vatEnabled, vatRatePercent: settings.vatRatePercent }
+          : {}),
         hasTracking:
           Boolean(metadata.maintenanceTrip) || storedTrackingTrips(row.metadata).length > 0,
       };
     }
-    return result;
+    return settings
+      ? { ...result, vatEnabled: settings.vatEnabled, vatRatePercent: settings.vatRatePercent }
+      : result;
   }, 15_000);
 }
 
@@ -1520,7 +1531,6 @@ export async function actOnMaintenance(
         requireOpen();
         if (!access.work) fail('forbidden');
         if (!awaitingCost(row) || mwObject(data.charge).invoiceId) fail('mw_state');
-        const amountText = str(input.amount, 20);
         const leaseId = typeof data.leaseId === 'string' ? data.leaseId : null;
         if (!leaseId || !row.requesterPartyId) fail('mw_invalid');
         const [lease] = await tx
@@ -1529,17 +1539,42 @@ export async function actOnMaintenance(
           .where(and(eq(leases.id, leaseId), eq(leases.organizationId, orgId)))
           .limit(1);
         if (!lease) fail('mw_not_found');
-        let amountMinor = '0';
-        try {
-          amountMinor = toMinorUnits(amountText, lease.currency as CurrencyCode);
-        } catch {
-          fail('mw_invalid');
+        const rawLines = Array.isArray(input.lines) ? input.lines : [];
+        const parsedLines: Array<{ description: string; amountMinor: bigint }> = rawLines.flatMap((entry) => {
+          const line = mwObject(entry);
+          const description = str(line.description, 300);
+          const amountText = str(line.amount, 20);
+          if (!description || !amountText) return [];
+          try {
+            const amountMinor = toMinorUnits(amountText, lease.currency as CurrencyCode);
+            return BigInt(amountMinor) > 0n ? [{ description, amountMinor: BigInt(amountMinor) }] : [];
+          } catch {
+            fail('mw_invalid');
+          }
+        });
+        if (!parsedLines.length) {
+          const amountText = str(input.amount, 20);
+          try {
+            const amountMinor = toMinorUnits(amountText, lease.currency as CurrencyCode);
+            if (BigInt(amountMinor) > 0n) {
+              parsedLines.push({
+                description: `تكلفة صيانة — ${row.subject}`.slice(0, 300),
+                amountMinor: BigInt(amountMinor),
+              });
+            }
+          } catch {
+            fail('mw_invalid');
+          }
         }
-        if (BigInt(amountMinor) <= 0n) fail('mw_invalid');
+        if (!parsedLines.length || parsedLines.length > 20) fail('mw_invalid');
+        const subtotal = parsedLines.reduce((sum, line) => sum + line.amountMinor, 0n);
+        const settings = await readAccountingSettingsInTx(tx, orgId);
+        const taxRatePercent = settings.vatEnabled ? settings.vatRatePercent : 0;
+        const taxMinor = vatMinorOn(subtotal, taxRatePercent);
+        const amount = subtotal + taxMinor;
         const paymentDays = await maintenanceDaysForApproval(tx);
         const expiresAt = maintenancePaymentDeadline(now, paymentDays);
         const dueOn = new Date(expiresAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
-        const amount = BigInt(amountMinor);
         const invoice = await insertChargeInvoice(tx as never, {
           orgId,
           actorUserId: claims.sub,
@@ -1547,10 +1582,13 @@ export async function actOnMaintenance(
           tenantPartyId: lease.tenantPartyId,
           currency: lease.currency,
           category: 'maintenance',
-          amountMinor: amount,
+          amountMinor: subtotal,
           dueOn,
-          description: `تكلفة صيانة — ${row.subject}`.slice(0, 300),
+          description: parsedLines[0]!.description,
           notes: `طلب المستأجر ${row.reference}`,
+          lines: parsedLines,
+          taxMinor,
+          taxRatePercent,
         });
         const money = formatMoney(amount.toString(), lease.currency, 'ar');
         const moneyEn = formatMoney(amount.toString(), lease.currency, 'en');
@@ -1574,7 +1612,14 @@ export async function actOnMaintenance(
           assessedAt: at,
           assessmentNote: note || null,
           amountMinor: amount.toString(),
+          subtotalMinor: subtotal.toString(),
+          taxMinor: taxMinor.toString(),
+          taxRatePercent,
           currency: lease.currency,
+          lines: parsedLines.map((line) => ({
+            description: line.description,
+            amountMinor: line.amountMinor.toString(),
+          })),
         };
         status = 'on_hold';
         eventNote = bilingualSystemNote(

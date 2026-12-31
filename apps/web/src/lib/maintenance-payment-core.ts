@@ -390,6 +390,9 @@ export async function recordMaintenancePaymentInTx(
       channelFromMethod(input.method),
       'maintenance',
       invoice.invoiceNumber,
+      invoice.taxMinor > 0n && invoice.totalMinor > 0n
+        ? ((invoice.taxMinor * amount) / invoice.totalMinor).toString()
+        : undefined,
     ),
   });
 

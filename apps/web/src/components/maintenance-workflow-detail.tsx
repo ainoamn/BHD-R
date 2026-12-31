@@ -6,8 +6,9 @@ import { ApiError, browserNextMutation } from '@/lib/api';
 import { compressPhoto } from '@/components/stays/stay-handover-form';
 import { BilingualDescription, requestSubjectForLocale } from '@/components/request-description-translation';
 import { LIVE_CHANGE_EVENT } from '@/lib/live-sync-shared';
-import { formatMoney } from '@/lib/format';
-import { tenantCostStatusLabel } from '@/lib/tenant-requests-shared';
+import { formatMoney, toMinorUnits } from '@/lib/format';
+import type { CurrencyCode } from '@bhd-r/contracts';
+import { tenantCostStatusLabel, vatMinorOn } from '@/lib/tenant-requests-shared';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { guideCategoryLabel, guideFieldValue, guideFields } from '@/lib/tenant-request-guide';
 import { requestMediaStageLabel, tenantRequestErrorText } from '@/lib/tenant-requests-shared';
@@ -62,6 +63,148 @@ const TechnicianTripReportsDialog = dynamic(
     import('@/components/maintenance-trip-report').then((m) => m.TechnicianTripReportsDialog),
   { ssr: false },
 );
+
+type CostLineDraft = { description: string; amount: string };
+
+function CostAssessmentForm({
+  item,
+  locale,
+  note,
+  busy,
+  lines,
+  onLines,
+  onNote,
+  onSubmit,
+}: {
+  item: { currency: string | null; vatEnabled?: boolean; vatRatePercent?: number };
+  locale: 'ar' | 'en';
+  note: string;
+  busy: boolean;
+  lines: CostLineDraft[];
+  onLines: (lines: CostLineDraft[]) => void;
+  onNote: (note: string) => void;
+  onSubmit: () => void;
+}) {
+  const ar = locale === 'ar';
+  const t = (a: string, e: string) => (ar ? a : e);
+  const currency = (item.currency ?? 'OMR') as CurrencyCode;
+  const subtotal = lines.reduce((sum, line) => {
+    try {
+      return sum + BigInt(toMinorUnits(line.amount || '0', currency) || '0');
+    } catch {
+      return sum;
+    }
+  }, 0n);
+  const taxRate = item.vatEnabled ? (item.vatRatePercent ?? 0) : 0;
+  const tax = vatMinorOn(subtotal, taxRate);
+  const total = subtotal + tax;
+  const ready = lines.some((line) => line.description.trim() && line.amount && Number(line.amount) > 0);
+  return (
+    <form
+      className="mw-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+    >
+      <h3>{t('تقييم الضرر وتحديد التكلفة', 'Assess the damage and set the cost')}</h3>
+      <p>
+        {t(
+          'أدخل بنداً أو أكثر: وصف البند والمبلغ. يجمع النظام المبلغ مباشرة، ويضيف الضريبة إن كانت مفعّلة في ضبط الحسابات، ثم يرسل الفاتورة للمستأجر بعد الاعتماد.',
+          'Enter one or more items with a description and amount. The system totals them, adds VAT when accounting settings enable it, then sends the invoice to the tenant after approval.',
+        )}
+      </p>
+      <div className="mw-cost-lines">
+        {lines.map((line, index) => (
+          <div className="mw-cost-line" key={index}>
+            <label>
+              <span>{t('البند والتفاصيل', 'Item and details')}</span>
+              <input
+                className="input"
+                maxLength={300}
+                required
+                value={line.description}
+                placeholder={t('مثال: تكلفة المواد', 'Example: material cost')}
+                onChange={(event) =>
+                  onLines(lines.map((entry, i) => (i === index ? { ...entry, description: event.target.value } : entry)))
+                }
+              />
+            </label>
+            <label>
+              <span>{t(`المبلغ (${currency})`, `Amount (${currency})`)}</span>
+              <input
+                className="input"
+                dir="ltr"
+                inputMode="decimal"
+                required
+                value={line.amount}
+                onChange={(event) =>
+                  onLines(
+                    lines.map((entry, i) =>
+                      i === index ? { ...entry, amount: event.target.value.replace(/[^\d.]/g, '') } : entry,
+                    ),
+                  )
+                }
+              />
+            </label>
+            {lines.length > 1 ? (
+              <button
+                type="button"
+                className="mw-btn"
+                onClick={() => onLines(lines.filter((_, i) => i !== index))}
+              >
+                {t('حذف', 'Remove')}
+              </button>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      {lines.length < 20 ? (
+        <button
+          type="button"
+          className="mw-btn"
+          onClick={() => onLines([...lines, { description: '', amount: '' }])}
+        >
+          {t('إضافة بند', 'Add item')}
+        </button>
+      ) : null}
+      <dl className="mw-cost-totals">
+        <div>
+          <dt>{t('المجموع', 'Subtotal')}</dt>
+          <dd>{formatMoney(subtotal.toString(), currency, locale)}</dd>
+        </div>
+        {taxRate > 0 ? (
+          <div>
+            <dt>{t(`ضريبة القيمة المضافة ${taxRate}%`, `VAT ${taxRate}%`)}</dt>
+            <dd>{formatMoney(tax.toString(), currency, locale)}</dd>
+          </div>
+        ) : (
+          <div>
+            <dt>{t('الضريبة', 'Tax')}</dt>
+            <dd>{t('غير مطبّقة في ضبط الحسابات', 'Not applied in accounting settings')}</dd>
+          </div>
+        )}
+        <div>
+          <dt>{t('الإجمالي على المستأجر', 'Total for the tenant')}</dt>
+          <dd>{formatMoney(total.toString(), currency, locale)}</dd>
+        </div>
+      </dl>
+      <label>
+        <span>{t('ملاحظة التقييم (اختياري)', 'Assessment note (optional)')}</span>
+        <textarea
+          className="input"
+          rows={2}
+          maxLength={1000}
+          value={note}
+          onChange={(event) => onNote(event.target.value)}
+        />
+      </label>
+      <button type="submit" className="mw-btn mw-btn--primary" disabled={busy || !ready || total <= 0n}>
+        {t('اعتماد التكلفة وإرسال الفاتورة للمستأجر', 'Approve the cost and send the invoice to the tenant')}
+      </button>
+    </form>
+  );
+}
 
 export type MaintenanceSide = 'staff' | 'tenant';
 
@@ -317,7 +460,7 @@ export function MaintenanceWorkflowDetail({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [costAmount, setCostAmount] = useState('');
+  const [costLines, setCostLines] = useState([{ description: '', amount: '' }]);
   const [panel, setPanel] = useState<Panel>('main');
   const [tab, setTab] = useState<'details' | 'history' | 'photos' | 'map' | 'movements' | 'trip_report'>('details');
   const [technicianPage, setTechnicianPage] = useState<string | null>(null);
@@ -961,6 +1104,51 @@ export function MaintenanceWorkflowDetail({
                 <section className="mw-section">
                   <h3>{t('تكلفة على المستأجر', 'Cost to the tenant')}</h3>
                   <p>{tenantCostStatusLabel(item.tenantCost, ar)}</p>
+                  {item.tenantCost.lines?.length ? (
+                    <ul className="mw-cost-summary">
+                      {item.tenantCost.lines.map((line, index) => (
+                        <li key={`${line.description}-${index}`}>
+                          <span>{line.description}</span>
+                          <strong>
+                            {formatMoney(
+                              line.amountMinor,
+                              item.tenantCost?.currency ?? item.currency ?? 'OMR',
+                              locale,
+                            )}
+                          </strong>
+                        </li>
+                      ))}
+                      {item.tenantCost.subtotalMinor ? (
+                        <li>
+                          <span>{t('المجموع قبل الضريبة', 'Subtotal')}</span>
+                          <strong>
+                            {formatMoney(
+                              item.tenantCost.subtotalMinor,
+                              item.tenantCost.currency ?? item.currency ?? 'OMR',
+                              locale,
+                            )}
+                          </strong>
+                        </li>
+                      ) : null}
+                      {item.tenantCost.taxMinor && item.tenantCost.taxMinor !== '0' ? (
+                        <li>
+                          <span>
+                            {t(
+                              `ضريبة القيمة المضافة ${item.tenantCost.taxRatePercent ?? ''}%`,
+                              `VAT ${item.tenantCost.taxRatePercent ?? ''}%`,
+                            )}
+                          </span>
+                          <strong>
+                            {formatMoney(
+                              item.tenantCost.taxMinor,
+                              item.tenantCost.currency ?? item.currency ?? 'OMR',
+                              locale,
+                            )}
+                          </strong>
+                        </li>
+                      ) : null}
+                    </ul>
+                  ) : null}
                   {item.tenantCost.assessmentNote ? (
                     <p className="mw-muted">{item.tenantCost.assessmentNote}</p>
                   ) : null}
@@ -1344,50 +1532,16 @@ export function MaintenanceWorkflowDetail({
               ) : null}
 
               {item.awaitingCost && work ? (
-                <form
-                  className="mw-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void act('assess_cost', { amount: costAmount, note });
-                  }}
-                >
-                  <h3>{t('تقييم الضرر وتحديد التكلفة', 'Assess the damage and set the cost')}</h3>
-                  <p>
-                    {t(
-                      'الإدارة اعتمدت الصيانة على حساب المستأجر. قيّم الضرر وحدّد المبلغ ثم اعتمده ليصل للمستأجر للسداد أو الرفض.',
-                      'Management approved this as tenant-paid. Assess the damage, set the amount, then approve it so the tenant can pay or reject.',
-                    )}
-                  </p>
-                  <label>
-                    <span>
-                      {t(
-                        `تكلفة الصيانة (${item.currency ?? 'OMR'})`,
-                        `Maintenance cost (${item.currency ?? 'OMR'})`,
-                      )}
-                    </span>
-                    <input
-                      className="input"
-                      dir="ltr"
-                      inputMode="decimal"
-                      required
-                      value={costAmount}
-                      onChange={(event) => setCostAmount(event.target.value.replace(/[^\d.]/g, ''))}
-                    />
-                  </label>
-                  <label>
-                    <span>{t('ملاحظة التقييم (اختياري)', 'Assessment note (optional)')}</span>
-                    <textarea
-                      className="input"
-                      rows={2}
-                      maxLength={1000}
-                      value={note}
-                      onChange={(event) => setNote(event.target.value)}
-                    />
-                  </label>
-                  <button type="submit" className="mw-btn mw-btn--primary" disabled={busy || !costAmount}>
-                    {t('اعتماد التكلفة وإرسالها للمستأجر', 'Approve the cost and send it to the tenant')}
-                  </button>
-                </form>
+                <CostAssessmentForm
+                  item={item}
+                  locale={locale}
+                  note={note}
+                  busy={busy}
+                  lines={costLines}
+                  onLines={setCostLines}
+                  onNote={setNote}
+                  onSubmit={() => void act('assess_cost', { lines: costLines, note })}
+                />
               ) : item.awaitingCost ? (
                 <p className="mw-warning">
                   {t(

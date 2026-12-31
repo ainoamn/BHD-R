@@ -504,6 +504,40 @@ dialog.mw-dialog::backdrop {
   font-weight: 600;
   font-size: 0.77rem;
 }
+.mw-cost-lines {
+  display: grid;
+  gap: 0.4rem;
+}
+.mw-cost-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(6.5rem, 0.6fr) auto;
+  gap: 0.35rem;
+  align-items: end;
+}
+.mw-cost-summary,
+.mw-cost-totals {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+.mw-cost-summary {
+  list-style: none;
+  padding: 0;
+}
+.mw-cost-summary li,
+.mw-cost-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+.mw-cost-totals dt {
+  color: var(--pd-muted, #6b7280);
+}
+.mw-cost-totals dd {
+  margin: 0;
+  font-weight: 700;
+}
 .mw-two,
 .mw-create__grid {
   display: grid;
@@ -698,6 +732,9 @@ dialog.mw-dialog::backdrop {
   }
 }
 @media (max-width: 760px) {
+  .mw-cost-line {
+    grid-template-columns: 1fr;
+  }
   .mw-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
