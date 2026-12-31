@@ -12,6 +12,7 @@ import {
   maintenanceTickets,
   payments,
   properties,
+  reservations,
   stayBookings,
   units,
   workflowEvents,
@@ -333,6 +334,64 @@ async function organizationOverviewFromDb(claims: SessionClaims): Promise<Portal
               : sql`false`
             : eq(stayBookings.organizationId, orgId),
         ),
+      transaction
+        .select({
+          value: sql<number>`count(distinct ${stayBookings.unitId})::int`,
+        })
+        .from(stayBookings)
+        .where(
+          and(
+            eq(stayBookings.organizationId, orgId),
+            inArray(stayBookings.status, ['confirmed', 'paid', 'pre_arrival']),
+            ...(ownedPropertyIds !== null
+              ? ownedPropertyIds.length
+                ? [inArray(stayBookings.propertyId, ownedPropertyIds)]
+                : [sql`false`]
+              : []),
+          ),
+        ),
+      transaction
+        .select({
+          value: sql<number>`count(distinct ${stayBookings.unitId})::int`,
+        })
+        .from(stayBookings)
+        .where(
+          and(
+            eq(stayBookings.organizationId, orgId),
+            eq(stayBookings.status, 'checked_in'),
+            ...(ownedPropertyIds !== null
+              ? ownedPropertyIds.length
+                ? [inArray(stayBookings.propertyId, ownedPropertyIds)]
+                : [sql`false`]
+              : []),
+          ),
+        ),
+      transaction
+        .select({
+          value: sql<number>`count(distinct ${reservations.unitId})::int`,
+        })
+        .from(reservations)
+        .innerJoin(units, eq(units.id, reservations.unitId))
+        .innerJoin(properties, eq(properties.id, units.propertyId))
+        .where(
+          and(
+            eq(reservations.organizationId, orgId),
+            eq(reservations.status, 'confirmed'),
+            ...(ownerPartyId ? [eq(properties.ownerPartyId, ownerPartyId)] : []),
+          ),
+        ),
+      transaction
+        .select({
+          value: sql<number>`count(distinct ${leases.unitId})::int`,
+        })
+        .from(leases)
+        .where(
+          and(
+            eq(leases.organizationId, orgId),
+            inArray(leases.status, ['cancel_requested', 'clearance_pending']),
+            ...(ownerPartyId ? [eq(leases.ownerPartyId, ownerPartyId)] : []),
+          ),
+        ),
     ]);
 
     // One pipelined batch: both groups are independent.
@@ -348,7 +407,16 @@ async function organizationOverviewFromDb(claims: SessionClaims): Promise<Portal
         arrearsRows,
         legalCaseRows,
       ],
-      [collected, activity, openInvoicesRows, stayBookingRows],
+      [
+        collected,
+        activity,
+        openInvoicesRows,
+        stayBookingRows,
+        stayAwaitingCheckInRows,
+        stayAwaitingCheckOutRows,
+        reservedAwaitingCheckInRows,
+        leaseAwaitingCheckOutRows,
+      ],
     ] = await Promise.all([countsQuery, totalsQuery]);
 
     const activeUnits = Number(unitCount[0]?.value ?? 0);
@@ -363,6 +431,12 @@ async function organizationOverviewFromDb(claims: SessionClaims): Promise<Portal
     const vacantUnits = Math.max(0, activeUnits - occupied);
     const openInvoices = Number(openInvoicesRows[0]?.value ?? 0);
     const stayBookingCount = Number(stayBookingRows[0]?.value ?? 0);
+    const awaitingCheckIn =
+      Number(stayAwaitingCheckInRows[0]?.value ?? 0) +
+      Number(reservedAwaitingCheckInRows[0]?.value ?? 0);
+    const awaitingCheckOut =
+      Number(stayAwaitingCheckOutRows[0]?.value ?? 0) +
+      Number(leaseAwaitingCheckOutRows[0]?.value ?? 0);
 
     const alerts: NonNullable<PortalOverview['alerts']> = [];
     if (openTickets > 0)
@@ -384,6 +458,8 @@ async function organizationOverviewFromDb(claims: SessionClaims): Promise<Portal
       units: activeUnits,
       activeLeases: occupied,
       vacantUnits,
+      awaitingCheckIn,
+      awaitingCheckOut,
       openInvoices,
       occupancyPercent: activeUnits ? Math.round((occupied / activeUnits) * 10_000) / 100 : 0,
       collected,

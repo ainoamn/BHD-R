@@ -355,6 +355,8 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
   const ticketsCount = overview.openTickets ?? 0;
   const legalCount = overview.legalCases ?? 0;
   const occupied = unitsTotal > 0 ? Math.max(0, unitsTotal - vacant) : activeLeases;
+  const awaitingCheckIn = overview.awaitingCheckIn ?? 0;
+  const awaitingCheckOut = overview.awaitingCheckOut ?? 0;
   const occupancyPct =
     overview.occupancyPercent ?? (unitsTotal > 0 ? Math.round((occupied / unitsTotal) * 100) : 0);
   const leasePct = unitsTotal > 0 ? Math.round((activeLeases / unitsTotal) * 100) : 0;
@@ -480,6 +482,22 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
       percent: countPct(legalCount),
       href: `/${portal}/legal`,
       tone: 'slate',
+    },
+    {
+      key: 'checkin',
+      label: ar ? 'بانتظار الدخول' : 'Awaiting check-in',
+      value: value(overview.awaitingCheckIn ?? null),
+      percent: countPct(awaitingCheckIn),
+      href: `/${portal}/bookings`,
+      tone: 'teal',
+    },
+    {
+      key: 'checkout',
+      label: ar ? 'بانتظار الخروج' : 'Awaiting check-out',
+      value: value(overview.awaitingCheckOut ?? null),
+      percent: countPct(awaitingCheckOut),
+      href: `/${portal}/bookings`,
+      tone: 'coral',
     },
   ];
 
@@ -619,6 +637,36 @@ export async function OwnerDashboard({ locale }: { locale: string }) {
                   <i className="obd-dot obd-dot--navy" aria-hidden="true" />
                   <span>{t('Portal.activeLeases')}</span>
                   <strong>{value(overview.activeLeases ?? null)}</strong>
+                </li>
+                <li>
+                  {opens(`/${portal}/bookings`) ? (
+                    <Link href={`/${portal}/bookings`} className="obd-insights__legend-link" prefetch>
+                      <i className="obd-dot obd-dot--teal" aria-hidden="true" />
+                      <span>{ar ? 'محجوز بانتظار تسجيل الدخول' : 'Reserved, awaiting check-in'}</span>
+                      <strong>{value(overview.awaitingCheckIn ?? null)}</strong>
+                    </Link>
+                  ) : (
+                    <>
+                      <i className="obd-dot obd-dot--teal" aria-hidden="true" />
+                      <span>{ar ? 'محجوز بانتظار تسجيل الدخول' : 'Reserved, awaiting check-in'}</span>
+                      <strong>{value(overview.awaitingCheckIn ?? null)}</strong>
+                    </>
+                  )}
+                </li>
+                <li>
+                  {opens(`/${portal}/bookings`) ? (
+                    <Link href={`/${portal}/bookings`} className="obd-insights__legend-link" prefetch>
+                      <i className="obd-dot obd-dot--coral" aria-hidden="true" />
+                      <span>{ar ? 'مستأجر بانتظار تسجيل الخروج' : 'Rented, awaiting check-out'}</span>
+                      <strong>{value(overview.awaitingCheckOut ?? null)}</strong>
+                    </Link>
+                  ) : (
+                    <>
+                      <i className="obd-dot obd-dot--coral" aria-hidden="true" />
+                      <span>{ar ? 'مستأجر بانتظار تسجيل الخروج' : 'Rented, awaiting check-out'}</span>
+                      <strong>{value(overview.awaitingCheckOut ?? null)}</strong>
+                    </>
+                  )}
                 </li>
               </ul>
             </div>

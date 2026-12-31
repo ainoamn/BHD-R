@@ -39,6 +39,10 @@ export interface PortalOverview {
   units?: number | null;
   activeLeases?: number | null;
   vacantUnits?: number | null;
+  /** Units reserved and waiting for guest/tenant check-in. */
+  awaitingCheckIn?: number | null;
+  /** Occupied units waiting for check-out. */
+  awaitingCheckOut?: number | null;
   openInvoices?: number | null;
   alerts?: Array<{
     severity: 'danger' | 'warning' | 'info';
