@@ -514,6 +514,9 @@ dialog.mw-dialog::backdrop {
   gap: 0.35rem;
   align-items: end;
 }
+.mw-cost-line__translation {
+  grid-column: 1 / -1;
+}
 .mw-cost-summary,
 .mw-cost-totals {
   display: grid;

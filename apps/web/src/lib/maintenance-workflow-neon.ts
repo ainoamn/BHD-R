@@ -1337,7 +1337,11 @@ export async function actOnMaintenance(
   if (side === 'staff' && !access.work) fail('forbidden');
   const translationScope = { userId: claims.sub, requestId: id, side };
   const bilingualNote =
-    action === 'comment' || action === 'schedule' || action === 'reopen' || action === 'close'
+    action === 'comment' ||
+    action === 'schedule' ||
+    action === 'reopen' ||
+    action === 'close' ||
+    action === 'assess_cost'
       ? verifiedMaintenanceMessage(translationScope, input.note, input.noteTranslation)
       : '';
   const bilingualParts =
@@ -1542,9 +1546,14 @@ export async function actOnMaintenance(
         const rawLines = Array.isArray(input.lines) ? input.lines : [];
         const parsedLines: Array<{ description: string; amountMinor: bigint }> = rawLines.flatMap((entry) => {
           const line = mwObject(entry);
-          const description = str(line.description, 300);
+          const original = str(line.description, 300);
           const amountText = str(line.amount, 20);
-          if (!description || !amountText) return [];
+          if (!original || !amountText) return [];
+          const description = verifiedMaintenanceMessage(
+            translationScope,
+            original,
+            line.descriptionTranslation,
+          );
           try {
             const amountMinor = toMinorUnits(amountText, lease.currency as CurrencyCode);
             return BigInt(amountMinor) > 0n ? [{ description, amountMinor: BigInt(amountMinor) }] : [];
@@ -1610,7 +1619,7 @@ export async function actOnMaintenance(
           ...mwObject(data.tenantCost),
           status: 'awaiting_tenant',
           assessedAt: at,
-          assessmentNote: note || null,
+          assessmentNote: bilingualNote || null,
           amountMinor: amount.toString(),
           subtotalMinor: subtotal.toString(),
           taxMinor: taxMinor.toString(),
@@ -1625,14 +1634,12 @@ export async function actOnMaintenance(
         eventNote = bilingualSystemNote(
           [
             `قيّم فريق الصيانة الضرر واعتمد تكلفة ${money} على المستأجر (فاتورة ${invoice.number}).`,
-            note,
             `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
           ]
             .filter(Boolean)
             .join(' '),
           [
             `Maintenance assessed the damage and approved a tenant cost of ${moneyEn} (invoice ${invoice.number}).`,
-            note,
             `Pay by ${deadlineTextEn} (Oman time).`,
           ]
             .filter(Boolean)
@@ -1646,7 +1653,7 @@ export async function actOnMaintenance(
             `اعتمد فريق الصيانة تكلفة ${money} لبلاغ ${row.reference}.`,
             'يمكن للمستأجر سداد المبلغ أو رفض الطلب.',
             `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
-            ...(note ? [note] : []),
+            ...(bilingualNote ? [bilingualNote] : []),
           ],
           customer: true,
           admin: true,

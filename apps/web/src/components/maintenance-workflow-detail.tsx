@@ -66,8 +66,82 @@ const TechnicianTripReportsDialog = dynamic(
 
 type CostLineDraft = { description: string; amount: string };
 
+function CostLineEditor({
+  line,
+  index,
+  id,
+  side,
+  locale,
+  currency,
+  busy,
+  canRemove,
+  onChange,
+  onRemove,
+  onReady,
+}: {
+  line: CostLineDraft;
+  index: number;
+  id: string;
+  side: MaintenanceSide;
+  locale: 'ar' | 'en';
+  currency: CurrencyCode;
+  busy: boolean;
+  canRemove: boolean;
+  onChange: (line: CostLineDraft) => void;
+  onRemove: () => void;
+  onReady: (index: number, token: string | null, ready: boolean) => void;
+}) {
+  const ar = locale === 'ar';
+  const t = (a: string, e: string) => (ar ? a : e);
+  const translation = useMaintenanceTranslation({
+    value: line.description,
+    id,
+    side,
+    enabled: side === 'staff' && Boolean(line.description.trim()),
+  });
+  useEffect(() => {
+    onReady(index, translation.translation?.token ?? null, translation.ready);
+  }, [index, onReady, translation.ready, translation.translation?.token]);
+  return (
+    <div className="mw-cost-line">
+      <label>
+        <span>{t('البند والتفاصيل', 'Item and details')}</span>
+        <input
+          className="input"
+          maxLength={300}
+          required
+          value={line.description}
+          placeholder={t('مثال: تكلفة المواد', 'Example: material cost')}
+          onChange={(event) => onChange({ ...line, description: event.target.value })}
+        />
+      </label>
+      <label>
+        <span>{t(`المبلغ (${currency})`, `Amount (${currency})`)}</span>
+        <input
+          className="input"
+          dir="ltr"
+          inputMode="decimal"
+          required
+          value={line.amount}
+          onChange={(event) => onChange({ ...line, amount: event.target.value.replace(/[^\d.]/g, '') })}
+        />
+      </label>
+      {canRemove ? (
+        <button type="button" className="mw-btn" onClick={onRemove}>
+          {t('حذف', 'Remove')}
+        </button>
+      ) : null}
+      <div className="mw-cost-line__translation">
+        <MaintenanceTranslationPreview state={translation} ar={ar} disabled={busy} />
+      </div>
+    </div>
+  );
+}
+
 function CostAssessmentForm({
   item,
+  id,
+  side,
   locale,
   note,
   busy,
@@ -77,17 +151,39 @@ function CostAssessmentForm({
   onSubmit,
 }: {
   item: { currency: string | null; vatEnabled?: boolean; vatRatePercent?: number };
+  id: string;
+  side: MaintenanceSide;
   locale: 'ar' | 'en';
   note: string;
   busy: boolean;
   lines: CostLineDraft[];
   onLines: (lines: CostLineDraft[]) => void;
   onNote: (note: string) => void;
-  onSubmit: () => void;
+  onSubmit: (payload: {
+    lines: Array<CostLineDraft & { descriptionTranslation?: string }>;
+    note: string;
+    noteTranslation?: string;
+  }) => void;
 }) {
   const ar = locale === 'ar';
   const t = (a: string, e: string) => (ar ? a : e);
   const currency = (item.currency ?? 'OMR') as CurrencyCode;
+  const noteTranslation = useMaintenanceTranslation({
+    value: note,
+    id,
+    side,
+    enabled: side === 'staff' && Boolean(note.trim()),
+  });
+  const [lineReady, setLineReady] = useState<Record<number, { token: string | null; ready: boolean }>>(
+    {},
+  );
+  const onLineReady = useCallback((index: number, token: string | null, ready: boolean) => {
+    setLineReady((current) => {
+      const previous = current[index];
+      if (previous && previous.token === token && previous.ready === ready) return current;
+      return { ...current, [index]: { token, ready } };
+    });
+  }, []);
   const subtotal = lines.reduce((sum, line) => {
     try {
       return sum + BigInt(toMinorUnits(line.amount || '0', currency) || '0');
@@ -98,13 +194,27 @@ function CostAssessmentForm({
   const taxRate = item.vatEnabled ? (item.vatRatePercent ?? 0) : 0;
   const tax = vatMinorOn(subtotal, taxRate);
   const total = subtotal + tax;
-  const ready = lines.some((line) => line.description.trim() && line.amount && Number(line.amount) > 0);
+  const filled = lines.filter((line) => line.description.trim() && line.amount && Number(line.amount) > 0);
+  const translationsReady =
+    noteTranslation.ready &&
+    lines.every((line, index) => !line.description.trim() || lineReady[index]?.ready);
+  const ready = filled.length > 0 && translationsReady;
   return (
     <form
       className="mw-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        if (!ready) return;
+        onSubmit({
+          lines: lines.map((line, index) => ({
+            ...line,
+            ...(lineReady[index]?.token ? { descriptionTranslation: lineReady[index]!.token! } : {}),
+          })),
+          note,
+          ...(noteTranslation.translation?.token
+            ? { noteTranslation: noteTranslation.translation.token }
+            : {}),
+        });
       }}
     >
       <h3>{t('تقييم الضرر وتحديد التكلفة', 'Assess the damage and set the cost')}</h3>
@@ -116,47 +226,20 @@ function CostAssessmentForm({
       </p>
       <div className="mw-cost-lines">
         {lines.map((line, index) => (
-          <div className="mw-cost-line" key={index}>
-            <label>
-              <span>{t('البند والتفاصيل', 'Item and details')}</span>
-              <input
-                className="input"
-                maxLength={300}
-                required
-                value={line.description}
-                placeholder={t('مثال: تكلفة المواد', 'Example: material cost')}
-                onChange={(event) =>
-                  onLines(lines.map((entry, i) => (i === index ? { ...entry, description: event.target.value } : entry)))
-                }
-              />
-            </label>
-            <label>
-              <span>{t(`المبلغ (${currency})`, `Amount (${currency})`)}</span>
-              <input
-                className="input"
-                dir="ltr"
-                inputMode="decimal"
-                required
-                value={line.amount}
-                onChange={(event) =>
-                  onLines(
-                    lines.map((entry, i) =>
-                      i === index ? { ...entry, amount: event.target.value.replace(/[^\d.]/g, '') } : entry,
-                    ),
-                  )
-                }
-              />
-            </label>
-            {lines.length > 1 ? (
-              <button
-                type="button"
-                className="mw-btn"
-                onClick={() => onLines(lines.filter((_, i) => i !== index))}
-              >
-                {t('حذف', 'Remove')}
-              </button>
-            ) : null}
-          </div>
+          <CostLineEditor
+            key={index}
+            line={line}
+            index={index}
+            id={id}
+            side={side}
+            locale={locale}
+            currency={currency}
+            busy={busy}
+            canRemove={lines.length > 1}
+            onChange={(next) => onLines(lines.map((entry, i) => (i === index ? next : entry)))}
+            onRemove={() => onLines(lines.filter((_, i) => i !== index))}
+            onReady={onLineReady}
+          />
         ))}
       </div>
       {lines.length < 20 ? (
@@ -199,6 +282,7 @@ function CostAssessmentForm({
           onChange={(event) => onNote(event.target.value)}
         />
       </label>
+      <MaintenanceTranslationPreview state={noteTranslation} ar={ar} disabled={busy} />
       <button type="submit" className="mw-btn mw-btn--primary" disabled={busy || !ready || total <= 0n}>
         {t('اعتماد التكلفة وإرسال الفاتورة للمستأجر', 'Approve the cost and send the invoice to the tenant')}
       </button>
@@ -1108,7 +1192,7 @@ export function MaintenanceWorkflowDetail({
                     <ul className="mw-cost-summary">
                       {item.tenantCost.lines.map((line, index) => (
                         <li key={`${line.description}-${index}`}>
-                          <span>{line.description}</span>
+                          <MaintenanceBilingualText text={line.description} />
                           <strong>
                             {formatMoney(
                               line.amountMinor,
@@ -1150,7 +1234,7 @@ export function MaintenanceWorkflowDetail({
                     </ul>
                   ) : null}
                   {item.tenantCost.assessmentNote ? (
-                    <p className="mw-muted">{item.tenantCost.assessmentNote}</p>
+                    <MaintenanceBilingualText text={item.tenantCost.assessmentNote} />
                   ) : null}
                 </section>
               ) : null}
@@ -1534,13 +1618,15 @@ export function MaintenanceWorkflowDetail({
               {item.awaitingCost && work ? (
                 <CostAssessmentForm
                   item={item}
+                  id={id}
+                  side={side}
                   locale={locale}
                   note={note}
                   busy={busy}
                   lines={costLines}
                   onLines={setCostLines}
                   onNote={setNote}
-                  onSubmit={() => void act('assess_cost', { lines: costLines, note })}
+                  onSubmit={(payload) => void act('assess_cost', payload)}
                 />
               ) : item.awaitingCost ? (
                 <p className="mw-warning">
