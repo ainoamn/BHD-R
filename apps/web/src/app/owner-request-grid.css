@@ -84,9 +84,63 @@ ul.tenant-requests .tenant-request.is-open > .owner-request-grid__row {
   font-size: .73rem;
   max-width: 100%;
 }
+.owner-request-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  list-style: none;
+  margin: .45rem 0 .55rem;
+  padding: 0;
+}
+.owner-request-legend__item {
+  padding: .12rem .45rem;
+  border-radius: .2rem;
+  font-size: .7rem;
+  font-weight: 700;
+}
+.owner-request-legend__item--unopened { background: #fef3c7; color: #92400e; }
+.owner-request-legend__item--referred { background: #dbeafe; color: #1e3a8a; }
+.owner-request-legend__item--maintenance { background: #ccfbf1; color: #115e59; }
+.owner-request-legend__item--cancelled { background: #f3f4f6; color: #4b5563; }
+
 .owner-request-grid__type {
-  color: var(--pd-accent, #0d7a6d);
-  font-weight: 600;
+  display: inline-block;
+  max-width: 100%;
+  padding: .08rem .38rem;
+  border-radius: .2rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.owner-request-grid__type--maintenance { background: #ccfbf1; color: #0f766e; }
+.owner-request-grid__type--cancel { background: #fee2e2; color: #b91c1c; }
+.owner-request-grid__type--lease { background: #e0e7ff; color: #3730a3; }
+.owner-request-grid__type--cheque { background: #ffedd5; color: #c2410c; }
+.owner-request-grid__type--payment { background: #dcfce7; color: #166534; }
+.owner-request-grid__type--report { background: #f3e8ff; color: #7e22ce; }
+.owner-request-grid__type--other { background: #f3f4f6; color: #374151; }
+
+ul.tenant-requests .tenant-request--flow-unopened > .owner-request-grid__row {
+  background: #fffbeb;
+}
+ul.tenant-requests .tenant-request--flow-referred > .owner-request-grid__row {
+  background: #eff6ff;
+}
+ul.tenant-requests .tenant-request--flow-maintenance > .owner-request-grid__row {
+  background: #f0fdfa;
+}
+ul.tenant-requests .tenant-request--flow-cancelled > .owner-request-grid__row {
+  background: #f9fafb;
+  color: #6b7280;
+}
+ul.tenant-requests .tenant-request--flow-closed > .owner-request-grid__row {
+  background: #f0fdf4;
+}
+ul.tenant-requests .tenant-request--flow-unopened > .owner-request-grid__row:hover,
+ul.tenant-requests .tenant-request--flow-referred > .owner-request-grid__row:hover,
+ul.tenant-requests .tenant-request--flow-maintenance > .owner-request-grid__row:hover,
+ul.tenant-requests .tenant-request--flow-cancelled > .owner-request-grid__row:hover,
+ul.tenant-requests .tenant-request--flow-closed > .owner-request-grid__row:hover {
+  filter: brightness(0.985);
 }
 .owner-request-grid__reference {
   font-weight: 600;

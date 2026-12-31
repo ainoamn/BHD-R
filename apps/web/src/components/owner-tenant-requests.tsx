@@ -96,10 +96,35 @@ function ownerStatusClass(status: string): string {
         ? 'warn'
         : status === 'in_progress'
           ? 'info'
-          : status === 'rejected'
+          : status === 'rejected' || status === 'cancelled'
             ? 'bad'
             : '';
   return tone ? `tenant-status tenant-status--${tone}` : 'tenant-status';
+}
+
+function requestFlowTone(request: OwnerTenantRequest): string {
+  const status = request.manual?.status ?? request.status;
+  if (status === 'cancelled' || status === 'rejected' || request.cancelledByManagement) {
+    return 'cancelled';
+  }
+  if (requestWasRouted(request) && ownerRequestDepartment(request) === 'maintenance') {
+    return 'maintenance';
+  }
+  if (requestWasRouted(request)) return 'referred';
+  if (status === 'pending' || status === 'draft') return 'unopened';
+  if (status === 'completed') return 'closed';
+  return 'referred';
+}
+
+function requestTypeTone(request: OwnerTenantRequest): string {
+  const type = request.manual?.type ?? request.type;
+  if (type === 'maintenance' || type.startsWith('maintenance')) return 'maintenance';
+  if (type === 'lease_cancel' || type.includes('cancel')) return 'cancel';
+  if (type === 'lease_renew' || type === 'contract_amend' || type.startsWith('lease')) return 'lease';
+  if (type.startsWith('cheque')) return 'cheque';
+  if (type === 'payment_arrangement' || type.includes('payment')) return 'payment';
+  if (type === 'report_property' || type === 'report_staff') return 'report';
+  return 'other';
 }
 
 function OwnerRequestItem({
@@ -229,6 +254,7 @@ function OwnerRequestItem({
       id={`request-${request.id}`}
       className={[
         'tenant-request',
+        `tenant-request--flow-${requestFlowTone(request)}`,
         focused ? 'tenant-request--focus' : '',
         expanded ? 'is-open' : '',
         debt.length ? 'tenant-request--debt' : '',
@@ -268,7 +294,7 @@ function OwnerRequestItem({
           ) : null}
         </div>
         <div role="cell" data-label={ar ? 'النوع' : 'Type'} className="owner-request-grid__stack">
-          <strong className="owner-request-grid__type">
+          <strong className={`owner-request-grid__type owner-request-grid__type--${requestTypeTone(request)}`}>
             {request.manual
               ? opsValueLabel(request.manual.type, locale)
               : tenantRequestTypeLabel(request.type, ar)}
@@ -823,6 +849,20 @@ export function OwnerTenantRequests({
         </button>
       </div>
       </OwnerRequestFilters>
+      <ul className="owner-request-legend" aria-label={ar ? 'دليل الألوان' : 'Colour guide'}>
+        <li className="owner-request-legend__item owner-request-legend__item--unopened">
+          {ar ? 'لم يُفتح' : 'Not opened'}
+        </li>
+        <li className="owner-request-legend__item owner-request-legend__item--referred">
+          {ar ? 'فُتح وأُحيل' : 'Opened and referred'}
+        </li>
+        <li className="owner-request-legend__item owner-request-legend__item--maintenance">
+          {ar ? 'حُوّل للصيانة' : 'Sent to maintenance'}
+        </li>
+        <li className="owner-request-legend__item owner-request-legend__item--cancelled">
+          {ar ? 'ملغى' : 'Cancelled'}
+        </li>
+      </ul>
       {shown.length ? (
         <div
           className="owner-request-grid-wrap"
