@@ -806,6 +806,14 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
     ar: 'عليك مبالغ متأخرة على هذا العقد؛ سدّدها أولاً لتُفتح لك طلبات الصيانة العادية. يبقى بإمكانك تقديم طلب صيانة مستعجل يخص سلامة المبنى أو القاطنين.',
     en: 'You have overdue amounts on this lease; settle them first to open ordinary maintenance requests. You can still send an urgent request about the building’s or occupants’ safety.',
   },
+  tenant_request_cancel_arrears: {
+    ar: 'لا يجوز تقديم طلب إلغاء عقد الإيجار قبل تصفية كافة المتأخرات حتى تاريخ الإشعار.',
+    en: 'A lease cancellation request cannot be filed until all arrears as of the notice date are settled.',
+  },
+  tenant_request_cancel_ack: {
+    ar: 'يجب الإقرار بالتنبيه القانوني قبل تقديم طلب إلغاء العقد مع وجود متأخرات.',
+    en: 'The legal notice must be acknowledged before filing a cancellation request while arrears remain.',
+  },
   tenant_request_photos: {
     ar: 'تعذّر قبول الصور: أرفق حتى 4 صور بصيغة JPG أو PNG وبحجم معقول.',
     en: 'The photos could not be accepted: attach up to 4 JPG or PNG photos of reasonable size.',

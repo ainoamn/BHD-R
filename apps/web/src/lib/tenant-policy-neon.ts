@@ -103,12 +103,17 @@ export async function saveTenantPolicy(
   claims: SessionClaims,
   input: {
     maintenanceWithArrears?: MaintenanceWithArrears | undefined;
+    leaseCancelWithArrears?: MaintenanceWithArrears | undefined;
     properties?: Record<string, MaintenanceWithArrears | null> | undefined;
   },
 ): Promise<TenantPolicy> {
   const access = tenantPolicyAccess(claims);
   if (!access) throw new Error('forbidden');
-  if (access === 'own_properties' && input.maintenanceWithArrears) throw new Error('forbidden');
+  if (
+    access === 'own_properties' &&
+    (input.maintenanceWithArrears || input.leaseCancelWithArrears)
+  )
+    throw new Error('forbidden');
   const orgId = claims.organizationId!;
   const scoped = ownerPartyScope(claims);
   const changes = Object.entries(input.properties ?? {}).map(
@@ -147,6 +152,7 @@ export async function saveTenantPolicy(
     }
     const next: TenantPolicy = {
       maintenanceWithArrears: input.maintenanceWithArrears ?? current.maintenanceWithArrears,
+      leaseCancelWithArrears: input.leaseCancelWithArrears ?? current.leaseCancelWithArrears,
       properties: nextProperties,
     };
     await tx

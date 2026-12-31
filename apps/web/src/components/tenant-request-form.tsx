@@ -21,6 +21,10 @@ import { arrearsLabel, type ArrearsCategory } from '@/lib/tenant-ledger';
 import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 import { TenantDebtAlert } from '@/components/tenant-debt-alert';
 import {
+  leaseCancelArrearsNotice,
+  overdueCancelArrears,
+} from '@/lib/lease-cancel-arrears';
+import {
   GUIDE_CATEGORIES,
   REQUEST_PDF_MAX_BYTES,
   attachmentRequired,
@@ -69,6 +73,8 @@ export type RequestLease = {
   arrearsMinor: string;
   arrears: Array<{ category: ArrearsCategory; amountMinor: string }>;
   debtWarnings?: DebtWarningItem[];
+  /** allow: tenant may file cancellation after acknowledging arrears; block: must settle first. */
+  leaseCancelWithArrears?: 'allow' | 'block';
   /** Active daily stay contract — hide long-term cheque / renew options. */
   fromStay?: boolean;
 };
@@ -599,6 +605,52 @@ function MaintenancePhotos({
 }
 
 /** What the tenant owes on the lease, shown before ordinary maintenance can be requested. */
+function LeaseCancelArrearsNotice({
+  items,
+  locale,
+  rule,
+  acknowledged,
+  onAcknowledge,
+}: {
+  items: DebtWarningItem[];
+  locale: 'ar' | 'en';
+  rule: 'allow' | 'block';
+  acknowledged: boolean;
+  onAcknowledge: (value: boolean) => void;
+}) {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' });
+  const notice = leaseCancelArrearsNotice(items, locale, rule, today);
+  const ar = locale === 'ar';
+  return (
+    <div className="tenant-request-form__arrears" role="note">
+      <strong>{notice.title}</strong>
+      {notice.paragraphs.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+      {rule === 'allow' ? (
+        <label className="tenant-request-form__check">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(event) => onAcknowledge(event.target.checked)}
+          />
+          <span>
+            {ar
+              ? 'أقر بأنني اطلعت على هذا التنبيه، وأوافق على المضي في تقديم الطلب مع علمي بأن المالك غير ملزم بقبوله قبل تصفية المتأخرات.'
+              : 'I have read this notice and agree to continue, knowing the landlord is not obliged to accept the request before the arrears are settled.'}
+          </span>
+        </label>
+      ) : (
+        <p>
+          {ar
+            ? 'سدّد المتأخرات أولاً، ثم يمكنك تقديم طلب الإلغاء.'
+            : 'Settle the arrears first, then you may submit the cancellation request.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ArrearsGate({
   ar,
   locale,
@@ -731,6 +783,7 @@ function TenantRequestDialog({
     Record<string, { original: string; text: string; target: NoteLang }>
   >({});
   const [error, setError] = useState<string | null>(null);
+  const [cancelAck, setCancelAck] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const [propertyInfo, setPropertyInfo] = useState<TenantPropertyOption[]>([]);
   const [chequeData, setChequeData] = useState<TenantChequeOption[] | null>(null);
@@ -761,6 +814,11 @@ function TenantRequestDialog({
   const proof = type ? isPaymentProof(type, category) : false;
   const activeVideo = proof ? null : video;
   const gated = type === 'maintenance' && Boolean(lease?.maintenanceBlocked) && !emergency;
+  const cancelArrears =
+    type === 'lease_cancel' ? overdueCancelArrears(lease?.debtWarnings ?? []) : [];
+  const cancelRule = lease?.leaseCancelWithArrears ?? 'block';
+  const cancelBlocked = cancelArrears.length > 0 && cancelRule === 'block';
+  const cancelNeedsAck = cancelArrears.length > 0 && cancelRule === 'allow';
   const report = type ? isTenantReport(type) : false;
   const today = todayMuscat();
 
@@ -894,6 +952,7 @@ function TenantRequestDialog({
       return;
     }
     if (type !== next) resetRequest();
+    setCancelAck(false);
     setType(next);
     setChequeId('');
     go('category');
@@ -1161,6 +1220,24 @@ function TenantRequestDialog({
 
   function next() {
     if (translatingRef.current) return;
+    if (cancelBlocked) {
+      setError(
+        t(
+          'لا يمكن تقديم طلب إلغاء العقد قبل تصفية كافة المتأخرات.',
+          'A lease cancellation request cannot be filed until all arrears are settled.',
+        ),
+      );
+      return;
+    }
+    if (cancelNeedsAck && !cancelAck) {
+      setError(
+        t(
+          'يجب الموافقة على التنبيه القانوني قبل متابعة طلب الإلغاء.',
+          'Acknowledge the legal notice before continuing the cancellation request.',
+        ),
+      );
+      return;
+    }
     const problem = validate(step);
     if (problem) {
       setError(problem);
@@ -1311,6 +1388,7 @@ function TenantRequestDialog({
         ...(type === 'report_staff' ? { staffName: staffName.trim() } : {}),
         ...(photos.length ? { photos } : {}),
         ...(pdf ? { document: pdf } : {}),
+        ...(type === 'lease_cancel' && cancelNeedsAck ? { arrearsAcknowledged: true } : {}),
       };
       const json = JSON.stringify(payload);
       if (new Blob([json]).size > 4_300_000) {
@@ -1566,6 +1644,15 @@ function TenantRequestDialog({
               locale={locale}
               audience="tenant"
             />
+            {cancelArrears.length && step !== 'property' && step !== 'type' ? (
+              <LeaseCancelArrearsNotice
+                items={cancelArrears}
+                locale={locale}
+                rule={cancelRule}
+                acknowledged={cancelAck}
+                onAcknowledge={setCancelAck}
+              />
+            ) : null}
             <h3 ref={headingRef} tabIndex={-1} className="tenant-wizard__heading">
               {headings[step]}
             </h3>
@@ -2302,6 +2389,8 @@ function TenantRequestDialog({
                     busy ||
                     reading ||
                     gated ||
+                    cancelBlocked ||
+                    (cancelNeedsAck && !cancelAck) ||
                     (!isMaintenance && required && !photos.length && !pdf && !activeVideo)
                   }
                 >
@@ -2329,6 +2418,8 @@ function TenantRequestDialog({
                   className="button button--primary"
                   disabled={
                     translating ||
+                    cancelBlocked ||
+                    (cancelNeedsAck && !cancelAck) ||
                     (step === 'priority' && (!priority || gated)) ||
                     (step === 'category' && isMaintenance && !maintenanceTypes.length)
                   }

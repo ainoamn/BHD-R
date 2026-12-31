@@ -9,12 +9,15 @@ export type MaintenanceWithArrears = 'allow' | 'block';
 
 export type TenantPolicy = {
   maintenanceWithArrears: MaintenanceWithArrears;
+  /** Whether a tenant with arrears may still file a lease cancellation request. */
+  leaseCancelWithArrears: MaintenanceWithArrears;
   /** Property id → its own rule, overriding the organization's. */
   properties: Record<string, MaintenanceWithArrears>;
 };
 
 export const DEFAULT_TENANT_POLICY: TenantPolicy = {
   maintenanceWithArrears: 'allow',
+  leaseCancelWithArrears: 'block',
   properties: {},
 };
 
@@ -33,8 +36,14 @@ export function readTenantPolicy(value: unknown): TenantPolicy {
   }
   return {
     maintenanceWithArrears: rule(row.maintenanceWithArrears) ?? 'allow',
+    leaseCancelWithArrears: rule(row.leaseCancelWithArrears) ?? 'block',
     properties,
   };
+}
+
+/** Whether this landlord stops lease-cancellation requests while the tenant owes money. */
+export function leaseCancelBlockedByPolicy(policy: TenantPolicy): boolean {
+  return policy.leaseCancelWithArrears === 'block';
 }
 
 /** Whether this property's rule stops ordinary maintenance requests while the tenant owes money. */

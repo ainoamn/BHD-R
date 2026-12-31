@@ -5,6 +5,8 @@ import { ApprovalPolicyCard } from '@/components/approval-policy-card';
 import { LeaseDocumentRulesCard } from '@/components/lease-document-rules-card';
 import { LeaseRenewalAutomationCard } from '@/components/lease-renewal-automation-card';
 import { StayReschedulePolicyBoard } from '@/components/stay-reschedule-policy-board';
+import { OwnerLeaseCancelArrearsPolicy } from '@/components/owner-lease-cancel-arrears-policy';
+import { loadTenantPolicyForOwner } from '@/lib/tenant-policy-neon';
 import { Link } from '@/i18n/navigation';
 import {
   loadApprovalPolicyBuildingIndex,
@@ -44,7 +46,7 @@ export async function PortalSettingsDesk({
     roles: viewer.roles,
   };
   const claims = await readSessionClaimsFromCookies();
-  const [approval, documentRules, renewalAutomation, stayUnits, approvalBuildings] =
+  const [approval, documentRules, renewalAutomation, stayUnits, approvalBuildings, tenantPolicy] =
     await Promise.all([
       loadOwnerApprovalPolicyBundle(scope, null).catch(() => null),
       loadOwnerLeaseDocumentRules(scope, null).catch(() => null),
@@ -53,6 +55,7 @@ export async function PortalSettingsDesk({
         ? loadPropertyStaySettingsOnNeon(claims, null).catch((): PropertyStaySettingsUnit[] => [])
         : Promise.resolve([] as PropertyStaySettingsUnit[]),
       loadApprovalPolicyBuildingIndex(scope).catch(() => []),
+      claims ? loadTenantPolicyForOwner(claims).catch(() => null) : Promise.resolve(null),
     ]);
 
   const links = [
@@ -149,6 +152,14 @@ export async function PortalSettingsDesk({
           </p>
         </section>
       )}
+
+      {tenantPolicy ? (
+        <OwnerLeaseCancelArrearsPolicy
+          locale={locale}
+          access={tenantPolicy.access}
+          rule={tenantPolicy.policy.leaseCancelWithArrears}
+        />
+      ) : null}
 
       {renewalAutomation ? (
         <LeaseRenewalAutomationCard locale={locale} initialPolicy={renewalAutomation.policy} />

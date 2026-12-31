@@ -201,6 +201,7 @@ function utilityCategory(serviceCode: string): ArrearsCategory {
   if (serviceCode === 'water' || serviceCode === 'water_sewage' || serviceCode === 'sewage') {
     return 'water';
   }
+  if (serviceCode === 'internet') return 'service';
   return 'service';
 }
 

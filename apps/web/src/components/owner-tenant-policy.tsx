@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import type { TenantPolicyProperty } from '@/lib/tenant-policy-neon';
 import type { MaintenanceWithArrears, TenantPolicy } from '@/lib/tenant-policy-shared';
+import { OwnerLeaseCancelArrearsPolicy } from '@/components/owner-lease-cancel-arrears-policy';
 import { tenantRequestErrorText } from '@/lib/tenant-requests-shared';
 
 type PropertyRule = MaintenanceWithArrears | 'inherit';
@@ -73,6 +74,12 @@ export function OwnerTenantPolicy({
   }
 
   return (
+    <>
+    <OwnerLeaseCancelArrearsPolicy
+      locale={locale}
+      access={access}
+      rule={policy.leaseCancelWithArrears}
+    />
     <section className="owner-policy">
       <h2>
         {ar
@@ -164,5 +171,6 @@ export function OwnerTenantPolicy({
         </button>
       </div>
     </section>
+    </>
   );
 }

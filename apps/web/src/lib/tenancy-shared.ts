@@ -261,6 +261,8 @@ export type TenancyStatement = {
   fromStay?: boolean;
   /** The landlord stops ordinary maintenance requests until the arrears are settled. */
   maintenanceBlocked: boolean;
+  /** Whether a cancellation request is blocked while arrears remain. */
+  leaseCancelWithArrears?: 'allow' | 'block';
   statement: LeaseStatement;
 };
 

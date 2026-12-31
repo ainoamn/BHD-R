@@ -69,7 +69,6 @@ import {
 } from '@/lib/tenant-charges-neon';
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
 import { unpaidLinkedInvoices } from '@/lib/tenant-debt-warning';
-import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   GUIDE_CATEGORIES,
   REQUEST_PDF_MAX_BYTES,
@@ -84,7 +83,12 @@ import {
 } from '@/lib/tenant-request-guide';
 import { hasNoteTranslation } from '@/lib/note-translation';
 import { loadTenantPolicy } from '@/lib/tenant-policy-neon';
-import { maintenanceBlockedByPolicy } from '@/lib/tenant-policy-shared';
+import {
+  leaseCancelBlockedByPolicy,
+  maintenanceBlockedByPolicy,
+} from '@/lib/tenant-policy-shared';
+import { overdueCancelArrears } from '@/lib/lease-cancel-arrears';
+import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   OPEN_TENANT_REQUEST,
   maintenancePaymentDeadline,
@@ -277,6 +281,7 @@ export type TenantRequestInput = {
   video?: Buffer | undefined;
   maintenanceBatch?: { id: string; count: number } | undefined;
   submissionId?: string | undefined;
+  arrearsAcknowledged?: boolean | undefined;
 };
 
 /** The tenant's arrears on a lease, read in their own session, when the landlord's rule applies. */
@@ -404,6 +409,32 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     if (gated && (await blockingArrears(tx, orgId, link.partyId, lease.leaseId))) {
       fail('tenant_request_arrears');
     }
+    if (input.type === 'lease_cancel') {
+      const statements = await leaseStatementsInTx(tx, orgId, [lease.leaseId], link.partyId);
+      const warnings =
+        (
+          await loadTenantDebtWarningsInTx(
+            tx,
+            orgId,
+            [
+              {
+                id: lease.leaseId,
+                tenantPartyId: link.partyId,
+                unitId: lease.unitId,
+                propertyId: lease.propertyId,
+                currency: lease.currency,
+              },
+            ],
+            statements,
+            muscatToday(),
+          )
+        ).get(link.partyId) ?? [];
+      if (overdueCancelArrears(warnings).length) {
+        const policy = await loadTenantPolicy(orgId);
+        if (leaseCancelBlockedByPolicy(policy)) fail('tenant_request_cancel_arrears');
+        if (!input.arrearsAcknowledged) fail('tenant_request_cancel_ack');
+      }
+    }
     let cheque: {
       id: string;
       chequeNumber: string;
@@ -520,6 +551,9 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
               }
             : { currency: lease.currency }),
           ...(input.proposedDate ? { proposedDate: input.proposedDate } : {}),
+          ...(input.type === 'lease_cancel' && input.arrearsAcknowledged
+            ? { arrearsAcknowledged: true }
+            : {}),
           ...(input.emergency ? { emergency: { scope: input.emergency, verified: null } } : {}),
           ...(staffName ? { staffName } : {}),
           ...(input.guided

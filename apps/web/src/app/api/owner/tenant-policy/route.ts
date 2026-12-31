@@ -15,6 +15,7 @@ const rule = z.enum(['allow', 'block']);
 const bodySchema = z
   .object({
     maintenanceWithArrears: rule.optional(),
+    leaseCancelWithArrears: rule.optional(),
     properties: z.record(z.string().uuid(), rule.nullable()).optional(),
   })
   .strict();

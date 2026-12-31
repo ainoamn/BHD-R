@@ -1138,7 +1138,10 @@ export function TenantSpaceContent({
 
   if (view !== 'overview') {
     const [title, hint] = ar ? VIEW_COPY[view].ar : VIEW_COPY[view].en;
-    const requestLeases = requestLeasesOf(data.statements, ar);
+    const requestLeases = requestLeasesOf(data.statements, ar, {
+      invoices: data.invoices,
+      utilityBills: data.utilityBills,
+    });
     const longTermStatements = data.statements.filter(
       (item) => !item.fromStay && (!leaseFilter || item.leaseId === leaseFilter),
     );

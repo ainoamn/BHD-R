@@ -41,6 +41,7 @@ const bodySchema = z
     staffName: z.string().max(120).optional(),
     guided: z.boolean().optional(),
     submissionId: z.string().uuid().optional(),
+    arrearsAcknowledged: z.boolean().optional(),
     maintenanceBatch: z
       .object({
         id: z.string().uuid(),

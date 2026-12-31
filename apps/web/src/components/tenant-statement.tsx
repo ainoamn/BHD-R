@@ -11,7 +11,6 @@ import { chargeCategoryOf, chargeLabel } from '@/lib/tenant-charges-shared';
 import { TenantDebtChips } from '@/components/tenant-debt-chips';
 import '@/app/tenant-debt-alert.css';
 import {
-  groupDebtWarnings,
   invoiceDebtWarnings,
   mergeRequestDebtWarnings,
   statementDebtWarnings,
@@ -45,7 +44,11 @@ function day(value: string, ar: boolean): string {
 }
 
 /** The leases the tenant can send requests about, with the cheques they may ask to move. */
-export function requestLeasesOf(statements: TenancyStatement[], ar: boolean): RequestLease[] {
+export function requestLeasesOf(
+  statements: TenancyStatement[],
+  ar: boolean,
+  extras?: { invoices?: TenancyInvoice[]; utilityBills?: TenancyUtilityBill[] },
+): RequestLease[] {
   return statements
     .filter((item) => ['active', 'cancel_requested', 'renewal_pending'].includes(item.status))
     .map((item) => ({
@@ -69,7 +72,16 @@ export function requestLeasesOf(statements: TenancyStatement[], ar: boolean): Re
       maintenanceBlocked: item.maintenanceBlocked,
       arrearsMinor: item.fromStay ? '0' : item.statement.arrears.totalMinor,
       arrears: item.fromStay ? [] : item.statement.arrears.byCategory,
-      debtWarnings: item.fromStay ? [] : groupDebtWarnings(statementDebtWarnings(item.statement, item.currency)),
+      debtWarnings: item.fromStay
+        ? []
+        : tenancyDebtWarnings(
+            [item],
+            (extras?.invoices ?? []).filter((invoice) => invoice.leaseId === item.leaseId),
+            (extras?.utilityBills ?? []).filter(
+              (bill) => !item.unitCode || !bill.unitCode || bill.unitCode === item.unitCode,
+            ),
+          ),
+      leaseCancelWithArrears: item.leaseCancelWithArrears ?? 'block',
       fromStay: Boolean(item.fromStay),
     }));
 }

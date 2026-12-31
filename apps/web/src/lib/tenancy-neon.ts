@@ -1037,6 +1037,7 @@ async function loadLinkTenancy(userId: string, link: TenancyLink): Promise<LinkT
             !fromStay &&
             found.statement.arrears.totalMinor !== '0' &&
             maintenanceBlockedByPolicy(policy, found.propertyId),
+          leaseCancelWithArrears: policy.leaseCancelWithArrears,
           statement: found.statement,
         },
       ];
