@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { useSoftPortalSearch } from '@/lib/soft-portal-nav';
 import { MAINTENANCE_STAGES } from '@/lib/maintenance-workflow-shared';
 
 const MaintenanceWorkflowDetail = dynamic(
@@ -420,19 +421,27 @@ function TenantRequestItem({
   request,
   locale,
   paymentReturn = false,
+  focused = false,
 }: {
   request: TenantRequest;
   locale: 'ar' | 'en';
   paymentReturn?: boolean;
+  focused?: boolean;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
   const [, startRefresh] = useTransition();
-  const [expanded, setExpanded] = useState(paymentReturn);
+  const [expanded, setExpanded] = useState(paymentReturn || focused);
   useEffect(() => {
-    const focus = new URLSearchParams(window.location.search).get('focus');
-    if (focus === request.id) setExpanded(true);
-  }, [request.id]);
+    if (focused) setExpanded(true);
+  }, [focused]);
+  useEffect(() => {
+    if (!focused || !expanded) return;
+    const node = document.getElementById(`tenant-request-${request.id}`);
+    node?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const area = node?.querySelector('textarea');
+    if (area instanceof HTMLTextAreaElement) area.focus();
+  }, [focused, expanded, request.id]);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   useEffect(() => {
     if (paymentReturn) setExpanded(true);
@@ -487,6 +496,7 @@ function TenantRequestItem({
 
   return (
     <tbody
+      id={`tenant-request-${request.id}`}
       className={`tenant-requests-table__group tenant-request--flow-${
         request.status === 'cancelled' || request.status === 'rejected'
           ? 'cancelled'
@@ -732,6 +742,16 @@ export function TenantRequestsList({
   const [tab, setTab] = useState<'main' | 'closed'>('main');
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [linkedMaintenance, setLinkedMaintenance] = useState<string | null>(null);
+  const focusId = new URLSearchParams(useSoftPortalSearch()).get('focus');
+  const focusedStatus = focusId
+    ? requests.find((item) => item.id === focusId)?.status
+    : undefined;
+
+  useEffect(() => {
+    if (!focusId || !focusedStatus) return;
+    setTab(tenantRequestClosed(focusedStatus) ? 'closed' : 'main');
+    setFilter(emptyOpsColumnFilter('createdAt'));
+  }, [focusId, focusedStatus]);
 
   useEffect(() => {
     const sync = () => {
@@ -944,6 +964,7 @@ export function TenantRequestsList({
                 request={row.request}
                 locale={locale}
                 paymentReturn={paymentReturn === row.id && Boolean(row.request.charge)}
+                focused={focusId === row.id}
               />
             ))
           ) : (

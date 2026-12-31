@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from '@/i18n/navigation';
+import { SoftPortalLink } from '@/components/soft-portal-link';
 import {
   BILINGUAL_DESCRIPTION_MAX,
   BilingualDescription,
@@ -1721,12 +1722,13 @@ function TenantRequestDialog({
                     'Another cancellation request cannot be filed. Follow the current request and send messages in the chat; the landlord’s replies arrive there.',
                   )}
                 </p>
-                <Link
+                <SoftPortalLink
                   className="button button--primary button--tiny"
-                  href={`/tenant?view=requests&focus=${encodeURIComponent(openCancel.id)}`}
+                  href={`/tenant/requests?focus=${encodeURIComponent(openCancel.id)}`}
+                  onClick={onClose}
                 >
                   {t('فتح محادثة المتابعة', 'Open the follow-up chat')}
-                </Link>
+                </SoftPortalLink>
               </div>
             ) : null}
             {cancelArrears.length && step === 'category' ? (

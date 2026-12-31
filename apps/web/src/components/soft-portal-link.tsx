@@ -7,9 +7,8 @@ import { isTenantSoftBasePath } from '@/lib/tenant-soft-nav';
 
 function softTenantHref(href: string): boolean {
   try {
-    const path = href.startsWith('http')
-      ? new URL(href).pathname.replace(/^\/(ar|en)(?=\/|$)/, '')
-      : href.replace(/^\/(ar|en)(?=\/|$)/, '');
+    const url = href.startsWith('http') ? new URL(href) : new URL(href, 'https://local.invalid');
+    const path = url.pathname.replace(/^\/(ar|en)(?=\/|$)/, '');
     if (path === '/tenant' || path === '/tenant/') return true;
     if (!path.startsWith('/tenant/')) return false;
     const rest = path.slice('/tenant/'.length);
