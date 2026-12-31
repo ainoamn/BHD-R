@@ -10,6 +10,7 @@ import { tenantSoftViewFromPath } from '@/lib/tenant-soft-nav';
 import {
   getTenantSpaceCache,
   invalidateTenantSpaceCache,
+  TENANT_SPACE_WARM_DONE_EVENT,
   warmTenantSpace,
   type TenantSpacePayload,
 } from '@/lib/tenant-space-client-cache';
@@ -43,12 +44,18 @@ export function TenantSpaceHost({ locale, active }: { locale: 'ar' | 'en'; activ
       load(true);
     };
     const onLive = () => load(true);
+    const onWarm = () => {
+      const next = getTenantSpaceCache();
+      if (!cancelled && next) setPayload(next);
+    };
     window.addEventListener('bhd:account-rebound', onRebound);
     window.addEventListener(LIVE_CHANGE_EVENT, onLive);
+    window.addEventListener(TENANT_SPACE_WARM_DONE_EVENT, onWarm);
     return () => {
       cancelled = true;
       window.removeEventListener('bhd:account-rebound', onRebound);
       window.removeEventListener(LIVE_CHANGE_EVENT, onLive);
+      window.removeEventListener(TENANT_SPACE_WARM_DONE_EVENT, onWarm);
     };
   }, [active]);
 

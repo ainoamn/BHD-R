@@ -110,12 +110,12 @@ export const CLOSED_TENANT_REQUEST: ReadonlySet<string> = new Set([
   'cancelled',
 ]);
 
-export function tenantRequestOnMain(status: string): boolean {
-  return MAIN_TENANT_REQUEST.has(status);
-}
-
 export function tenantRequestClosed(status: string): boolean {
   return CLOSED_TENANT_REQUEST.has(status);
+}
+
+export function tenantRequestOnMain(status: string): boolean {
+  return !tenantRequestClosed(status) && MAIN_TENANT_REQUEST.has(status);
 }
 
 export function lastTenantRequestReply(replies: TenantRequestReply[] | undefined) {

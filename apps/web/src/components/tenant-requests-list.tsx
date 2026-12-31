@@ -424,11 +424,13 @@ function TenantRequestItem({
   locale,
   paymentReturn = false,
   focused = false,
+  onClosed,
 }: {
   request: TenantRequest;
   locale: 'ar' | 'en';
   paymentReturn?: boolean;
   focused?: boolean;
+  onClosed?: () => void;
 }) {
   const ar = locale === 'ar';
   const router = useRouter();
@@ -499,6 +501,11 @@ function TenantRequestItem({
         body: JSON.stringify({ action, note: note.trim() || undefined }),
       });
       setNote('');
+      if (action === 'cancel' || action === 'reject_charge') {
+        const { warmTenantSpace } = await import('@/lib/tenant-space-client-cache');
+        await warmTenantSpace(true);
+        onClosed?.();
+      }
       startRefresh(() => router.refresh());
     } catch (caught) {
       setError(tenantRequestErrorText(caught instanceof ApiError ? caught.code : null, ar));
@@ -987,6 +994,7 @@ export function TenantRequestsList({
                 locale={locale}
                 paymentReturn={paymentReturn === row.id && Boolean(row.request.charge)}
                 focused={focusId === row.id}
+                onClosed={() => setTab('closed')}
               />
             ))
           ) : (
