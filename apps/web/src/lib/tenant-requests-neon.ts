@@ -92,6 +92,10 @@ import {
   LEASE_CANCEL_IDENTITY_PHOTOS,
   LEASE_CANCEL_UNDERTAKING_VERSION,
 } from '@/lib/lease-cancel-undertaking';
+import {
+  loadLeaseCancelParty,
+  unusedTenantRequestReference,
+} from '@/lib/lease-cancel-preview-neon';
 import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   OPEN_TENANT_REQUEST,
@@ -305,6 +309,7 @@ export type TenantRequestInput = {
   submissionId?: string | undefined;
   arrearsAcknowledged?: boolean | undefined;
   cancelSigned?: boolean | undefined;
+  cancelReference?: string | undefined;
 };
 
 /** The tenant's arrears on a lease, read in their own session, when the landlord's rule applies. */
@@ -560,7 +565,12 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         (input.type === 'cheque_stop' || input.type === 'cheque_postpone' ? 'high' : 'normal'));
     const staffName =
       input.type === 'report_staff' ? input.staffName?.trim().slice(0, 120) || null : null;
-    const ref = reference();
+    const cancelPreview =
+      input.type === 'lease_cancel' ? await loadLeaseCancelParty(claims, lease.leaseId) : null;
+    const ref =
+      input.type === 'lease_cancel'
+        ? await unusedTenantRequestReference(orgId, input.cancelReference)
+        : reference();
     const [row] = await tx
       .insert(operationalRequests)
       .values({
@@ -600,7 +610,13 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
                   signedAt: new Date().toISOString(),
                   serial: await nextLeaseCancelSerial(tx, orgId),
                   moveOutOn: input.proposedDate ?? muscatToday(),
-                  tenantName: tenant?.name ?? null,
+                  tenantName: cancelPreview?.party.tenantName ?? tenant?.name ?? null,
+                  partyType: cancelPreview?.party.partyType ?? 'person',
+                  civilId: cancelPreview?.party.civilId ?? null,
+                  crNumber: cancelPreview?.party.crNumber ?? null,
+                  signatoryName: cancelPreview?.party.signatoryName ?? null,
+                  signatoryCivilId: cancelPreview?.party.signatoryCivilId ?? null,
+                  utilities: cancelPreview?.utilities ?? [],
                   version: LEASE_CANCEL_UNDERTAKING_VERSION,
                 },
               }

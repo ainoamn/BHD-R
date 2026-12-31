@@ -1212,6 +1212,9 @@ ul.tenant-requests .tenant-request__body > .request-contact {
   gap: .35rem;
   margin: 0 0 .6rem;
 }
+.lease-cancel-letter__party {
+  grid-template-columns: 1fr !important;
+}
 .lease-cancel-letter__head dt { color: var(--doc-muted); font-size: .72rem; }
 .lease-cancel-letter__head dd { margin: 0; }
 .lease-cancel-letter__body p { margin: 0 0 .45rem; }

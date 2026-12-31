@@ -43,6 +43,10 @@ const bodySchema = z
     submissionId: z.string().uuid().optional(),
     arrearsAcknowledged: z.boolean().optional(),
     cancelSigned: z.boolean().optional(),
+    cancelReference: z
+      .string()
+      .regex(/^TR-\d{6}-[A-F0-9]{6}$/)
+      .optional(),
     maintenanceBatch: z
       .object({
         id: z.string().uuid(),

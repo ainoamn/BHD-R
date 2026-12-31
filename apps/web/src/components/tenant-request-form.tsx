@@ -21,7 +21,10 @@ import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { arrearsLabel, type ArrearsCategory } from '@/lib/tenant-ledger';
 import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 import { TenantDebtAlert } from '@/components/tenant-debt-alert';
-import { LeaseCancelLetter } from '@/components/lease-cancel-letter';
+import {
+  LeaseCancelLetter,
+  type LeaseCancelLetterPreview,
+} from '@/components/lease-cancel-letter';
 import '@/app/tenant-request-details.css';
 import {
   identityPhotosReady,
@@ -816,6 +819,7 @@ function TenantRequestDialog({
     null,
     null,
   ]);
+  const [cancelPreview, setCancelPreview] = useState<LeaseCancelLetterPreview | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [propertyInfo, setPropertyInfo] = useState<TenantPropertyOption[]>([]);
   const [chequeData, setChequeData] = useState<TenantChequeOption[] | null>(null);
@@ -925,6 +929,22 @@ function TenantRequestDialog({
   }, [step]);
 
   useEffect(() => {
+    if (step !== 'undertaking' || type !== 'lease_cancel' || !leaseId) return;
+    const controller = new AbortController();
+    void fetch(`/api/tenant/requests/cancel-preview?leaseId=${encodeURIComponent(leaseId)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: LeaseCancelLetterPreview | null) => {
+        if (body?.reference) setCancelPreview(body);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [step, type, leaseId]);
+
+  useEffect(() => {
     panelRef.current?.scrollTo({ top: 0 });
     panelRef.current?.querySelector('.tenant-request-form')?.scrollTo({ top: 0 });
     headingRef.current?.focus({ preventScroll: true });
@@ -974,6 +994,7 @@ function TenantRequestDialog({
     setStaffName('');
     setCancelSigned(false);
     setIdentityPhotos([null, null, null]);
+    setCancelPreview(null);
   }
 
   function chooseType(next: TenantRequestType, sameLease = lease) {
@@ -1491,6 +1512,9 @@ function TenantRequestDialog({
         ...(pdf && type !== 'lease_cancel' ? { document: pdf } : {}),
         ...(type === 'lease_cancel' && cancelNeedsAck ? { arrearsAcknowledged: true } : {}),
         ...(type === 'lease_cancel' ? { cancelSigned: true } : {}),
+        ...(type === 'lease_cancel' && cancelPreview?.reference
+          ? { cancelReference: cancelPreview.reference }
+          : {}),
       };
       const json = JSON.stringify(payload);
       if (new Blob([json]).size > 4_300_000) {
@@ -2340,6 +2364,8 @@ function TenantRequestDialog({
                   side="tenant"
                   propertyLabel={leaseLabel(lease)}
                   previewSign={{ moveOutOn: proposedDate }}
+                  preview={cancelPreview}
+                  signed={cancelSigned}
                 />
                 <label className="tenant-request-form__check">
                   <input

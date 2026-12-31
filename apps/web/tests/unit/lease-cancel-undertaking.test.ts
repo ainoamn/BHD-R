@@ -6,17 +6,54 @@ import {
 } from '@/lib/lease-cancel-undertaking';
 
 describe('lease cancellation undertaking', () => {
-  it('fills the move-out date and records electronic-signature consent', () => {
+  it('fills the tenant identity, move-out date and utility accounts', () => {
     const copy = leaseCancelUndertaking({
       ar: true,
-      tenantName: 'أحمد الرواحي',
+      party: {
+        partyType: 'person',
+        tenantName: 'أحمد الرواحي',
+        civilId: '12345678',
+        crNumber: null,
+        signatoryName: null,
+        signatoryCivilId: null,
+      },
       propertyLabel: 'R-01',
       moveOutOn: '2026-12-31',
+      utilities: [
+        {
+          serviceCode: 'electricity',
+          serviceAr: 'كهرباء',
+          serviceEn: 'Electricity',
+          accountNumber: 'E-100',
+        },
+      ],
     });
     expect(copy.title).toContain('إقرار وتعهد');
     expect(copy.paragraphs.join('\n')).toContain('31/12/2026');
     expect(copy.paragraphs.join('\n')).toContain('توقيعاً إلكترونياً');
     expect(copy.paragraphs.join('\n')).toContain('أحمد الرواحي');
+    expect(copy.paragraphs.join('\n')).toContain('12345678');
+    expect(copy.paragraphs.join('\n')).toContain('E-100');
+    expect(copy.paragraphs.join('\n')).toContain('تصفية');
+  });
+
+  it('names the company register and authorised signatory', () => {
+    const copy = leaseCancelUndertaking({
+      ar: true,
+      party: {
+        partyType: 'company',
+        tenantName: 'شركة النور',
+        civilId: null,
+        crNumber: 'CR-55',
+        signatoryName: 'سالم الرواحي',
+        signatoryCivilId: '87654321',
+      },
+      propertyLabel: 'R-01',
+      moveOutOn: '2026-12-31',
+    });
+    expect(copy.paragraphs.join('\n')).toContain('CR-55');
+    expect(copy.paragraphs.join('\n')).toContain('سالم الرواحي');
+    expect(copy.paragraphs.join('\n')).toContain('87654321');
   });
 
   it('lets the tenant withdraw until the landlord approves', () => {

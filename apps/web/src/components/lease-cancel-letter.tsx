@@ -5,10 +5,24 @@ import { BRAND_LOGO, DocLetterhead, contractSerif } from '@/components/contract-
 import type { TermsLetterhead } from '@/lib/booking-terms';
 import {
   leaseCancelIdentityLabels,
+  leaseCancelPartyLine,
+  leaseCancelPartyOf,
   leaseCancelUndertaking,
+  leaseCancelUtilityLine,
+  type LeaseCancelParty,
   type LeaseCancelSign,
+  type LeaseCancelUtility,
 } from '@/lib/lease-cancel-undertaking';
 import type { TenantRequest } from '@/lib/tenant-requests-shared';
+
+export type LeaseCancelLetterPreview = {
+  reference: string;
+  issuedAt: string;
+  letterhead?: TermsLetterhead | null;
+  propertyLabel?: string | null;
+  party: LeaseCancelParty;
+  utilities: LeaseCancelUtility[];
+};
 
 function stamp(iso: string, ar: boolean): string {
   const date = new Date(iso);
@@ -27,6 +41,8 @@ export function LeaseCancelLetter({
   tenantName,
   propertyLabel,
   previewSign,
+  preview,
+  signed = false,
 }: {
   request?: TenantRequest;
   locale: 'ar' | 'en';
@@ -34,27 +50,43 @@ export function LeaseCancelLetter({
   tenantName?: string | null;
   propertyLabel?: string | null;
   previewSign?: { moveOutOn: string };
+  preview?: LeaseCancelLetterPreview | null;
+  signed?: boolean;
 }) {
   const ar = locale === 'ar';
-  const [letterhead, setLetterhead] = useState<TermsLetterhead | null>(null);
+  const [letterhead, setLetterhead] = useState<TermsLetterhead | null>(preview?.letterhead ?? null);
   const sign: LeaseCancelSign | null = request?.cancelSign ?? null;
   const moveOutOn = sign?.moveOutOn || request?.proposedDate || previewSign?.moveOutOn || '';
-  const name = sign?.tenantName || tenantName || null;
+  const party = leaseCancelPartyOf({
+    ...(preview?.party ?? {}),
+    ...(sign ?? {}),
+    tenantName: sign?.tenantName || preview?.party.tenantName || tenantName || null,
+  });
+  const utilities = sign?.utilities?.length ? sign.utilities : (preview?.utilities ?? []);
   const unit =
     propertyLabel ||
+    preview?.propertyLabel ||
     (ar ? request?.unitAr || request?.unitEn : request?.unitEn || request?.unitAr) ||
     request?.unitCode ||
     null;
+  const issuedAt = sign?.signedAt || preview?.issuedAt || new Date().toISOString();
+  const reference = request?.reference || preview?.reference || '';
+  const delivered = Boolean(sign) || signed;
   const copy = leaseCancelUndertaking({
     ar,
-    tenantName: name,
+    party,
     propertyLabel: unit,
     moveOutOn: moveOutOn || (ar ? 'التاريخ المحدد' : 'the stated date'),
+    utilities,
   });
   const photos = request?.photoCount ?? 0;
   const labels = leaseCancelIdentityLabels(ar);
 
   useEffect(() => {
+    if (preview?.letterhead) {
+      setLetterhead(preview.letterhead);
+      return;
+    }
     const href =
       side === 'owner'
         ? '/api/owner/tenant-requests/letterhead'
@@ -69,7 +101,7 @@ export function LeaseCancelLetter({
     return () => {
       active = false;
     };
-  }, [side]);
+  }, [side, preview?.letterhead]);
 
   return (
     <article className={`contract-doc lease-cancel-letter ${contractSerif.variable}`} dir={ar ? 'rtl' : 'ltr'}>
@@ -81,24 +113,34 @@ export function LeaseCancelLetter({
           <div>
             <dt>{ar ? 'رقم الطلب' : 'Request no.'}</dt>
             <dd>
-              <bdi dir="ltr">{request?.reference ?? (ar ? 'يُصدر عند الإرسال' : 'Issued on sending')}</bdi>
+              <bdi dir="ltr">{reference || '—'}</bdi>
             </dd>
           </div>
           <div>
             <dt>{ar ? 'التاريخ' : 'Date'}</dt>
-            <dd>{sign ? stamp(sign.signedAt, ar) : ar ? 'عند التوقيع' : 'On signing'}</dd>
+            <dd>{stamp(issuedAt, ar)}</dd>
           </div>
           <div>
             <dt>{ar ? 'الحالة' : 'Status'}</dt>
             <dd>
-              {sign
+              {delivered
                 ? ar
                   ? 'موقّع إلكترونياً من المستأجر'
                   : 'Electronically signed by the tenant'
                 : ar
-                  ? 'بانتظار التوقيع الإلكتروني'
-                  : 'Awaiting electronic signature'}
+                  ? 'مقروء وجاهز للتوقيع الإلكتروني'
+                  : 'Read and ready for electronic signature'}
             </dd>
+          </div>
+        </dl>
+        <dl className="lease-cancel-letter__party">
+          <div>
+            <dt>{ar ? 'المستأجر' : 'Tenant'}</dt>
+            <dd>{leaseCancelPartyLine(party, ar)}</dd>
+          </div>
+          <div>
+            <dt>{ar ? 'حسابات الخدمات' : 'Service accounts'}</dt>
+            <dd>{leaseCancelUtilityLine(utilities, ar)}</dd>
           </div>
         </dl>
       </header>
@@ -132,18 +174,20 @@ export function LeaseCancelLetter({
       <footer className="lease-cancel-letter__sign">
         <div>
           <strong>{ar ? 'المستأجر' : 'Tenant'}</strong>
-          <span>{name || '—'}</span>
-          {sign ? (
+          <span>{leaseCancelPartyLine(party, ar)}</span>
+          {delivered ? (
             <>
               <span>
-                {ar ? 'وُقّع إلكترونياً في' : 'Electronically signed on'} {stamp(sign.signedAt, ar)}
+                {ar ? 'وُقّع إلكترونياً في' : 'Electronically signed on'} {stamp(issuedAt, ar)}
               </span>
-              <span className="lease-cancel-letter__serial">
-                {ar ? 'رقم التوقيع' : 'Signature no.'} <bdi dir="ltr">{sign.serial}</bdi>
-              </span>
+              {sign ? (
+                <span className="lease-cancel-letter__serial">
+                  {ar ? 'رقم التوقيع' : 'Signature no.'} <bdi dir="ltr">{sign.serial}</bdi>
+                </span>
+              ) : null}
             </>
           ) : (
-            <span>{ar ? 'لم يُوقَّع بعد' : 'Not signed yet'}</span>
+            <span>{ar ? 'يُعتمد التوقيع عند التأشير بالموافقة أدناه' : 'Signature is given by ticking agreement below'}</span>
           )}
         </div>
         <img src={letterhead?.logoDataUrl || BRAND_LOGO} alt="" />
