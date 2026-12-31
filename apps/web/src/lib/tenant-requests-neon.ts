@@ -1365,6 +1365,14 @@ export async function listOwnerTenantRequests(
   });
 }
 
+export async function loadOwnerTenantRequest(
+  claims: SessionClaims,
+  requestId: string,
+): Promise<OwnerTenantRequest | null> {
+  const rows = await listOwnerTenantRequests(claims, { includeManual: true });
+  return rows.find((row) => row.id === requestId) ?? null;
+}
+
 export type OwnerDecision =
   | 'approve'
   | 'reject'

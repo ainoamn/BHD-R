@@ -1278,6 +1278,69 @@ ul.tenant-requests .tenant-request__body > .request-contact {
   color: #52677a;
   font-size: .75rem;
 }
+.owner-cancel-panel {
+  display: grid;
+  gap: .45rem;
+  margin: .35rem 0 .55rem;
+  padding: .55rem .65rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: .35rem;
+  background: #fff;
+}
+.owner-cancel-panel header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .4rem;
+  align-items: center;
+}
+.owner-cancel-panel header > div:first-child {
+  display: grid;
+  gap: .1rem;
+}
+.owner-cancel-panel header span { color: #52677a; font-size: .75rem; }
+.owner-cancel-panel__actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.owner-cancel-panel dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem .6rem;
+  margin: 0;
+}
+.owner-cancel-panel dt { color: #52677a; font-size: .72rem; }
+.owner-cancel-panel dd { margin: 0; }
+.owner-cancel-panel__photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem;
+}
+.owner-cancel-panel__photos a {
+  display: grid;
+  gap: .15rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: .7rem;
+}
+.owner-cancel-panel__photos img {
+  width: 100%;
+  height: 4.4rem;
+  object-fit: cover;
+  border: 1px solid #d9dee3;
+  background: #f7fafc;
+}
+.lease-cancel-letter-page { max-width: 52rem; margin: 0 auto; padding: .6rem; }
+.lease-cancel-letter-page__bar { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.lease-cancel-letter-page .lease-cancel-letter.contract-doc {
+  padding: 1.4rem 1.5rem;
+  font-size: .9rem;
+}
+@media (max-width: 720px) {
+  .owner-cancel-panel dl,
+  .owner-cancel-panel__photos { grid-template-columns: 1fr; }
+}
+@media print {
+  .portal-layout[data-portal] .portal-nav,
+  .lease-cancel-letter-page__bar { display: none !important; }
+}
 @media (max-width: 720px) {
   .lease-cancel-letter__head dl,
   .lease-cancel-letter__photos > div,

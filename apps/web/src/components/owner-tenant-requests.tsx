@@ -41,7 +41,7 @@ import { OwnerManualRequestActions } from '@/components/owner-manual-request-act
 import { opsStatusLabel, opsValueLabel } from '@/lib/ops-localized-values';
 import { guidePriorityLabel } from '@/lib/tenant-request-guide';
 import { TenantDebtChips } from '@/components/tenant-debt-chips';
-import { LeaseCancelLetter } from '@/components/lease-cancel-letter';
+import { OwnerLeaseCancelPanel } from '@/components/owner-lease-cancel-panel';
 import { type DebtWarningItem } from '@/lib/tenant-debt-warning';
 import '@/app/tenant-debt-alert.css';
 import { ApiError, browserNextMutation } from '@/lib/api';
@@ -368,22 +368,7 @@ function OwnerRequestItem({
         <div className="tenant-request__body tenant-request__body--owner" id={bodyId}>
           <OwnerRequestContact request={request} locale={locale} />
           {request.type === 'lease_cancel' && request.cancelSign ? (
-            <LeaseCancelLetter
-              request={request}
-              locale={locale}
-              side="owner"
-              tenantName={request.tenantName}
-              propertyLabel={
-                [
-                  ar
-                    ? request.propertyNameAr || request.propertyNameEn
-                    : request.propertyNameEn || request.propertyNameAr,
-                  ar ? request.unitAr || request.unitEn : request.unitEn || request.unitAr,
-                ]
-                  .filter(Boolean)
-                  .join(' · ') || null
-              }
-            />
+            <OwnerLeaseCancelPanel request={request} locale={locale} />
           ) : null}
           <RequestSummary
             request={request}
