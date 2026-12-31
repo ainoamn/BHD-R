@@ -420,6 +420,7 @@ export type TenancyLeaseRef = {
   unitId: string;
   propertyId: string | null;
   status: string;
+  endsOn: string | null;
   currency: string;
   fromStay: boolean;
 };
@@ -440,6 +441,7 @@ export async function findTenancyLease(
         unitId: leases.unitId,
         propertyId: units.propertyId,
         status: leases.status,
+        endsOn: leases.endsOn,
         currency: leases.currency,
         sourceType: sql<string | null>`${contracts.payloadSnapshot}->'source'->>'type'`,
       })
@@ -461,6 +463,7 @@ export async function findTenancyLease(
     unitId: row.unitId,
     propertyId: row.propertyId,
     status: row.status,
+    endsOn: row.endsOn ? isoDay(row.endsOn) || null : null,
     currency: row.currency,
     fromStay: row.sourceType === 'stay_booking',
   };

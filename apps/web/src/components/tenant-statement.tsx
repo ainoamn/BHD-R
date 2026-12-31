@@ -50,7 +50,9 @@ export function requestLeasesOf(
   extras?: { invoices?: TenancyInvoice[]; utilityBills?: TenancyUtilityBill[] },
 ): RequestLease[] {
   return statements
-    .filter((item) => ['active', 'cancel_requested', 'renewal_pending'].includes(item.status))
+    .filter((item) =>
+      ['active', 'cancel_requested', 'renewal_pending', 'ended', 'terminated'].includes(item.status),
+    )
     .map((item) => ({
       id: item.leaseId,
       label: [
@@ -82,6 +84,9 @@ export function requestLeasesOf(
             ),
           ),
       leaseCancelWithArrears: item.leaseCancelWithArrears ?? 'block',
+      startsOn: item.startsOn,
+      endsOn: item.endsOn,
+      status: item.status,
       fromStay: Boolean(item.fromStay),
     }));
 }

@@ -22,6 +22,7 @@ import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 import { TenantDebtAlert } from '@/components/tenant-debt-alert';
 import {
   leaseCancelArrearsNotice,
+  leaseTermEnded,
   overdueCancelArrears,
 } from '@/lib/lease-cancel-arrears';
 import {
@@ -75,6 +76,9 @@ export type RequestLease = {
   debtWarnings?: DebtWarningItem[];
   /** allow: tenant may file cancellation after acknowledging arrears; block: must settle first. */
   leaseCancelWithArrears?: 'allow' | 'block';
+  startsOn?: string;
+  endsOn?: string;
+  status?: string;
   /** Active daily stay contract — hide long-term cheque / renew options. */
   fromStay?: boolean;
 };
@@ -605,6 +609,12 @@ function MaintenancePhotos({
 }
 
 /** What the tenant owes on the lease, shown before ordinary maintenance can be requested. */
+function formatLeaseDay(value: string, ar: boolean): string {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat(ar ? 'ar-OM' : 'en-GB', { dateStyle: 'long' }).format(date);
+}
+
 function LeaseCancelArrearsNotice({
   items,
   locale,
@@ -814,13 +824,14 @@ function TenantRequestDialog({
   const proof = type ? isPaymentProof(type, category) : false;
   const activeVideo = proof ? null : video;
   const gated = type === 'maintenance' && Boolean(lease?.maintenanceBlocked) && !emergency;
+  const today = todayMuscat();
+  const leaseEnded = leaseTermEnded(lease?.endsOn, lease?.status, today);
   const cancelArrears =
-    type === 'lease_cancel' ? overdueCancelArrears(lease?.debtWarnings ?? []) : [];
+    type === 'lease_cancel' && !leaseEnded ? overdueCancelArrears(lease?.debtWarnings ?? []) : [];
   const cancelRule = lease?.leaseCancelWithArrears ?? 'block';
   const cancelBlocked = cancelArrears.length > 0 && cancelRule === 'block';
   const cancelNeedsAck = cancelArrears.length > 0 && cancelRule === 'allow';
   const report = type ? isTenantReport(type) : false;
-  const today = todayMuscat();
 
   const steps: Step[] = [
     'property',
@@ -940,6 +951,18 @@ function TenantRequestDialog({
       setType(null);
       resetRequest();
       go('type');
+      return;
+    }
+    if (
+      leaseTermEnded(sameLease?.endsOn, sameLease?.status, today) &&
+      next !== 'lease_cancel'
+    ) {
+      setError(
+        t(
+          'العقد منتهٍ؛ يمكن تقديم طلب إلغاء العقد فقط.',
+          'The lease has ended; only a cancellation request can be sent.',
+        ),
+      );
       return;
     }
     if (requestNeedsCheque(next)) {
@@ -1644,7 +1667,7 @@ function TenantRequestDialog({
               locale={locale}
               audience="tenant"
             />
-            {cancelArrears.length && step !== 'property' && step !== 'type' ? (
+            {cancelArrears.length && step === 'category' ? (
               <LeaseCancelArrearsNotice
                 items={cancelArrears}
                 locale={locale}
@@ -1652,6 +1675,19 @@ function TenantRequestDialog({
                 acknowledged={cancelAck}
                 onAcknowledge={setCancelAck}
               />
+            ) : null}
+            {type === 'lease_cancel' && lease?.endsOn && step === 'category' ? (
+              <p className="tenant-wizard__intro">
+                {leaseEnded
+                  ? t(
+                      `انتهى العقد في ${formatLeaseDay(lease.endsOn, ar)}.`,
+                      `The lease ended on ${formatLeaseDay(lease.endsOn, ar)}.`,
+                    )
+                  : t(
+                      `العقد ساري إلى ${formatLeaseDay(lease.endsOn, ar)}.`,
+                      `The lease is valid until ${formatLeaseDay(lease.endsOn, ar)}.`,
+                    )}
+              </p>
             ) : null}
             <h3 ref={headingRef} tabIndex={-1} className="tenant-wizard__heading">
               {headings[step]}
@@ -1710,7 +1746,9 @@ function TenantRequestDialog({
             {step === 'type' ? (
               <div className="tenant-wizard__grid">
                 {GROUPS.filter(
-                  (group) => !lease?.fromStay || requestAllowedForStay(group.type),
+                  (group) =>
+                    (!lease?.fromStay || requestAllowedForStay(group.type)) &&
+                    (!leaseEnded || group.type === 'lease_cancel'),
                 ).map((group) => {
                   const selected =
                     group.type === 'cheque_postpone' ? isCheque : type === group.type;
@@ -1881,6 +1919,19 @@ function TenantRequestDialog({
                       ) : null}
                       <span className="tenant-wizard__copy">
                         <strong>{ar ? option.ar : option.en}</strong>
+                        {type === 'lease_cancel' && lease?.endsOn ? (
+                          <small>
+                            {leaseEnded
+                              ? t(
+                                  `انتهى العقد في ${formatLeaseDay(lease.endsOn, ar)}`,
+                                  `Lease ended on ${formatLeaseDay(lease.endsOn, ar)}`,
+                                )
+                              : t(
+                                  `العقد ساري إلى ${formatLeaseDay(lease.endsOn, ar)}`,
+                                  `Lease valid until ${formatLeaseDay(lease.endsOn, ar)}`,
+                                )}
+                          </small>
+                        ) : null}
                       </span>
                       {isMaintenance ? (
                         <span

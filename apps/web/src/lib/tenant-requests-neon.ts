@@ -305,6 +305,14 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
   const lease = await findTenancyLease(claims.sub, input.leaseId);
   if (!lease) fail('tenant_request_not_found');
   if (lease.fromStay && !requestAllowedForStay(input.type)) fail('tenant_request_invalid');
+  if (
+    (lease.status === 'ended' ||
+      lease.status === 'terminated' ||
+      Boolean(lease.endsOn && lease.endsOn < muscatToday())) &&
+    input.type !== 'lease_cancel'
+  ) {
+    fail('tenant_request_invalid');
+  }
   if (requestNeedsCheque(input.type) && !input.chequeId) fail('tenant_request_invalid');
   if (requestNeedsDate(input.type) && !(input.proposedDate && ISO_DATE.test(input.proposedDate))) {
     fail('tenant_request_invalid');
@@ -429,7 +437,11 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
             muscatToday(),
           )
         ).get(link.partyId) ?? [];
-      if (overdueCancelArrears(warnings).length) {
+      const ended =
+        lease.status === 'ended' ||
+        lease.status === 'terminated' ||
+        Boolean(lease.endsOn && lease.endsOn < muscatToday());
+      if (!ended && overdueCancelArrears(warnings).length) {
         const policy = await loadTenantPolicy(orgId);
         if (leaseCancelBlockedByPolicy(policy)) fail('tenant_request_cancel_arrears');
         if (!input.arrearsAcknowledged) fail('tenant_request_cancel_ack');

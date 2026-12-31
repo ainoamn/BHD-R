@@ -31,6 +31,15 @@ function itemName(item: DebtWarningItem, ar: boolean): string {
   return debtChipLabel(item.category, ar);
 }
 
+export function leaseTermEnded(
+  endsOn: string | null | undefined,
+  status: string | null | undefined,
+  today: string,
+): boolean {
+  if (status === 'ended' || status === 'terminated') return true;
+  return Boolean(endsOn && endsOn < today);
+}
+
 /** Overdue amounts that must be named in the lease-cancellation notice. */
 export function overdueCancelArrears(items: DebtWarningItem[]): DebtWarningItem[] {
   const overdue = items.filter((item) => item.overdue && BigInt(item.amountMinor || '0') > 0n);
