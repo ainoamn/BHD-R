@@ -171,7 +171,11 @@ export function RequestSummary({
   const replies = request.replies.length ? (
         <section className="request-detail-section request-detail-section--replies">
           <h4>
-            {ar ? 'الردود والمتابعة' : 'Replies and follow-up'} ({request.replies.length})
+            {request.type === 'lease_cancel'
+              ? ar
+                ? `محادثة المتابعة (${request.replies.length})`
+                : `Follow-up chat (${request.replies.length})`
+              : `${ar ? 'الردود والمتابعة' : 'Replies and follow-up'} (${request.replies.length})`}
           </h4>
         <ol className="tenant-request__replies">
           {request.replies.map((reply, index) => (
@@ -425,6 +429,10 @@ function TenantRequestItem({
   const router = useRouter();
   const [, startRefresh] = useTransition();
   const [expanded, setExpanded] = useState(paymentReturn);
+  useEffect(() => {
+    const focus = new URLSearchParams(window.location.search).get('focus');
+    if (focus === request.id) setExpanded(true);
+  }, [request.id]);
   const [maintenanceOpen, setMaintenanceOpen] = useState(false);
   useEffect(() => {
     if (paymentReturn) setExpanded(true);
@@ -609,7 +617,13 @@ function TenantRequestItem({
                   {open ? (
                     <div className="tenant-request__act">
                       <h4 className="request-detail-heading">
-                        {ar ? 'إضافة رد أو مرفق' : 'Add a reply or attachment'}
+                        {request.type === 'lease_cancel'
+                          ? ar
+                            ? 'أرسل رسالة في محادثة المتابعة'
+                            : 'Send a message in the follow-up chat'
+                          : ar
+                            ? 'إضافة رد أو مرفق'
+                            : 'Add a reply or attachment'}
                       </h4>
                       <textarea
                         className="input"
@@ -617,8 +631,12 @@ function TenantRequestItem({
                         maxLength={Math.min(1000, NOTE_TRANSLATE_MAX)}
                         placeholder={
                           ar
-                            ? 'أضف رداً أو توضيحاً للمالك…'
-                            : 'Add a reply or detail for the landlord…'
+                            ? request.type === 'lease_cancel'
+                              ? 'اكتب رسالة للمالك…'
+                              : 'أضف رداً أو توضيحاً للمالك…'
+                            : request.type === 'lease_cancel'
+                              ? 'Write a message to the landlord…'
+                              : 'Add a reply or detail for the landlord…'
                         }
                         value={note}
                         onChange={(event) => setNote(event.target.value)}
@@ -643,8 +661,12 @@ function TenantRequestItem({
                               ? 'جارٍ الإرسال…'
                               : 'Sending…'
                             : ar
-                              ? 'إرسال الرد'
-                              : 'Send reply'}
+                              ? request.type === 'lease_cancel'
+                                ? 'إرسال الرسالة'
+                                : 'إرسال الرد'
+                              : request.type === 'lease_cancel'
+                                ? 'Send message'
+                                : 'Send reply'}
                         </button>
                         {request.status === 'pending' ? (
                           <button

@@ -44,6 +44,7 @@ import {
   EMERGENCY_SCOPES,
   REQUEST_VIDEO_MAX_BYTES,
   TENANT_REQUEST_PHOTOS_MAX,
+  OPEN_TENANT_REQUEST,
   chequeActionsFor,
   emergencyScopeLabel,
   isTenantReport,
@@ -705,6 +706,7 @@ export function TenantRequestLauncher({
   leaseId,
   type,
   chequeId,
+  requests,
   label,
   className = 'button button--quiet button--tiny',
 }: {
@@ -713,6 +715,7 @@ export function TenantRequestLauncher({
   leaseId?: string;
   type?: TenantRequestType;
   chequeId?: string;
+  requests?: Array<{ id: string; type: string; status: string; leaseId: string | null; reference: string }>;
   label: string;
   className?: string;
 }) {
@@ -731,6 +734,7 @@ export function TenantRequestLauncher({
               leaseId={leaseId}
               type={type}
               chequeId={chequeId}
+              {...(requests ? { requests } : {})}
               onClose={() => setOpen(false)}
             />,
             document.body,
@@ -746,6 +750,7 @@ function TenantRequestDialog({
   leaseId: initialLease,
   type: initialType,
   chequeId: initialCheque,
+  requests = [],
   onClose,
 }: {
   locale: 'ar' | 'en';
@@ -753,6 +758,7 @@ function TenantRequestDialog({
   leaseId?: string | undefined;
   type?: TenantRequestType | undefined;
   chequeId?: string | undefined;
+  requests?: Array<{ id: string; type: string; status: string; leaseId: string | null; reference: string }>;
   onClose: () => void;
 }) {
   const ar = locale === 'ar';
@@ -831,6 +837,12 @@ function TenantRequestDialog({
   const cancelRule = lease?.leaseCancelWithArrears ?? 'block';
   const cancelBlocked = cancelArrears.length > 0 && cancelRule === 'block';
   const cancelNeedsAck = cancelArrears.length > 0 && cancelRule === 'allow';
+  const openCancel = requests.find(
+    (item) =>
+      item.type === 'lease_cancel' &&
+      OPEN_TENANT_REQUEST.has(item.status) &&
+      (!lease || item.leaseId === lease.id),
+  );
   const report = type ? isTenantReport(type) : false;
 
   const steps: Step[] = [
@@ -950,6 +962,25 @@ function TenantRequestDialog({
     if (sameLease?.fromStay && !requestAllowedForStay(next)) {
       setType(null);
       resetRequest();
+      go('type');
+      return;
+    }
+    if (
+      next === 'lease_cancel' &&
+      requests.some(
+        (item) =>
+          item.type === 'lease_cancel' &&
+          OPEN_TENANT_REQUEST.has(item.status) &&
+          (!sameLease || item.leaseId === sameLease.id),
+      )
+    ) {
+      setType(next);
+      setError(
+        t(
+          'لديك طلب إلغاء عقد مفتوح. تابعه من المحادثة بدل تقديم طلب جديد.',
+          'You already have an open cancellation request. Follow it in the chat instead of filing another.',
+        ),
+      );
       go('type');
       return;
     }
@@ -1299,6 +1330,15 @@ function TenantRequestDialog({
       return;
     }
     if (!lease || !type) return;
+    if (type === 'lease_cancel' && openCancel) {
+      setError(
+        t(
+          'لديك طلب إلغاء عقد مفتوح. تابعه من المحادثة بدل تقديم طلب جديد.',
+          'You already have an open cancellation request. Follow it in the chat instead of filing another.',
+        ),
+      );
+      return;
+    }
     for (const current of steps) {
       const problem = validate(current);
       if (problem) {
@@ -1667,6 +1707,28 @@ function TenantRequestDialog({
               locale={locale}
               audience="tenant"
             />
+            {type === 'lease_cancel' && openCancel ? (
+              <div className="tenant-request-form__arrears" role="note">
+                <strong>
+                  {t(
+                    `لديك طلب إلغاء مفتوح برقم ${openCancel.reference}`,
+                    `You already have an open cancellation request ${openCancel.reference}`,
+                  )}
+                </strong>
+                <p>
+                  {t(
+                    'لا يمكن تقديم طلب إلغاء آخر. تابع الطلب الحالي وأرسل رسائلك في المحادثة، وسيصل رد المالك هناك.',
+                    'Another cancellation request cannot be filed. Follow the current request and send messages in the chat; the landlord’s replies arrive there.',
+                  )}
+                </p>
+                <Link
+                  className="button button--primary button--tiny"
+                  href={`/tenant?view=requests&focus=${encodeURIComponent(openCancel.id)}`}
+                >
+                  {t('فتح محادثة المتابعة', 'Open the follow-up chat')}
+                </Link>
+              </div>
+            ) : null}
             {cancelArrears.length && step === 'category' ? (
               <LeaseCancelArrearsNotice
                 items={cancelArrears}
@@ -2442,6 +2504,7 @@ function TenantRequestDialog({
                     gated ||
                     cancelBlocked ||
                     (cancelNeedsAck && !cancelAck) ||
+                    Boolean(type === 'lease_cancel' && openCancel) ||
                     (!isMaintenance && required && !photos.length && !pdf && !activeVideo)
                   }
                 >
@@ -2471,6 +2534,7 @@ function TenantRequestDialog({
                     translating ||
                     cancelBlocked ||
                     (cancelNeedsAck && !cancelAck) ||
+                    Boolean(type === 'lease_cancel' && openCancel) ||
                     (step === 'priority' && (!priority || gated)) ||
                     (step === 'category' && isMaintenance && !maintenanceTypes.length)
                   }

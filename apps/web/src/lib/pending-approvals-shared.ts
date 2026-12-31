@@ -188,6 +188,9 @@ export function pendingApprovalTitle(item: PendingApprovalItem, ar: boolean): st
   if (item.kind === 'tenant_request') {
     const type = isTenantRequestType(item.requestType) ? item.requestType : 'other';
     const label = tenantRequestTypeLabel(type, ar);
+    if (item.unread) {
+      return ar ? `متابعة من المستأجر — ${label}` : `Tenant follow-up — ${label}`;
+    }
     return ar ? `طلب من المستأجر — ${label}` : `Tenant request — ${label}`;
   }
   if (item.kind === 'viewing_request') {

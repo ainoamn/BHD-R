@@ -304,6 +304,10 @@ ul.tenant-requests .tenant-request__facts .tenant-request__owes dd { color: #9b2
   background: color-mix(in srgb, var(--request-accent) 6%, white);
   border-inline-start: 2px solid var(--request-accent);
 }
+.tenant-request .tenant-request__reply--tenant {
+  background: #ecfdf5;
+  border-inline-start: 2px solid #0f766e;
+}
 .tenant-request .tenant-request__reply p {
   margin: 0;
   white-space: pre-wrap;

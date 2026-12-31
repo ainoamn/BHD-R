@@ -1467,6 +1467,7 @@ export function TenantSpaceContent({
               <TenantRequestLauncher
                 locale={locale}
                 leases={requestLeases}
+                requests={data.requests}
                 label={ar ? '＋ طلب جديد' : '＋ New request'}
                 className="button button--primary"
               />

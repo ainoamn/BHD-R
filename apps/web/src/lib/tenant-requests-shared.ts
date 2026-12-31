@@ -115,6 +115,19 @@ export function tenantRequestClosed(status: string): boolean {
   return CLOSED_TENANT_REQUEST.has(status);
 }
 
+export function lastTenantRequestReply(replies: TenantRequestReply[] | undefined) {
+  return replies?.length ? replies[replies.length - 1]! : null;
+}
+
+/** The tenant wrote last, so the landlord still has a follow-up to read. */
+export function tenantRequestAwaitsOwnerFollowUp(request: {
+  status: string;
+  replies?: TenantRequestReply[];
+}): boolean {
+  if (!OPEN_TENANT_REQUEST.has(request.status)) return false;
+  return lastTenantRequestReply(request.replies)?.by === 'tenant';
+}
+
 export type TenantRequestReply = {
   at: string;
   by: 'tenant' | 'owner';
@@ -801,6 +814,10 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
   tenant_request_duplicate: {
     ar: 'لديك طلب مفتوح من النوع نفسه على هذا الشيك أو العقد؛ تابعه أولاً.',
     en: 'You already have an open request of this kind for this cheque or lease.',
+  },
+  tenant_request_cancel_open: {
+    ar: 'لديك طلب إلغاء عقد مفتوح. لا يمكن تقديم طلب إلغاء آخر؛ تابع الطلب الحالي من المحادثة.',
+    en: 'You already have an open lease cancellation request. Follow that request in the chat instead of filing another.',
   },
   tenant_request_arrears: {
     ar: 'عليك مبالغ متأخرة على هذا العقد؛ سدّدها أولاً لتُفتح لك طلبات الصيانة العادية. يبقى بإمكانك تقديم طلب صيانة مستعجل يخص سلامة المبنى أو القاطنين.',

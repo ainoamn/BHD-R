@@ -48,6 +48,7 @@ import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { PENDING_APPROVALS_CHANGED_EVENT } from '@/lib/pending-approvals-shared';
 import {
   OPEN_TENANT_REQUEST,
+  tenantRequestAwaitsOwnerFollowUp,
   tenantRequestClosed,
   tenantRequestOnMain,
   closureProofMissing,
@@ -256,6 +257,7 @@ function OwnerRequestItem({
         focused ? 'tenant-request--focus' : '',
         expanded ? 'is-open' : '',
         debt.length ? 'tenant-request--debt' : '',
+        tenantRequestAwaitsOwnerFollowUp(request) ? 'tenant-request--follow' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -273,6 +275,11 @@ function OwnerRequestItem({
                   : 'Tenant')}
           </strong>
           <TenantDebtChips items={debt} locale={locale} />
+          {tenantRequestAwaitsOwnerFollowUp(request) ? (
+            <small className="tenant-request__follow">
+              {ar ? 'متابعة جديدة من المستأجر' : 'New tenant follow-up'}
+            </small>
+          ) : null}
         </div>
         <div role="cell" data-label={ar ? 'النوع' : 'Type'} className="owner-request-grid__stack">
           <strong className={`owner-request-grid__type owner-request-grid__type--${requestTypeTone(request)}`}>
@@ -750,19 +757,25 @@ export function OwnerTenantRequests({
 }) {
   const ar = locale === 'ar';
   const requestStatus = (item: OwnerTenantRequest) => item.manual?.status ?? item.status;
-  const [filter, setFilter] = useState<'main' | 'reports' | 'closed'>(() => {
+  const [filter, setFilter] = useState<'main' | 'reports' | 'follow' | 'closed'>(() => {
     const target = focus ? requests.find((item) => item.id === focus) : null;
     return target && tenantRequestClosed(requestStatus(target)) ? 'closed' : 'main';
   });
   const reports = requests.filter(
     (item) => isTenantReport(item.type) && tenantRequestOnMain(requestStatus(item)),
   );
-  const shown =
+  const followUps = requests.filter((item) => tenantRequestAwaitsOwnerFollowUp(item));
+  const shown = (
     filter === 'main'
       ? requests.filter((item) => tenantRequestOnMain(requestStatus(item)))
       : filter === 'reports'
         ? reports
-        : requests.filter((item) => tenantRequestClosed(requestStatus(item)));
+        : filter === 'follow'
+          ? followUps
+          : requests.filter((item) => tenantRequestClosed(requestStatus(item)))
+  )
+    .slice()
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   const openCount = requests.filter((item) => tenantRequestOnMain(requestStatus(item))).length;
   const closedCount = requests.filter((item) => tenantRequestClosed(requestStatus(item))).length;
 
@@ -826,6 +839,15 @@ export function OwnerTenantRequests({
         <button
           type="button"
           role="tab"
+          aria-selected={filter === 'follow'}
+          className={`button button--tiny ${filter === 'follow' ? 'button--primary' : 'button--quiet'}`}
+          onClick={() => setFilter('follow')}
+        >
+          {ar ? `المتابعة (${followUps.length})` : `Follow-up (${followUps.length})`}
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={filter === 'closed'}
           className={`button button--tiny ${filter === 'closed' ? 'button--primary' : 'button--quiet'}`}
           onClick={() => setFilter('closed')}
@@ -885,9 +907,13 @@ export function OwnerTenantRequests({
             ? ar
               ? 'لا طلبات مرفوضة أو مغلقة.'
               : 'No rejected or closed requests.'
-            : ar
-              ? 'لا مسودات أو طلبات مفتوحة الآن.'
-              : 'No drafts or open requests right now.'}
+            : filter === 'follow'
+              ? ar
+                ? 'لا طلبات بانتظار المتابعة الآن.'
+                : 'No requests waiting for follow-up.'
+              : ar
+                ? 'لا مسودات أو طلبات مفتوحة الآن.'
+                : 'No drafts or open requests right now.'}
         </p>
       )}
     </>

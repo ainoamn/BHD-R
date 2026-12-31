@@ -506,6 +506,7 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     const clash = open.some((row) => {
       const data = meta(row.metadata);
       if (cheque) return data.chequeId === cheque.id;
+      if (input.type === 'lease_cancel') return data.leaseId === lease.leaseId;
       return (
         input.type !== 'maintenance' &&
         input.type !== 'other' &&
@@ -514,7 +515,7 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
         (!input.guided || !data.category || data.category === category)
       );
     });
-    if (clash) fail('tenant_request_duplicate');
+    if (clash) fail(input.type === 'lease_cancel' ? 'tenant_request_cancel_open' : 'tenant_request_duplicate');
 
     const [tenant] = await tx
       .select({ name: parties.displayName, email: parties.email })
@@ -1211,7 +1212,7 @@ export async function listOwnerTenantRequests(
             : []),
         ),
       )
-      .orderBy(desc(operationalRequests.createdAt))
+      .orderBy(desc(operationalRequests.updatedAt), desc(operationalRequests.createdAt))
       .limit(OWNER_LIST_LIMIT);
     const requests = rows.map((row) => tenantRequestFromRow(row, orgId));
     const contacts = await ownerRequestContacts(
@@ -1820,6 +1821,9 @@ export async function tenantRequestApprovalItems(
         reference: operationalRequests.reference,
         type: operationalRequests.type,
         createdAt: operationalRequests.createdAt,
+        updatedAt: operationalRequests.updatedAt,
+        status: operationalRequests.status,
+        metadata: operationalRequests.metadata,
         propertyId: operationalRequests.propertyId,
         propertyNameAr: properties.nameAr,
         propertyNameEn: properties.nameEn,
@@ -1830,23 +1834,37 @@ export async function tenantRequestApprovalItems(
       .leftJoin(properties, eq(properties.id, operationalRequests.propertyId))
       .leftJoin(units, eq(units.id, operationalRequests.unitId))
       .leftJoin(parties, eq(parties.id, operationalRequests.requesterPartyId))
-      .where(and(ownerScope(claims), eq(operationalRequests.status, 'pending')))
-      .orderBy(operationalRequests.createdAt)
+      .where(
+        and(
+          ownerScope(claims),
+          inArray(operationalRequests.status, [...OPEN_TENANT_REQUEST] as TenantRequestStatus[]),
+        ),
+      )
+      .orderBy(desc(operationalRequests.updatedAt))
       .limit(50);
-    return rows.map((row) => ({
-      kind: 'tenant_request' as const,
-      id: row.id,
-      reference: row.reference,
-      propertyId: row.propertyId ?? '',
-      propertyNameAr: row.propertyNameAr ?? '',
-      propertyNameEn: row.propertyNameEn,
-      unitCode: row.unitCode,
-      party: row.party,
-      contractType: null,
-      fromOn: null,
-      requestedAt: row.createdAt.toISOString(),
-      requestType: row.type,
-    }));
+    return rows
+      .filter((row) => {
+        if (row.status === 'pending') return true;
+        const replies = Array.isArray((row.metadata as { replies?: unknown })?.replies)
+          ? ((row.metadata as { replies: Array<{ by?: string }> }).replies ?? [])
+          : [];
+        return replies.at(-1)?.by === 'tenant';
+      })
+      .map((row) => ({
+        kind: 'tenant_request' as const,
+        id: row.id,
+        reference: row.reference,
+        propertyId: row.propertyId ?? '',
+        propertyNameAr: row.propertyNameAr ?? '',
+        propertyNameEn: row.propertyNameEn,
+        unitCode: row.unitCode,
+        party: row.party,
+        contractType: null,
+        fromOn: null,
+        requestedAt: row.updatedAt.toISOString(),
+        requestType: row.type,
+        unread: row.status === 'pending' ? 0 : 1,
+      }));
   });
 }
 

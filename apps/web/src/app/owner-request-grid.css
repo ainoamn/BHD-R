@@ -150,6 +150,14 @@ ul.tenant-requests .tenant-request--flow-closed > .owner-request-grid__row:hover
 .owner-request-grid__tenant .tenant-debt-chips {
   width: 100%;
 }
+.tenant-request__follow {
+  color: #b45309;
+  font-size: .68rem;
+  font-weight: 700;
+}
+ul.tenant-requests .tenant-request--follow > .owner-request-grid__row {
+  box-shadow: inset 3px 0 0 #d97706;
+}
 .owner-request-grid .tenant-status {
   display: inline-block;
   max-width: 100%;
