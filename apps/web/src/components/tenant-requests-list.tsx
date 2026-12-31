@@ -13,6 +13,7 @@ const MaintenanceWorkflowDetail = dynamic(
 );
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
 import { MaintenancePaymentButton, maintenanceGet, maintenancePaymentUrl } from '@/components/maintenance-payment';
+import { MaintenanceBilingualText } from '@/components/maintenance-translation';
 import { maintenanceMethodLabel, maintenanceTime } from '@/lib/maintenance-payment-shared';
 import { NoteTranslateBar, TENANT_NOTE_SERVICE } from '@/components/note-translate';
 import { OpsThFilterHeader } from '@/components/ops-th-filter-header';
@@ -186,7 +187,7 @@ export function RequestSummary({
                 {reply.name ? ` (${reply.name})` : ''} · {requestStamp(reply.at, ar)}
                 {reply.status ? ` · ${tenantRequestStatusLabel(reply.status, ar)}` : ''}
               </span>
-              <p>{reply.note}</p>
+              <MaintenanceBilingualText text={reply.note} />
             </li>
           ))}
         </ol>

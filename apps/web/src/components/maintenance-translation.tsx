@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { noteLanguage } from '@/lib/note-translation';
+import { bilingualizeKnownMaintenanceNote } from '@/lib/tenant-requests-shared';
 
 type Translation = { original: string; ar: string; en: string; token: string };
 
@@ -143,18 +144,19 @@ export function MaintenanceTranslationPreview({
 
 /** Display both saved languages, including messages preceded by appointment details. */
 export function MaintenanceBilingualText({ text }: { text: string }) {
+  const localized = bilingualizeKnownMaintenanceNote(text);
   const partsLabel = '\nقطع الغيار والمواد · Parts and materials:\n';
-  const split = text.indexOf(partsLabel);
-  if (split >= 0 && text.startsWith('— العربية —\n')) {
+  const split = localized.indexOf(partsLabel);
+  if (split >= 0 && localized.startsWith('— العربية —\n')) {
     return (
       <div className="mw-bilingual">
-        <MaintenanceBilingualText text={text.slice(0, split)} />
-        <MaintenanceBilingualText text={text.slice(split + 1)} />
+        <MaintenanceBilingualText text={localized.slice(0, split)} />
+        <MaintenanceBilingualText text={localized.slice(split + 1)} />
       </div>
     );
   }
-  const match = text.match(/^([\s\S]*?)(?:^|\n)— العربية —\n([\s\S]+?)\n— English —\n([\s\S]+)$/);
-  if (!match) return <p className="mw-text">{text}</p>;
+  const match = localized.match(/^([\s\S]*?)(?:^|\n)— العربية —\n([\s\S]+?)\n— English —\n([\s\S]+)$/);
+  if (!match) return <p className="mw-text">{localized}</p>;
   return (
     <div className="mw-bilingual">
       {match[1] ? <p className="mw-text">{match[1]}</p> : null}

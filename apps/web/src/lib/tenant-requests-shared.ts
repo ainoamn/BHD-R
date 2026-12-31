@@ -638,6 +638,31 @@ export function tenantCostOf(value: unknown): TenantCostQuote | null {
   };
 }
 
+export const TENANT_PAYS_ASSESSMENT_NOTE = {
+  ar: 'أُرسل الطلب إلى فريق الصيانة لتقييم الضرر وتحديد تكلفة الصيانة. بعد اعتماد الفريق يصل الطلب للمستأجر للسداد أو الرفض.',
+  en: 'The request was sent to the maintenance team to assess the damage and set the maintenance cost. After the team approves, the tenant receives the request to pay or reject.',
+} as const;
+
+export function bilingualSystemNote(arText: string, enText: string): string {
+  return `— العربية —\n${arText}\n— English —\n${enText}`;
+}
+
+const KNOWN_SYSTEM_NOTES: Array<{ ar: string; en: string }> = [TENANT_PAYS_ASSESSMENT_NOTE];
+
+/** Show known Arabic-only system notes in both languages, including notes already saved. */
+export function bilingualizeKnownMaintenanceNote(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.includes('— العربية —')) return text;
+  for (const pair of KNOWN_SYSTEM_NOTES) {
+    if (trimmed === pair.ar) return bilingualSystemNote(pair.ar, pair.en);
+    const suffix = ` — ${pair.ar}`;
+    if (trimmed.endsWith(suffix)) {
+      return `${trimmed.slice(0, -suffix.length)}\n${bilingualSystemNote(pair.ar, pair.en)}`;
+    }
+  }
+  return text;
+}
+
 export function tenantCostStatusLabel(cost: TenantCostQuote, ar: boolean): string {
   if (cost.status === 'awaiting_assessment') {
     return ar

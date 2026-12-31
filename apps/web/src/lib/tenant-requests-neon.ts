@@ -104,6 +104,8 @@ import {
   requestNeedsCheque,
   requestNeedsDate,
   requestTakesPhotos,
+  TENANT_PAYS_ASSESSMENT_NOTE,
+  bilingualSystemNote,
   tenantRequestFromRow,
   tenantRequestTypeLabel,
   type EmergencyScope,
@@ -1420,8 +1422,7 @@ export async function decideTenantRequest(
         requestedAt: now.toISOString(),
       };
       status = 'approved';
-      effect =
-        'أُرسل الطلب إلى فريق الصيانة لتقييم الضرر وتحديد تكلفة الصيانة. بعد اعتماد الفريق يصل الطلب للمستأجر للسداد أو الرفض.';
+      effect = bilingualSystemNote(TENANT_PAYS_ASSESSMENT_NOTE.ar, TENANT_PAYS_ASSESSMENT_NOTE.en);
     }
 
     if (input.action === 'approve' && input.charge) {

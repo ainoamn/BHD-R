@@ -74,6 +74,7 @@ import { notifyRequestDepartment } from '@/lib/request-routing-neon';
 import { HANDOVER_PHOTO_MAX } from '@/lib/stay-handover';
 import { loadTenancyLinks } from '@/lib/tenancy-neon';
 import {
+  bilingualSystemNote,
   emergencyScopeLabel,
   maintenancePaymentDeadline,
   tenantRequestFromRow,
@@ -1552,7 +1553,9 @@ export async function actOnMaintenance(
           notes: `طلب المستأجر ${row.reference}`,
         });
         const money = formatMoney(amount.toString(), lease.currency, 'ar');
+        const moneyEn = formatMoney(amount.toString(), lease.currency, 'en');
         const deadlineText = maintenanceTime(expiresAt, true);
+        const deadlineTextEn = maintenanceTime(expiresAt, false);
         data.charge = {
           invoiceId: invoice.id,
           invoiceNumber: invoice.number,
@@ -1574,13 +1577,22 @@ export async function actOnMaintenance(
           currency: lease.currency,
         };
         status = 'on_hold';
-        eventNote = [
-          `قيّم فريق الصيانة الضرر واعتمد تكلفة ${money} على المستأجر (فاتورة ${invoice.number}).`,
-          note,
-          `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
-        ]
-          .filter(Boolean)
-          .join(' ');
+        eventNote = bilingualSystemNote(
+          [
+            `قيّم فريق الصيانة الضرر واعتمد تكلفة ${money} على المستأجر (فاتورة ${invoice.number}).`,
+            note,
+            `آخر موعد للسداد ${deadlineText} (بتوقيت عُمان).`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+          [
+            `Maintenance assessed the damage and approved a tenant cost of ${moneyEn} (invoice ${invoice.number}).`,
+            note,
+            `Pay by ${deadlineTextEn} (Oman time).`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
         publicReply = true;
         notice = {
           template: 'maintenance-update',
