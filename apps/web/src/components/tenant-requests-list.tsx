@@ -24,6 +24,8 @@ import {
 } from '@/components/request-description-translation';
 import '@/app/tenant-request-details.css';
 import { RequestMediaButton, RequestMediaGallery } from '@/components/request-media';
+import { LeaseCancelLetter } from '@/components/lease-cancel-letter';
+import { tenantCanWithdrawRequest } from '@/lib/lease-cancel-undertaking';
 import { ApiError, browserNextMutation } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import {
@@ -369,10 +371,10 @@ export function RequestSummary({
           </p>
         </section>
       ) : null}
-      {request.photoCount || request.media?.length ? (
+      {(request.photoCount && !request.cancelSign) || request.media?.length ? (
         <section className="request-detail-section request-detail-section--attachments">
           <h4>{ar ? 'الصور والمرفقات' : 'Photos and attachments'}</h4>
-      {request.photoCount ? (
+      {request.photoCount && !request.cancelSign ? (
         <div className="handover-shots tenant-request__photos">
           {Array.from({ length: request.photoCount }, (_, index) => {
             const href = `/api/tenant/requests/${encodeURIComponent(request.id)}/photos/${index}`;
@@ -465,7 +467,18 @@ function TenantRequestItem({
         : tenantRequestStatusLabel(request.status, ar);
 
   async function act(action: 'cancel' | 'reply' | 'reject_charge') {
-    if (action === 'cancel' && !window.confirm(ar ? 'سحب هذا الطلب؟' : 'Withdraw this request?')) {
+    if (
+      action === 'cancel' &&
+      !window.confirm(
+        request.type === 'lease_cancel'
+          ? ar
+            ? 'التراجع عن طلب إلغاء العقد؟ سيُسحب الطلب ما دام المالك لم يعتمدْه.'
+            : 'Withdraw the lease cancellation request? You can do this while the landlord has not approved it.'
+          : ar
+            ? 'سحب هذا الطلب؟'
+            : 'Withdraw this request?',
+      )
+    ) {
       return;
     }
     if (
@@ -623,6 +636,9 @@ function TenantRequestItem({
                       onChanged={() => startRefresh(() => router.refresh())}
                     />
                   ) : null}
+                  {request.type === 'lease_cancel' && request.cancelSign ? (
+                    <LeaseCancelLetter request={request} locale={locale} side="tenant" />
+                  ) : null}
                   <RequestSummary request={request} ar={ar} locale={locale} showHead={false} />
                   {open ? (
                     <div className="tenant-request__act">
@@ -678,14 +694,20 @@ function TenantRequestItem({
                                 ? 'Send message'
                                 : 'Send reply'}
                         </button>
-                        {request.status === 'pending' ? (
+                        {tenantCanWithdrawRequest(request) ? (
                           <button
                             type="button"
                             className="button button--quiet button--tiny"
                             disabled={busy !== null}
                             onClick={() => void act('cancel')}
                           >
-                            {ar ? 'سحب الطلب' : 'Withdraw'}
+                            {request.type === 'lease_cancel'
+                              ? ar
+                                ? 'التراجع عن طلب الإلغاء'
+                                : 'Withdraw cancellation'
+                              : ar
+                                ? 'سحب الطلب'
+                                : 'Withdraw'}
                           </button>
                         ) : null}
                         {tenantCanPayMaintenance(request) ? (

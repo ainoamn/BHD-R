@@ -88,6 +88,10 @@ import {
   maintenanceBlockedByPolicy,
 } from '@/lib/tenant-policy-shared';
 import { overdueCancelArrears } from '@/lib/lease-cancel-arrears';
+import {
+  LEASE_CANCEL_IDENTITY_PHOTOS,
+  LEASE_CANCEL_UNDERTAKING_VERSION,
+} from '@/lib/lease-cancel-undertaking';
 import { loadTenantDebtWarningsInTx } from '@/lib/tenant-debt-warning-neon';
 import {
   OPEN_TENANT_REQUEST,
@@ -145,6 +149,24 @@ function meta(value: unknown): Record<string, unknown> {
 function reference(): string {
   const day = new Date().toISOString().slice(2, 10).replaceAll('-', '');
   return `TR-${day}-${randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+async function nextLeaseCancelSerial(tx: Tx, orgId: string): Promise<string> {
+  const year = muscatToday().slice(0, 4);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lease-cancel-sign:${orgId}:${year}`}))`);
+  const [row] = await tx
+    .select({
+      count: sql<number>`count(*)::int`,
+    })
+    .from(operationalRequests)
+    .where(
+      and(
+        eq(operationalRequests.organizationId, orgId),
+        eq(operationalRequests.type, 'lease_cancel'),
+        sql`${operationalRequests.metadata}->'cancelSign'->>'serial' like ${`ES-${year}-%`}`,
+      ),
+    );
+  return `ES-${year}-${String((row?.count ?? 0) + 1).padStart(6, '0')}`;
 }
 
 function replies(value: unknown): TenantRequestReply[] {
@@ -282,6 +304,7 @@ export type TenantRequestInput = {
   maintenanceBatch?: { id: string; count: number } | undefined;
   submissionId?: string | undefined;
   arrearsAcknowledged?: boolean | undefined;
+  cancelSigned?: boolean | undefined;
 };
 
 /** The tenant's arrears on a lease, read in their own session, when the landlord's rule applies. */
@@ -318,6 +341,10 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
     fail('tenant_request_invalid');
   }
   if (input.emergency && input.type !== 'maintenance') fail('tenant_request_invalid');
+  if (input.type === 'lease_cancel' && !input.cancelSigned) fail('tenant_request_cancel_sign');
+  if (input.type === 'lease_cancel' && (input.photos?.length ?? 0) !== LEASE_CANCEL_IDENTITY_PHOTOS) {
+    fail('tenant_request_cancel_identity');
+  }
   const photoInputs = input.photos ?? [];
   if (
     photoInputs.length > TENANT_REQUEST_PHOTOS_MAX ||
@@ -567,6 +594,17 @@ export async function createTenantRequest(claims: SessionClaims, input: TenantRe
           ...(input.type === 'lease_cancel' && input.arrearsAcknowledged
             ? { arrearsAcknowledged: true }
             : {}),
+          ...(input.type === 'lease_cancel'
+            ? {
+                cancelSign: {
+                  signedAt: new Date().toISOString(),
+                  serial: await nextLeaseCancelSerial(tx, orgId),
+                  moveOutOn: input.proposedDate ?? muscatToday(),
+                  tenantName: tenant?.name ?? null,
+                  version: LEASE_CANCEL_UNDERTAKING_VERSION,
+                },
+              }
+            : {}),
           ...(input.emergency ? { emergency: { scope: input.emergency, verified: null } } : {}),
           ...(staffName ? { staffName } : {}),
           ...(input.guided
@@ -791,7 +829,13 @@ export async function actOnTenantRequest(
       .limit(1);
     if (!row) fail('tenant_request_not_found');
     if (!OPEN_TENANT_REQUEST.has(row.status)) fail('tenant_request_closed');
-    if (input.action === 'cancel' && row.status !== 'pending') fail('tenant_request_closed');
+    if (input.action === 'cancel') {
+      const canWithdraw =
+        row.type === 'lease_cancel'
+          ? row.status === 'pending' || row.status === 'on_hold' || row.status === 'in_progress'
+          : row.status === 'pending';
+      if (!canWithdraw) fail('tenant_request_closed');
+    }
     if (input.action === 'reject_charge') {
       const request = tenantRequestFromRow(
         { ...row, unitCode: null, unitAr: null, unitEn: null },

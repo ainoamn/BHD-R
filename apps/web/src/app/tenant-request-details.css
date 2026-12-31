@@ -1191,3 +1191,92 @@ ul.tenant-requests .tenant-request__body > .request-contact {
     display: block;
   }
 }
+
+.lease-cancel-letter.contract-doc {
+  margin: .4rem 0 .7rem;
+  padding: 1rem 1.1rem 1.1rem;
+  box-shadow: none;
+  font-size: .82rem;
+  line-height: 1.7;
+}
+.lease-cancel-letter .contract-doc__letterhead { margin-bottom: .6rem; }
+.lease-cancel-letter__head h1 {
+  margin: .2rem 0;
+  font-size: 1.05rem;
+  color: var(--doc-green);
+}
+.lease-cancel-letter__head p { margin: 0 0 .5rem; color: var(--doc-muted); font-size: .78rem; }
+.lease-cancel-letter__head dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .35rem;
+  margin: 0 0 .6rem;
+}
+.lease-cancel-letter__head dt { color: var(--doc-muted); font-size: .72rem; }
+.lease-cancel-letter__head dd { margin: 0; }
+.lease-cancel-letter__body p { margin: 0 0 .45rem; }
+.lease-cancel-letter__photos h2 { margin: .4rem 0; font-size: .9rem; }
+.lease-cancel-letter__photos > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .4rem;
+}
+.lease-cancel-letter__photos a {
+  display: grid;
+  gap: .2rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: .72rem;
+}
+.lease-cancel-letter__photos img {
+  width: 100%;
+  height: 6.5rem;
+  object-fit: cover;
+  border: 1px solid var(--doc-gold-soft);
+  background: #fff;
+}
+.lease-cancel-letter__sign {
+  display: flex;
+  justify-content: space-between;
+  gap: .6rem;
+  align-items: end;
+  margin-top: .6rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--doc-gold-soft);
+}
+.lease-cancel-letter__sign div { display: grid; gap: .1rem; }
+.lease-cancel-letter__sign img { width: 2.4rem; height: 2.4rem; object-fit: contain; }
+.lease-cancel-letter__serial,
+.lease-cancel-letter .contract-doc__seal bdi { color: var(--doc-serial); font-weight: 800; }
+.lease-cancel-identity__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .5rem;
+}
+.lease-cancel-identity__card {
+  display: grid;
+  gap: .3rem;
+  padding: .5rem;
+  border: 1px solid var(--pd-line, #d9dee3);
+  border-radius: .35rem;
+  background: #fff;
+}
+.lease-cancel-identity__card img,
+.lease-cancel-identity__empty {
+  width: 100%;
+  height: 7rem;
+  object-fit: cover;
+  border: 1px dashed #c5d0d8;
+  background: #f7fafc;
+}
+.lease-cancel-identity__empty {
+  display: grid;
+  place-items: center;
+  color: #52677a;
+  font-size: .75rem;
+}
+@media (max-width: 720px) {
+  .lease-cancel-letter__head dl,
+  .lease-cancel-letter__photos > div,
+  .lease-cancel-identity__grid { grid-template-columns: 1fr; }
+}

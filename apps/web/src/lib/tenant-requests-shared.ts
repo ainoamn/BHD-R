@@ -3,6 +3,9 @@
 import type { ChargePayment } from '@/lib/tenant-charges-shared';
 import { maintenanceStage, type MaintenanceStage } from '@/lib/maintenance-workflow-shared';
 import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
+import { leaseCancelSignOf, type LeaseCancelSign } from '@/lib/lease-cancel-undertaking';
+
+export type { LeaseCancelSign };
 
 export const TENANT_REQUEST_TYPES = [
   'maintenance',
@@ -176,6 +179,8 @@ export type TenantRequest = {
   routed?: boolean;
   maintenanceStage?: MaintenanceStage;
   media: RequestMedia[];
+  /** Electronic undertaking signed before a lease-cancellation request was sent. */
+  cancelSign?: LeaseCancelSign | null;
 };
 
 export type TenantCostStatus =
@@ -630,6 +635,7 @@ export function tenantRequestFromRow(
     ...(meta.routing && typeof meta.routing === 'object' ? { routed: true } : {}),
     ...(row.type === 'maintenance' ? { maintenanceStage: maintenanceStage(row) } : {}),
     media: mediaOf(meta.media),
+    ...(row.type === 'lease_cancel' ? { cancelSign: leaseCancelSignOf(meta.cancelSign) } : {}),
   };
 }
 
@@ -830,6 +836,14 @@ const TENANT_REQUEST_ERRORS: Record<string, { ar: string; en: string }> = {
   tenant_request_cancel_ack: {
     ar: 'يجب الإقرار بالتنبيه القانوني قبل تقديم طلب إلغاء العقد مع وجود متأخرات.',
     en: 'The legal notice must be acknowledged before filing a cancellation request while arrears remain.',
+  },
+  tenant_request_cancel_sign: {
+    ar: 'يجب الاطلاع على إقرار إنهاء العقد والموافقة عليه بالتوقيع الإلكتروني قبل الإرسال.',
+    en: 'Read the lease-ending undertaking and sign it electronically before sending.',
+  },
+  tenant_request_cancel_identity: {
+    ar: 'صوّر وجه البطاقة وظهرها وصورة شخصية قبل إرسال طلب إلغاء العقد.',
+    en: 'Photograph the front and back of your ID and take a selfie before sending the cancellation request.',
   },
   tenant_request_photos: {
     ar: 'تعذّر قبول الصور: أرفق حتى 4 صور بصيغة JPG أو PNG وبحجم معقول.',

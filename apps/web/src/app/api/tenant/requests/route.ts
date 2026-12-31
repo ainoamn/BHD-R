@@ -42,6 +42,7 @@ const bodySchema = z
     guided: z.boolean().optional(),
     submissionId: z.string().uuid().optional(),
     arrearsAcknowledged: z.boolean().optional(),
+    cancelSigned: z.boolean().optional(),
     maintenanceBatch: z
       .object({
         id: z.string().uuid(),

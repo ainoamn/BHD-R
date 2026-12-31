@@ -21,6 +21,13 @@ import { NOTE_TRANSLATE_MAX } from '@/lib/note-translation';
 import { arrearsLabel, type ArrearsCategory } from '@/lib/tenant-ledger';
 import type { DebtWarningItem } from '@/lib/tenant-debt-warning';
 import { TenantDebtAlert } from '@/components/tenant-debt-alert';
+import { LeaseCancelLetter } from '@/components/lease-cancel-letter';
+import '@/app/tenant-request-details.css';
+import {
+  identityPhotosReady,
+  LeaseCancelIdentity,
+  type IdentityPhoto,
+} from '@/components/lease-cancel-identity';
 import {
   leaseCancelArrearsNotice,
   leaseTermEnded,
@@ -99,7 +106,9 @@ type Step =
   | 'priority'
   | 'title'
   | 'details'
-  | 'attachments';
+  | 'attachments'
+  | 'undertaking'
+  | 'identity';
 
 const GROUPS: Array<{
   type: TenantRequestType;
@@ -801,6 +810,12 @@ function TenantRequestDialog({
   >({});
   const [error, setError] = useState<string | null>(null);
   const [cancelAck, setCancelAck] = useState(false);
+  const [cancelSigned, setCancelSigned] = useState(false);
+  const [identityPhotos, setIdentityPhotos] = useState<Array<IdentityPhoto | null>>([
+    null,
+    null,
+    null,
+  ]);
   const [sent, setSent] = useState<string | null>(null);
   const [propertyInfo, setPropertyInfo] = useState<TenantPropertyOption[]>([]);
   const [chequeData, setChequeData] = useState<TenantChequeOption[] | null>(null);
@@ -854,7 +869,7 @@ function TenantRequestDialog({
     ...(hasSpecific ? (['specific'] as Step[]) : []),
     'priority',
     'details',
-    'attachments',
+    ...(type === 'lease_cancel' ? (['undertaking', 'identity'] as Step[]) : (['attachments'] as Step[])),
   ];
   const index = Math.max(0, steps.indexOf(step));
 
@@ -957,6 +972,8 @@ function TenantRequestDialog({
     setProposedDate('');
     setEmergency('');
     setStaffName('');
+    setCancelSigned(false);
+    setIdentityPhotos([null, null, null]);
   }
 
   function chooseType(next: TenantRequestType, sameLease = lease) {
@@ -1176,6 +1193,22 @@ function TenantRequestDialog({
       }
       return description.trim() ? null : t('اكتب تفاصيل الطلب.', 'Enter the request details.');
     }
+    if (current === 'undertaking') {
+      return cancelSigned
+        ? null
+        : t(
+            'اطّلع على الإقرار ووافق عليه بالتوقيع الإلكتروني.',
+            'Read the undertaking and agree to it with your electronic signature.',
+          );
+    }
+    if (current === 'identity') {
+      return identityPhotosReady(identityPhotos)
+        ? null
+        : t(
+            'صوّر وجه البطاقة وظهرها ثم التقط صورة شخصية.',
+            'Photograph the front and back of your ID, then take a selfie.',
+          );
+    }
     if (current === 'attachments') {
       if (reading)
         return t(
@@ -1326,7 +1359,7 @@ function TenantRequestDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || reading) return;
-    if (step !== 'attachments') {
+    if (step !== 'attachments' && step !== 'identity') {
       next();
       return;
     }
@@ -1450,9 +1483,14 @@ function TenantRequestDialog({
         ...(isCheque ? { chequeId } : {}),
         ...(needsDate ? { proposedDate } : {}),
         ...(type === 'report_staff' ? { staffName: staffName.trim() } : {}),
-        ...(photos.length ? { photos } : {}),
-        ...(pdf ? { document: pdf } : {}),
+        ...(type === 'lease_cancel'
+          ? { photos: identityPhotos.filter((photo): photo is IdentityPhoto => Boolean(photo)) }
+          : photos.length
+            ? { photos }
+            : {}),
+        ...(pdf && type !== 'lease_cancel' ? { document: pdf } : {}),
         ...(type === 'lease_cancel' && cancelNeedsAck ? { arrearsAcknowledged: true } : {}),
+        ...(type === 'lease_cancel' ? { cancelSigned: true } : {}),
       };
       const json = JSON.stringify(payload);
       if (new Blob([json]).size > 4_300_000) {
@@ -1518,6 +1556,8 @@ function TenantRequestDialog({
       : required
         ? t('أرفق الملفات وأرسل الطلب', 'Attach files and send')
         : t('المرفقات ومراجعة الطلب', 'Attachments and review'),
+    undertaking: t('الإقرار والتوقيع الإلكتروني', 'Undertaking and electronic signature'),
+    identity: t('تصوير الهوية والصورة الشخصية', 'ID photos and selfie'),
   };
 
   const stepLabels: Record<Step, string> = {
@@ -1530,6 +1570,8 @@ function TenantRequestDialog({
     title: t('العنوان', 'Title'),
     details: t('التفاصيل', 'Details'),
     attachments: t('الملخص', 'Summary'),
+    undertaking: t('الإقرار', 'Undertaking'),
+    identity: t('الهوية', 'Identity'),
   };
 
   const categoryLabel = isMaintenance
@@ -2291,6 +2333,39 @@ function TenantRequestDialog({
               </>
             ) : null}
 
+            {step === 'undertaking' && type === 'lease_cancel' && lease ? (
+              <div className="tenant-wizard__stack">
+                <LeaseCancelLetter
+                  locale={locale}
+                  side="tenant"
+                  propertyLabel={leaseLabel(lease)}
+                  previewSign={{ moveOutOn: proposedDate }}
+                />
+                <label className="tenant-request-form__check">
+                  <input
+                    type="checkbox"
+                    checked={cancelSigned}
+                    onChange={(event) => setCancelSigned(event.target.checked)}
+                  />
+                  <span>
+                    {t(
+                      'أقر بأنني اطلعت على هذا الإقرار وفهمت جميع بنوده، وأوافق عليه، ويُعد تأشيري هذا توقيعاً إلكترونياً صادراً مني.',
+                      'I acknowledge that I have read this undertaking, understood every clause, and agree to it. This tick is my electronic signature.',
+                    )}
+                  </span>
+                </label>
+              </div>
+            ) : null}
+
+            {step === 'identity' && type === 'lease_cancel' ? (
+              <LeaseCancelIdentity
+                locale={locale}
+                photos={identityPhotos}
+                onPhotos={setIdentityPhotos}
+                onReading={setReading}
+              />
+            ) : null}
+
             {step === 'attachments' && type && lease ? (
               (() => {
                 const review = (
@@ -2495,7 +2570,7 @@ function TenantRequestDialog({
                   {t('إلغاء', 'Cancel')}
                 </button>
               )}
-              {step === 'attachments' ? (
+              {step === 'attachments' || step === 'identity' ? (
                 <button
                   key="send"
                   type="submit"
@@ -2507,7 +2582,13 @@ function TenantRequestDialog({
                     cancelBlocked ||
                     (cancelNeedsAck && !cancelAck) ||
                     Boolean(type === 'lease_cancel' && openCancel) ||
-                    (!isMaintenance && required && !photos.length && !pdf && !activeVideo)
+                    (step === 'identity' && (!cancelSigned || !identityPhotosReady(identityPhotos))) ||
+                    (step === 'attachments' &&
+                      !isMaintenance &&
+                      required &&
+                      !photos.length &&
+                      !pdf &&
+                      !activeVideo)
                   }
                 >
                   {busy
@@ -2527,7 +2608,8 @@ function TenantRequestDialog({
                 step === 'specific' ||
                 step === 'priority' ||
                 step === 'title' ||
-                step === 'details' ? (
+                step === 'details' ||
+                step === 'undertaking' ? (
                 <button
                   key="next"
                   type="submit"
@@ -2538,7 +2620,8 @@ function TenantRequestDialog({
                     (cancelNeedsAck && !cancelAck) ||
                     Boolean(type === 'lease_cancel' && openCancel) ||
                     (step === 'priority' && (!priority || gated)) ||
-                    (step === 'category' && isMaintenance && !maintenanceTypes.length)
+                    (step === 'category' && isMaintenance && !maintenanceTypes.length) ||
+                    (step === 'undertaking' && !cancelSigned)
                   }
                 >
                   {translating ? t('جارٍ الترجمة…', 'Translating…') : t('التالي', 'Next')}
