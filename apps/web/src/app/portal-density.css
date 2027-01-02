@@ -1108,3 +1108,367 @@
     overflow-x: auto;
   }
 }
+
+/* Accounting hub: one compact chrome, aligned summaries, and list tables. */
+.portal-layout[data-portal] .accounting-hub {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__head {
+  background: #fff !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+  color: #111827 !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__head h1,
+.portal-layout[data-portal] .accounting-hub__head .accounting-hub__title-mark {
+  color: #111827 !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__title-mark {
+  min-width: 1.35rem !important;
+  height: 1.35rem !important;
+  border-radius: 0.2rem !important;
+  background: #0d7a6d !important;
+  color: #fff !important;
+  font-size: 0.62rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  gap: 0.12rem !important;
+  padding: 0.12rem !important;
+  background: #f8fafc !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__tab {
+  flex: 0 0 auto;
+  padding: 0.18rem 0.42rem !important;
+  border-radius: 0.2rem !important;
+  font-size: 0.74rem !important;
+  opacity: 1 !important;
+}
+
+.portal-layout[data-portal] .accounting-tab-icon {
+  width: 0.85rem !important;
+  height: 0.85rem !important;
+  font-size: 0.55rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash,
+.portal-layout[data-portal] .fin-dash--workspace,
+.portal-layout[data-portal] .accounting-collect {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metrics,
+.portal-layout[data-portal] .fin-dash__secondary,
+.portal-layout[data-portal] .accounting-collect__cards,
+.portal-layout[data-portal] .fin-dash__modules,
+.portal-layout[data-portal] .fin-dash__quick,
+.portal-layout[data-portal] .fin-dash__reports {
+  gap: 0.22rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.08rem 0.4rem !important;
+  min-height: 0 !important;
+  padding: 0.28rem 0.45rem !important;
+  background: #fff !important;
+  color: #1f2933 !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric-top {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric-label {
+  margin: 0 !important;
+  color: #4b5563 !important;
+  font-size: 0.72rem !important;
+  line-height: 1.2 !important;
+  opacity: 1 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric-value {
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 0.86rem !important;
+  font-weight: 800 !important;
+  line-height: 1.2 !important;
+  text-align: end;
+}
+
+.portal-layout[data-portal] .fin-dash__stat {
+  min-height: 0 !important;
+  padding: 0.22rem 0.4rem !important;
+  background: #fff !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__stat span {
+  color: #4b5563 !important;
+  font-size: 0.7rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__stat strong {
+  color: #111827 !important;
+  font-size: 0.78rem !important;
+}
+
+.portal-layout[data-portal] .accounting-collect header h3,
+.portal-layout[data-portal] .fin-dash__section > h2 {
+  margin: 0 0 0.22rem !important;
+  font-size: 0.82rem !important;
+  color: #111827 !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__card {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.04rem 0.35rem !important;
+  padding: 0.26rem 0.42rem !important;
+  background: #fff !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__icon {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__card span:not(.accounting-collect__icon) {
+  color: #4b5563 !important;
+  font-size: 0.72rem !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__card strong {
+  color: #111827 !important;
+  font-size: 0.82rem !important;
+  text-align: end;
+}
+
+.portal-layout[data-portal] .accounting-collect__card small {
+  font-size: 0.68rem !important;
+  white-space: nowrap;
+}
+
+.portal-layout[data-portal] .fin-dash__section {
+  padding: 0.32rem 0.42rem !important;
+  background: #fff !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section--alert {
+  border-color: #dc2626 !important;
+  background: #fff7f7 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section--alert > h2,
+.portal-layout[data-portal] .fin-dash__alert-link,
+.portal-layout[data-portal] .fin-dash__alert-note {
+  color: #991b1b !important;
+}
+
+.portal-layout[data-portal] .fin-dash__alert-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-inline-end: 0.3rem;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.portal-layout[data-portal] .fin-dash__alert-row {
+  background: #fff !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section--workspace {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.portal-layout[data-portal] .fin-dash__section-head,
+.portal-layout[data-portal] .fin-dash--workspace .fin-dash__section-head,
+.portal-layout[data-portal] .accounting-book .fin-dash__section-head {
+  align-items: center !important;
+  padding: 0.26rem 0.45rem !important;
+  background: #f8fafc !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section-head h2,
+.portal-layout[data-portal] .fin-dash--workspace .fin-dash__section-head h2,
+.portal-layout[data-portal] .accounting-book .fin-dash__section-head h2 {
+  font-size: 0.84rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section-body,
+.portal-layout[data-portal] .fin-dash--workspace .fin-dash__section-body {
+  padding: 0.28rem 0.4rem 0.36rem !important;
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__module {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.28rem !important;
+  padding: 0.28rem 0.4rem !important;
+  text-align: start !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__module-icon {
+  width: 1.15rem !important;
+  height: 1.15rem !important;
+  margin: 0 !important;
+  border-radius: 0.2rem !important;
+  font-size: 0.68rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__module-name {
+  margin: 0 !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__module-desc,
+.portal-layout[data-portal] .fin-dash__report span {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__quick-btn,
+.portal-layout[data-portal] .fin-dash__report {
+  min-height: 0 !important;
+  padding: 0.26rem 0.38rem !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  background: #fff !important;
+  color: #1f2933 !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .cheque-cms__status-rail,
+.portal-layout[data-portal] .fin-dash--workspace .cheque-cms__status-rail {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 0.18rem !important;
+  margin: 0 !important;
+  padding: 0.16rem !important;
+  background: #f8fafc !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+}
+
+.portal-layout[data-portal] .cheque-cms__status-chip,
+.portal-layout[data-portal] .fin-dash--workspace .cheque-cms__status-chip {
+  width: auto !important;
+  flex: 0 0 auto;
+  padding: 0.16rem 0.4rem !important;
+  border-radius: 0.2rem !important;
+  font-size: 0.72rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table-wrap,
+.portal-layout[data-portal] .accounting-hub .fin-dash__table-wrap {
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  background: #fff !important;
+}
+
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table th,
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table td,
+.portal-layout[data-portal] .accounting-hub .fin-dash table th,
+.portal-layout[data-portal] .accounting-hub .fin-dash table td {
+  padding: 0.28rem 0.4rem !important;
+  vertical-align: middle !important;
+  font-size: 0.76rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table th,
+.portal-layout[data-portal] .accounting-hub .fin-dash table th {
+  background: #0d7a6d !important;
+  color: #fff !important;
+  white-space: nowrap;
+}
+
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table td.num,
+.portal-layout[data-portal] .accounting-hub .accounting-hub__table .accounting-hub__chip,
+.portal-layout[data-portal] .accounting-hub .cheque-lifecycle__status {
+  white-space: nowrap;
+}
+
+.portal-layout[data-portal] .accounting-hub__form,
+.portal-layout[data-portal] .accounting-hub__toolbar,
+.portal-layout[data-portal] .fin-dash__toolbar {
+  gap: 0.28rem !important;
+  padding: 0.26rem 0.4rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__form input,
+.portal-layout[data-portal] .accounting-hub__form select,
+.portal-layout[data-portal] .accounting-hub__toolbar input,
+.portal-layout[data-portal] .accounting-hub__toolbar select,
+.portal-layout[data-portal] .fin-dash__toolbar input,
+.portal-layout[data-portal] .fin-dash__toolbar select {
+  min-height: 1.75rem !important;
+}
+
+.portal-layout[data-portal] .deposit-ledger__item {
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .fin-dash__empty {
+  padding: 0.4rem 0.5rem !important;
+  border-radius: 0.25rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__activity ul {
+  gap: 0.16rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__activity li {
+  padding: 0.2rem 0.35rem !important;
+}
+
+@media (max-width: 820px) {
+  .portal-layout[data-portal] .fin-dash__metrics,
+  .portal-layout[data-portal] .fin-dash__secondary,
+  .portal-layout[data-portal] .accounting-collect__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .fin-dash__modules,
+  .portal-layout[data-portal] .fin-dash__quick,
+  .portal-layout[data-portal] .fin-dash__reports {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

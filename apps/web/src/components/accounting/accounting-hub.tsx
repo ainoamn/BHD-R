@@ -1201,39 +1201,18 @@ export function AccountingHub({
         ) : null}
 
         <AccountingTabPanel id="dashboard" tab={tab}>
-          <div className="fin-dash accounting-book">
+          <div className="fin-dash accounting-book fin-dash--summary">
             <AccountingMaintenanceInvoices locale={locale} active={active} />
             <AccountingMaintenanceApprovals locale={locale} active={active} />
             <AccountingTasksAlert locale={locale} onOpen={() => setTab('tasks')} />
             <AccountingRefundsAlert locale={locale} onOpen={() => setTab('deposits')} />
             {dash?.pendingRenewals?.length ? (
               <section
-                className="fin-dash__section"
+                className="fin-dash__section fin-dash__section--alert"
                 aria-label={ar ? 'طلبات مطابقة شيك التجديد واستلامه' : 'Renewal cheque matching and receipt'}
-                style={{
-                  border: '2px solid #dc2626',
-                  background: '#fef2f2',
-                  borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                  boxShadow: '0 2px 10px rgba(220, 38, 38, 0.12)',
-                }}
               >
-                <h2 style={{ color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '1.45rem',
-                      height: '1.45rem',
-                      borderRadius: '999px',
-                      background: '#dc2626',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '0.85rem',
-                    }}
-                  >
+                <h2>
+                  <span className="fin-dash__alert-mark" aria-hidden="true">
                     !
                   </span>
                   {ar
@@ -1253,23 +1232,17 @@ export function AccountingHub({
                     </thead>
                     <tbody>
                       {dash.pendingRenewals.map((row) => (
-                        <tr
-                          key={row.leaseId}
-                          style={{
-                            background: '#fff5f5',
-                            borderInlineStart: '4px solid #dc2626',
-                          }}
-                        >
+                        <tr key={row.leaseId} className="fin-dash__alert-row">
                           <td>
                             {row.contractId ? (
                               <a
+                                className="fin-dash__alert-link"
                                 href={`/${locale}/owner/contracts/${encodeURIComponent(row.contractId)}`}
-                                style={{ color: '#991b1b' }}
                               >
                                 <strong>{row.contractRef}</strong>
                               </a>
                             ) : (
-                              <strong style={{ color: '#991b1b' }}>{row.contractRef}</strong>
+                              <strong className="fin-dash__alert-link">{row.contractRef}</strong>
                             )}
                           </td>
                           <td>{row.tenantName || '—'}</td>
@@ -1281,12 +1254,7 @@ export function AccountingHub({
                             <div className="accounting-hub__actions">
                               <button
                                 type="button"
-                                className="button button--primary"
-                                style={{
-                                  background: '#dc2626',
-                                  borderColor: '#b91c1c',
-                                  color: '#fff',
-                                }}
+                                className="button button--primary button--sm"
                                 onClick={() => {
                                   setRenewalReview(row);
                                   setRenewalNote('');
@@ -1296,13 +1264,7 @@ export function AccountingHub({
                                 {renewalAccountantActionLabel(row, ar)}
                               </button>
                               {row.waiveRequestRef ? (
-                                <span
-                                  style={{
-                                    color: '#991b1b',
-                                    fontWeight: 600,
-                                    fontSize: '0.82rem',
-                                  }}
-                                >
+                                <span className="fin-dash__alert-note">
                                   {ar
                                     ? `طُلِب استثناء (${row.waiveRequestRef})`
                                     : `Waive requested (${row.waiveRequestRef})`}
