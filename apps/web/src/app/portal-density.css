@@ -1786,3 +1786,544 @@
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Portal control pages scale with pane width and screen orientation.
+   Official documents keep their own print layout. Accounting summary keeps its own tokens. */
+.portal-layout[data-portal] {
+  --pd-gap: clamp(0.22rem, 0.42vw, 0.72rem);
+  --pd-pad: clamp(0.26rem, 0.5vw, 0.78rem);
+  --pd-title: clamp(0.88rem, 1.05vw, 1.18rem);
+  --pd-value: clamp(0.88rem, 1.15vw, 1.26rem);
+  --pd-label: clamp(0.62rem, 0.7vw, 0.8rem);
+  --pd-ring-lg: clamp(5.8rem, 8.6vw, 11.2rem);
+  --pd-ring-md: clamp(3.5rem, 5.2vw, 6.7rem);
+  --pd-ring-sm: clamp(2.2rem, 3.1vw, 3.7rem);
+}
+
+.portal-layout[data-portal] .portal-main {
+  padding:
+    clamp(0.28rem, 0.5vw, 0.7rem)
+    clamp(0.32rem, 0.65vw, 0.85rem)
+    clamp(0.4rem, 0.7vw, 0.9rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .obd:not(.accounting-obd),
+  .ops-workspace,
+  .approvals-hub,
+  .contacts-board,
+  .legal-board,
+  .stays-portal,
+  .pmh,
+  .dash-shell,
+  .sa-page,
+  .sa-dash,
+  .portal-settings,
+  .team-card,
+  .mw,
+  .pu
+) {
+  container-type: inline-size;
+  container-name: portal-pane;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .obd:not(.accounting-obd),
+  .ops-workspace,
+  .ops-workspace--exec,
+  .approvals-hub,
+  .contacts-board,
+  .legal-board,
+  .task-board,
+  .stays-portal,
+  .dash-shell,
+  .sa-page,
+  .sa-dash,
+  .portal-settings,
+  .accounting-hub,
+  .form-shell
+) {
+  gap: var(--pd-gap) !important;
+  padding: var(--pd-pad) calc(var(--pd-pad) + 0.08rem) calc(var(--pd-pad) + 0.12rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-header,
+  .portal-topbar,
+  .accounting-hub__head,
+  .obd-head,
+  .dash-hero,
+  .pmh-hero,
+  .sa-page__head,
+  .sa-dash__head,
+  .mw-head,
+  .pu-head
+) {
+  gap: var(--pd-gap) !important;
+  padding: calc(var(--pd-pad) * 0.7) var(--pd-pad) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-header h1,
+  .portal-topbar h1,
+  .accounting-hub__head h1,
+  .obd-head h1,
+  .dash-hero h1,
+  .pmh-hero__body h1,
+  .sa-page__title,
+  .sa-dash__head h1,
+  .pu-head h1,
+  .mw-head h1
+) {
+  font-size: var(--pd-title) !important;
+  line-height: 1.2 !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-metrics,
+  .ops-kpi-strip,
+  .obd-kpis,
+  .accounting-hub__kpis,
+  .pmh-stats,
+  .fin-dash__metrics,
+  .fin-dash__secondary,
+  .sa-hub__pulse,
+  .sa-dash__kpis,
+  .sa-dash__kpis--sub,
+  .metric-grid
+) {
+  gap: var(--pd-gap) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-metrics > div,
+  .ops-metrics > article,
+  .ops-kpi-strip__card,
+  .obd-kpi,
+  .accounting-hub__kpi,
+  .pmh-stats article,
+  .fin-dash__metric,
+  .sa-hub__stat,
+  .sa-dash__kpi
+) {
+  padding: var(--pd-pad) calc(var(--pd-pad) + 0.1rem) !important;
+  min-width: 0;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-kpi-strip__card strong,
+  .obd-kpi__value,
+  .accounting-hub__kpi strong,
+  .pmh-stats strong,
+  .fin-dash__metric strong,
+  .sa-dash__kpi strong
+) {
+  font-size: var(--pd-value) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-kpi-strip__card span,
+  .obd-kpi__label,
+  .obd-kpi__hint,
+  .pmh-stats span,
+  .sa-dash__kpi span
+) {
+  font-size: var(--pd-label) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .obd-panel,
+  .pmh-card,
+  .sa-surface,
+  .sa-dash__panel,
+  .ops-panel,
+  .tenant-home__surface
+) {
+  padding: var(--pd-pad) calc(var(--pd-pad) + 0.1rem) calc(var(--pd-pad) + 0.12rem) !important;
+  min-width: 0;
+}
+
+.portal-layout[data-portal] .portal-main :is(.obd-panel__head h2, .pmh-card__head h2, .ops-panel h2, .sa-dash__panel h2) {
+  font-size: clamp(0.8rem, 1.05vw, 1.02rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-table th,
+  .ops-table td,
+  .accounting-hub__table th,
+  .accounting-hub__table td,
+  .approvals-hub__table th,
+  .approvals-hub__table td,
+  .mw-table th,
+  .mw-table td,
+  .sa-table th,
+  .sa-table td,
+  .fin-dash table th,
+  .fin-dash table td
+) {
+  padding: clamp(0.2rem, 0.32vw, 0.38rem) clamp(0.28rem, 0.42vw, 0.5rem) !important;
+  font-size: clamp(0.7rem, 0.78vw, 0.84rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-table-wrap,
+  .accounting-hub__table-wrap,
+  .fin-dash__table-wrap,
+  .approvals-hub__table-wrap,
+  .mw-table-wrap,
+  .sa-table-wrap
+) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-workspace,
+  .obd,
+  .accounting-hub,
+  .approvals-hub,
+  .contacts-board,
+  .legal-board,
+  .stays-portal,
+  .pmh,
+  .sa-page,
+  .portal-settings,
+  .form-shell,
+  .mw,
+  .pu
+) :is(
+  .ops-search input,
+  .ops-toolbar .select,
+  .ops-toolbar select,
+  .ops-filters input,
+  .ops-filters select,
+  .psr-search,
+  .input,
+  .select,
+  textarea
+) {
+  min-height: clamp(1.7rem, 2.4vw, 2.1rem) !important;
+  font-size: clamp(0.72rem, 0.82vw, 0.88rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main :is(
+  .ops-workspace,
+  .obd,
+  .accounting-hub,
+  .approvals-hub,
+  .contacts-board,
+  .legal-board,
+  .stays-portal,
+  .pmh,
+  .sa-page,
+  .portal-settings,
+  .form-shell,
+  .mw,
+  .pu,
+  .dash-shell
+) :is(.button, .obd-btn, .obd-chip, .pmh-action, .pu-btn, .tnd-btn) {
+  min-height: clamp(1.65rem, 2.3vw, 2.05rem) !important;
+  font-size: clamp(0.7rem, 0.8vw, 0.84rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+  --pd-gap: clamp(0.28rem, 0.7cqi, 0.75rem);
+  --pd-pad: clamp(0.32rem, 0.85cqi, 0.8rem);
+  --pd-ring-lg: clamp(6.1rem, 15cqi, 11.4rem);
+  --pd-ring-md: clamp(3.7rem, 8.2cqi, 6.6rem);
+  --pd-ring-sm: clamp(2.3rem, 4.4cqi, 3.8rem);
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: var(--pd-gap) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpi {
+  gap: clamp(0.28rem, 0.8cqi, 0.7rem) !important;
+  padding: var(--pd-pad) calc(var(--pd-pad) + 0.08rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpi__label,
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpi__hint {
+  font-size: clamp(0.72rem, 1.15cqi, 0.82rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpi__value {
+  font-size: clamp(0.92rem, 1.7cqi, 1.28rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-main,
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-bottom {
+  grid-template-columns: minmax(0, 1.45fr) minmax(16rem, 0.9fr) !important;
+  gap: var(--pd-gap) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: var(--pd-gap) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-insights {
+  grid-template-columns: minmax(11rem, 0.9fr) minmax(0, 1.1fr) !important;
+  gap: clamp(0.4rem, 1.1cqi, 1.1rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-rings {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: clamp(0.28rem, 0.8cqi, 0.7rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-ring--lg {
+  width: var(--pd-ring-lg) !important;
+  height: var(--pd-ring-lg) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-rings .obd-ring {
+  width: min(var(--pd-ring-md), 100%) !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-ring--sm {
+  width: var(--pd-ring-sm) !important;
+  height: var(--pd-ring-sm) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-ring--lg .obd-ring__core strong {
+  font-size: clamp(1.02rem, 2.3cqi, 1.6rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-finance {
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  gap: clamp(0.4rem, 1.1cqi, 1rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-finance__value {
+  font-size: clamp(1.05rem, 2.2cqi, 1.7rem) !important;
+}
+
+.portal-layout[data-portal] .portal-main .dash-shell .dash-ring {
+  width: clamp(3.6rem, 6.4cqi, 5.6rem) !important;
+  height: auto !important;
+  aspect-ratio: 1;
+}
+
+.portal-layout[data-portal] .portal-main .ops-kpi-strip,
+.portal-layout[data-portal] .portal-main .ops-metrics,
+.portal-layout[data-portal] .portal-main .pmh-stats,
+.portal-layout[data-portal] .portal-main .accounting-hub__kpis--hero {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.portal-layout[data-portal] .portal-main .accounting-hub__kpis--five,
+.portal-layout[data-portal] .portal-main .tnd-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+.portal-layout[data-portal] .portal-main .sa-dash__kpis {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+}
+
+.portal-layout[data-portal] .portal-main .dash-rings--uniform {
+  grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
+}
+
+/* Official documents keep the print standard and are not resized like portal chrome. */
+.portal-layout[data-portal] .portal-main :is(.contract-doc, .invoice-doc, .receipt-doc, .rent-doc-page, .pu-print) {
+  container-type: normal;
+}
+
+@container portal-pane (min-width: 1280px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+    --pd-ring-lg: clamp(9.2rem, 12cqi, 11.6rem);
+    --pd-ring-md: clamp(5.4rem, 7cqi, 7rem);
+    --pd-ring-sm: clamp(3.1rem, 3.6cqi, 3.9rem);
+  }
+}
+
+@container portal-pane (max-width: 1079px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpis,
+  .portal-layout[data-portal] .portal-main .ops-kpi-strip,
+  .portal-layout[data-portal] .portal-main .ops-metrics,
+  .portal-layout[data-portal] .portal-main .pmh-stats,
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--hero,
+  .portal-layout[data-portal] .portal-main .fin-dash__metrics,
+  .portal-layout[data-portal] .portal-main .sa-dash__kpis,
+  .portal-layout[data-portal] .portal-main .sa-hub__pulse {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--five,
+  .portal-layout[data-portal] .portal-main .tnd-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .dash-rings--uniform {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-rings {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@container portal-pane (max-width: 899px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-main,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-split,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-bottom,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-insights {
+    grid-template-columns: 1fr !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .form-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@container portal-pane (max-width: 719px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-finance {
+    grid-template-columns: 1fr !important;
+    justify-items: center;
+    text-align: center;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-rings,
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--five,
+  .portal-layout[data-portal] .portal-main .tnd-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .dash-rings--uniform {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@container portal-pane (max-width: 419px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+    --pd-ring-lg: clamp(5.6rem, 42cqi, 7.2rem);
+    --pd-ring-md: clamp(4.1rem, 28cqi, 5.4rem);
+    --pd-ring-sm: clamp(2.2rem, 16cqi, 2.8rem);
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpis,
+  .portal-layout[data-portal] .portal-main .ops-kpi-strip,
+  .portal-layout[data-portal] .portal-main .ops-metrics,
+  .portal-layout[data-portal] .portal-main .pmh-stats,
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--hero,
+  .portal-layout[data-portal] .portal-main .sa-dash__kpis {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 1199px) {
+  .portal-layout[data-portal] .portal-main .ops-kpi-strip,
+  .portal-layout[data-portal] .portal-main .ops-metrics,
+  .portal-layout[data-portal] .portal-main .pmh-stats,
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--hero,
+  .portal-layout[data-portal] .portal-main .sa-dash__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .accounting-hub__kpis--five,
+  .portal-layout[data-portal] .portal-main .tnd-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .dash-rings--uniform {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .portal-layout[data-portal] .portal-main .form-grid,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-main,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-split,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-bottom,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-insights {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (min-width: 1600px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+    --pd-ring-lg: clamp(9.2rem, 10vw, 11.6rem);
+    --pd-ring-md: clamp(5.4rem, 6vw, 7rem);
+    --pd-ring-sm: clamp(3.1rem, 3.2vw, 3.9rem);
+  }
+}
+
+@media (max-width: 520px) {
+  .portal-layout[data-portal] {
+    --pd-ring-lg: clamp(5.6rem, 38vw, 7.2rem);
+    --pd-ring-md: clamp(4.1rem, 26vw, 5.4rem);
+    --pd-ring-sm: clamp(2.6rem, 16vw, 3.1rem);
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+    --pd-ring-lg: clamp(5.6rem, 38vw, 7.2rem);
+    --pd-ring-md: clamp(4.1rem, 26vw, 5.4rem);
+    --pd-ring-sm: clamp(2.6rem, 16vw, 3.1rem);
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpis,
+  .portal-layout[data-portal] .portal-main .ops-kpi-strip,
+  .portal-layout[data-portal] .portal-main .ops-metrics,
+  .portal-layout[data-portal] .portal-main .pmh-stats {
+    grid-template-columns: 1fr !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-rings,
+  .portal-layout[data-portal] .portal-main .tnd-stats,
+  .portal-layout[data-portal] .portal-main .dash-rings--uniform {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .portal-layout[data-portal] {
+    --pd-gap: 0.24rem;
+    --pd-pad: 0.26rem;
+    --pd-ring-lg: clamp(4.8rem, 18vh, 6.4rem);
+    --pd-ring-md: clamp(3.3rem, 13vh, 4.7rem);
+    --pd-ring-sm: clamp(2.05rem, 10vh, 2.6rem);
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) {
+    --pd-ring-lg: clamp(4.8rem, 18vh, 6.4rem);
+    --pd-ring-md: clamp(3.3rem, 13vh, 4.7rem);
+    --pd-ring-sm: clamp(2.2rem, 10vh, 2.8rem);
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpis,
+  .portal-layout[data-portal] .portal-main .ops-kpi-strip,
+  .portal-layout[data-portal] .portal-main .ops-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-main,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-bottom {
+    grid-template-columns: minmax(0, 1.35fr) minmax(14rem, 0.95fr) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-insights {
+    grid-template-columns: minmax(9rem, 0.85fr) minmax(0, 1.15fr) !important;
+  }
+
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-panel__head p,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-kpi__hint {
+    display: none !important;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 900px) {
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-main,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-split,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-bottom,
+  .portal-layout[data-portal] .portal-main .obd:not(.accounting-obd) .obd-insights,
+  .portal-layout[data-portal] .portal-main .form-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
