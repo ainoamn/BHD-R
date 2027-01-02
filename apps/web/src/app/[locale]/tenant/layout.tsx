@@ -6,6 +6,7 @@ import '../../portal-dashboard-modern.css';
 import '../../badges-verification.css';
 import '../../tenant-account.css';
 import '../../rent-documents.css';
+import '../../portal-density.css';
 
 export const metadata: Metadata = {
   robots: privatePortalRobots,

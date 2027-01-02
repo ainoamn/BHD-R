@@ -1,0 +1,317 @@
+/*
+ * Compact menus, instructions, statistics and alerts on smaller laptops,
+ * iPads, and short screens. Loaded last from each portal layout so it wins
+ * over the dashboard and adaptive sheets. Large desktops keep the current spacing.
+ */
+
+@media (max-width: 1600px), (max-height: 980px) {
+  .portal-layout {
+    --portal-chrome-offset: 3.35rem;
+  }
+
+  /* Menus: shorter top bar and a narrower side rail. */
+  .portal-layout .portal-chrome__row {
+    min-height: 3.15rem;
+    gap: 0.45rem;
+    padding-block: 0.28rem;
+    padding-block-start: calc(0.28rem + var(--safe-top, 0px));
+    padding-inline: 0.7rem;
+  }
+
+  .portal-layout .portal-chrome__logo .logo__product img {
+    width: 2.35rem;
+  }
+
+  .portal-layout .portal-chrome__titles strong,
+  .portal-layout .portal-chrome__user {
+    font-size: 0.78rem;
+  }
+
+  @media (min-width: 961px) {
+    .portal-layout,
+    .site-admin-shell.portal-layout {
+      grid-template-columns: 13.25rem minmax(0, 1fr);
+    }
+
+    .portal-layout:has(> .portal-sidebar--collapsed) {
+      grid-template-columns: 3.6rem minmax(0, 1fr);
+    }
+
+    .portal-layout .portal-sidebar {
+      inset-block-start: var(--portal-chrome-offset);
+      height: calc(100svh - var(--portal-chrome-offset));
+      padding: 0.55rem 0.45rem 0.7rem;
+    }
+
+    .portal-layout .portal-sidebar__head {
+      padding: 0.05rem 0.25rem 0.4rem;
+    }
+
+    .portal-layout .portal-nav {
+      gap: 0.4rem;
+      padding-block: 0.4rem;
+    }
+
+    .portal-layout .portal-nav a,
+    .portal-layout .portal-nav__toggle {
+      gap: 0.4rem;
+      padding: 0.32rem 0.48rem;
+      border-radius: 0.45rem;
+      font-size: 0.8rem;
+    }
+
+    .portal-layout .portal-nav__mark {
+      width: 1.15rem;
+      font-size: 0.82rem;
+    }
+
+    .portal-layout .portal-nav__group-label {
+      margin-block-end: 0.1rem;
+      font-size: 0.62rem;
+    }
+  }
+
+  .portal-layout .portal-main {
+    padding: 0.5rem 0.6rem 0.7rem;
+  }
+
+  .portal-layout .ops-workspace,
+  .portal-layout .accounting-hub,
+  .portal-layout .approvals-hub,
+  .portal-layout .contacts-board,
+  .portal-layout .task-board,
+  .portal-layout .legal-board,
+  .portal-layout .obd {
+    gap: 0.45rem;
+    padding: 0.5rem 0.6rem 0.65rem;
+  }
+
+  /* Instructions: keep the title and the actions, drop the helper lines. */
+  .portal-layout .ops-kicker,
+  .portal-layout .ops-header p,
+  .portal-layout .portal-topbar p,
+  .portal-layout .accounting-hub__head p,
+  .portal-layout .obd-head__kicker,
+  .portal-layout .obd-head__meta,
+  .portal-layout .dash-hero__kicker,
+  .portal-layout .dash-hero__lede,
+  .portal-layout .pmh-hero__body p,
+  .portal-layout .stays-portal__header p,
+  .portal-layout .ops-panel__head p,
+  .portal-layout .ops-vacancy-pipeline header p,
+  .portal-layout .ops-vacant-strip__toggle small,
+  .portal-layout .ops-notice-list__head p {
+    display: none !important;
+  }
+
+  .portal-layout .ops-header,
+  .portal-layout .portal-topbar,
+  .portal-layout .accounting-hub__head,
+  .portal-layout .obd-head,
+  .portal-layout .dash-hero,
+  .portal-layout .pmh-hero,
+  .portal-layout .stays-portal__header {
+    align-items: center !important;
+    gap: 0.4rem !important;
+    padding: 0.35rem 0.55rem !important;
+    min-height: 0 !important;
+  }
+
+  .portal-layout .ops-header h1,
+  .portal-layout .portal-topbar h1,
+  .portal-layout .accounting-hub__head h1,
+  .portal-layout .obd-head h1,
+  .portal-layout .dash-hero h1,
+  .portal-layout .pmh-hero__body h1,
+  .portal-layout .stays-portal__header h1 {
+    margin: 0 !important;
+    font-size: 1rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .portal-layout .ops-header__actions .button,
+  .portal-layout .ops-header__actions .ops-notice-bell,
+  .portal-layout .purpose-tabs__item {
+    min-height: 1.9rem;
+    padding-block: 0.15rem;
+    padding-inline: 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .portal-layout .purpose-tabs {
+    gap: 0.28rem;
+  }
+
+  /* Statistics: one scrolling row instead of two wrapped rows. */
+  .portal-layout .ops-section-pulse,
+  .portal-layout .ops-properties-pulse {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.3rem;
+    margin: 0.1rem 0 0.35rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .portal-layout .ops-section-pulse__summary,
+  .portal-layout .ops-properties-pulse__summary {
+    flex: 0 0 auto;
+    padding: 0.22rem 0.5rem;
+    border-radius: 0.4rem;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+
+  .portal-layout .ops-section-pulse__summary strong,
+  .portal-layout .ops-properties-pulse__summary strong {
+    font-size: 0.86rem;
+  }
+
+  .portal-layout .ops-flow,
+  .portal-layout .ops-workspace .ops-flow,
+  .portal-layout .ops-flow--compact {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    gap: 0.22rem;
+    margin: 0;
+    padding: 0.18rem;
+    overflow-x: auto;
+    border-radius: 0.45rem;
+  }
+
+  .portal-layout .ops-flow > article,
+  .portal-layout .ops-workspace .ops-flow > article,
+  .portal-layout .ops-flow--compact > article {
+    flex: 0 0 auto;
+    gap: 0.28rem;
+    min-width: max-content;
+    padding: 0.18rem 0.42rem;
+    border-radius: 0.35rem;
+  }
+
+  .portal-layout .ops-flow > article > span {
+    display: none;
+  }
+
+  .portal-layout .ops-flow > article strong,
+  .portal-layout .ops-flow--compact > article strong {
+    font-size: 0.76rem;
+  }
+
+  .portal-layout .ops-flow > article small,
+  .portal-layout .ops-flow--compact > article small {
+    display: inline;
+    margin: 0;
+    margin-inline-start: 0.25rem;
+    font-size: 0.72rem;
+  }
+
+  .portal-layout .ops-metrics,
+  .portal-layout .ops-kpi-strip,
+  .portal-layout .obd-kpis,
+  .portal-layout .accounting-hub__kpis,
+  .portal-layout .pmh-stats {
+    gap: 0.35rem;
+    margin-block: 0.25rem 0.4rem;
+  }
+
+  .portal-layout .ops-metrics > div,
+  .portal-layout .ops-metrics > article,
+  .portal-layout .ops-kpi-strip__card,
+  .portal-layout .obd-kpi,
+  .portal-layout .accounting-hub__kpi,
+  .portal-layout .pmh-stats article {
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.4rem;
+  }
+
+  .portal-layout .ops-kpi-strip__card strong,
+  .portal-layout .obd-kpi__value,
+  .portal-layout .accounting-hub__kpi strong,
+  .portal-layout .pmh-stats strong {
+    font-size: 1rem;
+  }
+
+  .portal-layout .ops-panel__head {
+    padding: 0.35rem 0.55rem !important;
+  }
+
+  .portal-layout .ops-toolbar {
+    gap: 0.4rem;
+    padding: 0.4rem 0.55rem;
+  }
+
+  .portal-layout .ops-search input,
+  .portal-layout .ops-toolbar .select {
+    min-height: 2rem;
+    font-size: 0.8rem;
+  }
+
+  /* Alerts: keep the title, count and action; drop the explanation line. */
+  .portal-layout .notice {
+    margin-block: 0.3rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.78rem;
+  }
+
+  .portal-layout .ops-notice-list__head {
+    padding: 0.32rem 0.55rem;
+  }
+
+  .portal-layout .ops-notice-list__head h2 {
+    font-size: 0.82rem;
+  }
+
+  .portal-layout .ops-notice-list__row {
+    gap: 0.35rem 0.6rem;
+    padding: 0.35rem 0.55rem;
+  }
+
+  .portal-layout .ops-vacancy-pipeline,
+  .portal-layout .ops-vacant-strip {
+    margin-block: 0.2rem;
+  }
+
+  .portal-layout .ops-vacancy-pipeline header,
+  .portal-layout .ops-vacant-strip__toggle {
+    padding: 0.32rem 0.5rem;
+  }
+
+  .portal-layout .tenant-debt-alert,
+  .portal-layout .pu-alert {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.76rem;
+  }
+
+  /* Site administration rail and page chrome. */
+  .site-admin-shell .site-admin-nav {
+    padding: 0.4rem 0.3rem 0.5rem;
+  }
+
+  .site-admin-shell .site-admin-nav__brand,
+  .site-admin-shell .site-admin-nav__group-toggle,
+  .site-admin-shell .site-admin-nav__list a {
+    padding-block: 0.28rem;
+    font-size: 0.78rem;
+  }
+
+  .site-admin-shell .site-admin-main.portal-main {
+    padding: 0.45rem 0.55rem 0.7rem;
+  }
+
+  .site-admin-shell .site-admin-main .sa-page__lead,
+  .site-admin-shell .site-admin-main .sa-hub__lead,
+  .site-admin-shell .site-admin-main .sa-section-head p,
+  .site-admin-shell .site-admin-main .platform-admin__head p,
+  .site-admin-shell .site-admin-main .sa-surface__head p {
+    display: none;
+  }
+
+  @media (max-width: 960px) {
+    .portal-layout .ops-header__actions .button,
+    .portal-layout .ops-header__actions .ops-notice-bell {
+      min-height: 2.15rem;
+    }
+  }
+}

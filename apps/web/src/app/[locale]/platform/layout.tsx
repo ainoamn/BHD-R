@@ -3,6 +3,7 @@ import { PortalShell } from '@/components/portal-shell';
 import { privatePortalRobots } from '@/lib/seo';
 import '../../portal-adaptive.css';
 import '../../badges-verification.css';
+import '../../portal-density.css';
 
 export const metadata: Metadata = {
   robots: privatePortalRobots,

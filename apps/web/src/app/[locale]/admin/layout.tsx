@@ -15,6 +15,7 @@ import '../../badges-verification.css';
 import '../../site-admin-compact.css';
 import '../../portal-dashboard-modern.css';
 import '../../site-admin-portal.css';
+import '../../portal-density.css';
 
 export const dynamic = 'force-dynamic';
 
