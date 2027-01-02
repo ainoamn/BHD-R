@@ -65,15 +65,6 @@ function formatDate(value: string | null, ar: boolean, withTime = false): string
   }).format(date);
 }
 
-function placeName(
-  row: { propertyNameAr: string | null; propertyNameEn: string | null; unitCode: string | null },
-  ar: boolean,
-): string | null {
-  const property = ar ? row.propertyNameAr : row.propertyNameEn || row.propertyNameAr;
-  if (!property) return row.unitCode;
-  return row.unitCode ? `${property} — ${row.unitCode}` : property;
-}
-
 function PlaceLabel({
   row,
   ar,
@@ -267,81 +258,111 @@ export function ApprovalsHub({
 
       {tab === 'pending' ? (
         data.pending.items.length ? (
-          GROUPS.map((group) => {
-            const items = data.pending.items.filter((item) => group.kinds.includes(item.kind));
+          [...GROUPS, { key: 'other', ar: 'بنود أخرى', en: 'Other items', kinds: [] }].map((group) => {
+            const grouped = new Set(GROUPS.flatMap((item) => item.kinds));
+            const items =
+              group.key === 'other'
+                ? data.pending.items.filter((item) => !grouped.has(item.kind))
+                : data.pending.items.filter((item) => group.kinds.includes(item.kind));
             if (!items.length) return null;
             return (
               <div key={group.key} className="approvals-hub__group">
                 <h2>
                   {ar ? group.ar : group.en} <span>{items.length}</span>
                 </h2>
-                <ul className="approvals-hub__list">
-                  {items.map((item) => {
-                    const amount = pendingApprovalAmount(item, locale);
-                    const place = placeName(item, ar);
-                    const kindTone =
-                      item.kind === 'contract' || item.kind === 'renewal_term'
-                        ? contractKindTone(
-                            item.contractKind ??
-                              (item.kind === 'renewal_term' ? 'renewal' : 'initial'),
-                          )
-                        : null;
-                    return (
-                      <li
-                        key={`${item.kind}:${item.id}`}
-                        className={`approvals-hub__item${
-                          kindTone === 'renewal'
-                            ? ' approvals-hub__item--contract-renewal'
-                            : kindTone === 'new'
-                              ? ' approvals-hub__item--contract-new'
-                              : ''
-                        }`}
-                      >
-                        <div className="approvals-hub__main">
-                          <strong>
-                            {kindTone === 'new' || kindTone === 'renewal' ? (
-                              <>
-                                <ContractKindChip
-                                  kind={
-                                    item.contractKind ??
-                                    (kindTone === 'renewal' ? 'renewal' : 'initial')
-                                  }
-                                  ar={ar}
-                                />{' '}
-                              </>
-                            ) : null}
-                            {pendingApprovalTitle(item, ar)}
-                          </strong>
-                          <span className="approvals-hub__meta">
-                            {[item.reference, place, item.party].filter(Boolean).join(' · ')}
-                          </span>
-                          {amount ? <span className="approvals-hub__amount">{amount}</span> : null}
-                        </div>
-                        <div className="approvals-hub__side">
-                          <time dateTime={item.requestedAt}>
-                            {formatDate(item.requestedAt, ar)}
-                          </time>
-                          <Link
-                            className="button button--primary button--small"
-                            href={pendingApprovalHref(portal, item)}
+                <div className="approvals-hub__table-wrap">
+                  <table className="approvals-hub__table">
+                    <thead>
+                      <tr>
+                        <th>{ar ? 'الموضوع' : 'Subject'}</th>
+                        <th>{ar ? 'المرجع' : 'Reference'}</th>
+                        <th>{ar ? 'العقار والوحدة' : 'Property and unit'}</th>
+                        <th>{ar ? 'الطرف' : 'Party'}</th>
+                        <th>{ar ? 'المبلغ' : 'Amount'}</th>
+                        <th>{ar ? 'التاريخ' : 'Date'}</th>
+                        <th>{ar ? 'الإجراء' : 'Action'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item) => {
+                        const amount = pendingApprovalAmount(item, locale);
+                        const kindTone =
+                          item.kind === 'contract' || item.kind === 'renewal_term'
+                            ? contractKindTone(
+                                item.contractKind ??
+                                  (item.kind === 'renewal_term' ? 'renewal' : 'initial'),
+                              )
+                            : null;
+                        return (
+                          <tr
+                            key={`${item.kind}:${item.id}`}
+                            className={
+                              kindTone === 'renewal'
+                                ? 'approvals-hub__row--contract-renewal'
+                                : kindTone === 'new'
+                                  ? 'approvals-hub__row--contract-new'
+                                  : undefined
+                            }
                           >
-                            {item.kind === 'deposit_claim'
-                              ? ar
-                                ? 'افتح في الحسابات وتحقق'
-                                : 'Open in Accounting and verify'
-                              : item.kind === 'refund_transfer'
-                                ? ar
-                                  ? 'افتح للتحويل'
-                                  : 'Open to transfer'
-                                : ar
-                                  ? 'افتح واتخذ القرار'
-                                  : 'Open and decide'}
-                          </Link>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                            <td>
+                              <strong>
+                                {kindTone === 'new' || kindTone === 'renewal' ? (
+                                  <>
+                                    <ContractKindChip
+                                      kind={
+                                        item.contractKind ??
+                                        (kindTone === 'renewal' ? 'renewal' : 'initial')
+                                      }
+                                      ar={ar}
+                                    />{' '}
+                                  </>
+                                ) : null}
+                                {pendingApprovalTitle(item, ar)}
+                              </strong>
+                            </td>
+                            <td>
+                              <bdi className="approvals-hub__code">{item.reference || '—'}</bdi>
+                            </td>
+                            <td>
+                              <PlaceLabel row={item} ar={ar} />
+                            </td>
+                            <td>{item.party || '—'}</td>
+                            <td>
+                              {amount ? (
+                                <span className="approvals-hub__amount">{amount}</span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                            <td>
+                              <time dateTime={item.requestedAt}>
+                                {formatDate(item.requestedAt, ar)}
+                              </time>
+                            </td>
+                            <td className="approvals-hub__actions">
+                              <Link
+                                className="button button--primary button--small"
+                                href={pendingApprovalHref(portal, item)}
+                              >
+                                {item.kind === 'deposit_claim'
+                                  ? ar
+                                    ? 'افتح في الحسابات وتحقق'
+                                    : 'Open in Accounting and verify'
+                                  : item.kind === 'refund_transfer'
+                                    ? ar
+                                      ? 'افتح للتحويل'
+                                      : 'Open to transfer'
+                                    : ar
+                                      ? 'افتح واتخذ القرار'
+                                      : 'Open and decide'}
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             );
           })
@@ -356,106 +377,133 @@ export function ApprovalsHub({
 
       {tab === 'requests' ? (
         data.requests.length ? (
-          <ul className="approvals-hub__list">
-            {data.requests.map((row) => {
-              const place = placeName(row, ar);
-              const decidable = data.canDecide && decidableInHub(row);
-              const contractPending =
-                row.resourceType === 'contract' &&
-                (row.status === 'pending' || row.status === 'on_hold');
-              return (
-                <li key={row.id} className="approvals-hub__item approvals-hub__item--request">
-                  <div className="approvals-hub__main">
-                    <span className="approvals-hub__chips">
-                      <span className="approvals-hub__chip">{approvalTypeLabel(row, ar)}</span>
-                      <span
-                        className={`approvals-hub__status approvals-hub__status--${row.status}`}
-                      >
-                        {approvalStatusLabel(row.status, ar)}
-                      </span>
-                    </span>
-                    <strong>{row.subject}</strong>
-                    <span className="approvals-hub__meta">
-                      {[row.reference, row.targetReference, place].filter(Boolean).join(' · ')}
-                    </span>
-                    {row.amountMinor && row.currency && /^\d+$/.test(row.amountMinor) ? (
-                      <span className="approvals-hub__amount">
-                        {formatMoney(row.amountMinor, row.currency, locale)}
-                      </span>
-                    ) : null}
-                    <span className="approvals-hub__meta">
-                      {ar ? 'طلبه' : 'Requested by'} {row.requestedBy || '—'} ·{' '}
-                      {formatDate(row.createdAt, ar)}
-                      {row.decidedAt
-                        ? ` · ${ar ? 'بتّ فيه' : 'Decided by'} ${row.decidedBy || '—'} · ${formatDate(row.decidedAt, ar)}`
-                        : ''}
-                    </span>
-                    {row.decisionNote ? (
-                      <span className="approvals-hub__note">{row.decisionNote}</span>
-                    ) : null}
-                  </div>
-                  <div className="approvals-hub__side">
-                    {decidable ? (
-                      <div className="approvals-hub__decide">
-                        <textarea
-                          rows={3}
-                          maxLength={NOTE_TRANSLATE_MAX}
-                          value={notes[row.id] ?? ''}
-                          disabled={busy === row.id}
-                          onChange={(event) =>
-                            setNotes((current) => ({ ...current, [row.id]: event.target.value }))
+          <div className="approvals-hub__table-wrap">
+            <table className="approvals-hub__table">
+              <thead>
+                <tr>
+                  <th>{ar ? 'النوع' : 'Type'}</th>
+                  <th>{ar ? 'الحالة' : 'Status'}</th>
+                  <th>{ar ? 'الموضوع' : 'Subject'}</th>
+                  <th>{ar ? 'المرجع' : 'Reference'}</th>
+                  <th>{ar ? 'العقار والوحدة' : 'Property and unit'}</th>
+                  <th>{ar ? 'المبلغ' : 'Amount'}</th>
+                  <th>{ar ? 'الطالب والتاريخ' : 'Requester and date'}</th>
+                  <th>{ar ? 'الإجراء' : 'Action'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.requests.map((row) => {
+                  const decidable = data.canDecide && decidableInHub(row);
+                  const contractPending =
+                    row.resourceType === 'contract' &&
+                    (row.status === 'pending' || row.status === 'on_hold');
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        <span className="approvals-hub__chip">{approvalTypeLabel(row, ar)}</span>
+                      </td>
+                      <td>
+                        <span className={`approvals-hub__status approvals-hub__status--${row.status}`}>
+                          {approvalStatusLabel(row.status, ar)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>{row.subject}</strong>
+                        {row.decisionNote ? (
+                          <span className="approvals-hub__note">{row.decisionNote}</span>
+                        ) : null}
+                      </td>
+                      <td>
+                        <bdi className="approvals-hub__code">
+                          {[row.reference, row.targetReference].filter(Boolean).join(' · ') || '—'}
+                        </bdi>
+                      </td>
+                      <td>
+                        <PlaceLabel row={row} ar={ar} />
+                      </td>
+                      <td>
+                        {row.amountMinor && row.currency && /^\d+$/.test(row.amountMinor) ? (
+                          <span className="approvals-hub__amount">
+                            {formatMoney(row.amountMinor, row.currency, locale)}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>
+                        <span>{row.requestedBy || '—'}</span>
+                        <time dateTime={row.createdAt}>{formatDate(row.createdAt, ar)}</time>
+                        {row.decidedAt ? (
+                          <span className="approvals-hub__meta">
+                            {ar ? 'بتّ فيه' : 'Decided by'} {row.decidedBy || '—'} ·{' '}
+                            {formatDate(row.decidedAt, ar)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="approvals-hub__actions">
+                        {decidable ? (
+                          <div className="approvals-hub__decide">
+                            <textarea
+                              rows={2}
+                              maxLength={NOTE_TRANSLATE_MAX}
+                              value={notes[row.id] ?? ''}
+                              disabled={busy === row.id}
+                              onChange={(event) =>
+                                setNotes((current) => ({ ...current, [row.id]: event.target.value }))
+                              }
+                              placeholder={ar ? 'ملاحظة القرار (اختياري)' : 'Decision note (optional)'}
+                              aria-label={ar ? 'ملاحظة القرار' : 'Decision note'}
+                            />
+                            <NoteTranslateBar
+                              value={notes[row.id] ?? ''}
+                              onChange={(next) =>
+                                setNotes((current) => ({ ...current, [row.id]: next }))
+                              }
+                              locale={locale}
+                              max={NOTE_TRANSLATE_MAX}
+                              disabled={busy === row.id}
+                            />
+                            <button
+                              type="button"
+                              className="button button--primary button--small"
+                              disabled={busy === row.id}
+                              onClick={() => void decide(row, 'approved')}
+                            >
+                              {ar ? 'اعتماد' : 'Approve'}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button--secondary button--small"
+                              disabled={busy === row.id}
+                              onClick={() => void decide(row, 'rejected')}
+                            >
+                              {ar ? 'رفض' : 'Reject'}
+                            </button>
+                          </div>
+                        ) : null}
+                        <Link
+                          className={
+                            contractPending
+                              ? 'button button--primary button--small'
+                              : 'button button--secondary button--small'
                           }
-                          placeholder={ar ? 'ملاحظة القرار (اختياري)' : 'Decision note (optional)'}
-                          aria-label={ar ? 'ملاحظة القرار' : 'Decision note'}
-                        />
-                        <NoteTranslateBar
-                          value={notes[row.id] ?? ''}
-                          onChange={(next) =>
-                            setNotes((current) => ({ ...current, [row.id]: next }))
-                          }
-                          locale={locale}
-                          max={NOTE_TRANSLATE_MAX}
-                          disabled={busy === row.id}
-                        />
-                        <button
-                          type="button"
-                          className="button button--primary button--small"
-                          disabled={busy === row.id}
-                          onClick={() => void decide(row, 'approved')}
+                          href={requestHref(portal, row)}
                         >
-                          {ar ? 'اعتماد' : 'Approve'}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--secondary button--small"
-                          disabled={busy === row.id}
-                          onClick={() => void decide(row, 'rejected')}
-                        >
-                          {ar ? 'رفض' : 'Reject'}
-                        </button>
-                      </div>
-                    ) : null}
-                    <Link
-                      className={
-                        contractPending
-                          ? 'button button--primary button--small'
-                          : 'button button--secondary button--small'
-                      }
-                      href={requestHref(portal, row)}
-                    >
-                      {contractPending
-                        ? ar
-                          ? 'افتح العقد للتوقيع'
-                          : 'Open contract to sign'
-                        : ar
-                          ? 'فتح'
-                          : 'Open'}
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                          {contractPending
+                            ? ar
+                              ? 'افتح العقد للتوقيع'
+                              : 'Open contract to sign'
+                            : ar
+                              ? 'فتح'
+                              : 'Open'}
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <p className="approvals-hub__empty">
             {ar

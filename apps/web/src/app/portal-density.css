@@ -869,6 +869,82 @@
   border-inline-start: 3px solid #0d7a6d !important;
 }
 
+.portal-layout[data-portal] .approvals-hub__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__table {
+  width: 100%;
+  min-width: 46rem;
+}
+
+.portal-layout[data-portal] .approvals-hub__table th,
+.portal-layout[data-portal] .approvals-hub__table td {
+  padding: 0.32rem 0.45rem !important;
+  vertical-align: middle !important;
+  font-size: 0.78rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__table th {
+  background: #0d7a6d !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+}
+
+.portal-layout[data-portal] .approvals-hub__table tbody tr:nth-child(even) {
+  background: #f7f9fb;
+}
+
+.portal-layout[data-portal] .approvals-hub__row--contract-new td {
+  background: #f4f9ff;
+}
+
+.portal-layout[data-portal] .approvals-hub__row--contract-renewal td {
+  background: #fff8ef;
+}
+
+.portal-layout[data-portal] .approvals-hub__table td time,
+.portal-layout[data-portal] .approvals-hub__table .approvals-hub__meta {
+  display: block;
+  color: #6b7280;
+  font-size: 0.72rem;
+}
+
+.portal-layout[data-portal] .approvals-hub__actions .button {
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .portal-layout[data-portal] .approvals-hub__table thead {
+    display: table-header-group !important;
+  }
+
+  .portal-layout[data-portal] .approvals-hub__table {
+    display: table !important;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  .portal-layout[data-portal] .approvals-hub__table tbody {
+    display: table-row-group !important;
+  }
+
+  .portal-layout[data-portal] .approvals-hub__table tr {
+    display: table-row !important;
+  }
+
+  .portal-layout[data-portal] .approvals-hub__table th,
+  .portal-layout[data-portal] .approvals-hub__table td {
+    display: table-cell !important;
+    width: auto;
+  }
+}
+
 .portal-layout[data-portal] .team-seats,
 .portal-layout[data-portal] .team-tabs {
   background: #f8fafc !important;
