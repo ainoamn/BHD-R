@@ -40,7 +40,19 @@
 .portal-layout[data-portal] .ops-panel__head,
 .portal-layout[data-portal] .ops-vacancy-pipeline header p,
 .portal-layout[data-portal] .ops-vacant-strip__toggle small,
-.portal-layout[data-portal] .ops-notice-list__head p {
+.portal-layout[data-portal] .ops-notice-list__head p,
+.portal-layout[data-portal] .mw-head p,
+.portal-layout[data-portal] .portal-settings__hero .ops-kicker,
+.portal-layout[data-portal] .portal-settings__hero > p,
+.portal-layout[data-portal] .approval-policy__head p,
+.portal-layout[data-portal] .property-manage-hub__header p,
+.portal-layout[data-portal] .stays-ops-calendar__hint,
+.portal-layout[data-portal] .stays-rates__tip,
+.portal-layout[data-portal] .fin-dash__section-hint,
+.portal-layout[data-portal] .accounting-collect header p,
+.portal-layout[data-portal] .legal-board__intro,
+.portal-layout[data-portal] .ops-workspace:has(.mw) > .ops-header,
+.portal-layout[data-portal] .ops-workspace:has(.mw) > .ops-section-pulse {
   display: none !important;
 }
 
@@ -456,6 +468,296 @@
   padding: 0.55rem 0.65rem 0.4rem !important;
 }
 
+/* Bookings, requests, and other record boards: one short toolbar above the list. */
+.portal-layout[data-portal] .psr > .pmh-card__head,
+.portal-layout[data-portal] .psr-toolbar,
+.portal-layout[data-portal] .owner-request-toolbar {
+  gap: 0.28rem !important;
+  padding-block: 0.12rem !important;
+  margin-block: 0 !important;
+}
+
+.portal-layout[data-portal] .psr > .pmh-card__head h2,
+.portal-layout[data-portal] .team-card__head h2,
+.portal-layout[data-portal] .approval-policy__head h2,
+.portal-layout[data-portal] .portal-settings__hero h1,
+.portal-layout[data-portal] .mw-head h1 {
+  margin: 0 !important;
+  font-size: 0.98rem !important;
+  line-height: 1.2 !important;
+}
+
+.portal-layout[data-portal] .psr-chip,
+.portal-layout[data-portal] .tenant-requests__filter .button,
+.portal-layout[data-portal] .owner-request-toolbar .button,
+.portal-layout[data-portal] .approvals-hub__tab,
+.portal-layout[data-portal] .team-tab,
+.portal-layout[data-portal] .approval-policy__tabs .button {
+  min-height: 1.7rem !important;
+  padding: 0.12rem 0.48rem !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .psr-search,
+.portal-layout[data-portal] .psr-toolbar .input,
+.portal-layout[data-portal] .legal-board__tools input,
+.portal-layout[data-portal] .contacts-board__tools input,
+.portal-layout[data-portal] .stays-bookings-board__search input {
+  min-height: 1.75rem !important;
+  padding-block: 0.12rem !important;
+  font-size: 0.78rem !important;
+}
+
+.portal-layout[data-portal] .psr-summary,
+.portal-layout[data-portal] .owner-request-legend {
+  gap: 0.22rem !important;
+  margin-block: 0.12rem !important;
+}
+
+.portal-layout[data-portal] .psr-summary article {
+  padding: 0.18rem 0.4rem !important;
+}
+
+.portal-layout[data-portal] .ops-workspace .ops-table th,
+.portal-layout[data-portal] .ops-workspace .ops-table td,
+.portal-layout[data-portal] .owner-request-grid {
+  padding: 0.28rem 0.42rem !important;
+}
+
+/* Maintenance, tasks, approvals, contacts, legal. */
+.portal-layout[data-portal] .mw,
+.portal-layout[data-portal] .approvals-hub,
+.portal-layout[data-portal] .contacts-board,
+.portal-layout[data-portal] .legal-board,
+.portal-layout[data-portal] .team-page,
+.portal-layout[data-portal] .portal-settings,
+.portal-layout[data-portal] .ops-workspace--terms {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .mw-head,
+.portal-layout[data-portal] .mw-toolbar,
+.portal-layout[data-portal] .mw-filters,
+.portal-layout[data-portal] .legal-board__tools,
+.portal-layout[data-portal] .contacts-board__tools {
+  gap: 0.28rem !important;
+  margin: 0 !important;
+}
+
+.portal-layout[data-portal] .mw-stats {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 0.22rem !important;
+  overflow-x: auto;
+}
+
+.portal-layout[data-portal] .mw-stat {
+  flex: 1 1 0 !important;
+  flex-direction: row !important;
+  align-items: baseline !important;
+  justify-content: space-between !important;
+  gap: 0.28rem !important;
+  min-width: max-content !important;
+  padding: 0.16rem 0.42rem !important;
+}
+
+.portal-layout[data-portal] .mw-stat strong {
+  font-size: 0.86rem !important;
+}
+
+.portal-layout[data-portal] .mw-tabs button,
+.portal-layout[data-portal] .mw-btn {
+  min-height: 1.7rem !important;
+  padding: 0.1rem 0.45rem !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .mw input:not([type='checkbox']):not([type='radio']),
+.portal-layout[data-portal] .mw select {
+  min-height: 1.7rem !important;
+  padding-block: 0.1rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__tabs {
+  gap: 0.22rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__group {
+  gap: 0.22rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__group h2 {
+  margin: 0 !important;
+  font-size: 0.82rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__list {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__item {
+  gap: 0.35rem !important;
+  padding: 0.38rem 0.5rem !important;
+  border-radius: 0.4rem !important;
+  box-shadow: none !important;
+}
+
+/* Stays calendar and rates. */
+.portal-layout[data-portal] .stays-ops-calendar,
+.portal-layout[data-portal] .stays-rates {
+  gap: 0.35rem !important;
+}
+
+.portal-layout[data-portal] .stays-ops-calendar__toolbar,
+.portal-layout[data-portal] .stays-rates__toolbar {
+  align-items: center !important;
+  gap: 0.35rem 0.55rem !important;
+}
+
+.portal-layout[data-portal] .stays-unit-picker {
+  gap: 0.12rem !important;
+  margin-bottom: 0 !important;
+}
+
+.portal-layout[data-portal] .stays-unit-picker__label {
+  font-size: 0.72rem !important;
+}
+
+.portal-layout[data-portal] .stays-unit-picker__button {
+  min-height: 1.85rem !important;
+  padding: 0.18rem 0.5rem !important;
+}
+
+.portal-layout[data-portal] .stays-calendar__month {
+  padding: 0.4rem !important;
+}
+
+.portal-layout[data-portal] .stays-calendar__month-title {
+  margin-bottom: 0.28rem !important;
+  font-size: 0.82rem !important;
+}
+
+.portal-layout[data-portal] .stays-calendar--ops .stays-calendar__day,
+.portal-layout[data-portal] .stays-calendar--large .stays-calendar__day {
+  min-height: 2.35rem !important;
+  padding: 0.16rem 0.12rem !important;
+  border-radius: 0.35rem !important;
+}
+
+.portal-layout[data-portal] .stays-rates__unit {
+  gap: 0.28rem !important;
+  padding: 0.32rem 0.42rem !important;
+}
+
+.portal-layout[data-portal] .stays-rates__row {
+  gap: 0.28rem 0.45rem !important;
+}
+
+.portal-layout[data-portal] .stays-rates__prices div {
+  padding: 0.16rem 0.35rem !important;
+}
+
+.portal-layout[data-portal] .stays-rates__actions .button {
+  min-height: 1.7rem !important;
+}
+
+/* Accounting summary, alerts, and cheque register. */
+.portal-layout[data-portal] .accounting-hub__tabs {
+  padding: 0.12rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub__tab {
+  padding: 0.16rem 0.48rem !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash,
+.portal-layout[data-portal] .accounting-collect {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric {
+  padding: 0.16rem 0.38rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric-top {
+  margin-bottom: 0 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section-head,
+.portal-layout[data-portal] .fin-dash--workspace .fin-dash__section-head {
+  align-items: center !important;
+  padding: 0.28rem 0.48rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section-head h2,
+.portal-layout[data-portal] .fin-dash--workspace .fin-dash__section-head h2 {
+  font-size: 0.84rem !important;
+}
+
+.portal-layout[data-portal] .fin-dash__section-body {
+  padding: 0.32rem 0.45rem 0.4rem !important;
+  gap: 0.32rem !important;
+}
+
+.portal-layout[data-portal] .accounting-hub .fin-dash__section {
+  padding: 0.38rem 0.5rem !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__card {
+  padding: 0.22rem 0.4rem !important;
+}
+
+.portal-layout[data-portal] .accounting-collect__card strong {
+  font-size: 0.82rem !important;
+}
+
+/* Settings, terms, and team. */
+.portal-layout[data-portal] .portal-settings__hero,
+.portal-layout[data-portal] .approval-policy,
+.portal-layout[data-portal] .team-card {
+  gap: 0.35rem !important;
+  padding: 0.45rem 0.55rem !important;
+  border-radius: 0.45rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .approval-policy__kind,
+.portal-layout[data-portal] .approval-policy__steps,
+.portal-layout[data-portal] .team-stack,
+.portal-layout[data-portal] .team-list {
+  gap: 0.35rem !important;
+}
+
+.portal-layout[data-portal] .approval-policy__step,
+.portal-layout[data-portal] .approval-policy__option,
+.portal-layout[data-portal] .team-member {
+  gap: 0.28rem !important;
+  padding: 0.35rem 0.45rem !important;
+}
+
+.portal-layout[data-portal] .approval-policy__preview {
+  padding: 0.35rem 0.45rem !important;
+}
+
+.portal-layout[data-portal] .team-seats {
+  padding: 0.18rem 0.45rem !important;
+  border-radius: 0.4rem !important;
+}
+
+.portal-layout[data-portal] .team-seats strong {
+  font-size: 0.92rem !important;
+}
+
+.portal-layout[data-portal] .team-tabs {
+  padding: 0.12rem !important;
+  border-radius: 0.4rem !important;
+}
+
+.portal-layout[data-portal] .team-member__head {
+  gap: 0.28rem !important;
+}
+
 /* Menus stay shorter on smaller laptops, iPads, and short screens. */
 @media (max-width: 1600px), (max-height: 980px) {
   .portal-layout .portal-chrome__row {
@@ -547,6 +849,14 @@
   .portal-layout[data-portal] .pu-filters label {
     display: grid !important;
     flex: 1 1 8.5rem;
+  }
+
+  .portal-layout[data-portal] .mw-stats {
+    flex-wrap: wrap !important;
+  }
+
+  .portal-layout[data-portal] .mw-stat {
+    flex: 1 1 8.5rem !important;
   }
 }
 
