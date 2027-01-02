@@ -1472,3 +1472,114 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+/* Accounting summary follows the owner dashboard board. */
+.portal-layout[data-portal] .accounting-obd {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0.45rem !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-kpis {
+  gap: 0.35rem !important;
+  margin: 0 !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-kpi,
+.portal-layout[data-portal] .accounting-obd button.obd-kpi {
+  appearance: none;
+  width: 100%;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-main,
+.portal-layout[data-portal] .accounting-obd .obd-bottom {
+  gap: 0.45rem !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-panel__head p {
+  display: block !important;
+}
+
+.portal-layout[data-portal] .accounting-obd button.obd-panel__link,
+.portal-layout[data-portal] .accounting-obd button.obd-chip,
+.portal-layout[data-portal] .accounting-obd button.obd-insights__legend-link,
+.portal-layout[data-portal] .accounting-obd button.obd-ring-link {
+  appearance: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.portal-layout[data-portal] .accounting-obd button.obd-ring-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.portal-layout[data-portal] .accounting-obd button.obd-panel__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-chip {
+  min-height: 1.85rem !important;
+  border-radius: 0.25rem !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-insights__legend-link {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-insights__legend li {
+  padding: 0.28rem 0.4rem !important;
+  border-radius: 0.25rem !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .accounting-collect__legend.is-on,
+.portal-layout[data-portal] .accounting-obd .accounting-collect__ring.is-on {
+  outline: 1px solid #0d7a6d;
+  outline-offset: 2px;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-insights__legend small {
+  display: block;
+  color: #6b7280;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.portal-layout[data-portal] .accounting-obd .accounting-collect__detail {
+  margin-top: 0.45rem;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-insights__hero,
+.portal-layout[data-portal] .accounting-obd .obd-insights__legend,
+.portal-layout[data-portal] .accounting-obd .obd-rings {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-rings {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.portal-layout[data-portal] .accounting-obd .obd-rings .obd-ring-link {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+.portal-layout[data-portal] .accounting-obd .fin-dash__section--alert {
+  margin: 0;
+}

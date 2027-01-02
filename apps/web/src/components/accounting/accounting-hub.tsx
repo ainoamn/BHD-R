@@ -310,6 +310,47 @@ function TabMark({ id }: { id: string }) {
   );
 }
 
+function sharePercent(part: string | number, whole: string | number): number {
+  try {
+    const piece = BigInt(part || 0);
+    const total = BigInt(whole || 0);
+    if (total <= 0n) return piece > 0n ? 100 : 0;
+    return Math.max(0, Math.min(100, Number((piece * 100n) / total)));
+  } catch {
+    return 0;
+  }
+}
+
+function AccountingRing({
+  valueLabel,
+  label,
+  percent,
+  tone,
+  size = 'sm',
+}: {
+  valueLabel: string;
+  label: string;
+  percent: number;
+  tone: 'teal' | 'navy' | 'gold' | 'forest' | 'amber' | 'coral';
+  size?: 'lg' | 'md' | 'sm';
+}) {
+  const pct = Math.max(0, Math.min(100, percent));
+  return (
+    <div
+      className={`obd-ring obd-ring--${size} obd-ring--${tone}`}
+      style={{
+        background: `conic-gradient(var(--obd-ring-fill, #0d7a6d) ${pct}%, var(--obd-ring-track, rgb(12 31 27 / 0.08)) 0)`,
+      }}
+      aria-label={`${label}: ${valueLabel}`}
+    >
+      <div className="obd-ring__core">
+        <strong>{valueLabel}</strong>
+        {label ? <span>{label}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 function renewalAccountantActionLabel(
   row: {
     chequeMatch?: { status?: string } | null;
@@ -1201,7 +1242,7 @@ export function AccountingHub({
         ) : null}
 
         <AccountingTabPanel id="dashboard" tab={tab}>
-          <div className="fin-dash accounting-book fin-dash--summary">
+          <div className="obd accounting-obd fin-dash accounting-book fin-dash--summary">
             <AccountingMaintenanceInvoices locale={locale} active={active} />
             <AccountingMaintenanceApprovals locale={locale} active={active} />
             <AccountingTasksAlert locale={locale} onOpen={() => setTab('tasks')} />
@@ -3288,332 +3329,295 @@ export function AccountingHub({
               </div>
             ) : null}
 
-            <div className="fin-dash__metrics">
-              <div className="fin-dash__metric fin-dash__metric--revenue">
-                <div className="fin-dash__metric-top">
-                  <span className="fin-dash__metric-icon" aria-hidden="true">
-                    ↑
-                  </span>
-                  <span className="fin-dash__metric-badge">
-                    {ar ? 'محصّل' : 'In'}
-                  </span>
-                </div>
-                <p className="fin-dash__metric-label">{t.collected}</p>
-                <p className="fin-dash__metric-value">
-                  {money(omr.collectedMinor, omr.currency, ar)}
-                </p>
-              </div>
-              <div className="fin-dash__metric fin-dash__metric--expense">
-                <div className="fin-dash__metric-top">
-                  <span className="fin-dash__metric-icon" aria-hidden="true">
-                    ↓
-                  </span>
-                  <span className="fin-dash__metric-badge">
-                    {ar ? 'مصروف' : 'Out'}
-                  </span>
-                </div>
-                <p className="fin-dash__metric-label">{t.expenses}</p>
-                <p className="fin-dash__metric-value">
-                  {money(omr.expenseMinor, omr.currency, ar)}
-                </p>
-              </div>
-              <div className="fin-dash__metric fin-dash__metric--profit">
-                <div className="fin-dash__metric-top">
-                  <span className="fin-dash__metric-icon" aria-hidden="true">
-                    Σ
-                  </span>
-                  <span className="fin-dash__metric-badge">
-                    {ar ? 'صافي' : 'Net'}
-                  </span>
-                </div>
-                <p className="fin-dash__metric-label">
-                  {ar ? 'صافي التحصيل' : 'Net collections'}
-                </p>
-                <p className="fin-dash__metric-value">
-                  {money(
-                    (
-                      BigInt(omr.collectedMinor || '0') - BigInt(omr.expenseMinor || '0')
-                    ).toString(),
-                    omr.currency,
-                    ar,
-                  )}
-                </p>
-              </div>
+            <section className="obd-kpis" aria-label={ar ? 'ملخص الماليات' : 'Money at a glance'}>
               <button
                 type="button"
-                className="fin-dash__metric fin-dash__metric--cash"
-                onClick={() => setTab('cheques')}
+                className="obd-kpi obd-kpi--teal"
+                onClick={() => setTab('documents')}
               >
-                <div className="fin-dash__metric-top">
-                  <span className="fin-dash__metric-icon" aria-hidden="true">
-                    ⌬
-                  </span>
-                  <span className="fin-dash__metric-badge">
-                    {dash?.openChequeCount ?? 0}
+                <div className="obd-kpi__text">
+                  <span className="obd-kpi__label">{t.collected}</span>
+                  <strong className="obd-kpi__value">
+                    {money(omr.collectedMinor, omr.currency, ar)}
+                  </strong>
+                  <span className="obd-kpi__hint">
+                    {ar ? 'المبالغ المحصّلة فعلياً' : 'Amounts actually collected'}
                   </span>
                 </div>
-                <p className="fin-dash__metric-label">
-                  {ar ? 'شيكات مفتوحة' : 'Open cheques'}
-                </p>
-                <p className="fin-dash__metric-value">
-                  {money(omr.openChequesMinor ?? '0', omr.currency, ar)}
-                </p>
+                <AccountingRing
+                  valueLabel={`${sharePercent(omr.collectedMinor, String(BigInt(omr.collectedMinor || '0') + BigInt(omr.receivableMinor || '0')))}%`}
+                  label=""
+                  percent={sharePercent(
+                    omr.collectedMinor,
+                    String(BigInt(omr.collectedMinor || '0') + BigInt(omr.receivableMinor || '0')),
+                  )}
+                  tone="teal"
+                />
               </button>
-            </div>
-
-            <div className="fin-dash__secondary">
-              <div className="fin-dash__stat">
-                <span>{t.receivables}</span>
-                <strong>{money(omr.receivableMinor, omr.currency, ar)}</strong>
-              </div>
-              <div className="fin-dash__stat">
-                <span>{t.depositsHeld}</span>
-                <strong>{money(omr.depositsMinor ?? '0', omr.currency, ar)}</strong>
-              </div>
-              <div className="fin-dash__stat">
-                <span>{ar ? 'قيود مرحّلة' : 'Posted journals'}</span>
-                <strong>{dash?.postedJournals ?? 0}</strong>
-              </div>
-              <div className="fin-dash__stat">
-                <span>{ar ? 'فواتير متأخرة' : 'Overdue'}</span>
-                <strong>{dash?.overdueInvoices ?? 0}</strong>
-              </div>
-            </div>
-
-            <AccountingCollectionBoard
-              locale={locale}
-              outlook={outlook}
-              canManage={caps.manage}
-              onChanged={() => void refreshAll({ silent: true })}
-            />
-
-            <section className="fin-dash__section">
-              <h2>
-                <span aria-hidden="true">▣</span>
-                {ar ? 'الأنظمة المالية الرئيسية' : 'Main financial modules'}
-              </h2>
-              <div className="fin-dash__modules">
-                {(
-                  [
-                    {
-                      id: 'documents' as const,
-                      name: ar ? 'المستندات والفواتير' : 'Documents & invoices',
-                      desc: ar ? 'إيصالات ومطالبات' : 'Receipts & demands',
-                      tone: 'blue',
-                    },
-                    {
-                      id: 'journal' as const,
-                      name: ar ? 'القيود اليومية' : 'General journal',
-                      desc: ar ? 'قيد مزدوج متوازن' : 'Balanced double-entry',
-                      tone: 'indigo',
-                    },
-                    {
-                      id: 'expenses' as const,
-                      name: ar ? 'صرف ودخل' : 'Expense & income',
-                      desc: ar ? 'تشغيل يومي' : 'Day-to-day ops',
-                      tone: 'green',
-                    },
-                    {
-                      id: 'trading' as const,
-                      name: ar ? 'مشتريات ومبيعات' : 'Purchases & sales',
-                      desc: ar ? 'قيود تجارية' : 'Trading entries',
-                      tone: 'teal',
-                    },
-                    {
-                      id: 'cheques' as const,
-                      name: ar ? 'الشيكات' : 'Cheques',
-                      desc: ar ? 'تحصيل وجدولة' : 'Collection & schedule',
-                      tone: 'purple',
-                    },
-                    {
-                      id: 'deposits' as const,
-                      name: ar ? 'أمانات التأمين' : 'Security deposits',
-                      desc: ar ? 'عربون وتأمين' : 'Deposits held',
-                      tone: 'orange',
-                    },
-                    {
-                      id: 'accounts' as const,
-                      name: ar ? 'دليل الحسابات' : 'Chart of accounts',
-                      desc: ar ? 'شجرة الحسابات' : 'Account tree',
-                      tone: 'blue',
-                    },
-                    {
-                      id: 'ledgers' as const,
-                      name: ar ? 'أستاذ تحليلي' : 'Dimensional ledger',
-                      desc: ar ? 'مبنى / وحدة / طرف' : 'Property / unit / party',
-                      tone: 'indigo',
-                    },
-                    {
-                      id: 'tasks' as const,
-                      name: ar ? 'مهام المتابعة' : 'Follow-up tasks',
-                      desc: ar ? 'تنبيهات وتحصيل' : 'Alerts & chase',
-                      tone: 'orange',
-                    },
-                    {
-                      id: 'settings' as const,
-                      name: ar ? 'ضبط الحسابات' : 'Accounting settings',
-                      desc: ar ? 'ترويسة وفترات' : 'Letterhead & periods',
-                      tone: 'teal',
-                    },
-                  ] as const
-                ).map((mod) => (
-                  <button
-                    key={mod.id}
-                    type="button"
-                    className={`fin-dash__module fin-dash__module--${mod.tone}`}
-                    onClick={() => setTab(mod.id)}
-                  >
-                    <span className="fin-dash__module-icon" aria-hidden="true">
-                      <TabMark id={mod.id} />
-                    </span>
-                    <span className="fin-dash__module-name">{mod.name}</span>
-                    <span className="fin-dash__module-desc">{mod.desc}</span>
-                  </button>
-                ))}
-              </div>
+              <button
+                type="button"
+                className="obd-kpi obd-kpi--gold"
+                onClick={() => setTab('expenses')}
+              >
+                <div className="obd-kpi__text">
+                  <span className="obd-kpi__label">{t.expenses}</span>
+                  <strong className="obd-kpi__value">
+                    {money(omr.expenseMinor, omr.currency, ar)}
+                  </strong>
+                  <span className="obd-kpi__hint">
+                    {ar ? 'المصروفات المسجّلة' : 'Recorded expenses'}
+                  </span>
+                </div>
+                <AccountingRing
+                  valueLabel={`${sharePercent(omr.expenseMinor, omr.collectedMinor)}%`}
+                  label=""
+                  percent={sharePercent(omr.expenseMinor, omr.collectedMinor)}
+                  tone="gold"
+                />
+              </button>
+              <button
+                type="button"
+                className="obd-kpi obd-kpi--navy"
+                onClick={() => setTab('reports')}
+              >
+                <div className="obd-kpi__text">
+                  <span className="obd-kpi__label">{ar ? 'صافي التحصيل' : 'Net collections'}</span>
+                  <strong className="obd-kpi__value">
+                    {money(
+                      (
+                        BigInt(omr.collectedMinor || '0') - BigInt(omr.expenseMinor || '0')
+                      ).toString(),
+                      omr.currency,
+                      ar,
+                    )}
+                  </strong>
+                  <span className="obd-kpi__hint">
+                    {ar ? 'المحصّل بعد المصروف' : 'Collected after expenses'}
+                  </span>
+                </div>
+                <AccountingRing
+                  valueLabel={`${sharePercent(
+                    String(BigInt(omr.collectedMinor || '0') - BigInt(omr.expenseMinor || '0')),
+                    omr.collectedMinor,
+                  )}%`}
+                  label=""
+                  percent={sharePercent(
+                    String(BigInt(omr.collectedMinor || '0') - BigInt(omr.expenseMinor || '0')),
+                    omr.collectedMinor,
+                  )}
+                  tone="navy"
+                />
+              </button>
+              <button
+                type="button"
+                className="obd-kpi obd-kpi--coral"
+                onClick={() => setTab('cheques')}
+              >
+                <div className="obd-kpi__text">
+                  <span className="obd-kpi__label">{ar ? 'شيكات مفتوحة' : 'Open cheques'}</span>
+                  <strong className="obd-kpi__value">
+                    {money(omr.openChequesMinor ?? '0', omr.currency, ar)}
+                  </strong>
+                  <span className="obd-kpi__hint">
+                    {ar
+                      ? `${dash?.openChequeCount ?? 0} شيك بانتظار التحصيل`
+                      : `${dash?.openChequeCount ?? 0} cheques awaiting collection`}
+                  </span>
+                </div>
+                <AccountingRing
+                  valueLabel={`${sharePercent(
+                    omr.openChequesMinor ?? '0',
+                    String(
+                      BigInt(omr.openChequesMinor || '0') + BigInt(omr.collectedMinor || '0'),
+                    ),
+                  )}%`}
+                  label=""
+                  percent={sharePercent(
+                    omr.openChequesMinor ?? '0',
+                    String(
+                      BigInt(omr.openChequesMinor || '0') + BigInt(omr.collectedMinor || '0'),
+                    ),
+                  )}
+                  tone="coral"
+                />
+              </button>
             </section>
 
-            <section className="fin-dash__section">
-              <h2>{ar ? 'الإجراءات السريعة' : 'Quick actions'}</h2>
-              <div className="fin-dash__quick">
-                {(
-                  [
-                    { id: 'documents' as const, label: ar ? 'الفواتير' : 'Invoices', tone: 'blue' },
-                    {
-                      id: 'expenses' as const,
-                      label: ar ? 'المدفوعات' : 'Payments',
-                      tone: 'green',
-                    },
-                    { id: 'cheques' as const, label: ar ? 'الشيكات' : 'Cheques', tone: 'purple' },
-                    {
-                      id: 'reports' as const,
-                      label: ar ? 'الذمم' : 'Receivables',
-                      tone: 'orange',
-                      report: 'aging',
-                    },
-                    {
-                      id: 'trading' as const,
-                      label: ar ? 'المشتريات' : 'Purchases',
-                      tone: 'red',
-                    },
-                    {
-                      id: 'accounts' as const,
-                      label: ar ? 'دليل الحسابات' : 'Accounts',
-                      tone: 'indigo',
-                    },
-                  ] as const
-                ).map((action) => (
-                  <button
-                    key={action.label}
-                    type="button"
-                    className={`fin-dash__quick-btn fin-dash__quick-btn--${action.tone}`}
-                    onClick={() => {
-                      if ('report' in action && action.report) setReportKind(action.report);
-                      setTab(action.id);
-                    }}
-                  >
-                    <TabMark id={action.id} />
-                    <span>{action.label}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
+            <div className="obd-main">
+              <AccountingCollectionBoard
+                locale={locale}
+                outlook={outlook}
+                canManage={caps.manage}
+                onChanged={() => void refreshAll({ silent: true })}
+              />
 
-            <section className="fin-dash__section">
-              <h2>
-                <span aria-hidden="true">◎</span>
-                {ar ? 'التقارير المالية' : 'Financial reports'}
-              </h2>
-              <div className="fin-dash__reports">
-                {(
-                  [
-                    {
-                      kind: 'balance',
-                      title: ar ? 'الميزانية العمومية' : 'Balance sheet',
-                      en: 'Balance Sheet',
-                      tone: 'blue',
-                    },
-                    {
-                      kind: 'income',
-                      title: ar ? 'قائمة الدخل' : 'Income statement',
-                      en: 'Income Statement',
-                      tone: 'green',
-                    },
-                    {
-                      kind: 'cashflow',
-                      title: ar ? 'التدفقات النقدية' : 'Cash flow',
-                      en: 'Cash Flow',
-                      tone: 'purple',
-                    },
-                    {
-                      kind: 'trial',
-                      title: ar ? 'ميزان المراجعة' : 'Trial balance',
-                      en: 'Trial Balance',
-                      tone: 'orange',
-                    },
-                    {
-                      kind: 'aging',
-                      title: ar ? 'أعمار الذمم' : 'AR aging',
-                      en: 'Receivables Aging',
-                      tone: 'indigo',
-                    },
-                    {
-                      kind: 'income',
-                      title: ar ? 'الأرباح والخسائر' : 'Profit & loss',
-                      en: 'P&L Statement',
-                      tone: 'teal',
-                    },
-                  ] as const
-                ).map((rep) => (
-                  <button
-                    key={`${rep.kind}-${rep.en}`}
-                    type="button"
-                    className={`fin-dash__report fin-dash__report--${rep.tone}`}
-                    onClick={() => {
-                      setReportKind(rep.kind);
-                      setTab('reports');
-                    }}
-                  >
-                    <strong>{rep.title}</strong>
-                    <span>{rep.en}</span>
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="fin-dash__report fin-dash__report--all"
-                  onClick={() => setTab('reports')}
-                >
-                  <strong>{ar ? 'عرض جميع التقارير ←' : 'View all reports →'}</strong>
-                  <span>{ar ? 'ميزان · دخل · تدفقات · ذمم' : 'Trial · income · cash · aging'}</span>
-                </button>
-              </div>
-            </section>
-
-            {(dash?.recentActivity?.length ?? 0) > 0 ? (
-              <section className="fin-dash__section fin-dash__activity">
-                <h2>{ar ? 'آخر التحصيلات' : 'Recent collections'}</h2>
-                <ul>
-                  {dash!.recentActivity!.map((row) => (
-                    <li key={`${row.kind}-${row.id}`}>
-                      <span>
-                        <em>{accountingSourceTypeLabel(row.kind, ar ? 'ar' : 'en')}</em>
-                        {row.label}
-                      </span>
-                      <strong>{money(row.amountMinor, row.currency, ar)}</strong>
-                    </li>
-                  ))}
-                </ul>
+              <section className="obd-panel obd-panel--finance" aria-label={t.moneyGlance}>
+                <div className="obd-panel__head">
+                  <div>
+                    <h2>{ar ? 'نبض المحاسبة' : 'Accounting pulse'}</h2>
+                    <p>
+                      {ar
+                        ? 'ملخص التحصيل وروابط الحسابات.'
+                        : 'Collections snapshot and accounting links.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="obd-finance">
+                  <AccountingRing
+                    valueLabel={`${sharePercent(
+                      omr.collectedMinor,
+                      String(BigInt(omr.collectedMinor || '0') + BigInt(omr.receivableMinor || '0')),
+                    )}%`}
+                    label={t.collected}
+                    percent={sharePercent(
+                      omr.collectedMinor,
+                      String(BigInt(omr.collectedMinor || '0') + BigInt(omr.receivableMinor || '0')),
+                    )}
+                    tone="amber"
+                    size="lg"
+                  />
+                  <div className="obd-finance__body">
+                    <p className="obd-finance__label">{t.collected}</p>
+                    <strong className="obd-finance__value">
+                      {money(omr.collectedMinor, omr.currency, ar)}
+                    </strong>
+                    <div className="obd-finance__stats">
+                      <div>
+                        <span>{ar ? 'شيكات مفتوحة' : 'Open cheques'}</span>
+                        <strong>{dash?.openChequeCount ?? 0}</strong>
+                      </div>
+                      <div>
+                        <span>{t.overdue}</span>
+                        <strong>{dash?.overdueInvoices ?? 0}</strong>
+                      </div>
+                    </div>
+                    <div className="obd-finance__links">
+                      <button type="button" className="obd-chip" onClick={() => setTab('documents')}>
+                        {ar ? 'المستندات' : 'Documents'}
+                      </button>
+                      <button type="button" className="obd-chip" onClick={() => setTab('cheques')}>
+                        {ar ? 'الشيكات' : 'Cheques'}
+                      </button>
+                      <button
+                        type="button"
+                        className="obd-chip obd-chip--accent"
+                        onClick={() => setTab('reports')}
+                      >
+                        {ar ? 'التقارير' : 'Reports'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </section>
-            ) : dash ? (
-              <p className="accounting-hub__muted">
-                {Number(omr.openChequesMinor ?? '0') > 0
-                  ? ar
-                    ? 'لا تحصيلات مرحّلة بعد — أكّد تحصيل الشيكات المفتوحة من تبويب الشيكات.'
-                    : 'No posted collections yet — confirm open cheques from the Cheques tab.'
-                  : ar
-                    ? 'لا تحصيلات ظاهرة بعد — ستظهر هنا بعد التسجيل أو المزامنة.'
-                    : 'No collections yet — they appear here after recording or sync.'}
-              </p>
+            </div>
+
+            <div className="obd-bottom">
+              <nav className="obd-panel obd-panel--quick" aria-label={ar ? 'الأنظمة المالية الرئيسية' : 'Main financial modules'}>
+                <div className="obd-panel__head">
+                  <div>
+                    <h2>{ar ? 'الأنظمة المالية الرئيسية' : 'Main financial modules'}</h2>
+                    <p>{ar ? 'اختصارات أقسام المحاسبة.' : 'Shortcuts to accounting sections.'}</p>
+                  </div>
+                </div>
+                <div className="obd-quick">
+                  {(
+                    [
+                      { id: 'documents' as const, label: ar ? 'المستندات والفواتير' : 'Documents & invoices' },
+                      { id: 'journal' as const, label: ar ? 'القيود اليومية' : 'General journal' },
+                      { id: 'expenses' as const, label: ar ? 'صرف ودخل' : 'Expense & income' },
+                      { id: 'trading' as const, label: ar ? 'مشتريات ومبيعات' : 'Purchases & sales' },
+                      { id: 'cheques' as const, label: ar ? 'الشيكات' : 'Cheques' },
+                      { id: 'deposits' as const, label: ar ? 'أمانات التأمين' : 'Security deposits' },
+                      { id: 'accounts' as const, label: ar ? 'دليل الحسابات' : 'Chart of accounts' },
+                      { id: 'ledgers' as const, label: ar ? 'أستاذ تحليلي' : 'Dimensional ledger' },
+                      { id: 'tasks' as const, label: ar ? 'مهام المتابعة' : 'Follow-up tasks' },
+                      { id: 'settings' as const, label: ar ? 'ضبط الحسابات' : 'Accounting settings' },
+                    ] as const
+                  ).map((mod) => (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      className="obd-chip"
+                      onClick={() => setTab(mod.id)}
+                    >
+                      {mod.label}
+                    </button>
+                  ))}
+                </div>
+              </nav>
+
+              <section className="obd-panel" aria-label={ar ? 'التقارير المالية' : 'Financial reports'}>
+                <div className="obd-panel__head">
+                  <div>
+                    <h2>{ar ? 'التقارير المالية' : 'Financial reports'}</h2>
+                    <p>{ar ? 'الميزانية والدخل والتدفقات والذمم.' : 'Balance sheet, income, cash flow, and aging.'}</p>
+                  </div>
+                  <button type="button" className="obd-panel__link" onClick={() => setTab('reports')}>
+                    {ar ? 'عرض الكل' : 'View all'}
+                  </button>
+                </div>
+                <div className="obd-quick">
+                  {(
+                    [
+                      { kind: 'balance', title: ar ? 'الميزانية العمومية' : 'Balance sheet' },
+                      { kind: 'income', title: ar ? 'قائمة الدخل' : 'Income statement' },
+                      { kind: 'cashflow', title: ar ? 'التدفقات النقدية' : 'Cash flow' },
+                      { kind: 'trial', title: ar ? 'ميزان المراجعة' : 'Trial balance' },
+                      { kind: 'aging', title: ar ? 'أعمار الذمم' : 'AR aging' },
+                    ] as const
+                  ).map((rep) => (
+                    <button
+                      key={rep.kind}
+                      type="button"
+                      className="obd-chip"
+                      onClick={() => {
+                        setReportKind(rep.kind);
+                        setTab('reports');
+                      }}
+                    >
+                      {rep.title}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            {dash ? (
+              <details className="obd-panel obd-panel--activity">
+                <summary>
+                  <span>
+                    <strong>{ar ? 'آخر التحصيلات' : 'Recent collections'}</strong>
+                    <em>{dash.recentActivity?.length ?? 0}</em>
+                  </span>
+                  <span className="obd-panel__hint">{ar ? 'اضغط للعرض' : 'Click to expand'}</span>
+                </summary>
+                {(dash.recentActivity?.length ?? 0) > 0 ? (
+                  <ul className="obd-timeline">
+                    {dash.recentActivity!.map((row) => (
+                      <li key={`${row.kind}-${row.id}`}>
+                        <span className="obd-timeline__link is-static">
+                          <span className="obd-timeline__dot" aria-hidden="true" />
+                          <span className="obd-timeline__body">
+                            <strong>{row.label}</strong>
+                            <span>{accountingSourceTypeLabel(row.kind, ar ? 'ar' : 'en')}</span>
+                          </span>
+                          <time>{money(row.amountMinor, row.currency, ar)}</time>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="accounting-hub__muted">
+                    {Number(omr.openChequesMinor ?? '0') > 0
+                      ? ar
+                        ? 'لا تحصيلات مرحّلة بعد — أكّد تحصيل الشيكات المفتوحة من تبويب الشيكات.'
+                        : 'No posted collections yet — confirm open cheques from the Cheques tab.'
+                      : ar
+                        ? 'لا تحصيلات ظاهرة بعد — ستظهر هنا بعد التسجيل أو المزامنة.'
+                        : 'No collections yet — they appear here after recording or sync.'}
+                  </p>
+                )}
+              </details>
             ) : null}
           </div>
         </AccountingTabPanel>

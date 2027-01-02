@@ -51,6 +51,47 @@ function openRow(row: Row): boolean {
   );
 }
 
+function sharePercent(part: string | undefined, whole: string | undefined): number {
+  try {
+    const piece = BigInt(part || '0');
+    const total = BigInt(whole || '0');
+    if (total <= 0n) return piece > 0n ? 100 : 0;
+    return Math.max(0, Math.min(100, Number((piece * 100n) / total)));
+  } catch {
+    return 0;
+  }
+}
+
+function CollectionRing({
+  valueLabel,
+  label,
+  percent,
+  tone = 'teal',
+  size = 'lg',
+}: {
+  valueLabel: string;
+  label: string;
+  percent: number;
+  tone?: 'teal' | 'forest' | 'gold' | 'navy';
+  size?: 'lg' | 'md';
+}) {
+  const pct = Math.max(0, Math.min(100, percent));
+  return (
+    <div
+      className={`obd-ring obd-ring--${size} obd-ring--${tone}`}
+      style={{
+        background: `conic-gradient(var(--obd-ring-fill, #0d7a6d) ${pct}%, var(--obd-ring-track, rgb(12 31 27 / 0.08)) 0)`,
+      }}
+      aria-label={`${label}: ${valueLabel}`}
+    >
+      <div className="obd-ring__core">
+        <strong>{valueLabel}</strong>
+        <span>{label}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Clickable collection totals for today, 7 days, this month, and this year. */
 export function AccountingCollectionBoard({
   locale,
@@ -70,6 +111,7 @@ export function AccountingCollectionBoard({
   const today = new Date().toISOString().slice(0, 10);
   const currency = outlook?.summary.currency || 'OMR';
   const windows = outlook?.summary.windows;
+  const active = horizon ?? 'month';
 
   const rows = useMemo(() => {
     if (!horizon || !outlook) return [];
@@ -90,44 +132,86 @@ export function AccountingCollectionBoard({
     });
   }, [horizon, outlook, today]);
 
-  const cards: Array<{ id: Horizon; icon: string; label: string; stat?: WindowStat | undefined }> =
-    [
-      { id: 'today', icon: '📅', label: ar ? 'تحصيل اليوم' : 'Due today', stat: windows?.today },
-      { id: 'week', icon: '🗓️', label: ar ? 'خلال ٧ أيام' : 'Next 7 days', stat: windows?.week },
-      { id: 'month', icon: '📊', label: ar ? 'هذا الشهر' : 'This month', stat: windows?.month },
-      { id: 'year', icon: '🏦', label: ar ? 'هذا العام' : 'This year', stat: windows?.year },
-    ];
+  const cards: Array<{
+    id: Horizon;
+    label: string;
+    tone: 'forest' | 'gold' | 'navy' | 'teal';
+    stat?: WindowStat | undefined;
+  }> = [
+    { id: 'today', label: ar ? 'تحصيل اليوم' : 'Due today', tone: 'forest', stat: windows?.today },
+    { id: 'week', label: ar ? 'خلال ٧ أيام' : 'Next 7 days', tone: 'gold', stat: windows?.week },
+    { id: 'month', label: ar ? 'هذا الشهر' : 'This month', tone: 'navy', stat: windows?.month },
+    { id: 'year', label: ar ? 'هذا العام' : 'This year', tone: 'teal', stat: windows?.year },
+  ];
+  const activeCard = cards.find((card) => card.id === active) ?? cards[2]!;
+  const yearAmount = windows?.year.amountMinor ?? '0';
+  const toggleHorizon = (id: Horizon) => {
+    setHorizon((current) => (current === id ? null : id));
+  };
 
   return (
     <section
-      className="accounting-collect"
+      className="obd-panel obd-panel--insights accounting-collect"
       aria-label={ar ? 'التحصيل المتوقع' : 'Expected collections'}
     >
-      <header>
-        <h3>{ar ? 'المبالغ الواجبة التحصيل' : 'Amounts to collect'}</h3>
-        <p>
-          {ar
-            ? 'اضغط البطاقة لعرض الأقساط والشيكات. بعد القبض أكّد الاستلام ليُغلق البند.'
-            : 'Open a card to see the installments. Confirm receipt after the money is in.'}
-        </p>
-      </header>
-      <div className="accounting-collect__cards">
-        {cards.map((card) => (
-          <button
-            key={card.id}
-            type="button"
-            className={`accounting-collect__card accounting-collect__card--${card.id}${horizon === card.id ? ' is-on' : ''}`}
-            aria-pressed={horizon === card.id}
-            onClick={() => setHorizon((current) => (current === card.id ? null : card.id))}
-          >
-            <span className="accounting-collect__icon" aria-hidden="true">
-              {card.icon}
-            </span>
-            <span>{card.label}</span>
-            <strong>{formatMoney(card.stat?.amountMinor ?? '0', currency, locale)}</strong>
-            <small>{ar ? `${card.stat?.count ?? 0} بند` : `${card.stat?.count ?? 0} items`}</small>
-          </button>
-        ))}
+      <div className="obd-panel__head">
+        <div>
+          <h2>{ar ? 'مؤشرات التحصيل' : 'Collection insights'}</h2>
+          <p>
+            {ar
+              ? 'اضغط أي فترة لعرض الأقساط والشيكات، ثم أكّد الاستلام بعد القبض.'
+              : 'Tap a period to see installments, then confirm receipt after collection.'}
+          </p>
+        </div>
+      </div>
+      <div className="obd-insights">
+        <div className="obd-insights__hero">
+          <CollectionRing
+            valueLabel={`${sharePercent(activeCard.stat?.amountMinor, yearAmount)}%`}
+            label={activeCard.label}
+            percent={sharePercent(activeCard.stat?.amountMinor, yearAmount)}
+          />
+          <ul className="obd-insights__legend">
+            {cards.map((card) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  className={`obd-insights__legend-link accounting-collect__legend${horizon === card.id ? ' is-on' : ''}`}
+                  aria-pressed={horizon === card.id}
+                  onClick={() => toggleHorizon(card.id)}
+                >
+                  <i className={`obd-dot obd-dot--${card.tone}`} aria-hidden="true" />
+                  <span>
+                    {card.label}
+                    <small>
+                      {ar ? `${card.stat?.count ?? 0} بند` : `${card.stat?.count ?? 0} items`}
+                    </small>
+                  </span>
+                  <strong>{formatMoney(card.stat?.amountMinor ?? '0', currency, locale)}</strong>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="obd-rings" aria-label={ar ? 'فترات التحصيل' : 'Collection windows'}>
+          {cards.map((card) => (
+            <button
+              key={card.id}
+              type="button"
+              className={`obd-ring-link accounting-collect__ring${horizon === card.id ? ' is-on' : ''}`}
+              aria-pressed={horizon === card.id}
+              onClick={() => toggleHorizon(card.id)}
+            >
+              <CollectionRing
+                valueLabel={String(card.stat?.count ?? 0)}
+                label={card.label}
+                percent={sharePercent(card.stat?.amountMinor, yearAmount)}
+                tone={card.tone}
+                size="md"
+              />
+            </button>
+          ))}
+        </div>
       </div>
       {horizon ? (
         <div className="accounting-collect__detail">
