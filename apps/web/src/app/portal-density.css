@@ -44,27 +44,27 @@
   display: none !important;
 }
 
-.portal-layout .ops-header,
-.portal-layout .ops-workspace--exec .ops-header,
-.portal-layout .portal-topbar,
-.portal-layout .accounting-hub__head,
-.portal-layout .obd-head,
-.portal-layout .dash-hero,
-.portal-layout .pmh-hero,
-.portal-layout .stays-portal__header {
+.portal-layout[data-portal] .ops-header,
+.portal-layout[data-portal] .ops-workspace--exec .ops-header,
+.portal-layout[data-portal] .portal-topbar,
+.portal-layout[data-portal] .accounting-hub__head,
+.portal-layout[data-portal] .obd-head,
+.portal-layout[data-portal] .dash-hero,
+.portal-layout[data-portal] .pmh-hero,
+.portal-layout[data-portal] .stays-portal__header {
   align-items: center !important;
   gap: 0.35rem !important;
   padding: 0.28rem 0.5rem !important;
   min-height: 0 !important;
 }
 
-.portal-layout .ops-header h1,
-.portal-layout .portal-topbar h1,
-.portal-layout .accounting-hub__head h1,
-.portal-layout .obd-head h1,
-.portal-layout .dash-hero h1,
-.portal-layout .pmh-hero__body h1,
-.portal-layout .stays-portal__header h1 {
+.portal-layout[data-portal] .ops-header h1,
+.portal-layout[data-portal] .portal-topbar h1,
+.portal-layout[data-portal] .accounting-hub__head h1,
+.portal-layout[data-portal] .obd-head h1,
+.portal-layout[data-portal] .dash-hero h1,
+.portal-layout[data-portal] .pmh-hero__body h1,
+.portal-layout[data-portal] .stays-portal__header h1 {
   margin: 0 !important;
   font-size: 0.98rem !important;
   line-height: 1.2 !important;
@@ -234,6 +234,228 @@
   font-size: 0.74rem !important;
 }
 
+/* Daily stays: nav, title, report and today's counts stay short. */
+.portal-layout[data-portal] .stays-portal,
+.portal-layout[data-portal] .stays-portal__body {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .stays-portal__header {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .stays-nav.pmh-actionbar,
+.portal-layout[data-portal] .pmh-actionbar {
+  gap: 0.35rem !important;
+  padding: 0.22rem 0.4rem !important;
+  border-radius: 0.4rem !important;
+}
+
+.portal-layout[data-portal] .pmh-actionbar__title small {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .pmh-action {
+  min-height: 1.75rem !important;
+  padding-inline: 0.5rem !important;
+  gap: 0.28rem !important;
+  border-radius: 0.35rem !important;
+  font-size: 0.76rem !important;
+}
+
+.portal-layout[data-portal] .stays-portal__report {
+  margin: 0 !important;
+}
+
+.portal-layout[data-portal] .stays-portal__report .button,
+.portal-layout[data-portal] .stays-portal__report button {
+  min-height: 1.75rem !important;
+  padding-block: 0.12rem !important;
+  font-size: 0.76rem !important;
+}
+
+.portal-layout[data-portal] .pmh-stats {
+  gap: 0.28rem !important;
+  margin-block: 0 !important;
+}
+
+.portal-layout[data-portal] .pmh-stats article {
+  gap: 0.35rem !important;
+  padding: 0.22rem 0.4rem !important;
+}
+
+.portal-layout[data-portal] .pmh-stats__icon {
+  width: 1.35rem !important;
+  height: 1.35rem !important;
+  border-radius: 0.3rem !important;
+}
+
+.portal-layout[data-portal] .pmh-stats small {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .pmh-card {
+  gap: 0.35rem !important;
+  padding: 0.4rem 0.5rem 0.5rem !important;
+}
+
+.portal-layout[data-portal] .pmh-card__head h2 {
+  font-size: 0.84rem !important;
+}
+
+.portal-layout[data-portal] .pmh-card__icon {
+  width: 1.35rem !important;
+  height: 1.35rem !important;
+}
+
+.portal-layout[data-portal] .pmh-empty {
+  padding: 0.45rem 0.55rem !important;
+}
+
+/* Property utilities: title and actions on one row, counts as a short strip. */
+.portal-layout[data-portal] .pu {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .pu-head {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .pu-head h1 {
+  font-size: 0.98rem !important;
+}
+
+.portal-layout[data-portal] .pu-head p {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .pu-btn {
+  min-height: 1.7rem !important;
+  padding: 0.12rem 0.48rem !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .pu-tabs button {
+  padding: 0.18rem 0.45rem !important;
+  font-size: 0.74rem !important;
+}
+
+.portal-layout[data-portal] .pu-stats {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .pu-stat {
+  flex-direction: row !important;
+  align-items: baseline !important;
+  gap: 0.3rem !important;
+  padding: 0.16rem 0.42rem !important;
+}
+
+.portal-layout[data-portal] .pu-stat strong {
+  font-size: 0.86rem !important;
+}
+
+.portal-layout[data-portal] .pu-filters {
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .pu-filters label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .pu input:not([type='checkbox']):not([type='radio']),
+.portal-layout[data-portal] .pu select {
+  min-height: 1.7rem !important;
+  padding-block: 0.12rem !important;
+}
+
+/* Property wizard: drop the explanation and keep steps in one short strip. */
+.portal-layout[data-portal] .wizard-hero {
+  gap: 0.15rem !important;
+  margin-bottom: 0.28rem !important;
+}
+
+.portal-layout[data-portal] .wizard-hero h1 {
+  font-size: 0.98rem !important;
+}
+
+.portal-layout[data-portal] .wizard-hero__intro,
+.portal-layout[data-portal] .wizard-hero__meta,
+.portal-layout[data-portal] .wizard-hero__meta--desktop {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .wizard-shell:has(.wizard-progress-compact) .wizard-progress--desktop {
+  display: none !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact {
+  display: grid !important;
+  gap: 0.22rem !important;
+  margin: 0 0 0.28rem !important;
+  padding: 0.28rem 0.45rem !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact__now {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 0.35rem !important;
+  font-size: 0.78rem !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact__now em {
+  font-style: normal !important;
+  font-weight: 700 !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact__track {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  gap: 0.18rem !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact__track button {
+  height: 0.32rem !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: rgb(198 40 40 / 0.28) !important;
+}
+
+.portal-layout[data-portal] .wizard-progress-compact__track button.is-done,
+.portal-layout[data-portal] .wizard-progress-compact__track button.is-current {
+  background: linear-gradient(90deg, #0b3a2f, #174b70) !important;
+}
+
+.portal-layout[data-portal] .wizard-progress {
+  margin: 0 0 0.28rem !important;
+  padding: 0.32rem 0.45rem !important;
+  border-radius: 0.4rem !important;
+}
+
+.portal-layout[data-portal] .wizard-progress__btn {
+  gap: 0.18rem !important;
+}
+
+.portal-layout[data-portal] .wizard-progress__dot {
+  width: 1.35rem !important;
+  height: 1.35rem !important;
+  font-size: 0.68rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .wizard-progress__item:not(:last-child)::after {
+  inset-block-start: 0.68rem !important;
+}
+
+.portal-layout[data-portal] .wizard-viewport {
+  padding: 0.55rem 0.65rem 0.4rem !important;
+}
+
 /* Menus stay shorter on smaller laptops, iPads, and short screens. */
 @media (max-width: 1600px), (max-height: 980px) {
   .portal-layout .portal-chrome__row {
@@ -314,6 +536,17 @@
   .site-admin-shell .site-admin-main .platform-admin__head p,
   .site-admin-shell .site-admin-main .sa-surface__head p {
     display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .portal-layout[data-portal] .pmh-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .portal-layout[data-portal] .pu-filters label {
+    display: grid !important;
+    flex: 1 1 8.5rem;
   }
 }
 
