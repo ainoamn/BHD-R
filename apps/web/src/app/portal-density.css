@@ -758,6 +758,147 @@
   gap: 0.28rem !important;
 }
 
+/* Same portal theme on the owner pages: flat cards, thin borders, teal tables. */
+.portal-layout[data-portal] .mw,
+.portal-layout[data-portal] .mw-head,
+.portal-layout[data-portal] .portal-settings__hero,
+.portal-layout[data-portal] .approval-policy,
+.portal-layout[data-portal] .stays-ops-calendar__board,
+.portal-layout[data-portal] .stays-rates__group,
+.portal-layout[data-portal] .stays-rates__unit,
+.portal-layout[data-portal] .team-page > .portal-topbar,
+.portal-layout[data-portal] .team-card,
+.portal-layout[data-portal] .team-member,
+.portal-layout[data-portal] .approvals-hub__item,
+.portal-layout[data-portal] .fin-dash__section,
+.portal-layout[data-portal] .fin-dash__metric,
+.portal-layout[data-portal] .fin-dash__stat,
+.portal-layout[data-portal] .accounting-collect__card,
+.portal-layout[data-portal] .mw-stat,
+.portal-layout[data-portal] .stays-calendar__month {
+  background: #fff !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .mw-head,
+.portal-layout[data-portal] .portal-settings__hero,
+.portal-layout[data-portal] .team-page > .portal-topbar {
+  background: #f8fafc !important;
+  padding: 0.28rem 0.5rem !important;
+}
+
+.portal-layout[data-portal] .mw-head,
+.portal-layout[data-portal] .portal-settings__hero,
+.portal-layout[data-portal] .approval-policy,
+.portal-layout[data-portal] .mw-head h1,
+.portal-layout[data-portal] .portal-settings__hero h1,
+.portal-layout[data-portal] .approval-policy__head h2,
+.portal-layout[data-portal] .team-card__head h2,
+.portal-layout[data-portal] .fin-dash__section-head h2 {
+  color: #111827 !important;
+}
+
+.portal-layout[data-portal] .approval-policy__head h2,
+.portal-layout[data-portal] .approval-policy__option,
+.portal-layout[data-portal] .approval-policy__step,
+.portal-layout[data-portal] .approval-policy__preview {
+  color: #1f2933 !important;
+  border-color: var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  background: #fff !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .approval-policy__option--on {
+  background: #f3faf8 !important;
+  border-color: #0d7a6d !important;
+}
+
+.portal-layout[data-portal] .approval-policy__preview {
+  background: #f8fafc !important;
+  border-inline-start: 3px solid #0d7a6d !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric,
+.portal-layout[data-portal] .fin-dash__metric-label,
+.portal-layout[data-portal] .fin-dash__metric-value,
+.portal-layout[data-portal] .fin-dash__metric-icon,
+.portal-layout[data-portal] .accounting-collect__card,
+.portal-layout[data-portal] .accounting-collect__card strong {
+  color: #1f2933 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric--revenue,
+.portal-layout[data-portal] .accounting-collect__card--today {
+  border-block-start: 3px solid #0d7a6d !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric--expense {
+  border-block-start: 3px solid #b45309 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric--profit,
+.portal-layout[data-portal] .accounting-collect__card--week {
+  border-block-start: 3px solid #1d4e89 !important;
+}
+
+.portal-layout[data-portal] .fin-dash__metric--cash,
+.portal-layout[data-portal] .accounting-collect__card--month,
+.portal-layout[data-portal] .accounting-collect__card--year {
+  border-block-start: 3px solid #0f766e !important;
+}
+
+.portal-layout[data-portal] .stays-rates__unit {
+  background: #fff !important;
+}
+
+.portal-layout[data-portal] .stays-rates__prices div {
+  background: #f8fafc !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+}
+
+.portal-layout[data-portal] .stays-rates__prices .is-main {
+  background: #f3faf8 !important;
+  border-color: #0d7a6d !important;
+}
+
+.portal-layout[data-portal] .approvals-hub__item {
+  border-inline-start: 3px solid #0d7a6d !important;
+}
+
+.portal-layout[data-portal] .team-seats,
+.portal-layout[data-portal] .team-tabs {
+  background: #f8fafc !important;
+  border: 1px solid var(--pd-line, #d9dee3) !important;
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .mw-table th,
+.portal-layout[data-portal] .owner-request-grid__head {
+  background: #0d7a6d !important;
+  color: #fff !important;
+}
+
+.portal-layout[data-portal] .button,
+.portal-layout[data-portal] .mw-btn,
+.portal-layout[data-portal] .psr-chip,
+.portal-layout[data-portal] .approvals-hub__tab,
+.portal-layout[data-portal] .team-tab {
+  border-radius: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.portal-layout[data-portal] .button--primary,
+.portal-layout[data-portal] .mw-btn--primary {
+  background: #0d7a6d !important;
+  border-color: #0d7a6d !important;
+  color: #fff !important;
+}
+
 /* Menus stay shorter on smaller laptops, iPads, and short screens. */
 @media (max-width: 1600px), (max-height: 980px) {
   .portal-layout .portal-chrome__row {
