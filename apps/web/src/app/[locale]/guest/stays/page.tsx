@@ -93,8 +93,8 @@ export default async function GuestStaysPage({
             <h1>{ar ? 'رحلاتي / إقاماتي' : 'My trips / stays'}</h1>
             <p className="muted">
               {ar
-                ? 'ابحث بمرجع الحجز من صفحة الإعلان، أو اعرض الحجوزات المرتبطة بحسابك.'
-                : 'Look up a booking reference from the listing checkout, or view trips linked to your account.'}
+                ? 'ابحث بمرجع الحجز مع بريد الضيف أو هاتفه، أو اعرض الحجوزات المرتبطة بحسابك.'
+                : 'Look up a booking with the guest email or phone, or view trips linked to your account.'}
             </p>
           </div>
         </header>

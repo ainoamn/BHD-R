@@ -144,8 +144,8 @@ export const SITE_CONSOLE_SECTIONS: Array<{
     group: 'ops',
     ar: 'الأمن والتدقيق',
     en: 'Security',
-    hintAr: 'سجل التدقيق وبصمات IP والجلسات',
-    hintEn: 'Audit log, IP fingerprints, sessions',
+    hintAr: 'الثغرات والتدقيق وبصمات IP والجلسات',
+    hintEn: 'Findings, audit log, IP fingerprints, sessions',
   },
   {
     id: 'payments',

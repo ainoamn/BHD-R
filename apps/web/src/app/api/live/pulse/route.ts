@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { organizationLiveVersion, stayBookingLiveVersion } from '@/lib/live-changes-neon';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,9 @@ export async function GET(request: Request) {
     if (booking || reference) {
       if (!booking || !reference || !UUID.test(booking) || !REFERENCE.test(reference)) {
         return NextResponse.json({ error: { code: 'invalid_body' } }, { status: 400 });
+      }
+      if (!(await guestMayAccessStay(reference))) {
+        return NextResponse.json({ v: null }, { headers: HEADERS });
       }
       const v = await stayBookingLiveVersion(booking, reference);
       return NextResponse.json({ v }, { headers: HEADERS });

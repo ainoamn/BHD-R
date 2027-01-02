@@ -7,6 +7,7 @@ import { draftReviewSummary } from '@/lib/review-ai';
 import { reviewFields } from '@/lib/review-route';
 import { REVIEW_COMMENT_MAX, reviewTags, scoreAnswers } from '@/lib/review-rubric';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -95,6 +96,9 @@ export async function POST(request: Request) {
       { status: 429, headers: { 'retry-after': String(limited.retryAfterSec) } },
     );
   }
+
+  const denied = await guestStayDeniedResponse(body.referenceCode);
+  if (denied) return denied;
 
   const context = { oidcToken: request.headers.get('x-vercel-oidc-token') };
   try {

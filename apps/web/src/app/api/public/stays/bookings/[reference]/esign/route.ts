@@ -8,6 +8,7 @@ import {
 } from '@/lib/public-stays-booking-route';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { isStayEsignRequiredServer } from '@/lib/stay-esign-flags';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,6 +46,8 @@ export async function POST(request: Request, context: { params: Promise<{ refere
   }
 
   const { reference } = await context.params;
+  const denied = await guestStayDeniedResponse(reference);
+  if (denied) return denied;
   let body: unknown = {};
   try {
     body = await request.json();

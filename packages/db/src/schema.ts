@@ -2218,6 +2218,49 @@ export const securityIdentityFingerprints = pgTable('security_identity_fingerpri
   emailHash: varchar('email_hash', { length: 64 }),
 });
 
+/** Site-admin vulnerability register. Defensive tracking only. */
+export const securityFindings = pgTable(
+  'security_findings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    checkKey: varchar('check_key', { length: 80 }).notNull(),
+    titleAr: varchar('title_ar', { length: 200 }).notNull(),
+    titleEn: varchar('title_en', { length: 200 }).notNull(),
+    severity: varchar('severity', { length: 16 }).notNull(),
+    status: varchar('status', { length: 24 }).notNull().default('open'),
+    category: varchar('category', { length: 40 }).notNull(),
+    detailAr: text('detail_ar').notNull().default(''),
+    detailEn: text('detail_en').notNull().default(''),
+    evidence: varchar('evidence', { length: 240 }).notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid('updated_by').references(() => users.id),
+  },
+  (table) => [
+    uniqueIndex('security_findings_check_key_unique').on(table.checkKey),
+    index('security_findings_status_idx').on(table.status, table.severity, table.lastSeenAt),
+  ],
+);
+
+export const securityFindingEvents = pgTable(
+  'security_finding_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    findingId: uuid('finding_id')
+      .notNull()
+      .references(() => securityFindings.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    actorUserId: uuid('actor_user_id').references(() => users.id),
+    event: varchar('event', { length: 32 }).notNull(),
+    fromStatus: varchar('from_status', { length: 24 }),
+    toStatus: varchar('to_status', { length: 24 }),
+    note: text('note').notNull().default(''),
+  },
+  (table) => [index('security_finding_events_finding_idx').on(table.findingId, table.createdAt)],
+);
+
 /** Site console P&L: SaaS cash collected and platform operating expenses. */
 export const platformLedgerEntries = pgTable(
   'platform_ledger_entries',

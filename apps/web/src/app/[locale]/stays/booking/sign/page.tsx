@@ -1,10 +1,11 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { StayEsignWizard } from '@/components/stays/stay-esign-wizard';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { bookingTermsDocument } from '@/lib/booking-terms';
 import { escapeHtml } from '@/lib/lease-booking-contract';
 import { lookupPublicStayBookingOnNeon } from '@/lib/public-stays-guest-neon';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 import { termsDocumentHtml } from '@/lib/terms-document-html';
 import { isStayEsignRequiredServer } from '@/lib/stay-esign-flags';
 import { isStaysPublicSurfaceEnabled } from '@/lib/stays-flags';
@@ -30,6 +31,9 @@ export default async function StayBookingSignPage({
   const referenceCode =
     typeof refRaw === 'string' ? refRaw : Array.isArray(refRaw) ? refRaw[0] : undefined;
   if (!referenceCode || !hasDatabaseUrl()) notFound();
+  if (!(await guestMayAccessStay(referenceCode))) {
+    redirect(`/${locale}/guest/stays?ref=${encodeURIComponent(referenceCode)}`);
+  }
 
   const booking = await lookupPublicStayBookingOnNeon(referenceCode).catch(() => null);
   if (!booking || (booking.status !== 'confirmed' && booking.status !== 'paid')) {

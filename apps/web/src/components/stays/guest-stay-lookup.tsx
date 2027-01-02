@@ -25,6 +25,7 @@ export function GuestStayLookup({
 }) {
   const ar = locale === 'ar';
   const [referenceCode, setReferenceCode] = useState(initialReference ?? '');
+  const [contact, setContact] = useState('');
   const [result, setResult] = useState<GuestBooking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -40,9 +41,14 @@ export function GuestStayLookup({
       setError(ar ? 'أدخل مرجع حجز صالحاً' : 'Enter a valid booking reference');
       return;
     }
+    const typedContact = contact.trim();
+    if (typedContact.length < 3) {
+      setError(ar ? 'أدخل بريد الضيف أو هاتفه.' : 'Enter the guest email or phone.');
+      return;
+    }
     try {
       const response = await fetch(
-        `/api/public/stays/guest/lookup?referenceCode=${encodeURIComponent(code)}`,
+        `/api/public/stays/guest/lookup?referenceCode=${encodeURIComponent(code)}&contact=${encodeURIComponent(typedContact)}`,
         {
           method: 'GET',
           credentials: 'same-origin',
@@ -96,11 +102,7 @@ export function GuestStayLookup({
   useEffect(() => {
     if (!initialReference || autoTried) return;
     setAutoTried(true);
-    startTransition(async () => {
-      await runLookup(initialReference);
-    });
-    // Auto-run once when arriving from confirmation with ?ref=
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Do not look up from the reference alone. The guest types email or phone.
   }, [initialReference, autoTried]);
 
   function claim() {
@@ -143,6 +145,19 @@ export function GuestStayLookup({
             value={referenceCode}
             onChange={(event) => setReferenceCode(event.target.value)}
             placeholder="ST-…"
+            disabled={pending}
+            autoComplete="off"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="guest-contact">{ar ? 'بريد الضيف أو هاتفه' : 'Guest email or phone'}</label>
+          <input
+            className="input"
+            id="guest-contact"
+            dir="ltr"
+            value={contact}
+            onChange={(event) => setContact(event.target.value)}
+            placeholder={ar ? 'البريد أو الهاتف' : 'Email or phone'}
             disabled={pending}
             autoComplete="off"
           />

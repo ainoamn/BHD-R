@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { GuestStayActions } from '@/components/stays/guest-stay-actions';
@@ -9,11 +9,12 @@ import { bookingStatusTone } from '@/lib/booking-priority';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { loadGuestReviewState } from '@/lib/booking-reviews-neon';
 import { lookupPublicStayBookingOnNeon } from '@/lib/public-stays-guest-neon';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 import { stayPaymentKindLabel } from '@/lib/stay-booking-payment-labels';
 import type { StayBookingPaymentLine } from '@/lib/stay-booking-payments';
 import { StayGuestReview } from '@/components/stays/stay-guest-review';
 import { isStaysPlatformEnabled } from '@/lib/stays-flags';
-import { ApiError, apiFetch, publicApiFetch } from '@/lib/server-api';
+import { ApiError, apiFetch } from '@/lib/server-api';
 import { stayBookingModeLabel, stayStatusLabel, stayTypeLabel } from '@/lib/ui-labels';
 import { getViewer } from '@/lib/viewer';
 import { formatMoney } from '@/lib/format';
@@ -237,8 +238,10 @@ export default async function GuestStayDetailPage({
     return found && found.id === bookingId ? found : null;
   };
 
-  // The reference code is the guest's key: read Neon directly, so a refresh
-  // never waits on the (possibly cold) API.
+  // Reference alone is not enough: the guest must have verified contact, or own the booking.
+  if (referenceCode && !(await guestMayAccessStay(referenceCode))) {
+    redirect(`/${locale}/guest/stays?ref=${encodeURIComponent(referenceCode)}`);
+  }
   if (referenceCode && hasDatabaseUrl()) booking = await fromNeonByRef(referenceCode);
 
   const stayViewer = await getViewer();
@@ -259,14 +262,6 @@ export default async function GuestStayDetailPage({
       const fromNeon = await fromNeonByRef(booking.referenceCode);
       if (fromNeon) booking = { ...booking, ...fromNeon };
     }
-  }
-
-  if (!booking && referenceCode) {
-    booking = await publicApiFetch<GuestBooking>(
-      `/v1/public/stays/bookings/lookup?referenceCode=${encodeURIComponent(referenceCode)}`,
-      8,
-    ).catch(() => null);
-    if (booking && booking.id !== bookingId) booking = null;
   }
 
   if (!booking) notFound();

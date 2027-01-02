@@ -8,6 +8,7 @@ import {
 } from '@/lib/public-stays-booking-route';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,6 +49,9 @@ export async function POST(request: Request) {
   if (!parsed.success) {
     return stayBookingJson({ error: { code: 'invalid_body' } }, { status: 400 });
   }
+
+  const denied = await guestStayDeniedResponse(parsed.data.referenceCode);
+  if (denied) return denied;
 
   try {
     const payload = await claimGuestStayBookingOnNeon(claims.sub, parsed.data.referenceCode);

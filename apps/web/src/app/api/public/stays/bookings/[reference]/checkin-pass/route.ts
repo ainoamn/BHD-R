@@ -2,6 +2,7 @@ import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { contractQrSvg } from '@/lib/contract-verify';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { guestStayCheckinPass } from '@/lib/stay-checkin-neon';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,8 @@ export async function GET(request: Request, context: { params: Promise<{ referen
     );
   }
   const { reference } = await context.params;
+  const denied = await guestStayDeniedResponse(reference);
+  if (denied) return denied;
   const locale = new URL(request.url).searchParams.get('locale') === 'en' ? 'en' : 'ar';
   try {
     const result = await guestStayCheckinPass(reference, locale);

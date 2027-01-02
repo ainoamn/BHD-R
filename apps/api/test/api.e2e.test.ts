@@ -168,7 +168,7 @@ describe('API runtime boundaries (Express)', () => {
 
   it('hides guest stay trips and public booking lookup while the platform flag is off', async () => {
     const lookup = await fetch(
-      `${baseUrl}/v1/public/stays/bookings/lookup?referenceCode=ST-DEADBEEF`,
+      `${baseUrl}/v1/public/stays/bookings/lookup?referenceCode=ST-DEADBEEF&contact=guest@example.com`,
     );
     expect(lookup.status).toBe(404);
 

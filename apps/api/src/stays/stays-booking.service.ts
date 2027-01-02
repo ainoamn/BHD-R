@@ -32,6 +32,20 @@ import type { SessionClaims } from '@bhd-r/authz';
 import { DatabaseService, type DatabaseTransaction } from '../database/database.service.js';
 import { StaysInventoryService } from './stays-inventory.service.js';
 
+function stayGuestContactMatches(
+  contact: string,
+  stored: { email?: string | null; phone?: string | null },
+): boolean {
+  const typed = contact.trim();
+  if (typed.length < 3 || typed.length > 120) return false;
+  const email = stored.email?.trim().toLowerCase() ?? '';
+  if (email && typed.toLowerCase() === email) return true;
+  const typedDigits = typed.replace(/\D/g, '');
+  const phoneDigits = (stored.phone ?? '').replace(/\D/g, '');
+  if (typedDigits.length < 8 || phoneDigits.length < 8) return false;
+  return typedDigits === phoneDigits || typedDigits.slice(-8) === phoneDigits.slice(-8);
+}
+
 const QUOTE_TTL_MS = 30 * 60_000;
 const HOLD_TTL_MS = 15 * 60_000;
 
@@ -413,7 +427,7 @@ export class StaysBookingService {
       const bookingMode = profileRow.instant_book ? 'instant' : 'request';
       const status: StayBookingStatus =
         bookingMode === 'instant' ? 'payment_pending' : 'request_pending';
-      const referenceCode = `ST-${randomBytes(4).toString('hex').toUpperCase()}`;
+      const referenceCode = `ST-${randomBytes(8).toString('hex').toUpperCase()}`;
 
       const [booking] = await transaction
         .insert(stayBookings)
@@ -557,7 +571,7 @@ export class StaysBookingService {
     });
   }
 
-  async getPublicByReference(referenceCode: string) {
+  async getPublicByReference(referenceCode: string, contact: string) {
     const normalized = referenceCode.trim().toUpperCase();
     const booking = await this.database.asPublic(async (transaction) =>
       transaction.query.stayBookings.findFirst({
@@ -566,6 +580,13 @@ export class StaysBookingService {
     );
     if (!booking) throw new NotFoundException();
     this.assertOrgEnabled(booking.organizationId);
+    const snapshot =
+      booking.pricingSnapshotJson && typeof booking.pricingSnapshotJson === 'object'
+        ? (booking.pricingSnapshotJson as { guestContact?: { email?: unknown; phone?: unknown } })
+        : {};
+    const email = typeof snapshot.guestContact?.email === 'string' ? snapshot.guestContact.email : null;
+    const phone = typeof snapshot.guestContact?.phone === 'string' ? snapshot.guestContact.phone : null;
+    if (!stayGuestContactMatches(contact, { email, phone })) throw new NotFoundException();
     return this.toGuestProjection(booking);
   }
 

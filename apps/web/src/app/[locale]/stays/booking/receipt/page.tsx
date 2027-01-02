@@ -1,5 +1,5 @@
 import { setRequestLocale } from 'next-intl/server';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import {
   StayBookingDocument,
@@ -10,11 +10,11 @@ import { StayReceiptPrintButton } from '@/components/stays/stay-receipt-print-bu
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { formatMoney } from '@/lib/format';
 import { lookupPublicStayBookingOnNeon } from '@/lib/public-stays-guest-neon';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 import { stayPaymentKindLabel } from '@/lib/stay-booking-payment-labels';
 import type { StayBookingPaymentLine } from '@/lib/stay-booking-payments';
 import { loadStayReceiptLetterhead } from '@/lib/stay-receipt-letterhead-neon';
 import { isStaysPublicSurfaceEnabled } from '@/lib/stays-flags';
-import { publicApiFetch } from '@/lib/server-api';
 
 type PublicBooking = {
   id?: string;
@@ -42,10 +42,7 @@ async function loadBooking(ref: string): Promise<PublicBooking | null> {
       /* fall through */
     }
   }
-  return publicApiFetch<PublicBooking>(
-    `/v1/public/stays/bookings/lookup?referenceCode=${encodeURIComponent(ref)}`,
-    8,
-  ).catch(() => null);
+  return null;
 }
 
 function resolveDocKind(raw: string | string[] | undefined): StayBookingDocumentKind {
@@ -91,6 +88,9 @@ export default async function StayBookingReceiptPage({
   const refRaw = query.ref;
   const ref = typeof refRaw === 'string' ? refRaw : Array.isArray(refRaw) ? refRaw[0] : undefined;
   if (!ref) notFound();
+  if (!(await guestMayAccessStay(ref))) {
+    redirect(`/${locale}/guest/stays?ref=${encodeURIComponent(ref)}`);
+  }
 
   const booking = await loadBooking(ref);
   if (!booking) notFound();

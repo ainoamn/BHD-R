@@ -122,6 +122,24 @@ const config: NextConfig = {
         ],
       },
       {
+        source: '/api/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          },
+        ],
+      },
+      {
+        source: '/v1/:path*',
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value: "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          },
+        ],
+      },
+      {
         // The handover desk scans the tenant's pass, and the tenant takes the door selfie on the
         // booking page; nowhere else may use the camera.
         source: '/:locale(ar|en)/handover',

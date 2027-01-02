@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import type { SessionClaims } from '@bhd-r/authz';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { guardErrorResponse, requireLiveSession } from '@/lib/next-route-guard';
+import { siteAdminAccess } from '@/lib/site-admin-neon';
 import { ADMIN_ERROR_CODES, adminErrorBody } from '@/lib/site-admin-shared';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -32,13 +33,17 @@ export async function siteAdminRoute(
   }
 }
 
-/** Read-only handlers: a live session is enough. */
+/** Read-only handlers: a live site-admin session. Scope checks stay in each loader. */
 export function siteAdminRead(
   request: Request,
   label: string,
   work: (claims: SessionClaims) => Promise<unknown>,
 ): Promise<NextResponse> {
-  return siteAdminRoute(label, async () => work(await requireLiveSession(request)));
+  return siteAdminRoute(label, async () => {
+    const claims = await requireLiveSession(request);
+    if (!(await siteAdminAccess(claims))) throw new Error('forbidden');
+    return work(claims);
+  });
 }
 
 export async function readJson<T>(request: Request, parse: (value: unknown) => T): Promise<T> {

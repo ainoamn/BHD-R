@@ -5,6 +5,7 @@ import { stayBookingDbGuard, stayBookingJson } from '@/lib/public-stays-booking-
 import { announceReleasedReviews } from '@/lib/review-release-neon';
 import { reviewFields } from '@/lib/review-route';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -66,6 +67,9 @@ export async function POST(request: Request) {
   } catch {
     return stayBookingJson({ error: { code: 'invalid_body' } }, { status: 400 });
   }
+
+  const denied = await guestStayDeniedResponse(body.referenceCode);
+  if (denied) return denied;
 
   const context = { oidcToken: request.headers.get('x-vercel-oidc-token') };
   try {

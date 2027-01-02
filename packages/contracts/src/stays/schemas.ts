@@ -353,10 +353,20 @@ export const stayGuestBookingLookupSchema = z
       .min(4)
       .max(32)
       .regex(/^[A-Za-z0-9_-]+$/),
+    contact: z.string().trim().min(3).max(120),
   })
   .strict();
 
-export const stayGuestBookingClaimSchema = stayGuestBookingLookupSchema;
+export const stayGuestBookingClaimSchema = z
+  .object({
+    referenceCode: z
+      .string()
+      .trim()
+      .min(4)
+      .max(32)
+      .regex(/^[A-Za-z0-9_-]+$/),
+  })
+  .strict();
 
 export const stayPerformanceQuerySchema = z
   .object({

@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { PlatformSecurityView } from '@/lib/platform-admin-neon';
+import { SecurityFindingsPanel } from '@/components/platform/security-findings-panel';
 
-type Tab = 'threats' | 'geo' | 'attempts' | 'quarantine' | 'locks' | 'audit';
+type Tab = 'findings' | 'threats' | 'geo' | 'attempts' | 'quarantine' | 'locks' | 'audit';
 
 /** Audit explorer, geo/IP visibility, quarantine, locks, and heuristic threat scan. */
 export function PlatformSecurityPanel({ locale }: { locale: 'ar' | 'en' }) {
   const ar = locale === 'ar';
   const [data, setData] = useState<PlatformSecurityView | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>('threats');
+  const [tab, setTab] = useState<Tab>('findings');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -105,6 +106,7 @@ export function PlatformSecurityPanel({ locale }: { locale: 'ar' | 'en' }) {
   }
 
   const tabs: Array<{ id: Tab; ar: string; en: string }> = [
+    { id: 'findings', ar: 'الثغرات والمتابعة', en: 'Findings' },
     { id: 'threats', ar: 'التهديدات والفحص', en: 'Threats & scan' },
     { id: 'geo', ar: 'الجلسات والدول', en: 'Sessions & countries' },
     { id: 'attempts', ar: 'محاولات الدخول', en: 'Login attempts' },
@@ -178,6 +180,8 @@ export function PlatformSecurityPanel({ locale }: { locale: 'ar' | 'en' }) {
       </label>
 
       {message ? <p className="platform-admin-security__msg">{message}</p> : null}
+
+      {tab === 'findings' ? <SecurityFindingsPanel locale={locale} /> : null}
 
       {tab === 'threats' ? (
         <section className="platform-admin__panel">

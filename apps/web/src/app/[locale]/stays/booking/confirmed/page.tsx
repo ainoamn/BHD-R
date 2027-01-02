@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { hasDatabaseUrl } from '@/lib/bhd/identity-session';
 import { lookupPublicStayBookingOnNeon } from '@/lib/public-stays-guest-neon';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 import { isStaysPublicSurfaceEnabled } from '@/lib/stays-flags';
-import { publicApiFetch } from '@/lib/server-api';
 
 type PublicBooking = { id?: string; referenceCode: string };
 
@@ -14,10 +14,7 @@ async function loadBooking(ref: string): Promise<PublicBooking | null> {
       // fall through to Nest rewrite
     }
   }
-  return publicApiFetch<PublicBooking>(
-    `/v1/public/stays/bookings/lookup?referenceCode=${encodeURIComponent(ref)}`,
-    8,
-  ).catch(() => null);
+  return null;
 }
 
 /**
@@ -40,6 +37,9 @@ export default async function StayBookingConfirmedPage({
   const refRaw = query.ref;
   const ref = typeof refRaw === 'string' ? refRaw : Array.isArray(refRaw) ? refRaw[0] : undefined;
   if (!ref) notFound();
+  if (!(await guestMayAccessStay(ref))) {
+    redirect(`/${locale}/guest/stays?ref=${encodeURIComponent(ref)}`);
+  }
 
   const booking = await loadBooking(ref);
   if (!booking) notFound();

@@ -5,6 +5,7 @@ import { stayBookingDbGuard, stayBookingJson } from '@/lib/public-stays-booking-
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { assertGuestStayReference } from '@/lib/stay-deposit-claims-neon';
 import { getViewer } from '@/lib/viewer';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,9 @@ export async function POST(request: Request) {
       { status: 429, headers: { 'retry-after': String(limited.retryAfterSec) } },
     );
   }
+
+  const denied = await guestStayDeniedResponse(body.referenceCode);
+  if (denied) return denied;
 
   const context = { oidcToken: request.headers.get('x-vercel-oidc-token') };
   try {

@@ -7,6 +7,7 @@ import {
 } from '@/lib/public-stays-booking-route';
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { getViewer } from '@/lib/viewer';
+import { attachGuestStayCookie } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,7 +52,9 @@ export async function POST(request: Request) {
 
   try {
     const payload = await createPublicStayBookingOnNeon(parsed.data, idempotencyKey, bookedBy);
-    return stayBookingJson(payload);
+    const response = stayBookingJson(payload);
+    await attachGuestStayCookie(response, payload.referenceCode);
+    return response;
   } catch (error) {
     return stayBookingErrorResponse(error);
   }

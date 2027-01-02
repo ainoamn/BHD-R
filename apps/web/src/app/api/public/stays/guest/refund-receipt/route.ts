@@ -4,6 +4,7 @@ import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-li
 import { readGuestDepositTransferReceipt } from '@/lib/stay-deposit-settlement-docs-neon';
 import { isStaysPublicSurfaceEnabled } from '@/lib/stays-flags';
 import { getViewer } from '@/lib/viewer';
+import { guestMayAccessStay } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,9 @@ export async function GET(request: Request) {
       { error: { code: 'rate_limited' } },
       { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec) } },
     );
+  }
+  if (!(await guestMayAccessStay(ref))) {
+    return NextResponse.json({ error: { code: 'forbidden' } }, { status: 403 });
   }
   try {
     const viewer = await getViewer().catch(() => null);

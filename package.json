@@ -1,6 +1,6 @@
 {
   "name": "@bhd-r/root",
-  "version": "0.8.136.493",
+  "version": "0.8.136.494",
   "private": true,
   "description": "BHD R — Oman-first bilingual property management platform",
   "packageManager": "pnpm@10.14.0",
@@ -13,7 +13,10 @@
       "source-map-js": "^1.2.2",
       "vite": "^8.2.4",
       "proxy-addr": "^2.0.8",
-      "body-parser": "^2.4.0"
+      "body-parser": "^2.4.0",
+      "domutils": "^4.1.0",
+      "qs": "^6.16.1",
+      "semver": "^7.8.6"
     },
     "onlyBuiltDependencies": [
       "@nestjs/core",

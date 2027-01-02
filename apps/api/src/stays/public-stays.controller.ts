@@ -65,7 +65,7 @@ export class PublicStaysController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   lookupBooking(@Query(new ZodPipe(stayGuestBookingLookupSchema)) query: StayGuestBookingLookup) {
     assertStaysPlatformEnabled();
-    return this.bookingService.getPublicByReference(query.referenceCode);
+    return this.bookingService.getPublicByReference(query.referenceCode, query.contact);
   }
 
   @Post('holds')

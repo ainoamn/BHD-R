@@ -1200,7 +1200,7 @@ export async function createPublicStayBookingOnNeon(
     // request-mode booking could never be paid; public checkout is pay-now only.
     const bookingMode = 'instant';
     const status: StayBookingStatus = 'payment_pending';
-    const referenceCode = `ST-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const referenceCode = `ST-${randomBytes(8).toString('hex').toUpperCase()}`;
 
     const stayTypeFromFees = (() => {
       if (!Array.isArray(quote.feesSnapshotJson)) return null;

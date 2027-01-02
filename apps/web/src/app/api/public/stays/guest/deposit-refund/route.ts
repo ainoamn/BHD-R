@@ -8,6 +8,7 @@ import {
 import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-limit';
 import { REFUND_NOTE_MAX, REFUND_PAYOUT_METHODS } from '@/lib/stay-deposit-refund';
 import { getViewer } from '@/lib/viewer';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -67,6 +68,8 @@ export async function POST(request: Request) {
   }
 
   const { referenceCode, consent, note, payout } = parsed.data;
+  const denied = await guestStayDeniedResponse(referenceCode);
+  if (denied) return denied;
   if (consent !== true) {
     return stayBookingJson(
       {

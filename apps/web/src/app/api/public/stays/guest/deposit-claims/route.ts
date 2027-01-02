@@ -6,6 +6,7 @@ import { assertRouteRateLimit, clientIp, hashRateKey } from '@/lib/route-rate-li
 import { CLAIM_MESSAGE_MAX, claimErrorBody } from '@/lib/stay-deposit-claims';
 import { guestDepositClaimAction } from '@/lib/stay-deposit-claims-neon';
 import { getViewer } from '@/lib/viewer';
+import { guestStayDeniedResponse } from '@/lib/stay-guest-access';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -69,6 +70,9 @@ export async function POST(request: Request) {
     const failed = claimErrorBody('invalid_body');
     return stayBookingJson(failed.body, { status: failed.status });
   }
+
+  const denied = await guestStayDeniedResponse(body.referenceCode);
+  if (denied) return denied;
 
   try {
     const viewer = await getViewer().catch(() => null);
